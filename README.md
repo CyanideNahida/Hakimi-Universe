@@ -13,9 +13,16 @@
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
 [![Tests](https://img.shields.io/badge/Automated%20Tests-11%20Passing-22c55e)](#development--开发调试与自检)
 
-[视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [FAQ](#faq--常见问题与回滚)
+[最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
 </div>
+
+---
+
+## What's New / 最新更新
+
+> **New · Liquid Glass (Beta) 液态玻璃交互实验已上线（默认关闭，一键体验）**  
+> 在左侧 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 中开启 **`液态玻璃交互实验 (Beta)`**，即可解锁零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散）、拖动速度拉伸的透明宽透镜滑块、指针跟随焦散高光与色板切换扫屏光波；静止 0 RAF 零开销，随时一键开关对比。
 
 ---
 
@@ -59,6 +66,24 @@
 <p align="center">
   <img src="docs/screenshots/composer-stats.png" alt="CRT Composer and Context Telemetry Popover" width="92%" />
 </p>
+
+### Liquid Glass (Beta) — 液态玻璃光学实验（可选彩蛋开关）
+> 基于零依赖 Chromium SVG 凸透镜法线位移图与 RGB 色散滤镜：拖动模型推理强度时滑块膨胀为透亮宽光学透镜，设置页分页与开关具备液态滑行与拉伸弹性，色板卡片带指针焦散与 3D 微倾。
+
+<table>
+  <tr>
+    <td align="center" width="38%">
+      <b>光学折射宽透镜滑块</b><br />
+      <sub>Refractive Wide-Lens Slider (Dragging)</sub><br /><br />
+      <img src="docs/screenshots/liquid-glass-lens.png" alt="Liquid Glass Wide-Lens Slider" width="300" />
+    </td>
+    <td align="center" width="62%">
+      <b>液态滑行分页 &amp; Beta 实时对比开关</b><br />
+      <sub>Gliding GlassTabs Lens &amp; Opt-In Beta Toggle (03 / CRT FX)</sub><br /><br />
+      <img src="docs/screenshots/liquid-glass-beta.png" alt="Liquid Glass Settings Toggle and Gliding Tabs" width="100%" />
+    </td>
+  </tr>
+</table>
 
 ### 内置角色表情素材（支持零改代码热替换）
 <table>
@@ -203,7 +228,7 @@ Hakimi-Universe/
 │   └── sidecar.json                    # Sidecar 描述符（安装时自动写入当前机器 Node 路径）
 ├── src/
 │   ├── skin-orbit/                     # Hakimi Orbit 皮肤源码（tokens, frame, crt, stage, standalone, copy, runtime）
-│   └── features/                       # Hakimi Boost 总线（shared, bootstrap）与五大功能模块源码
+│   └── features/                       # Hakimi Boost 总线（shared, bootstrap）、五大功能模块与 liquid-glass.js 光学实验引擎
 ├── assets/
 │   ├── logo.svg                        # 插件图标
 │   ├── sprites/                        # 6 套情绪立绘（WebP / PNG）
@@ -282,6 +307,16 @@ npm run verify
 - **Q：如何彻底关闭或卸载？**  
   1. 在 `~/.gemini/config/config.json` 中将 `"hakimi-universe": { "enabled": false }`（或直接删除插件目录 `~/.gemini/config/plugins/hakimi-universe`）；
   2. 重启 Antigravity 即可恢复完全干净的原始状态，零残留文件改动。
+
+---
+
+## Changelog / 更新日志
+
+- **v1.0.0 — Liquid Glass (Beta) & Public Polish**
+  - **新增**：`液态玻璃交互实验 (Beta)` 可选开关（`src/features/liquid-glass.js`），基于零依赖 Chromium SVG `feDisplacementMap` + RGB 棱镜色散，覆盖模型选择器宽透镜滑块、统计浮层、输入框液态按钮、设置页滑行透镜分页、拉伸开关与色板扫屏光波（默认关闭、静止零开销）。
+  - **统一品牌视觉**：客户端侧边栏入口与设置页左上角全面对齐原版紫金四芒星轨道 Logo。
+  - **开箱体验加固**：安装脚本与守护进程自动兼容 Windows UTF-8 BOM 配置，并为首次使用用户自动初始化 `~/.gemini/config/config.json`。
+  - **基础大合体**：整合 `Hakimi Orbit` 四元素星轨皮肤与 `Hakimi Boost` 五大独立可熔断增强模块，通过 11 项全量回归与端到端行为测试。
 
 ---
 
