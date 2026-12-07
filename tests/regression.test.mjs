@@ -226,20 +226,33 @@ test('4. Unified HTTP bridge server: /health, auth-gated /settings, /stats, and 
 });
 
 test('5. Helper utilities: file URI normalization, artifact resolution, and install dry-run', () => {
-  const norm = normalizeLocalFilePath('file:///D:/GG%20Workspace/Gemini/test.md#L10-L20');
+  const norm = normalizeLocalFilePath('file:///C:/example/workspace/test.md#L10-L20');
   assert.ok(norm.endsWith('test.md'));
   assert.ok(!norm.includes('#L10'));
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-install-test-'));
   try {
-    const out = buildAndInstallPlugin({ pluginDir: tmpDir, registerConfig: false });
+    const pluginOutDir = path.join(tmpDir, 'plugin');
+    const missingCfgPath = path.join(tmpDir, 'fresh-config', 'config.json');
+    const out = buildAndInstallPlugin({ pluginDir: pluginOutDir, configPath: missingCfgPath, registerConfig: true });
     assert.equal(out.meta.name, 'hakimi-universe');
-    assert.ok(fs.existsSync(path.join(tmpDir, 'plugin.json')));
-    assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'orbit-skin.css')));
-    assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'universe-features.css')));
-    assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'universe-bundle.js')));
-    assert.ok(fs.existsSync(path.join(tmpDir, 'sidecars', 'universe-daemon', 'main.mjs')));
-    assert.ok(fs.existsSync(path.join(tmpDir, 'sidecars', 'universe-daemon', 'sidecar.json')));
+    assert.equal(out.configUpdated, true);
+    assert.ok(fs.existsSync(path.join(pluginOutDir, 'plugin.json')));
+    assert.ok(fs.existsSync(path.join(pluginOutDir, 'bundle', 'orbit-skin.css')));
+    assert.ok(fs.existsSync(path.join(pluginOutDir, 'bundle', 'universe-features.css')));
+    assert.ok(fs.existsSync(path.join(pluginOutDir, 'bundle', 'universe-bundle.js')));
+    assert.ok(fs.existsSync(path.join(pluginOutDir, 'sidecars', 'universe-daemon', 'main.mjs')));
+    assert.ok(fs.existsSync(path.join(pluginOutDir, 'sidecars', 'universe-daemon', 'sidecar.json')));
+    const createdCfg = JSON.parse(fs.readFileSync(missingCfgPath, 'utf8'));
+    assert.equal(createdCfg.plugins['hakimi-universe'].enabled, true);
+
+    // UTF-8 BOM resilience on Windows config.json
+    const bomCfgPath = path.join(tmpDir, 'bom-config.json');
+    fs.writeFileSync(bomCfgPath, '\uFEFF{"plugins":{}}', 'utf8');
+    const outBom = buildAndInstallPlugin({ pluginDir: pluginOutDir, configPath: bomCfgPath, registerConfig: true });
+    assert.equal(outBom.configUpdated, true);
+    const parsedBom = JSON.parse(fs.readFileSync(bomCfgPath, 'utf8'));
+    assert.equal(parsedBom.plugins['hakimi-universe'].enabled, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

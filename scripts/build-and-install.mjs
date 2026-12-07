@@ -223,7 +223,7 @@ export function buildAndInstallPlugin(options = {}) {
   atomicWrite(path.join(pluginDir, 'bundle', 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
 
   const daemonDst = path.join(pluginDir, 'sidecars', 'universe-daemon');
-  const sidecarCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'sidecar.json'), 'utf8'));
+  const sidecarCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'sidecar.json'), 'utf8').replace(/^\uFEFF/, ''));
   if (!sidecarCfg.command || sidecarCfg.command === 'node') {
     sidecarCfg.command = process.execPath.replace(/\\/g, '/');
   }
@@ -233,12 +233,17 @@ export function buildAndInstallPlugin(options = {}) {
   }
 
   let configUpdated = false;
-  if (registerConfig && fs.existsSync(configPath)) {
-    const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  if (registerConfig) {
+    let cfg = {};
+    if (fs.existsSync(configPath)) {
+      const rawCfg = fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '').trim();
+      cfg = rawCfg ? JSON.parse(rawCfg) : {};
+    }
+    if (!cfg || typeof cfg !== 'object') cfg = {};
     if (!cfg.plugins || typeof cfg.plugins !== 'object') cfg.plugins = {};
     if (!cfg.plugins[PLUGIN_ID] || cfg.plugins[PLUGIN_ID].enabled !== true) {
       cfg.plugins[PLUGIN_ID] = { ...(cfg.plugins[PLUGIN_ID] || {}), enabled: true };
-      atomicWrite(configPath, JSON.stringify(cfg, null, 2));
+      atomicWrite(configPath, JSON.stringify(cfg, null, 2) + '\n');
       configUpdated = true;
     }
   }

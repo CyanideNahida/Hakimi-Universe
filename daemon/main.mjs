@@ -378,7 +378,7 @@ function isPluginEnabledInHostConfig() {
   try {
     const cfgPath = path.join(os.homedir(), '.gemini', 'config', 'config.json');
     if (!fs.existsSync(cfgPath)) return true;
-    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''));
     const entry = cfg?.plugins?.[PLUGIN_ID];
     if (entry && entry.enabled === false) return false;
     return true;

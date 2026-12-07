@@ -70,7 +70,7 @@
 ## Architecture / 架构原理
 
 ```text
-hakimi-universe/
+Hakimi-Universe/
 ├── plugin.json                   # Antigravity plugin manifest
 ├── daemon/
 │   ├── main.mjs                  # Unified CDP injector + Runtime.addBinding persistence + HTTP bridge
@@ -116,8 +116,8 @@ hakimi-universe/
 
 ```powershell
 # 1. Clone the repository / 克隆仓库
-git clone https://github.com/CyanideNahida/hakimi-universe.git
-cd hakimi-universe
+git clone https://github.com/CyanideNahida/Hakimi-Universe.git
+cd Hakimi-Universe
 
 # 2. Build bundles & install into ~/.gemini/config/plugins/hakimi-universe
 #    构建并安装到本地插件目录（自动注册配置并写入当前机器的 Node 路径）
