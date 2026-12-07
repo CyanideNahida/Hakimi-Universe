@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="huBg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171232"/>
+      <stop offset="100%" stop-color="#090816"/>
+    </linearGradient>
+    <linearGradient id="huRing" x1="10" y1="42" x2="54" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#b084ff"/>
+      <stop offset="55%" stop-color="#e3a8ff"/>
+      <stop offset="100%" stop-color="#ffba52"/>
+    </linearGradient>
+    <linearGradient id="huStar" x1="22" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffdd8c"/>
+      <stop offset="100%" stop-color="#ffba52"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#huBg)" stroke="#3e306d" stroke-width="2"/>
+  <ellipse cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-26 32 32)" stroke="url(#huRing)" stroke-width="2.8"/>
+  <path d="M32 16 L35.2 26.8 L46 30 L35.2 33.2 L32 44 L28.8 33.2 L18 30 L28.8 26.8 Z" fill="url(#huStar)"/>
+  <circle cx="48.5" cy="21" r="2.8" fill="#b084ff"/>
+  <circle cx="17" cy="43.5" r="2" fill="#ffba52"/>
+</svg>

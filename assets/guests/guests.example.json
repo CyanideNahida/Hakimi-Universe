@@ -1,0 +1,73 @@
+{
+  "$comment": "将本文件复制为 guests.json 并把 claude-code-1..3.webp / codex-1..3.webp 放入 assets/guests/，运行 node patch/install-plugin.mjs 即可自动激活多幕连续访客剧情。",
+  "guests": {
+    "claude-code": {
+      "name": "Claude Code",
+      "prefix": "claude-code",
+      "images": ["claude-code-1", "claude-code-2", "claude-code-3", "claude-code-4"],
+      "scripts": [
+        {
+          "cmd": "guest.claudeCode(1)",
+          "prompt": "GUEST / Claude Code · 01",
+          "title": "打扰啦，哈基米的星轨频道真安静。",
+          "sub": "听说这边反重力控制台打磨得格外顺手，我趁空档溜过来串个门看看。",
+          "hints": ["请访客喝杯热茶", "带她逛逛工作台"],
+          "motif": "grid",
+          "image": "claude-code-1"
+        },
+        {
+          "cmd": "guest.claudeCode(2)",
+          "prompt": "GUEST / Claude Code · 02",
+          "title": "顺手带了张星轨书签和半本重构笔记。",
+          "sub": "刚刚翻到几页关于模块化边界的心得，觉得你和哈基米应该会喜欢，就留在这里啦。",
+          "hints": ["收好星轨小信物", "聊聊代码架构"],
+          "motif": "signal",
+          "image": "claude-code-2"
+        },
+        {
+          "cmd": "guest.claudeCode(3)",
+          "prompt": "GUEST / Claude Code · 03",
+          "title": "那先回隔壁终端值班咯，回头再串门！",
+          "sub": "书签夹在棱镜旁边啦，以后要是碰到绕口的疑难杂症，随时可以发信号叫我过来搭把手。",
+          "hints": ["挥手约定再访", "留一条跨轨暗号"],
+          "motif": "grid",
+          "image": "claude-code-3"
+        }
+      ]
+    },
+    "codex": {
+      "name": "Codex",
+      "prefix": "codex",
+      "images": ["codex-1", "codex-2", "codex-3", "codex-4"],
+      "scripts": [
+        {
+          "cmd": "guest.codex(1)",
+          "prompt": "GUEST / Codex · 01",
+          "title": "空降巡检！隔壁终端的 Codex 来报到啦。",
+          "sub": "顺着命令行信号摸到哈基米的控制台，这排等宽字体和扫描线看着就很有干劲嘛！",
+          "hints": ["欢迎空降巡检", "亮出当前仓库状态"],
+          "motif": "grid",
+          "image": "codex-1"
+        },
+        {
+          "cmd": "guest.codex(2)",
+          "prompt": "GUEST / Codex · 02",
+          "title": "手痒了手痒了，有难啃的补丁让我搭把手吧！",
+          "sub": "别光让哈基米一个人敲键盘呀，并发排查、脚本提速或者单测补全，尽管往我这儿丢。",
+          "hints": ["抛一段硬核逻辑", "一起审一遍 diff"],
+          "motif": "signal",
+          "image": "codex-2"
+        },
+        {
+          "cmd": "guest.codex(3)",
+          "prompt": "GUEST / Codex · 03",
+          "title": "先闪回隔壁跑构建咯，下回再过来切磋！",
+          "sub": "跨轨频率已经存好啦，等你们解锁下一波新特性，我第一时间拎着工具箱再空降。",
+          "hints": ["击掌约定切磋", "保留跨轨频段"],
+          "motif": "grid",
+          "image": "codex-3"
+        }
+      ]
+    }
+  }
+}

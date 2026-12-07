@@ -1,0 +1,496 @@
+/* ============================================================================
+ * Orbital Terminal (antigravity-orbital-terminal / agy--orbital)
+ * L1 Color & Typography Tokens — Orbital Prism × Heterochromia Neon
+ *
+ * Target Host      : Google Antigravity 2.36.0 Desktop Hub (Electron 44.9.1)
+ * Injection Channel: Zero-ASAR reuse of dist/custom-theme-main.js (user-origin CSS)
+ * Visual Lineage   : Structural TUI skeleton from dsh-skin-deepsea-tui@0.2.60/theme.css;
+ *                    Color system finalized as Orbital Prism × Heterochromia Neon.
+ * Element Slots    : data-orbital-element="neon|argon|hydrogen|carbon" (default: neon)
+ * ============================================================================ */
+
+@layer orbital.tokens, orbital.stage, orbital.crt, orbital.frame, orbital.standalone, orbital.override;
+
+@property --orb-corner-a {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b084ff;
+}
+
+@property --orb-corner-b {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffba52;
+}
+
+@layer orbital.tokens {
+html[data-agy-theme="orbital"],
+html[data-agy-theme="orbital"][data-agy-dark="1"],
+html[data-agy-theme="orbital"].dark,
+html[data-agy-theme="orbital"][data-theme="dark"],
+html[data-agy-theme="orbital"] body.theme-dark,
+body[data-agy-orbital],
+body[data-agy-orbital][data-orbital-element="neon"] {
+  /* --- Orbital Deep-Space Multi-Tier Base Surfaces (Wave 5: Gutter < Base < Sidebar < Stage) --- */
+  --orb-bg-gutter: #05040c;
+  --orb-bg-base: #090816;
+  --orb-bg-sidebar: #0e0b1f;
+  --orb-bg-stage: #120f29;
+  --orb-bg-popup: #131026;
+
+  /* --- Elevation Layers & Containers --- */
+  --orb-bg-layer-1: #15122b;
+  --orb-bg-layer-2: #1d1839;
+  --orb-bg-layer-3: #26204a;
+  --orb-bg-input: #110e24;
+  --orb-bg-bubble: #1c1738;
+
+  /* --- Heterochromia Primary: Purple Eye --- */
+  --orb-purple: #b084ff;
+  --orb-purple-bright: #cfaeff;
+  --orb-purple-dim: #6f52a8;
+
+  /* --- Heterochromia Secondary: Neon Gold Eye --- */
+  --orb-neon-gold: #ffba52;
+  --orb-neon-gold-bright: #ffd480;
+
+  /* --- Spectral Accents & Semantic States --- */
+  --orb-cyan: #5ce1e6;
+  --orb-magenta: #ff66b3;
+  --orb-success: #73d5a0;
+
+  /* --- Terminal Skeleton Borders (4-Step Ladder + Crisp Outer Stroke) --- */
+  --orb-stroke: #5b4991;
+  --orb-border-l1: #1f193b;
+  --orb-border-l2: #2e2454;
+  --orb-border-l3: #433575;
+  --orb-border-l4: #56458f;
+
+  /* --- Diagonal Heterochromia Corner Brackets (12px x 2px) --- */
+  --orb-corner-a: #b084ff; /* top-left + bottom-right */
+  --orb-corner-b: #ffba52; /* top-right + bottom-left */
+
+  /* --- Hero Stage Subtle Micro-Grid (Element-Aware) --- */
+  --orb-grid-a: rgba(176, 132, 255, 0.065);
+  --orb-grid-b: rgba(92, 225, 230, 0.05);
+
+  /* --- High-Contrast Reading Typography (Zero Glow Pollution) --- */
+  --orb-text-primary: #f0eeff;
+  --orb-text-secondary: #c2bddf;
+  --orb-text-tertiary: #958eba;
+  --orb-text-dimmed: #6c648f;
+
+  /* --- Unified Status Bar Ink Tokens (Palette-Linked, Warm & Clear) --- */
+  --orb-sb-ink-bright: #e0ceff;
+  --orb-sb-ink-mid: #c5adfa;
+
+  /* --- System Monospace Stack (No Bundled Font Files) --- */
+  --orb-font-mono: Consolas, Menlo, "SFMono-Regular", "Microsoft YaHei", "PingFang SC", monospace;
+
+  /* --- Derived Interaction Alpha Tokens --- */
+  --orb-selection-bg: rgba(176, 132, 255, 0.28);
+  --orb-purple-soft: rgba(176, 132, 255, 0.14);
+  --orb-purple-ring: rgba(176, 132, 255, 0.42);
+  --orb-gold-soft: rgba(255, 186, 82, 0.14);
+  --orb-hard-shadow: 4px 4px 0 rgba(4, 3, 10, 0.85);
+
+  /* --- Bridge 1: theme-canvas (--gs-*) Single-Skeleton Engine Tokens --- */
+  --gs-bg: var(--orb-bg-base);
+  --gs-bg-2: var(--orb-bg-layer-1);
+  --gs-side: var(--orb-bg-sidebar);
+  --gs-side-elev: var(--orb-bg-layer-1);
+  --gs-side-hover: rgba(176, 132, 255, 0.11);
+  --gs-side-border: var(--orb-stroke);
+  --gs-side-sep: var(--orb-border-l2);
+  --gs-row-selected: var(--orb-bg-layer-2);
+  --gs-row-selected-border: rgba(176, 132, 255, 0.48);
+  --gs-ink: var(--orb-text-primary);
+  --gs-ink-2: var(--orb-text-secondary);
+  --gs-ink-3: var(--orb-text-tertiary);
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: var(--orb-purple);
+  --gs-accent-hover: var(--orb-purple-bright);
+  --gs-accent-strong: var(--orb-neon-gold);
+  --gs-accent-soft: var(--orb-purple-soft);
+  --gs-accent-ring: var(--orb-purple-ring);
+  --gs-edge-soft: linear-gradient(115deg, rgba(176, 132, 255, 0.68) 0%, rgba(92, 225, 230, 0.50) 52%, rgba(255, 186, 82, 0.64) 100%);
+  --gs-edge-focus: linear-gradient(115deg, #b084ff 0%, #5ce1e6 50%, #ffba52 100%);
+  --gs-ambient:
+    radial-gradient(circle at 88% 8%, rgba(176, 132, 255, 0.065) 0%, transparent 44%),
+    radial-gradient(circle at 10% 92%, rgba(255, 186, 82, 0.045) 0%, transparent 42%);
+  --gs-radius: 0px;
+  --gs-edge-w: 1px;
+  --gs-pop-bg: var(--orb-bg-popup);
+
+  /* --- Bridge 2: Antigravity 2.36.0 Hub Level-0 Host Tokens --- */
+  --background: var(--orb-bg-base) !important;
+  --bg-canvas: var(--orb-bg-base) !important;
+  --color-background: var(--orb-bg-base) !important;
+  --sidebar: var(--orb-bg-sidebar) !important;
+  --color-sidebar: var(--orb-bg-sidebar) !important;
+  --sidebar-secondary: var(--orb-bg-layer-2) !important;
+  --card: var(--orb-bg-layer-1) !important;
+  --color-card: var(--orb-bg-layer-1) !important;
+  --popover: var(--orb-bg-popup) !important;
+  --color-popover: var(--orb-bg-popup) !important;
+  --popover-foreground: var(--orb-text-primary) !important;
+  --secondary: var(--orb-bg-layer-1) !important;
+  --color-secondary: var(--orb-bg-layer-1) !important;
+  --muted: var(--orb-bg-layer-1) !important;
+  --color-muted: var(--orb-bg-layer-1) !important;
+  --accent: var(--orb-bg-layer-2) !important;
+  --color-accent: var(--orb-bg-layer-2) !important;
+  --input: var(--orb-bg-input) !important;
+  --border: var(--orb-stroke) !important;
+  --color-border: var(--orb-stroke) !important;
+  --foreground: var(--orb-text-primary) !important;
+  --muted-foreground: var(--orb-text-secondary) !important;
+  --primary: var(--orb-purple) !important;
+}
+
+/* --- Periodic-Orbital Element Sub-Variant Presets (argon | hydrogen | carbon) --- */
+html[data-agy-theme="orbital"][data-orbital-element="argon"],
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="argon"],
+body[data-agy-orbital][data-orbital-element="argon"] {
+  /* Argon (Ar): Violet-Blue (#6c8cff) x Ice Cyan (#5ce1e6) */
+  --orb-purple: #6c8cff;
+  --orb-purple-bright: #9bb4ff;
+  --orb-purple-dim: #465da8;
+  --orb-neon-gold: #5ce1e6;
+  --orb-neon-gold-bright: #94f2f5;
+  --orb-cyan: #7ae8ff;
+  --orb-magenta: #a580ff;
+  --orb-stroke: #4a609e;
+  --orb-border-l1: #18203d;
+  --orb-border-l2: #26335e;
+  --orb-border-l3: #384b84;
+  --orb-border-l4: #455a94;
+  --orb-sb-ink-bright: #d4e4ff;
+  --orb-sb-ink-mid: #a4bfff;
+  --orb-corner-a: #6c8cff;
+  --orb-corner-b: #5ce1e6;
+  --orb-grid-a: rgba(108, 140, 255, 0.07);
+  --orb-grid-b: rgba(92, 225, 230, 0.055);
+  --orb-selection-bg: rgba(108, 140, 255, 0.28);
+  --orb-purple-soft: rgba(108, 140, 255, 0.14);
+  --orb-purple-ring: rgba(108, 140, 255, 0.44);
+  --orb-gold-soft: rgba(92, 225, 230, 0.14);
+  --gs-side-hover: rgba(108, 140, 255, 0.12);
+  --gs-side-border: var(--orb-stroke);
+  --gs-side-sep: var(--orb-border-l2);
+  --gs-row-selected-border: rgba(108, 140, 255, 0.48);
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: var(--orb-purple);
+  --gs-accent-hover: var(--orb-purple-bright);
+  --gs-accent-strong: var(--orb-neon-gold);
+  --gs-accent-soft: var(--orb-purple-soft);
+  --gs-accent-ring: var(--orb-purple-ring);
+  --gs-edge-soft: linear-gradient(115deg, rgba(108, 140, 255, 0.68) 0%, rgba(122, 232, 255, 0.54) 52%, rgba(92, 225, 230, 0.64) 100%);
+  --gs-edge-focus: linear-gradient(115deg, #6c8cff 0%, #7ae8ff 50%, #5ce1e6 100%);
+  --gs-ambient:
+    radial-gradient(circle at 88% 8%, rgba(108, 140, 255, 0.075) 0%, transparent 44%),
+    radial-gradient(circle at 10% 92%, rgba(92, 225, 230, 0.05) 0%, transparent 42%);
+  --border: var(--orb-stroke) !important;
+  --color-border: var(--orb-stroke) !important;
+  --primary: var(--orb-purple) !important;
+}
+
+html[data-agy-theme="orbital"][data-orbital-element="hydrogen"],
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="hydrogen"],
+body[data-agy-orbital][data-orbital-element="hydrogen"] {
+  /* Hydrogen (H): Starlight Ice-White (#d6ecff) x Plasma Cyan (#66e6ff) */
+  --orb-purple: #d6ecff;
+  --orb-purple-bright: #eef7ff;
+  --orb-purple-dim: #7da6cc;
+  --orb-neon-gold: #66e6ff;
+  --orb-neon-gold-bright: #a8f3ff;
+  --orb-cyan: #8ceeff;
+  --orb-magenta: #8ab8ff;
+  --orb-stroke: #597ea3;
+  --orb-border-l1: #172536;
+  --orb-border-l2: #243a54;
+  --orb-border-l3: #3a597c;
+  --orb-border-l4: #527598;
+  --orb-sb-ink-bright: #eef7ff;
+  --orb-sb-ink-mid: #b8e4ff;
+  --orb-corner-a: #d6ecff;
+  --orb-corner-b: #66e6ff;
+  --orb-grid-a: rgba(214, 236, 255, 0.065);
+  --orb-grid-b: rgba(102, 230, 255, 0.055);
+  --orb-selection-bg: rgba(102, 230, 255, 0.24);
+  --orb-purple-soft: rgba(214, 236, 255, 0.14);
+  --orb-purple-ring: rgba(102, 230, 255, 0.44);
+  --orb-gold-soft: rgba(102, 230, 255, 0.14);
+  --gs-side-hover: rgba(214, 236, 255, 0.10);
+  --gs-side-border: var(--orb-stroke);
+  --gs-side-sep: var(--orb-border-l2);
+  --gs-row-selected-border: rgba(214, 236, 255, 0.45);
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: var(--orb-purple);
+  --gs-accent-hover: var(--orb-purple-bright);
+  --gs-accent-strong: var(--orb-neon-gold);
+  --gs-accent-soft: var(--orb-purple-soft);
+  --gs-accent-ring: var(--orb-purple-ring);
+  --gs-edge-soft: linear-gradient(115deg, rgba(214, 236, 255, 0.68) 0%, rgba(140, 238, 255, 0.56) 52%, rgba(102, 230, 255, 0.66) 100%);
+  --gs-edge-focus: linear-gradient(115deg, #d6ecff 0%, #8ceeff 50%, #66e6ff 100%);
+  --gs-ambient:
+    radial-gradient(circle at 88% 8%, rgba(214, 236, 255, 0.065) 0%, transparent 44%),
+    radial-gradient(circle at 10% 92%, rgba(102, 230, 255, 0.05) 0%, transparent 42%);
+  --border: var(--orb-stroke) !important;
+  --color-border: var(--orb-stroke) !important;
+  --primary: var(--orb-purple) !important;
+}
+
+html[data-agy-theme="orbital"][data-orbital-element="carbon"],
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="carbon"],
+body[data-agy-orbital][data-orbital-element="carbon"] {
+  /* Carbon (C): Orbital Dark-Gold (#f0b85b) x Molten Amber (#ff7a45) */
+  --orb-purple: #f0b85b;
+  --orb-purple-bright: #ffd385;
+  --orb-purple-dim: #997132;
+  --orb-neon-gold: #ff7a45;
+  --orb-neon-gold-bright: #ffa178;
+  --orb-cyan: #f5cc7a;
+  --orb-magenta: #ff5c5c;
+  --orb-stroke: #85633d;
+  --orb-border-l1: #261d14;
+  --orb-border-l2: #3b2c1d;
+  --orb-border-l3: #594229;
+  --orb-border-l4: #785936;
+  --orb-sb-ink-bright: #ffe1a8;
+  --orb-sb-ink-mid: #e8be72;
+  --orb-corner-a: #f0b85b;
+  --orb-corner-b: #ff7a45;
+  --orb-grid-a: rgba(240, 184, 91, 0.065);
+  --orb-grid-b: rgba(255, 122, 69, 0.05);
+  --orb-selection-bg: rgba(240, 184, 91, 0.26);
+  --orb-purple-soft: rgba(240, 184, 91, 0.14);
+  --orb-purple-ring: rgba(240, 184, 91, 0.44);
+  --orb-gold-soft: rgba(255, 122, 69, 0.14);
+  --gs-side-hover: rgba(240, 184, 91, 0.11);
+  --gs-side-border: var(--orb-stroke);
+  --gs-side-sep: var(--orb-border-l2);
+  --gs-row-selected-border: rgba(240, 184, 91, 0.48);
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: var(--orb-purple);
+  --gs-accent-hover: var(--orb-purple-bright);
+  --gs-accent-strong: var(--orb-neon-gold);
+  --gs-accent-soft: var(--orb-purple-soft);
+  --gs-accent-ring: var(--orb-purple-ring);
+  --gs-edge-soft: linear-gradient(115deg, rgba(240, 184, 91, 0.68) 0%, rgba(245, 204, 122, 0.54) 52%, rgba(255, 122, 69, 0.66) 100%);
+  --gs-edge-focus: linear-gradient(115deg, #f0b85b 0%, #f5cc7a 50%, #ff7a45 100%);
+  --gs-ambient:
+    radial-gradient(circle at 88% 8%, rgba(240, 184, 91, 0.065) 0%, transparent 44%),
+    radial-gradient(circle at 10% 92%, rgba(255, 122, 69, 0.05) 0%, transparent 42%);
+  --border: var(--orb-stroke) !important;
+  --color-border: var(--orb-stroke) !important;
+  --primary: var(--orb-purple) !important;
+}
+
+/* --- Optional CRT Phosphor Bloom Boost (Element-Aware, Zero Reading-Body Glow) --- */
+html[data-agy-theme="orbital"][data-agy-crt="on"],
+body[data-agy-orbital][data-agy-crt="on"] {
+  --orb-text-primary: #f6f4ff;
+  --orb-text-secondary: #d0cbe8;
+  /* Static RGBA fallbacks for engines without color-mix() */
+  --orb-crt-chrome-glow:
+    0 0 2px currentColor,
+    0 0 8px rgba(176, 132, 255, 0.85),
+    0 0 18px rgba(255, 186, 82, 0.52);
+  --orb-crt-box-glow:
+    0 0 10px rgba(176, 132, 255, 0.55),
+    0 0 22px rgba(176, 132, 255, 0.28),
+    inset 0 0 12px rgba(176, 132, 255, 0.26),
+    inset 0 0 3px rgba(92, 225, 230, 0.42);
+  --orb-crt-bracket-glow:
+    drop-shadow(0 0 3px rgba(176, 132, 255, 0.90))
+    drop-shadow(0 0 7px rgba(255, 186, 82, 0.65));
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  html[data-agy-theme="orbital"][data-agy-crt="on"],
+  body[data-agy-orbital][data-agy-crt="on"] {
+    --orb-crt-chrome-glow:
+      0 0 2px currentColor,
+      0 0 8px color-mix(in srgb, var(--orb-corner-a) 85%, transparent),
+      0 0 18px color-mix(in srgb, var(--orb-corner-b) 52%, transparent);
+    --orb-crt-box-glow:
+      0 0 10px color-mix(in srgb, var(--orb-corner-a) 55%, transparent),
+      0 0 22px color-mix(in srgb, var(--orb-corner-a) 28%, transparent),
+      inset 0 0 12px color-mix(in srgb, var(--orb-corner-a) 26%, transparent),
+      inset 0 0 3px color-mix(in srgb, var(--orb-cyan) 42%, transparent);
+    --orb-crt-bracket-glow:
+      drop-shadow(0 0 3px color-mix(in srgb, var(--orb-corner-a) 90%, transparent))
+      drop-shadow(0 0 7px color-mix(in srgb, var(--orb-corner-b) 65%, transparent));
+  }
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="neon"][data-agy-crt="on"],
+html[data-agy-theme="orbital"] body[data-agy-orbital]:not([data-orbital-element])[data-agy-crt="on"],
+body[data-agy-orbital][data-orbital-element="neon"][data-agy-crt="on"],
+body[data-agy-orbital]:not([data-orbital-element])[data-agy-crt="on"] {
+  --orb-stroke: #856cc7;
+  --orb-border-l4: #7b63bd;
+  --orb-purple: #c59fff;
+  --orb-purple-bright: #e0c8ff;
+  --orb-neon-gold: #ffca70;
+  --orb-neon-gold-bright: #ffe3a8;
+  --orb-cyan: #7ef0f5;
+  --orb-magenta: #ff85c2;
+  --orb-success: #94ebb8;
+  --orb-corner-a: #cfaeff;
+  --orb-corner-b: #ffd480;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="argon"][data-agy-crt="on"],
+body[data-agy-orbital][data-orbital-element="argon"][data-agy-crt="on"] {
+  --orb-stroke: #6884d1;
+  --orb-border-l4: #607bc4;
+  --orb-corner-a: #8fabff;
+  --orb-corner-b: #82f4f7;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="hydrogen"][data-agy-crt="on"],
+body[data-agy-orbital][data-orbital-element="hydrogen"][data-agy-crt="on"] {
+  --orb-stroke: #79a7d4;
+  --orb-border-l4: #6f9bc7;
+  --orb-corner-a: #edf7ff;
+  --orb-corner-b: #94f0ff;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="carbon"][data-agy-crt="on"],
+body[data-agy-orbital][data-orbital-element="carbon"][data-agy-crt="on"] {
+  --orb-stroke: #ad8253;
+  --orb-border-l4: #9e764a;
+  --orb-corner-a: #ffd07a;
+  --orb-corner-b: #ff9c73;
+}
+
+/* --- FULL ACCESS Alert Palette (Wave 14: Full-height Right Workspace Canvas + Composer + StatusBar; Left Sidebar stays calm Orbital) --- */
+html[data-agy-theme="orbital"][data-orb-access="full"] main:not([data-agy-has-hole="1"]),
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="sidebar-split"] > div:last-child,
+html[data-agy-theme="orbital"][data-orb-access="full"] .agy-sheet,
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="aux-pane-split"],
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="overview-panel-host"],
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="conversation-view"],
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-frame-overlay .orb-frame-right,
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-hero-stage,
+html[data-agy-theme="orbital"][data-orb-access="full"] .surface-composer,
+html[data-agy-theme="orbital"][data-orb-access="full"] .surface-composer-card,
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar {
+  --orb-bg-base: #12080c;
+  --orb-bg-stage: #1a0c12;
+  --orb-bg-popup: #1c0b10;
+  --orb-bg-layer-1: #1e0e14;
+  --orb-bg-layer-2: #29121a;
+  --orb-bg-layer-3: #361720;
+  --orb-bg-input: #1b0c12;
+  --orb-bg-bubble: #2a131a;
+  --orb-purple: #e7c384;
+  --orb-purple-bright: #ffe0a4;
+  --orb-purple-dim: #9e7e4d;
+  --orb-neon-gold: #ff5b52;
+  --orb-neon-gold-bright: #ff8a80;
+  --orb-cyan: #e7c384;
+  --orb-magenta: #ff3b30;
+  --orb-stroke: #ff3b30;
+  --orb-border-l1: #3a191e;
+  --orb-border-l2: #5c2729;
+  --orb-border-l3: #8c3b36;
+  --orb-border-l4: #ff3b30;
+  --orb-corner-a: #ff3b30;
+  --orb-corner-b: #e7c384;
+  --orb-grid-a: rgba(255, 59, 48, 0.085);
+  --orb-grid-b: rgba(231, 195, 132, 0.065);
+  --orb-selection-bg: rgba(229, 72, 77, 0.30);
+  --orb-purple-soft: rgba(231, 195, 132, 0.14);
+  --orb-purple-ring: rgba(255, 59, 48, 0.48);
+  --orb-gold-soft: rgba(255, 59, 48, 0.16);
+  --gs-bg: var(--orb-bg-base);
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: var(--orb-purple);
+  --gs-accent-strong: var(--orb-neon-gold);
+  --gs-ambient:
+    radial-gradient(circle at 86% 10%, rgba(255, 59, 48, 0.08) 0%, transparent 46%),
+    radial-gradient(circle at 12% 90%, rgba(231, 195, 132, 0.055) 0%, transparent 44%);
+  --background: var(--orb-bg-base) !important;
+  --bg-canvas: var(--orb-bg-base) !important;
+  --color-background: var(--orb-bg-base) !important;
+  --shell-canvas: var(--orb-bg-base) !important;
+  --border: var(--orb-border-l2) !important;
+  --color-border: var(--orb-border-l2) !important;
+  --primary: var(--orb-purple) !important;
+}
+
+/* Wave 21 P0 #5: Keep FULL ACCESS crimson strictly on outer chrome/composer/statusbar — never dye reading prose, cards, or user image thumbnails red */
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="autoscroll-viewport"],
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="user-input-step"],
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="agent-response"],
+html[data-agy-theme="orbital"][data-orb-access="full"] .markdown-body {
+  --border: rgba(255, 255, 255, 0.10) !important;
+  --color-border: rgba(255, 255, 255, 0.10) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar {
+  --orb-bg-sidebar: #160a0f;
+  --orb-sb-ink-bright: #ffe0a4;
+  --orb-sb-ink-mid: #e7c384;
+}
+
+/* --- Base Canvas & Browser-Hole Safeguard (Antigravity 2.36.0 WCV Hole) --- */
+html[data-agy-theme="orbital"],
+body[data-agy-orbital] {
+  color-scheme: dark;
+  color: var(--orb-text-primary);
+  font-family: var(--orb-font-mono);
+  scrollbar-color: var(--orb-border-l3) var(--orb-bg-base);
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]):not([data-agy-scope="minimal"]),
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]):not([data-agy-scope="minimal"]) body,
+html:not([data-agy-browser-hole="1"]):not([data-agy-scope="minimal"]) body[data-agy-orbital] {
+  background-color: var(--orb-bg-base) !important;
+}
+
+/* Keep html/body transparent when native browser WebContentsView hole is active */
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"],
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"] body,
+html[data-agy-theme="orbital"] [data-browser-hole]:not([data-browser-hole="false"]) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-agy-theme="orbital"] ::selection,
+body[data-agy-orbital] ::selection {
+  background: var(--orb-selection-bg) !important;
+  color: var(--orb-text-primary) !important;
+}
+
+/* --- Accessibility Safeguards --- */
+@media (prefers-contrast: more) {
+  html[data-agy-theme="orbital"],
+  body[data-agy-orbital] {
+    --orb-stroke: #8d86b0;
+    --orb-crt-chrome-glow: none;
+    --orb-crt-box-glow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-agy-theme="orbital"] *,
+  html[data-agy-theme="orbital"] *::before,
+  html[data-agy-theme="orbital"] *::after,
+  body[data-agy-orbital] *,
+  body[data-agy-orbital] *::before,
+  body[data-agy-orbital] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+}

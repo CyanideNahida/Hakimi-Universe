@@ -1,0 +1,210 @@
+/* ============================================================================
+ * Orbital Terminal (antigravity-orbital-terminal / agy--orbital) — Wave 17
+ * Standalone Plugin Bridge & Standby-Mode Sidebar/Settings CSS
+ *
+ * 1. Bridges --gs-* variables when html[data-orb-active="1"] so any coexisting
+ *    antigravity-community-kit off-mode rules render exact Orbital surfaces & 0px corners.
+ * 2. Keeps #agy-orbital-sidebar-entry ("Hakimi Orbit") and #agy-orbital-settings-view
+ *    cleanly styled & accessible even when the master switch is OFF (standby mode).
+ * ============================================================================ */
+
+@layer orbital.standalone {
+html[data-orb-active="1"],
+html[data-orb-active="1"][data-agy-dark="1"],
+html[data-orb-active="1"].dark,
+html[data-orb-active="1"][data-theme="dark"],
+html[data-orb-active="1"] body.theme-dark {
+  --gs-bg: var(--orb-bg-base);
+  --gs-bg-2: var(--orb-bg-layer-1);
+  --gs-side: var(--orb-bg-sidebar);
+  --gs-side-elev: var(--orb-bg-sidebar);
+  --gs-side-hover: var(--orb-bg-layer-1);
+  --gs-side-border: var(--orb-stroke);
+  --gs-side-sep: var(--orb-border-l2);
+  --gs-row-selected: var(--orb-bg-layer-2);
+  --gs-row-selected-border: var(--orb-border-l3);
+  --gs-ink: var(--orb-text-primary);
+  --gs-ink-2: var(--orb-text-secondary);
+  --gs-ink-3: var(--orb-text-tertiary);
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: var(--orb-purple);
+  --gs-accent-hover: var(--orb-purple-bright);
+  --gs-accent-strong: var(--orb-neon-gold);
+  --gs-accent-soft: var(--orb-purple-soft);
+  --gs-accent-ring: var(--orb-purple-ring);
+  --gs-edge-soft: linear-gradient(var(--orb-border-l2), var(--orb-border-l2));
+  --gs-edge-focus: linear-gradient(var(--orb-border-l3), var(--orb-border-l3));
+  --gs-radius: 0px;
+  --gs-edge-w: 1px;
+  --gs-pop-bg: var(--orb-bg-popup);
+}
+
+html[data-orb-active="1"][data-orb-access="full"] .surface-composer,
+html[data-orb-active="1"][data-orb-access="full"] .surface-composer-card {
+  --gs-side-elev: var(--orb-bg-input);
+  --gs-edge-soft: linear-gradient(#8c3b36, #8c3b36);
+  --gs-edge-focus: linear-gradient(#e5484d, #e5484d);
+  --gs-radius: 0px;
+  --gs-edge-w: 1px;
+}
+
+/* Bridge unscoped user-origin community-kit theme.css variables on sidebar & composer controls */
+html[data-orb-active="1"] a[data-testid="new-conversation-button"] {
+  --gs-side-elev: var(--orb-bg-layer-2);
+  --gs-edge-soft: linear-gradient(var(--orb-border-l3), var(--orb-border-l3));
+  --gs-edge-focus: linear-gradient(var(--orb-corner-a), var(--orb-corner-a));
+  --gs-accent: var(--orb-text-primary);
+  --gs-radius: 0px;
+  --gs-edge-w: 1px;
+}
+
+html[data-orb-active="1"] a[data-testid="new-conversation-button"]:hover {
+  --gs-side-elev: var(--orb-bg-layer-3);
+  --gs-accent: var(--orb-purple-bright);
+}
+
+html[data-orb-active="1"] a[data-testid="new-conversation-button"]::after {
+  content: '' !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 2px !important;
+  background: var(--orb-corner-a) !important;
+  pointer-events: none !important;
+  transition: background-color 0.18s ease !important;
+}
+
+html[data-orb-active="1"] a[data-testid="new-conversation-button"]:hover::after {
+  background: var(--orb-corner-b) !important;
+}
+
+html[data-orb-active="1"] div[data-testid="conversation-row-sidebar"] {
+  --gs-side-elev: var(--orb-bg-layer-1);
+  --gs-accent-strong: var(--orb-purple-bright);
+}
+
+html[data-orb-active="1"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [class*="group/section-header"] {
+  --gs-side-sep: transparent;
+}
+
+/* Standby mode (Standalone plugin active, master skin switch OFF):
+ * Keep only Hakimi Orbit sidebar entry + spacer + settings view visible with clean adaptive styling */
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-orb-entry-spacer="1"],
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) [data-orb-entry-spacer="1"] {
+  margin-top: var(--orb-sidebar-entry-gap, 41px) !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-orb-entry-spacer="1"] + div {
+  padding-top: var(--orb-projects-pad-top, 0px) !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-orb-entry-spacer="1"] + div > div {
+  margin-top: var(--orb-projects-pull, 0px) !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"]) > [data-testid="section-header"] {
+  margin-top: var(--orb-subsec-pull, 0px) !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"],
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"] ~ [data-index] {
+  margin-top: -11px !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[data-testid="conversation-list-sidebar"] [data-index][data-sidebar-section-id="pinned"] {
+  padding-left: 20px !important;
+  padding-right: 0 !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-orb-entry-spacer="1"] + div [class*="group/section-header"] {
+  margin-top: 0 !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  border-top: 0 !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]):not([data-agy-browser-hole="1"]) #agy-orbital-sidebar-entry:not([data-hidden="1"]) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: var(--orb-se-gap, 8px) !important;
+  position: fixed !important;
+  z-index: 80 !important;
+  box-sizing: border-box !important;
+  height: var(--orb-se-height, 32px) !important;
+  margin: 0 !important;
+  padding: 4px var(--orb-se-pad-right, 10px) 4px var(--orb-se-pad-left, 10px) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: var(--orb-se-radius, 9px) !important;
+  box-shadow: none !important;
+  color: var(--sidebar-foreground, var(--foreground, #cdd6f4)) !important;
+  font-family: var(--orb-se-font-family, var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif)) !important;
+  font-size: var(--orb-se-font-size, 14px) !important;
+  font-weight: var(--orb-se-font-weight, 400) !important;
+  line-height: var(--orb-se-line-height, 20px) !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  user-select: none !important;
+  -webkit-app-region: no-drag !important;
+  transition: background-color 150ms ease, color 150ms ease !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]):not([data-agy-browser-hole="1"]) #agy-orbital-sidebar-entry:not([data-hidden="1"]):hover {
+  background: rgba(128, 128, 160, 0.14) !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]):not([data-agy-browser-hole="1"]) #agy-orbital-sidebar-entry[data-active="1"]:not([data-hidden="1"]) {
+  background: rgba(176, 132, 255, 0.16) !important;
+  font-weight: 500 !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-sidebar-entry .orb-se-icon {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 16px !important;
+  display: block !important;
+  color: inherit !important;
+  opacity: 0.85 !important;
+  pointer-events: none !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-sidebar-entry .orb-se-label {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  pointer-events: none !important;
+}
+
+/* Self-contained tokens on #agy-orbital-settings-view so the settings panel looks crisp even in standby mode */
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-settings-view {
+  --orb-bg-base: #090816;
+  --orb-bg-sidebar: #0e0b1f;
+  --orb-bg-layer-1: #15122b;
+  --orb-bg-layer-2: #1d1839;
+  --orb-bg-layer-3: #26204a;
+  --orb-stroke: #5b4991;
+  --orb-border-l1: #1f193b;
+  --orb-border-l2: #2e2454;
+  --orb-border-l3: #433575;
+  --orb-purple: #b084ff;
+  --orb-purple-bright: #cfaeff;
+  --orb-neon-gold: #ffba52;
+  --orb-cyan: #5ce1e6;
+  --orb-success: #73d5a0;
+  --orb-corner-a: #b084ff;
+  --orb-corner-b: #ffba52;
+  --orb-text-primary: #f0eeff;
+  --orb-text-secondary: #c2bddf;
+  --orb-text-tertiary: #958eba;
+  --orb-font-mono: Consolas, Menlo, "SFMono-Regular", "Microsoft YaHei", "PingFang SC", monospace;
+}
+}

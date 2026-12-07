@@ -1,0 +1,13 @@
+{
+  "command": "node",
+  "args": [
+    "main.mjs"
+  ],
+  "env": {
+    "NODE_USE_ENV_PROXY": "0"
+  },
+  "restart_policy": "always",
+  "display_name": "Hakimi Universe Daemon",
+  "description": "Zero-ASAR unified CDP injector, telemetry, and local file action daemon for Hakimi Universe.",
+  "has_web_ui": false
+}

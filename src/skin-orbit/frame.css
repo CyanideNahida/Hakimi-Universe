@@ -1,0 +1,1927 @@
+/* ============================================================================
+ * Orbital Terminal (antigravity-orbital-terminal / agy--orbital)
+ * L2 Heterochromia Neon TUI Skeleton — Antigravity 2.36.0 Desktop Hub
+ *
+ * Scope Guardrail   : Strictly scoped to html[data-agy-theme="orbital"] so all
+ *                     other 6 themes (incl. nebula) have 0 effect & 0 residue.
+ * Browser-Hole Guard: Never paint html/body/main[data-agy-has-hole="1"] when
+ *                     html[data-agy-browser-hole="1"] is active.
+ * Coexistence Guard : No transform/filter/contain:paint on sidebar; preserve
+ *                     #gemini-neko-pet-root (bottom-right), #gemini-neko-stats-bar,
+ *                     and #ag-context-meter (top-right 0..320px).
+ * ============================================================================ */
+
+@layer orbital.frame {
+/* ==================== 1. BASE CHROME & SCROLLBARS ==================== */
+
+html[data-agy-theme="orbital"] [data-testid="title-menu-bar"] {
+  position: relative;
+  z-index: 30 !important;
+  overflow: visible !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  border-bottom: 1px solid var(--orb-border-l2) !important;
+  font-family: var(--orb-font-mono);
+}
+
+/* Wave 11 + Wave 21 P0 #6: Dissolve stacking-context trap via JS-tagged data-orb-ctx-guard / data-orb-ctx-titlebar (zero :has() invalidation) */
+html[data-agy-theme="orbital"] [data-orb-ctx-guard="1"] {
+  z-index: auto !important;
+  isolation: auto !important;
+}
+html[data-agy-theme="orbital"] [data-orb-ctx-titlebar="1"] {
+  z-index: 950000 !important;
+  overflow: visible !important;
+}
+html[data-agy-theme="orbital"] #ag-context-meter {
+  z-index: 950000 !important;
+  pointer-events: auto;
+}
+html[data-agy-theme="orbital"] #ag-context-meter-radial-host,
+html[data-agy-theme="orbital"] #ag-context-meter-modal-host {
+  pointer-events: auto;
+}
+
+html[data-agy-theme="orbital"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+html[data-agy-theme="orbital"] ::-webkit-scrollbar-track {
+  background: var(--orb-bg-base);
+}
+html[data-agy-theme="orbital"] ::-webkit-scrollbar-thumb {
+  background: var(--orb-border-l3);
+  border-radius: 0 !important;
+  border: 2px solid var(--orb-bg-base);
+  background-clip: content-box;
+}
+html[data-agy-theme="orbital"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--orb-purple-dim);
+  background-clip: content-box;
+}
+/* Wave 23 P0 #1: Keep conversation scrollbars calm/neutral under FULL ACCESS (never ochre-yellow #9e7e4d on hover) */
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="conversation-view"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  background-clip: content-box;
+}
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="conversation-view"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+  background-clip: content-box;
+}
+
+/* ==================== 2. THREE-ZONE TUI SKELETON & GUTTER CHANNELS (WAVE 4) ==================== */
+/* Outer dual-box 1px borders, corner brackets & / orb.nav + / orb.core badges are rendered
+ * by body-mounted #agy-orbital-frame-overlay (z-index: 2, pointer-events: none) so the right
+ * pane always renders a crisp independent box and never occludes native menus or #ag-context-meter. */
+
+/* Sidebar container: NO transform / filter / contain:paint (prevents dropdown clipping)
+ * Wave 6: Row-2 A-icon toolbar stays in its native top band ABOVE the left frame (lTop = topToolbarBottom + 6).
+ * Do NOT force large padding-top on sidebar; Brand Card space is reserved cleanly on new-conversation-button. */
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar,
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"] {
+  position: relative;
+  box-sizing: border-box;
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  background-image: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding-bottom: 34px !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar::before,
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar::after,
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"]::before,
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"]::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] .bg-sidebar {
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] [class*="group/section-header"] {
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  border-top: 1px solid var(--orb-border-l2) !important;
+  margin-top: 8px !important;
+  padding-top: 10px !important;
+}
+
+/* Wave 15 P0 Fix: Inside TanStack Virtualizer ([data-testid="conversation-list-sidebar"]), keep sticky Projects header
+ * opaque (even under data-agy-scope="minimal") and strip injected margin-top/padding-top so virtualized rows
+ * (Projects header -> Gemini folder -> first conversation row) maintain exact native geometry with ZERO overlap. */
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index="0"] {
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  background-image: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-testid="conversation-list-sidebar"] [class*="group/section-header"] {
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  background-image: none !important;
+  margin-top: 0 !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  border-top: 0 !important;
+}
+
+/* Wave 15 P0 Fix: Eliminate Blink NativeThemeDarkAura gray ButtonFace fill (rgb(107,107,107)) on sidebar project-header ("Gemini") & list buttons.
+ * Specificity (0,5,3) strictly beats upstream minimal-scope `.bg-sidebar { background: revert !important }` (0,3,2 / 0,4,2). */
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] button[data-testid="project-header"],
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-testid="conversation-list-sidebar"] button {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--orb-text-secondary) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] button[data-testid="project-header"]:hover,
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-testid="conversation-list-sidebar"] button:hover {
+  background: var(--orb-bg-layer-1) !important;
+  background-color: var(--orb-bg-layer-1) !important;
+  color: var(--orb-text-primary) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar > div:last-child {
+  border-top: 1px solid var(--orb-border-l2) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar .text-xs,
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar h2,
+html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar span.text-xs {
+  color: var(--orb-text-tertiary) !important;
+  font-family: var(--orb-font-mono);
+  font-weight: 600 !important;
+  font-size: 11px !important;
+  letter-spacing: 0.06em !important;
+}
+
+/* Main workspace surface: paint unified full-height right-pane canvas (spanning Hero + Composer seamlessly, ZERO horizontal seam)
+ * ONLY when NOT hosting a WebContentsView browser hole */
+html[data-agy-theme="orbital"] main:not([data-agy-has-hole="1"]) {
+  position: relative;
+  box-sizing: border-box;
+  background-color: var(--orb-bg-base) !important;
+  background-image: var(--gs-ambient) !important;
+  background-repeat: no-repeat !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding-top: 24px !important;
+  padding-bottom: 28px !important;
+  box-shadow: none !important;
+  transition: background-color 650ms ease !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) [data-testid="sidebar-split"] > div:last-child {
+  background-color: var(--orb-bg-base) !important;
+  background-image: var(--gs-ambient) !important;
+  background-repeat: no-repeat !important;
+  transition: background-color 650ms ease !important;
+}
+
+/* Keep inner right-pane wrappers & conversation-view bottom gradient transparent so the full-height unified canvas
+ * (including FULL ACCESS crimson ambient) flows seamlessly from top to bottom with ZERO horizontal color seam. */
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] .agy-sheet,
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] .agy-sheet [data-testid="aux-pane-split"] > div > div.browser-hole-opaque > div.browser-hole-opaque > div.flex-1.min-h-0.flex.flex-col,
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] [data-testid="conversation-view"],
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] [data-testid="conversation-view"] > div:last-child,
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] [data-testid="conversation-view"] div.pointer-events-none.absolute.bottom-0.z-10:not(.agy-hover-actions),
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] [data-testid="conversation-view"] div.pointer-events-none[style*="linear-gradient"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Wave 16 P0 #1 Fix: Establish a clean top clipping boundary on [data-testid="conversation-view"] so
+ * [data-testid="autoscroll-viewport"] starts >= 6px below .orb-frame-right's `/ orbital.core` label bottom.
+ * Scrolling messages clip cleanly inside the frame instead of sliding behind the red top border line. */
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] [data-testid="conversation-view"] {
+  padding-top: var(--orb-conv-top-inset, 28px) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) body[data-agy-orbital] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] {
+  scroll-padding-top: 8px !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] main:not([data-agy-has-hole="1"]) {
+  padding-bottom: 8px !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-neko-stats="1"] main:not([data-agy-has-hole="1"]) {
+  padding-bottom: 0 !important;
+}
+
+html[data-agy-theme="orbital"] main::before,
+html[data-agy-theme="orbital"] main::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) div.bg-background:not([role="dialog"]) {
+  background-color: transparent !important;
+}
+
+/* Native browser WebContentsView hole safeguard (fatal red line) */
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"],
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"] body,
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"] [data-testid="sidebar-split"] > div:last-child,
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"] .agy-sheet,
+html[data-agy-theme="orbital"] [data-browser-hole]:not([data-browser-hole="false"]),
+html[data-agy-theme="orbital"] main[data-agy-has-hole="1"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* ==================== 3. BODY-MOUNTED DUAL-BOX FRAME OVERLAY & STATUS BAR ==================== */
+
+#agy-orbital-frame-overlay,
+#agy-orbital-statusbar,
+#agy-orbital-settings-fab,
+#agy-orbital-sidebar-entry {
+  display: none;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay {
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 65 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  contain: strict !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-box {
+  position: fixed !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--orb-stroke) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: 0 0 0 3px var(--orb-bg-gutter) !important;
+  pointer-events: none !important;
+  transition:
+    border-color 650ms ease,
+    box-shadow 650ms ease,
+    --orb-corner-a 650ms ease,
+    --orb-corner-b 650ms ease !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-box[data-hidden="1"] {
+  display: none !important;
+}
+
+/* 8-segment 12px x 2px diagonal heterochromia corner brackets on both independent frames */
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-box::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--orb-corner-a, #b084ff), var(--orb-corner-a, #b084ff)) 0 0 / 12px 2px no-repeat,
+    linear-gradient(var(--orb-corner-a, #b084ff), var(--orb-corner-a, #b084ff)) 0 0 / 2px 12px no-repeat,
+    linear-gradient(var(--orb-corner-b, #ffba52), var(--orb-corner-b, #ffba52)) 100% 0 / 12px 2px no-repeat,
+    linear-gradient(var(--orb-corner-b, #ffba52), var(--orb-corner-b, #ffba52)) 100% 0 / 2px 12px no-repeat,
+    linear-gradient(var(--orb-corner-b, #ffba52), var(--orb-corner-b, #ffba52)) 0 100% / 12px 2px no-repeat,
+    linear-gradient(var(--orb-corner-b, #ffba52), var(--orb-corner-b, #ffba52)) 0 100% / 2px 12px no-repeat,
+    linear-gradient(var(--orb-corner-a, #b084ff), var(--orb-corner-a, #b084ff)) 100% 100% / 12px 2px no-repeat,
+    linear-gradient(var(--orb-corner-a, #b084ff), var(--orb-corner-a, #b084ff)) 100% 100% / 2px 12px no-repeat;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-label {
+  position: absolute !important;
+  left: 12px !important;
+  top: -8px !important;
+  padding: 0 7px !important;
+  font: 600 11.5px/16px var(--orb-font-mono) !important;
+  letter-spacing: 0.08em !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  pointer-events: none !important;
+  transition:
+    color 650ms ease,
+    background-color 650ms ease,
+    text-shadow 650ms ease !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-left .orb-frame-label {
+  color: var(--orb-corner-b) !important;
+  background: var(--orb-bg-sidebar) !important;
+  max-width: calc(100% - 28px) !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  color: var(--orb-purple-bright) !important;
+  background: var(--orb-bg-base) !important;
+  max-width: calc(100% - 340px) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  color: #ff6b6f !important;
+  background: #12080c !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label[data-orb-label-tone="alert"],
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label[data-orb-label-tone="alert"] {
+  color: #ff5b52 !important;
+}
+
+/* Hide right frame box cleanly when native browser hole occupies main */
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"] #agy-orbital-frame-overlay .orb-frame-right {
+  display: none !important;
+}
+
+/* Full-width Bottom TUI Status Bar (22px height, z: 80; Wave 22: 152px right clearance for 130px QuotaBuddy mascot, 176px when #gemini-neko-pet-root present) */
+html[data-agy-theme="orbital"] #agy-orbital-statusbar {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  position: fixed !important;
+  left: 8px !important;
+  right: 8px !important;
+  bottom: 4px !important;
+  height: 22px !important;
+  z-index: 80 !important;
+  box-sizing: border-box !important;
+  padding: 0 152px 0 12px !important;
+  background: var(--orb-bg-sidebar) !important;
+  border: 1px solid var(--orb-stroke) !important;
+  border-radius: 0 !important;
+  box-shadow: 0 0 0 2px var(--orb-bg-gutter);
+  font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-variant-numeric: tabular-nums;
+  color: var(--orb-sb-ink-bright, var(--orb-purple-bright)) !important;
+  letter-spacing: 0.06em;
+  user-select: none;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  transition:
+    border-color 650ms ease,
+    background-color 650ms ease,
+    color 650ms ease,
+    box-shadow 650ms ease !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-neko-pet="1"] #agy-orbital-statusbar {
+  padding-right: 176px !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-hidden="1"],
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-statusbar {
+  display: none !important;
+}
+
+/* Micro settings entry pill shown ONLY when bottom statusbar is hidden (bottom-left, clear of neko pet & top-right meter) */
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-settings-fab:not([data-hidden="1"]) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  position: fixed !important;
+  left: 10px !important;
+  bottom: 6px !important;
+  z-index: 80 !important;
+  height: 20px !important;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  background: var(--orb-bg-sidebar) !important;
+  color: var(--orb-text-secondary) !important;
+  border: 1px solid var(--orb-stroke) !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 rgba(4, 3, 10, 0.85) !important;
+  font: 600 10px/1 var(--orb-font-mono) !important;
+  letter-spacing: 0.05em !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-settings-fab:hover {
+  background: var(--orb-bg-layer-2) !important;
+  border-color: var(--orb-corner-a) !important;
+  color: var(--orb-text-primary) !important;
+}
+
+/* Wave 14/15 P0 Fix: Higher specificity (0,5,2) guarantees --orb-sidebar-entry-gap beats group/section-header margin-top: 8px !important (0,4,2) */
+html[data-agy-theme="orbital"] div[role="navigation"] [class*="group/section-header"][data-orb-entry-spacer="1"],
+html[data-agy-theme="orbital"] div[role="navigation"] [data-orb-entry-spacer="1"],
+html[data-agy-theme="orbital"] [data-orb-entry-spacer="1"] {
+  margin-top: var(--orb-sidebar-entry-gap, 54px) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] [data-orb-entry-spacer="1"].h-px {
+  background-color: var(--orb-border-l2) !important;
+}
+
+/* Wave 23 P0 #3: Compact divider -> Projects real-text gap to 8-12px (12-18px from Hakimi Orbit bottom) in ONLINE */
+html[data-agy-theme="orbital"] div[role="navigation"] [data-orb-entry-spacer="1"] + div {
+  padding-top: var(--orb-projects-pad-top, 0px) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] [data-orb-entry-spacer="1"] + div > div {
+  margin-top: var(--orb-projects-pull, 0px) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"]) > [data-testid="section-header"] {
+  margin-top: var(--orb-subsec-pull, 0px) !important;
+}
+
+/* Compact the host virtualizer's 14px blank spacer between Pinned and Projects without detaching Projects from Gemini */
+html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"],
+html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"] ~ [data-index] {
+  margin-top: -11px !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-orb-entry-spacer="1"] + div [class*="group/section-header"] {
+  margin-top: 0 !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  border-top: 0 !important;
+}
+
+html[data-agy-theme="orbital"][data-agy-browser-hole="1"] #agy-orbital-sidebar-entry {
+  display: none !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) #agy-orbital-sidebar-entry:not([data-hidden="1"]) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: var(--orb-se-gap, 8px) !important;
+  position: fixed !important;
+  z-index: 80 !important;
+  box-sizing: border-box !important;
+  height: var(--orb-se-height, 32px) !important;
+  margin: 0 !important;
+  padding: 4px var(--orb-se-pad-right, 10px) 4px var(--orb-se-pad-left, 10px) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  color: var(--orb-text-secondary) !important;
+  font-family: var(--orb-se-font-family, var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif)) !important;
+  font-size: var(--orb-se-font-size, 13.5px) !important;
+  font-weight: 400 !important;
+  line-height: 20px !important;
+  letter-spacing: 0 !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  user-select: none !important;
+  -webkit-app-region: no-drag !important;
+  transition: background-color 150ms ease, color 150ms ease !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) #agy-orbital-sidebar-entry:not([data-hidden="1"]):hover {
+  background: var(--gs-side-hover, rgba(176, 132, 255, 0.11)) !important;
+  background-color: var(--gs-side-hover, rgba(176, 132, 255, 0.11)) !important;
+  color: var(--orb-text-primary) !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) #agy-orbital-sidebar-entry[data-active="1"]:not([data-hidden="1"]) {
+  background: var(--orb-bg-layer-2) !important;
+  background-color: var(--orb-bg-layer-2) !important;
+  color: var(--orb-text-primary) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-sidebar-entry .orb-se-icon {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 16px !important;
+  display: block !important;
+  color: inherit !important;
+  opacity: 0.88 !important;
+  pointer-events: none !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-sidebar-entry[data-active="1"] .orb-se-icon,
+html[data-agy-theme="orbital"] #agy-orbital-sidebar-entry:hover .orb-se-icon {
+  opacity: 1 !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-sidebar-entry .orb-se-label {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  pointer-events: none !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-perm {
+  display: inline-flex;
+  align-items: center;
+  font: 600 9.5px/1 var(--orb-font-mono);
+  letter-spacing: 0.06em;
+  color: var(--orb-sb-ink-mid, var(--orb-purple));
+  padding: 0 2px;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar .orb-sb-perm {
+  color: #e7c384 !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="settings"] {
+  border-color: transparent !important;
+  color: var(--orb-purple-bright) !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="settings"]:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: transparent !important;
+  color: var(--orb-corner-b) !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--orb-sb-ink-bright, var(--orb-purple-bright));
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-cmd {
+  display: inline-flex;
+  align-items: center;
+  font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em !important;
+  color: var(--orb-sb-ink-bright, var(--orb-purple-bright));
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-cursor {
+  display: none;
+  margin-left: 4px;
+  color: var(--orb-cyan);
+  font-family: var(--orb-font-mono);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="streaming"] .orb-sb-cursor {
+  display: inline-block;
+  animation: orb-sb-caret-blink 1.2s steps(1, end) infinite;
+}
+
+@keyframes orb-sb-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="reasoning"] .orb-sb-cmd,
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="working"] .orb-sb-cmd,
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="streaming"] .orb-sb-cmd {
+  color: var(--orb-cyan);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="blocked"] .orb-sb-cmd {
+  color: var(--orb-neon-gold);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="signal_lost"] .orb-sb-cmd {
+  color: var(--orb-magenta);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--orb-sb-ink-mid, var(--orb-purple));
+  letter-spacing: 0.06em !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-metric {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0.06em !important;
+  text-align: center;
+  white-space: nowrap;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-turn {
+  min-width: 60px !important;
+  color: var(--orb-sb-ink-mid, var(--orb-purple));
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
+  gap: 7px;
+  min-width: 112px !important;
+  color: var(--orb-sb-ink-bright, var(--orb-purple-bright));
+}
+
+@media (max-width: 1120px) {
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-date {
+    display: none !important;
+  }
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
+    gap: 0;
+    min-width: 58px !important;
+  }
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sep {
+  width: 1px;
+  height: 11px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0 2px;
+  flex: 0 0 auto;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orb-success);
+  font: 600 9.5px/1 var(--orb-font-mono) !important;
+  letter-spacing: 0.06em !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-led {
+  width: 5px;
+  height: 5px;
+  display: inline-block;
+  background: var(--orb-success);
+  box-shadow: 0 0 7px rgba(115, 213, 160, 0.45);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--orb-success) 45%, transparent);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="serious"] .orb-sb-state {
+  color: var(--orb-cyan);
+}
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="serious"] .orb-sb-led {
+  background: var(--orb-cyan);
+  box-shadow: 0 0 6px var(--orb-cyan);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="cheerful"] .orb-sb-state,
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="happy"] .orb-sb-state {
+  color: var(--orb-neon-gold);
+}
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="cheerful"] .orb-sb-led,
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="happy"] .orb-sb-led {
+  background: var(--orb-neon-gold);
+  box-shadow: 0 0 6px var(--orb-neon-gold);
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="confused"] .orb-sb-state,
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="angry"] .orb-sb-state {
+  color: var(--orb-magenta);
+}
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="confused"] .orb-sb-led,
+html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-mood="angry"] .orb-sb-led {
+  background: var(--orb-magenta);
+  box-shadow: 0 0 6px var(--orb-magenta);
+}
+
+/* Wave 13 P0 Fix: appearance:none !important prevents Blink user-origin ButtonFace gray box; transparent flat bar button */
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-btn {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  box-sizing: border-box !important;
+  height: 16px !important;
+  padding: 0 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  color: var(--orb-text-secondary) !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  font: 600 9.5px/1 var(--orb-font-mono) !important;
+  letter-spacing: 0.06em !important;
+  cursor: pointer !important;
+  -webkit-app-region: no-drag !important;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-btn:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: transparent !important;
+  color: var(--orb-text-primary) !important;
+}
+
+html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-btn[data-active="1"] {
+  background: var(--orb-purple-soft) !important;
+  background-color: var(--orb-purple-soft) !important;
+  border-color: transparent !important;
+  color: var(--orb-corner-b) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="access"] {
+  background: rgba(255, 59, 48, 0.16) !important;
+  border-color: #ff3b30 !important;
+  color: #e7c384 !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar .orb-sb-state {
+  color: #ff5b52 !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar .orb-sb-led {
+  background: #ff3b30 !important;
+  box-shadow: 0 0 8px rgba(255, 59, 48, 0.65) !important;
+}
+
+/* CRT Phosphor Bloom for dual-frame boxes, 4-corner brackets, header labels & status bar (glow painted above gutter) */
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-box {
+  border-color: var(--orb-corner-a) !important;
+  box-shadow: var(--orb-crt-box-glow), 0 0 0 3px var(--orb-bg-gutter) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-box::after {
+  filter: var(--orb-crt-bracket-glow) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-label {
+  text-shadow: var(--orb-crt-chrome-glow) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar {
+  border-color: var(--orb-corner-a) !important;
+  box-shadow: var(--orb-crt-box-glow), 0 0 0 2px var(--orb-bg-gutter) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-cmd,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-metric,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-state,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-perm,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="settings"] {
+  text-shadow:
+    0 0 1px currentColor,
+    0 0 6px color-mix(in srgb, currentColor 58%, transparent),
+    0 0 12px color-mix(in srgb, var(--orb-corner-a) 30%, transparent) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-led {
+  box-shadow:
+    0 0 5px currentColor,
+    0 0 11px currentColor !important;
+}
+
+/* FULL ACCESS CRT phosphor bloom (right frame + brackets + label + statusbar + composer; left frame stays calm Orbital) */
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right {
+  border-color: #ff4f45 !important;
+  box-shadow:
+    0 0 10px rgba(255, 59, 48, 0.58),
+    0 0 24px rgba(229, 72, 77, 0.30),
+    inset 0 0 14px rgba(255, 59, 48, 0.26),
+    inset 0 0 3px rgba(231, 195, 132, 0.45),
+    0 0 0 3px var(--orb-bg-gutter) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right::after {
+  filter:
+    drop-shadow(0 0 3px rgba(255, 59, 48, 0.92))
+    drop-shadow(0 0 8px rgba(231, 195, 132, 0.65)) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  text-shadow:
+    0 0 2px currentColor,
+    0 0 8px rgba(255, 59, 48, 0.85),
+    0 0 18px rgba(231, 195, 132, 0.55) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar {
+  border-color: #ff4f45 !important;
+  box-shadow:
+    0 0 10px rgba(255, 59, 48, 0.52),
+    0 0 22px rgba(229, 72, 77, 0.26),
+    inset 0 0 10px rgba(255, 59, 48, 0.22),
+    0 0 0 2px var(--orb-bg-gutter) !important;
+}
+
+/* Restrained STD-mode Waiting Border Semantics (choice = warm amber, approval = alert red; FULL ACCESS keeps crimson) */
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] #agy-orbital-frame-overlay .orb-frame-right {
+  --orb-corner-a: #e7c384;
+  --orb-corner-b: #ffba52;
+  border-color: rgba(231, 195, 132, 0.78) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  color: #ffe0a4 !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] .surface-composer-card,
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] [data-testid="agent-input-box"] .surface-composer-card,
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] .surface-composer[data-orb-no-card="1"] {
+  border-color: rgba(231, 195, 132, 0.72) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right {
+  border-color: #e7c384 !important;
+  box-shadow:
+    0 0 10px rgba(231, 195, 132, 0.44),
+    0 0 22px rgba(255, 186, 82, 0.22),
+    inset 0 0 12px rgba(231, 195, 132, 0.16),
+    0 0 0 3px var(--orb-bg-gutter) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right::after {
+  filter:
+    drop-shadow(0 0 3px rgba(231, 195, 132, 0.85))
+    drop-shadow(0 0 8px rgba(255, 186, 82, 0.50)) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  text-shadow:
+    0 0 2px currentColor,
+    0 0 8px rgba(231, 195, 132, 0.72),
+    0 0 16px rgba(255, 186, 82, 0.42) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="choice"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {
+  border-color: #e7c384 !important;
+  box-shadow:
+    0 0 10px rgba(231, 195, 132, 0.42),
+    0 0 20px rgba(255, 186, 82, 0.20),
+    inset 0 0 8px rgba(231, 195, 132, 0.16) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] #agy-orbital-frame-overlay .orb-frame-right {
+  --orb-corner-a: #ff3b30;
+  --orb-corner-b: #e7c384;
+  border-color: rgba(255, 79, 69, 0.84) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  color: #ff6b6f !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] .surface-composer-card,
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] [data-testid="agent-input-box"] .surface-composer-card,
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] .surface-composer[data-orb-no-card="1"] {
+  border-color: rgba(255, 79, 69, 0.78) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right {
+  border-color: #ff4f45 !important;
+  box-shadow:
+    0 0 10px rgba(255, 59, 48, 0.54),
+    0 0 22px rgba(229, 72, 77, 0.28),
+    inset 0 0 12px rgba(255, 59, 48, 0.22),
+    0 0 0 3px var(--orb-bg-gutter) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right::after {
+  filter:
+    drop-shadow(0 0 3px rgba(255, 59, 48, 0.90))
+    drop-shadow(0 0 8px rgba(231, 195, 132, 0.58)) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label {
+  text-shadow:
+    0 0 2px currentColor,
+    0 0 8px rgba(255, 59, 48, 0.80),
+    0 0 16px rgba(231, 195, 132, 0.48) !important;
+}
+
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+html[data-agy-theme="orbital"]:not([data-orb-access="full"])[data-orb-wait="approval"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {
+  border-color: #ff4f45 !important;
+  box-shadow:
+    0 0 11px rgba(255, 59, 48, 0.50),
+    0 0 22px rgba(231, 195, 132, 0.22),
+    inset 0 0 9px rgba(255, 59, 48, 0.20) !important;
+}
+
+/* ==================== 5. SIDEBAR INTERACTIONS & SELECTION ==================== */
+
+html[data-agy-theme="orbital"] a[data-testid="new-conversation-button"] {
+  position: relative !important;
+  margin-top: var(--orb-brand-gap, 0px) !important;
+  border-radius: 0 !important;
+  background: var(--orb-bg-layer-2) !important;
+  background-image: none !important;
+  border: 1px solid var(--orb-border-l3) !important;
+  box-shadow: inset 2px 0 0 var(--orb-corner-a) !important;
+  color: var(--orb-text-primary) !important;
+  font-family: var(--orb-font-mono);
+  font-weight: 600 !important;
+  letter-spacing: 0.05em;
+  height: 36px !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+html[data-agy-theme="orbital"] a[data-testid="new-conversation-button"]:hover {
+  background: var(--orb-bg-layer-3) !important;
+  background-image: none !important;
+  border-color: var(--orb-corner-a) !important;
+  color: var(--orb-purple-bright) !important;
+  box-shadow:
+    inset 2px 0 0 var(--orb-corner-b),
+    0 0 12px rgba(176, 132, 255, 0.16) !important;
+  box-shadow:
+    inset 2px 0 0 var(--orb-corner-b),
+    0 0 12px color-mix(in srgb, var(--orb-corner-a) 16%, transparent) !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] button.agy-button-custom,
+html[data-agy-theme="orbital"] div[role="navigation"] a.agy-button-custom:not([data-testid="new-conversation-button"]) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  border-radius: 0 !important;
+  color: var(--orb-text-secondary) !important;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] button.agy-button-custom:hover,
+html[data-agy-theme="orbital"] div[role="navigation"] a.agy-button-custom:not([data-testid="new-conversation-button"]):hover {
+  background: var(--orb-bg-layer-1) !important;
+  color: var(--orb-cyan) !important;
+  box-shadow: inset 2px 0 0 var(--orb-cyan) !important;
+}
+
+/* Wave 20 P0 #3: Align Powertools nav item to Antigravity 2.37 native 自动化/插件 vertical axis (pl:10px, gap:8px, 16px icon) */
+html[data-agy-theme="orbital"] div[role="navigation"] a[data-testid="agy-management-trigger"],
+html[data-agy-theme="orbital"] div[role="navigation"] button[data-testid="agy-management-trigger"] {
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  gap: 8px !important;
+}
+html[data-agy-theme="orbital"] div[role="navigation"] :is(a, button)[data-testid="agy-management-trigger"] svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 16px !important;
+}
+
+/* Wave 20 P0 #2 + Pinned Alignment: Uniform 4px left indent for both project rows (pl-5) and pinned rows */
+html[data-agy-theme="orbital"] div[data-testid="conversation-list-sidebar"] [data-index].pl-5,
+html[data-agy-theme="orbital"] div[data-testid="conversation-list-sidebar"] div.pl-5,
+html[data-agy-theme="orbital"] div[data-testid="conversation-list-sidebar"] [data-index][data-sidebar-section-id="pinned"] {
+  padding-left: 4px !important;
+  padding-right: 0 !important;
+}
+
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"] {
+  position: relative !important;
+  width: auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid transparent !important;
+  border-radius: 0 !important;
+  margin: 1px 0 !important;
+  padding: 5px 8px !important;
+  --row-bg: var(--orb-bg-sidebar);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;
+}
+
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"]:hover {
+  background: var(--orb-bg-layer-1) !important;
+  border-color: var(--orb-border-l2) !important;
+  box-shadow: inset 2px 0 0 var(--orb-corner-b) !important;
+  --row-bg: var(--orb-bg-layer-1);
+}
+
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"]:hover span {
+  color: var(--orb-text-primary) !important;
+}
+
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"][data-selected="true"],
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary {
+  background: var(--orb-bg-layer-2) !important;
+  border: 1px solid var(--orb-border-l3) !important;
+  box-shadow:
+    inset 2px 0 0 var(--orb-corner-a),
+    inset 0 0 0 1px rgba(176, 132, 255, 0.18) !important;
+  box-shadow:
+    inset 2px 0 0 var(--orb-corner-a),
+    inset 0 0 0 1px color-mix(in srgb, var(--orb-corner-a) 18%, transparent) !important;
+  --row-bg: var(--orb-bg-layer-2);
+}
+
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"][data-selected="true"] span,
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary span {
+  color: var(--orb-purple-bright) !important;
+  font-weight: 600 !important;
+}
+
+/* Preserve row hover action buttons & aux tab close controls */
+html[data-agy-theme="orbital"] div[data-testid="conversation-row-sidebar"] .agy-row-actions {
+  background: linear-gradient(to right, transparent 0%, var(--row-bg) 32%) !important;
+  pointer-events: auto !important;
+}
+
+html[data-agy-theme="orbital"] .agy-aux-tab .agy-hover-actions,
+html[data-agy-theme="orbital"] .agy-aux-tab:hover .agy-hover-actions {
+  display: flex !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+html[data-agy-theme="orbital"] .agy-aux-tab .agy-hover-actions button,
+html[data-agy-theme="orbital"] .agy-aux-tab button[aria-label*="关闭"],
+html[data-agy-theme="orbital"] .agy-aux-tab button[aria-label*="Close"] {
+  border-radius: 0 !important;
+  pointer-events: auto !important;
+  z-index: 20 !important;
+}
+
+/* ==================== 6. COMPOSER (WAVE 13 ZERO-GRAY UNIFORM 26px FLAT TOOLBAR) & MESSAGE READING SURFACE ==================== */
+/* Root-cause fix (Wave 13):
+ *  1. Blink `LayoutTheme::IsControlStyled()` checks Author background/border when `appearance: button` (from Tailwind
+ *     Preflight) is active. Overriding `background`/`border` in `user`-origin `!important` CSS WITHOUT
+ *     `appearance: none !important; -webkit-appearance: none !important;` flipped `HasAuthorBackground()` to false,
+ *     causing Blink `NativeThemeDarkAura` to paint solid gray OS `ButtonFace` blocks on every button.
+ *  2. Top workspace/branch row (`本机` / `Gemini` / `Local Checkout`) sits as a direct sibling ABOVE
+ *     `[data-testid="agent-input-box"]` / `.surface-composer-card`; matched safely via guarded `:has(+ ...)` selectors.
+ *  3. Bottom black-hole gap fixed by eliminating triple-stacked `padding-bottom: 38px` between Composer and `#gemini-neko-stats-bar`.
+ */
+
+/* Outer layout wrappers stay borderless & transparent by default so ONLY ONE crisp outer border renders with 0ms flash on new conversations */
+html[data-agy-theme="orbital"] [data-testid="agent-input-box"],
+html[data-agy-theme="orbital"] .surface-composer:not([data-orb-no-card="1"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+html[data-agy-theme="orbital"] .surface-composer::before,
+html[data-agy-theme="orbital"] .surface-composer::after,
+html[data-agy-theme="orbital"] .surface-composer-card::before,
+html[data-agy-theme="orbital"] .surface-composer-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* Wave 21 P0 #2 & #6: Precisely strip outer Composer wrapper fills without wiping button icons (e.g. input-cancel-button > div.bg-red-500),
+ * queued/interrupt message cards, #agy-cq-bar, or triggering O(N) [class*="bg-"]/[class*="border"] Blink substring scans */
+html[data-agy-theme="orbital"] [data-testid="agent-input-box"] > div:not(.surface-composer):not(.surface-composer-card):not(#agy-cq-bar):not([data-testid*="queue"]):not([role="menu"]):not([role="listbox"]):not([role="tooltip"]),
+html[data-agy-theme="orbital"] .surface-composer-card > div:not(#agy-cq-bar):not([data-testid*="queue"]):not([role="menu"]):not([role="listbox"]):not([role="tooltip"]),
+html[data-agy-theme="orbital"] .agy-composer-footer,
+html[data-agy-theme="orbital"] .agy-composer-footer > div,
+html[data-agy-theme="orbital"] [data-testid="input-box-bottom-toolbar"],
+html[data-agy-theme="orbital"] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card) :is(textarea, [contenteditable="true"], [role="textbox"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Preserve #agy-cq-bar (queued/comment pill) with flat terminal harmony & intact icons */
+html[data-agy-theme="orbital"] #agy-cq-bar .agy-cq-pill {
+  border-radius: 4px !important;
+  border-color: var(--orb-border-l2) !important;
+}
+
+/* Keep Composer bottom toolbar & top context row vertically centered on one clean baseline */
+html[data-agy-theme="orbital"] .agy-composer-footer,
+html[data-agy-theme="orbital"] .agy-composer-footer > div,
+html[data-agy-theme="orbital"] [data-testid="input-box-bottom-toolbar"] {
+  align-items: center !important;
+}
+
+/* THE single crisp, low-saturation outer Composer frame (Wave 21: zero :has() invalidation) */
+html[data-agy-theme="orbital"] .surface-composer-card,
+html[data-agy-theme="orbital"] [data-testid="agent-input-box"] .surface-composer-card,
+html[data-agy-theme="orbital"] .surface-composer[data-orb-no-card="1"] {
+  position: relative !important;
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  background-image: none !important;
+  border: 1px solid var(--orb-border-l2) !important;
+  border-color: var(--orb-border-l2) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transition:
+    border-color 220ms ease,
+    background-color 650ms ease,
+    box-shadow 220ms ease !important;
+}
+
+html[data-agy-theme="orbital"] .surface-composer-card:focus-within,
+html[data-agy-theme="orbital"] [data-testid="agent-input-box"] .surface-composer-card:focus-within,
+html[data-agy-theme="orbital"] .surface-composer[data-orb-no-card="1"]:focus-within {
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  background-image: none !important;
+  border-color: var(--orb-border-l3) !important;
+  box-shadow: 0 0 14px rgba(176, 132, 255, 0.08) !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--orb-corner-a) 8%, transparent) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] .surface-composer-card,
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="agent-input-box"] .surface-composer-card,
+html[data-agy-theme="orbital"][data-orb-access="full"] .surface-composer[data-orb-no-card="1"] {
+  background: var(--orb-bg-input) !important;
+  background-color: var(--orb-bg-input) !important;
+  border-color: #8c3b36 !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] .surface-composer-card:focus-within,
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="agent-input-box"] .surface-composer-card:focus-within,
+html[data-agy-theme="orbital"][data-orb-access="full"] .surface-composer[data-orb-no-card="1"]:focus-within {
+  background: var(--orb-bg-input) !important;
+  background-color: var(--orb-bg-input) !important;
+  border-color: #e5484d !important;
+  box-shadow: 0 0 14px rgba(255, 59, 48, 0.14) !important;
+}
+
+/* Wave 13 + Wave 21 Fix: Unified 26px baseline across top context row & inner Composer controls while preserving
+ * #agy-cq-bar, queued-message controls, and Lexical contenteditable editor. Zero universal `*` key selector. */
+html[data-agy-theme="orbital"][data-agy-theme="orbital"] body[data-agy-orbital] :where(
+  [data-testid="input-box-bottom-toolbar"],
+  .agy-composer-footer
+) :where(
+  button,
+  [role="button"],
+  [role="combobox"]:not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"]),
+  a,
+  .agy-model-trigger,
+  [data-hakimi-picker],
+  [data-testid="location-selector-trigger"],
+  [data-testid="project-selector-trigger"],
+  [data-testid="workspace-selector-trigger"],
+  [data-testid="branch-selector-trigger"],
+  [data-testid="checkout-selector-trigger"],
+  [data-testid="model-selector-trigger"],
+  [data-testid="permissions-selector-trigger"],
+  [data-testid="agy-context-ring-trigger"],
+  [data-testid="agy-speed-stats-trigger"],
+  [data-testid="agy-composer-quota-trigger"],
+  [data-testid="agy-subagent-context-ring-trigger"],
+  [data-testid="agy-subagent-speed-stats-trigger"],
+  #agy-codex-ctx-btn:not([style*="display: none"]),
+  [data-testid="send-button"],
+  [data-testid="input-send-button"],
+  [data-testid="voice-start-button"],
+  [data-testid="side-question-toolbar-button"],
+  [data-tooltip-id="input-send-button-record-tooltip"]
+):where(:not([data-testid="input-stop-button"]):not([data-testid="input-cancel-button"]):not(.agy-cq-pill):not(.agy-cq-pill-clear):not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"])) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  line-height: 1.35 !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  box-sizing: border-box !important;
+  color: var(--orb-text-secondary) !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] #agy-codex-ctx-btn[style*="display: none"] {
+  display: none !important;
+}
+
+/* Uniform 26x26px square geometry with padding: 0 ONLY for true pure-icon buttons (+, 🐱 sticker, mic, voice, icon-only send)
+ * Wave 21 P0 #2: Do NOT match fuzzy aria-label*="Send"/发送 so labeled queue/steer/interrupt-send buttons keep full readable width */
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(
+  button[aria-label="Add context"],
+  .agy-composer-footer > div:first-child > button:first-child,
+  .agy-composer-footer > div:first-child > button[aria-haspopup="menu"],
+  button[data-hakimi-picker],
+  button[aria-label="Record voice memo"],
+  button[data-tooltip-id="input-send-button-record-tooltip"],
+  button[data-testid="voice-start-button"],
+  [data-testid="voice-start-button"],
+  button[data-testid="send-button"],
+  button[data-testid="input-send-button"]
+) {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  padding: 0 !important;
+}
+
+/* Unified subtle hover wash across Composer & top context bar */
+html[data-agy-theme="orbital"] body[data-agy-orbital] :where(
+  [data-testid="input-box-bottom-toolbar"],
+  .agy-composer-footer
+) :where(
+  button,
+  [role="button"],
+  [role="combobox"]:not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"]),
+  a,
+  .agy-model-trigger,
+  [data-hakimi-picker],
+  [data-testid="location-selector-trigger"],
+  [data-testid="project-selector-trigger"],
+  [data-testid="workspace-selector-trigger"],
+  [data-testid="branch-selector-trigger"],
+  [data-testid="checkout-selector-trigger"],
+  [data-testid="model-selector-trigger"],
+  [data-testid="permissions-selector-trigger"],
+  [data-testid="agy-context-ring-trigger"],
+  [data-testid="agy-speed-stats-trigger"],
+  [data-testid="agy-composer-quota-trigger"],
+  [data-testid="agy-subagent-context-ring-trigger"],
+  [data-testid="agy-subagent-speed-stats-trigger"],
+  #agy-codex-ctx-btn,
+  [data-testid="send-button"],
+  [data-testid="input-send-button"],
+  [data-testid="voice-start-button"],
+  [data-testid="side-question-toolbar-button"],
+  [data-tooltip-id="input-send-button-record-tooltip"]
+):where(:not([data-testid="input-stop-button"]):not([data-testid="input-cancel-button"]):not(.agy-cq-pill):not(.agy-cq-pill-clear):not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"])):hover:not(:disabled):not([aria-disabled="true"]) {
+  background: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--orb-text-primary) !important;
+}
+
+/* Send button: restrained 1px low-saturation outline, transparent fill, subtle highlight on hover/enabled */
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]) {
+  border: 1px solid var(--orb-border-l2) !important;
+  border-color: var(--orb-border-l2) !important;
+  border-radius: 5px !important;
+  color: var(--orb-text-primary) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: var(--orb-corner-a) !important;
+  color: var(--orb-purple-bright) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]):disabled {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid var(--orb-border-l1) !important;
+  border-color: var(--orb-border-l1) !important;
+  box-shadow: none !important;
+  color: var(--orb-text-dimmed) !important;
+}
+
+/* Wave 21 P0 #2: Running-state stop/cancel button & inner stop square (bg-red-500 div) stay crisp & visible — never a blank dark square */
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  background: rgba(255, 59, 48, 0.14) !important;
+  background-color: rgba(255, 59, 48, 0.14) !important;
+  border: 1px solid rgba(255, 91, 82, 0.45) !important;
+  border-radius: 5px !important;
+  box-sizing: border-box !important;
+  color: #ff6b63 !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]):hover {
+  background: rgba(255, 59, 48, 0.24) !important;
+  background-color: rgba(255, 59, 48, 0.24) !important;
+  border-color: #ff5b52 !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is(button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]) > div {
+  background: #ff5b52 !important;
+  background-color: #ff5b52 !important;
+  width: 10px !important;
+  height: 10px !important;
+  border-radius: 2px !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital] :is(button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]) svg {
+  opacity: 1 !important;
+  visibility: visible !important;
+  color: #ff5b52 !important;
+}
+
+/* Wave 15 P0 Fix: Guarantee clean >= 12px horizontal padding on Lexical editor & placeholder so "向智能体提问" never clips on left border */
+html[data-agy-theme="orbital"] .surface-composer-card [data-lexical-editor],
+html[data-agy-theme="orbital"] .surface-composer-card [aria-label="Message input"],
+html[data-agy-theme="orbital"] .surface-composer-card [contenteditable="true"] {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-agy-theme="orbital"] .surface-composer-card [data-lexical-placeholder],
+html[data-agy-theme="orbital"] .surface-composer-card p.pointer-events-none {
+  left: 12px !important;
+  right: 12px !important;
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+  color: var(--orb-text-tertiary) !important;
+  opacity: 1 !important;
+}
+
+html[data-agy-theme="orbital"] span[data-testid="voice-live-pill"],
+html[data-agy-theme="orbital"] span[data-testid="voice-live-pill"]:hover {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  color: var(--orb-neon-gold) !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  border-radius: 5px !important;
+  padding: 0 !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+/* Wave 13 Self-Audit P1 Fix: Real flex-container bottom clearance for history conversations
+ * (`#gemini-neko-stats-bar`'s direct parent is `<div class="contents">` which ignores CSS padding;
+ * real layout container is `[data-testid="conversation-view"] > div:has(#gemini-neko-stats-bar)`). */
+html[data-agy-theme="orbital"] [data-testid="agent-input-box"],
+html[data-agy-theme="orbital"] .surface-composer {
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+html[data-agy-theme="orbital"] .surface-composer-card {
+  margin-bottom: 0 !important;
+}
+
+/* Wave 22 P0 #3: Reserve exact bottom clearance for custom #agy-input-stats-bar & #gemini-neko-stats-bar
+ * across both empty screen and loaded conversations so stats bar sits cleanly >= 6px above .orb-frame-right bottom */
+html[data-agy-theme="orbital"][data-orb-neko-stats="1"] [data-testid="conversation-view"] > div:last-child,
+html[data-agy-theme="orbital"] [data-orb-neko-wrap="1"] {
+  padding-bottom: 30px !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-input-stats="1"] [data-testid="conversation-view"] > div:last-child,
+html[data-agy-theme="orbital"] [data-orb-stats-wrap="1"] {
+  padding-bottom: 36px !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-statusbar="off"][data-orb-neko-stats="1"] [data-testid="conversation-view"] > div:last-child,
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] [data-orb-neko-wrap="1"] {
+  padding-bottom: 10px !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-statusbar="off"][data-orb-input-stats="1"] [data-testid="conversation-view"] > div:last-child,
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] [data-orb-stats-wrap="1"] {
+  padding-bottom: 16px !important;
+}
+
+html[data-agy-theme="orbital"] #agy-input-stats-bar {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+html[data-agy-theme="orbital"] .agy-muse-scroll-pad {
+  padding-bottom: 10px !important;
+  scroll-padding-bottom: 16px !important;
+}
+
+html[data-agy-theme="orbital"] #gemini-neko-stats-bar {
+  color: var(--orb-text-tertiary);
+  font-family: var(--orb-font-mono);
+  margin-top: 2px !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Reading body: high-contrast #f0eeff with ZERO glow pollution */
+html[data-agy-theme="orbital"] [data-quotable="true"] .markdown-body,
+html[data-agy-theme="orbital"] [data-testid="planner-response-text"] {
+  color: var(--orb-text-primary) !important;
+  text-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] a[href^="http"] {
+  color: var(--orb-cyan) !important;
+}
+html[data-agy-theme="orbital"] a[href^="http"]:hover {
+  color: var(--orb-neon-gold) !important;
+}
+
+/* Wave 21 P0 #5 + Micro-Craft: Calm prose code blocks & user bubbles with whisper-thin 1px wet-glass top edge (zero prose glow) */
+html[data-agy-theme="orbital"] pre {
+  background: var(--orb-bg-input) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-left: 2px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.06) !important;
+  scrollbar-width: thin;
+}
+
+html[data-agy-theme="orbital"] [data-testid="user-input-step"] :is(.rounded-xl, .rounded-2xl) {
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.06) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] pre,
+html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="user-input-step"] :is(.rounded-xl, .rounded-2xl) {
+  box-shadow: inset 0 1px rgba(231, 195, 132, 0.14) !important;
+}
+
+html[data-agy-theme="orbital"] pre code {
+  text-shadow: none !important;
+  font-family: var(--orb-font-mono);
+}
+
+html[data-agy-theme="orbital"] :not(pre) > code {
+  background: rgba(255, 255, 255, 0.06) !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: #e4e2f2 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 4px !important;
+  padding: 1px 5px !important;
+  text-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] :is([data-testid="user-input-step"], [data-testid="agent-response"], .markdown-body) img {
+  border-color: rgba(255, 255, 255, 0.10) !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] blockquote {
+  border-left: 2px solid rgba(255, 255, 255, 0.22) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  color: var(--orb-text-secondary) !important;
+  border-radius: 2px !important;
+}
+
+html[data-agy-theme="orbital"] hr {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* ==================== 7. RIGHT-ANGLE HARD-SHADOW POPUPS, MENUS & MODALS ==================== */
+
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]):not([data-hu-mp-capturing="1"]) [role="menu"]:not(.agy-native-model-stealth):not(.hu-native-model-stealth):not(.hu-mp-mlist):not(.hu-mp-orch-list),
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]):not([data-hu-mp-capturing="1"]) [role="listbox"]:not(.agy-native-model-stealth):not(.hu-native-model-stealth),
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]):not([data-hu-mp-capturing="1"]) [data-radix-menu-content]:not(.agy-native-model-stealth):not(.hu-native-model-stealth),
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]):not([data-hu-mp-capturing="1"]) [data-radix-select-content]:not(.agy-native-model-stealth):not(.hu-native-model-stealth),
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) [role="tooltip"],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) [data-radix-tooltip-content],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) div[data-side][role="tooltip"],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) div[class*="dropdown-content"],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) div[class*="popover-content"],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) [role="dialog"]:not(#agy-cc-modal):not(#agy-orbital-settings-view):not(#hu-model-picker),
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) [aria-modal="true"],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) [data-radix-dialog-content],
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) .settings-modal-container,
+html[data-agy-theme="orbital"]:not([data-agy-mp-capturing="1"]) div[class*="modal-container"] {
+  --background: var(--orb-bg-popup) !important;
+  --bg-canvas: var(--orb-bg-popup) !important;
+  --color-background: var(--orb-bg-popup) !important;
+  --popover: var(--orb-bg-popup) !important;
+  background: var(--orb-bg-popup) !important;
+  background-color: var(--orb-bg-popup) !important;
+  background-image: none !important;
+  color: var(--orb-text-primary) !important;
+  border: 1px solid var(--orb-stroke) !important;
+  border-radius: 0 !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 4px 4px 0 #04030acc !important;
+  font-family: var(--orb-font-mono);
+}
+
+/* Control Center modal retains its backdrop open/close opacity transition */
+html[data-agy-theme="orbital"] #agy-cc-modal {
+  background: var(--orb-bg-popup) !important;
+  color: var(--orb-text-primary) !important;
+  border: 1px solid var(--orb-stroke) !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 4px 4px 0 #04030acc !important;
+  font-family: var(--orb-font-mono);
+}
+
+html[data-agy-theme="orbital"] [role="menuitem"]:not(.hu-mp-mrow),
+html[data-agy-theme="orbital"] [role="menuitemradio"]:not(.hu-mp-mrow),
+html[data-agy-theme="orbital"] [role="option"]:not(.hu-mp-mrow) {
+  border-radius: 0 !important;
+}
+
+html[data-agy-theme="orbital"] [role="menuitem"]:not(.hu-mp-mrow):is(:hover, :focus-visible, [data-highlighted]):not(:disabled):not([aria-disabled="true"]),
+html[data-agy-theme="orbital"] [role="menuitemradio"]:not(.hu-mp-mrow):is(:hover, :focus-visible, [data-highlighted]):not(:disabled):not([aria-disabled="true"]),
+html[data-agy-theme="orbital"] [role="option"]:not(.hu-mp-mrow):is(:hover, :focus-visible, [data-highlighted]):not(:disabled):not([aria-disabled="true"]) {
+  background: var(--orb-bg-layer-2) !important;
+  color: var(--orb-text-primary) !important;
+  box-shadow: inset 2px 0 var(--orb-cyan) !important;
+}
+
+/* Right-angle form controls inside popups/dialogs; preserve switches, radios, checkboxes & rotary dial geometry */
+html[data-agy-theme="orbital"] :is([role="menu"]:not(.hu-mp-mlist):not(.hu-mp-orch-list), [role="listbox"], [role="dialog"]:not(#hu-model-picker), [aria-modal="true"], .settings-modal-container)
+  :is(button, input, textarea, select):not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not([type="checkbox"]):not([type="radio"]):not(.agy-cc-swatch):not(#agy-dial-hub) {
+  border-radius: 0 !important;
+}
+
+html[data-agy-theme="orbital"] [role="dialog"]:not(#agy-cc-modal):not(#agy-orbital-settings-view):not(.toast-root):not(.agy-toast):not([data-testid="toast-notification"]) h2 {
+  color: var(--orb-purple-bright);
+  letter-spacing: 0.04em;
+}
+html[data-agy-theme="orbital"] [role="dialog"]:not(#agy-cc-modal):not(#agy-orbital-settings-view):not(.toast-root):not(.agy-toast):not([data-testid="toast-notification"]) h2::before {
+  content: '/ ';
+  color: var(--orb-neon-gold);
+}
+
+/* Wave 16 P0 #2 Fix: Native Toast (Archive Conversation / Undo / notifications) quarantine & viewport clearance.
+ * 1. Quarantine erroneously injected Context Meter host-settings tab/section inside toast [role="dialog"]
+ *    (whose width:100% + flex-shrink:0 crushed toast title .flex-1.min-w-0 to 0px / 1-char vertical wrap).
+ * 2. Lift .toast-viewport above #agy-orbital-statusbar (bottom: 34px), clear of #gemini-neko-pet-root
+ *    (right: 132px when neko pet is present), and above #agy-orbital-crt-layer (z: 950000 < Radix 999999).
+ * 3. Enforce horizontal reading flow, crisp terminal palette, and appearance:none on Toast buttons. */
+html[data-agy-theme="orbital"] :is(.toast-viewport, .toast-root, .agy-toast, [data-testid="toast-notification"]) :is(
+  #ag-cm-host-settings-nav,
+  .ag-cm-host-nav-item,
+  #ag-cm-host-settings-page,
+  [id^="ag-cm-host-settings"],
+  button[role="tab"][id*="ag-cm"],
+  section[aria-label*="Context Meter"]
+) {
+  display: none !important;
+}
+
+/* Wave 16.1 + Wave 21 P0 #6: Fastpick quarantine without :has() */
+html[data-agy-theme="orbital"] :is(
+  [data-testid="fastpick"],
+  .agy-fastpick
+) :is(
+  #ag-cm-host-settings-nav,
+  .ag-cm-host-nav-item,
+  #ag-cm-host-settings-page,
+  [id^="ag-cm-host-settings"],
+  button[role="tab"][id*="ag-cm"],
+  section[aria-label*="Context Meter"]
+) {
+  display: none !important;
+}
+
+html[data-agy-theme="orbital"] :is([data-testid="fastpick"], .agy-fastpick) input[data-testid="fastpick-input"] {
+  flex: 1 1 auto !important;
+  min-width: 180px !important;
+  width: 100% !important;
+  color: var(--orb-text-primary) !important;
+  outline: none !important;
+}
+
+html[data-agy-theme="orbital"] :is([data-testid="fastpick"], .agy-fastpick) input[data-testid="fastpick-input"]:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] .toast-viewport {
+  position: fixed !important;
+  left: auto !important;
+  right: 16px !important;
+  bottom: 34px !important;
+  width: min(384px, calc(100vw - 32px)) !important;
+  max-width: min(384px, calc(100vw - 32px)) !important;
+  z-index: 950000 !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-neko-pet="1"] .toast-viewport {
+  right: 132px !important;
+  width: min(384px, calc(100vw - 148px)) !important;
+  max-width: min(384px, calc(100vw - 148px)) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] .toast-viewport {
+  bottom: 14px !important;
+}
+
+@media (max-width: 640px) {
+  html[data-agy-theme="orbital"] .toast-viewport,
+  html[data-agy-theme="orbital"][data-orb-neko-pet="1"] .toast-viewport {
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-width: calc(100vw - 24px) !important;
+  }
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) {
+  width: 100% !important;
+  min-width: min(260px, 100%) !important;
+  box-sizing: border-box !important;
+  background: var(--orb-bg-popup) !important;
+  background-color: var(--orb-bg-popup) !important;
+  background-image: none !important;
+  color: var(--orb-text-primary) !important;
+  border: 1px solid var(--orb-stroke) !important;
+  border-radius: 0 !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 4px 4px 0 #04030acc !important;
+  font-family: var(--orb-font-mono) !important;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  writing-mode: horizontal-tb !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) .flex.items-start.justify-between > :first-child {
+  flex: 1 1 auto !important;
+  min-width: min(180px, calc(100% - 32px)) !important;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  writing-mode: horizontal-tb !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) :is(p, span, div) {
+  writing-mode: horizontal-tb !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  border-radius: 0 !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="Dismiss notification"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--orb-text-secondary) !important;
+  flex: 0 0 auto !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="Dismiss notification"]:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--orb-text-primary) !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button.agy-button {
+  background: var(--orb-bg-layer-2) !important;
+  background-color: var(--orb-bg-layer-2) !important;
+  border: 1px solid var(--orb-border-l3) !important;
+  color: var(--orb-text-primary) !important;
+  padding: 4px 10px !important;
+}
+
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button.agy-button:hover {
+  background: var(--orb-bg-layer-3) !important;
+  border-color: var(--orb-corner-a) !important;
+  color: var(--orb-purple-bright) !important;
+}
+
+html[data-agy-theme="orbital"] .settings-modal-container aside,
+html[data-agy-theme="orbital"] .settings-modal-container div[class*="sidebar"],
+html[data-agy-theme="orbital"] #agy-cc-modal .agy-cc-side {
+  background: var(--orb-bg-sidebar) !important;
+  background-color: var(--orb-bg-sidebar) !important;
+  border-right: 1px solid var(--orb-stroke) !important;
+}
+
+html[data-agy-theme="orbital"] button[role="switch"][data-state="checked"],
+html[data-agy-theme="orbital"] button[role="switch"][aria-checked="true"] {
+  background: var(--orb-purple) !important;
+}
+
+/* Wave 23 P0 #1: Never override host .outline-none on scroll/layout containers (prevents FULL ACCESS #e7c384 horizontal yellow focus line on scroll-up) */
+html[data-agy-theme="orbital"] :focus-visible:not(.outline-none):not([data-testid="autoscroll-viewport"]):not([data-testid="conversation-view"]):not([data-testid="overview-panel-host"]):not(main):not([contenteditable="true"]):not([role="textbox"]) {
+  outline: 1px solid var(--orb-purple) !important;
+  outline-offset: 2px;
+}
+
+html[data-agy-theme="orbital"] :is(
+  [data-testid="conversation-view"],
+  [data-testid="autoscroll-viewport"],
+  [data-testid="overview-panel-host"],
+  [data-testid="conversation-view"] .outline-none,
+  [data-testid="autoscroll-viewport"] .outline-none
+):is(:focus, :focus-visible) {
+  outline: none !important;
+  outline-width: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-theme="orbital"] .md-sticky-message-bleed {
+  display: none !important;
+}
+
+/* Native model picker 0-frame stealth guard (must outrank popup opacity rules) */
+html[data-agy-theme="orbital"]:is([data-agy-mp-capturing="1"], [data-hu-mp-capturing="1"]) [data-radix-popper-content-wrapper],
+html[data-agy-theme="orbital"]:is([data-agy-mp-capturing="1"], [data-hu-mp-capturing="1"]) [role="menu"]:not(.hu-mp-mlist):not(.hu-mp-orch-list),
+html[data-agy-theme="orbital"]:is([data-agy-mp-capturing="1"], [data-hu-mp-capturing="1"]) [role="listbox"],
+html[data-agy-theme="orbital"]:is([data-agy-mp-capturing="1"], [data-hu-mp-capturing="1"]) [data-radix-menu-content],
+html[data-agy-theme="orbital"]:is([data-agy-mp-capturing="1"], [data-hu-mp-capturing="1"]) [data-floating-ui-portal] > *,
+html[data-agy-theme="orbital"] :is(.agy-native-model-stealth, .hu-native-model-stealth),
+html[data-agy-theme="orbital"] [role="menu"]:is(.agy-native-model-stealth, .hu-native-model-stealth),
+html[data-agy-theme="orbital"] [role="listbox"]:is(.agy-native-model-stealth, .hu-native-model-stealth) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+/* ==================== 8. OPTIONAL CRT CHROME BOOST HOOK (WAVE 3 READY) ==================== */
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] div[role="navigation"].bg-sidebar,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] main:not([data-agy-has-hole="1"]) {
+  box-shadow: var(--orb-crt-box-glow) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {
+  border-color: var(--orb-corner-a) !important;
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--orb-corner-a) 48%, transparent),
+    0 0 22px color-mix(in srgb, var(--orb-corner-b) 22%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--orb-corner-a) 18%, transparent) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {
+  border-color: #ff4f45 !important;
+  box-shadow:
+    0 0 12px rgba(255, 59, 48, 0.56),
+    0 0 24px rgba(231, 195, 132, 0.24),
+    inset 0 0 10px rgba(255, 59, 48, 0.22) !important;
+}
+
+/* CRT Semantic Phosphor Bloom for Primary Send (active + faint 20% disabled ember) & Running Stop buttons */
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]):not(:disabled) {
+  border-color: var(--orb-corner-a) !important;
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--orb-corner-a) 44%, transparent),
+    inset 0 0 6px color-mix(in srgb, var(--orb-corner-a) 18%, transparent) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]):disabled {
+  box-shadow:
+    0 0 5px color-mix(in srgb, var(--orb-corner-a) 18%, transparent),
+    inset 0 0 4px color-mix(in srgb, var(--orb-corner-a) 10%, transparent) !important;
+}
+
+html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]):not(:disabled) {
+  border-color: #ff5b52 !important;
+  box-shadow:
+    0 0 9px rgba(255, 59, 48, 0.48),
+    0 0 16px rgba(231, 195, 132, 0.22),
+    inset 0 0 6px rgba(255, 59, 48, 0.22) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]) {
+  border-color: #ff5b52 !important;
+  box-shadow:
+    0 0 10px rgba(255, 59, 48, 0.54),
+    inset 0 0 6px rgba(255, 59, 48, 0.24) !important;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] div[role="navigation"].bg-sidebar::before,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] main:not([data-agy-has-hole="1"])::before {
+  text-shadow: var(--orb-crt-chrome-glow);
+}
+
+/* Reading surfaces strictly stay zero-glow even when CRT is enabled */
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] [data-quotable="true"] .markdown-body,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] [data-testid="planner-response-text"],
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] pre,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] code {
+  text-shadow: none !important;
+}
+
+/* ==================== 9. MINIMAL SCOPE & ACCESSIBILITY DEGRADATION ==================== */
+
+html[data-agy-theme="orbital"][data-agy-scope="minimal"],
+html[data-agy-theme="orbital"][data-agy-scope="minimal"] body,
+html[data-agy-theme="orbital"][data-agy-scope="minimal"] main,
+html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"].bg-sidebar,
+html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"][aria-label="Sidebar"],
+html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"] .bg-sidebar:not(button):not([data-index="0"]):not([class*="group/section-header"]) {
+  background-color: revert !important;
+  background-image: revert !important;
+  background: revert !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-agy-theme="orbital"],
+  body[data-agy-orbital] {
+    --orb-crt-chrome-glow: none;
+    --orb-crt-box-glow: none;
+    --orb-crt-bracket-glow: none;
+  }
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-box::after {
+    filter: none !important;
+  }
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-label,
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-cmd,
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-state,
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-perm,
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-metric,
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="settings"] {
+    text-shadow: none !important;
+  }
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-box,
+  html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right,
+  html[data-agy-theme="orbital"][data-orb-wait] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-right {
+    box-shadow: 0 0 0 3px var(--orb-bg-gutter) !important;
+  }
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar,
+  html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar {
+    box-shadow: 0 0 0 2px var(--orb-bg-gutter) !important;
+  }
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
+  html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+  html[data-agy-theme="orbital"][data-orb-access="full"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
+  html[data-agy-theme="orbital"][data-orb-wait] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+  html[data-agy-theme="orbital"][data-orb-wait] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
+  html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is(button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]) {
+    box-shadow: none !important;
+  }
+  html[data-agy-theme="orbital"] *,
+  html[data-agy-theme="orbital"] *::before,
+  html[data-agy-theme="orbital"] *::after,
+  body[data-agy-orbital] *,
+  body[data-agy-orbital] *::before,
+  body[data-agy-orbital] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+html[data-agy-theme="orbital"][data-orb-motion="off"] *,
+html[data-agy-theme="orbital"][data-orb-motion="off"] *::before,
+html[data-agy-theme="orbital"][data-orb-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-contrast: more) {
+  html[data-agy-theme="orbital"],
+  body[data-agy-orbital] {
+    --orb-stroke: #a599cc;
+    --orb-border-l2: #6e5ca0;
+    --orb-border-l3: #927ed1;
+    --orb-border-l4: #b5a3f0;
+    --orb-crt-chrome-glow: none;
+    --orb-crt-box-glow: none;
+  }
+  html[data-agy-theme="orbital"] *,
+  html[data-agy-theme="orbital"] *::before,
+  html[data-agy-theme="orbital"] *::after {
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+}
+}

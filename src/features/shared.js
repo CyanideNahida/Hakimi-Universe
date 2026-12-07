@@ -1,0 +1,212 @@
+// Hakimi Universe — Shared Feature Bus & Isolated Circuit Breaker
+(() => {
+  if (window.__HAKIMI_UNIVERSE_FEATURES__ && typeof window.__HAKIMI_UNIVERSE_FEATURES__.teardown === 'function') {
+    try { window.__HAKIMI_UNIVERSE_FEATURES__.teardown(); } catch {}
+  }
+
+  const modules = new Map();
+  const activeState = new Map();
+  const errorLog = [];
+  let sharedObs = null;
+  let rafScheduled = false;
+  let toastTimer = 0;
+  let convStatsCache = { convId: '', rounds: null, steps: null, updatedAt: 0 };
+
+  function setConvStats(convId, conv) {
+    const id = typeof convId === 'string' ? convId : '';
+    if (!id || !conv || typeof conv !== 'object') {
+      convStatsCache = { convId: id, rounds: null, steps: null, updatedAt: Date.now() };
+      return;
+    }
+    const rounds = Number(conv.rounds);
+    const steps = Number(conv.steps);
+    convStatsCache = {
+      convId: id,
+      rounds: Number.isFinite(rounds) && rounds >= 0 ? Math.floor(rounds) : null,
+      steps: Number.isFinite(steps) && steps >= 0 ? Math.floor(steps) : null,
+      updatedAt: Date.now(),
+    };
+  }
+
+  function getConvRounds(expectedConvId) {
+    const id = typeof expectedConvId === 'string' && expectedConvId ? expectedConvId : getConvId();
+    if (!id || convStatsCache.convId !== id) return null;
+    return typeof convStatsCache.rounds === 'number' && Number.isFinite(convStatsCache.rounds)
+      ? convStatsCache.rounds
+      : null;
+  }
+
+  function safeCall(scope, fn) {
+    try {
+      return fn();
+    } catch (err) {
+      const entry = {
+        scope,
+        message: err && err.message ? err.message : String(err || 'unknown'),
+        at: Date.now(),
+      };
+      if (errorLog.length >= 30) errorLog.shift();
+      errorLog.push(entry);
+      if (window.__AGY_ORBITAL_DEBUG__ && typeof console !== 'undefined' && console.warn) {
+        console.warn(`[hakimi-universe:${scope}]`, err);
+      }
+      return undefined;
+    }
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getConvId() {
+    const pathname = window.location.pathname || '';
+    const pm = pathname.match(/\/(?:c|conversation|conversations)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+    if (pm) return pm[1];
+    const hash = window.location.hash || '';
+    const hm = hash.match(/\/(?:c|conversation|conversations)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+    return hm ? hm[1] : '';
+  }
+
+  function getApiBase() {
+    return typeof window.__HAKIMI_UNIVERSE_API_BASE__ === 'string' ? window.__HAKIMI_UNIVERSE_API_BASE__ : '';
+  }
+
+  function getApiToken() {
+    return typeof window.__HAKIMI_UNIVERSE_API_TOKEN__ === 'string' ? window.__HAKIMI_UNIVERSE_API_TOKEN__ : '';
+  }
+
+  function getSettings() {
+    const bridge = window.__AGY_ORBITAL_INTERNAL__;
+    if (bridge && typeof bridge.getSettings === 'function') {
+      return bridge.getSettings();
+    }
+    return {
+      featModelPicker: true,
+      featCodexQuote: true,
+      featMediaModalFix: true,
+      featFileCtx: true,
+      featStatsBar: true,
+    };
+  }
+
+  function isFeatureEnabled(key) {
+    const s = getSettings();
+    return s[key] !== false;
+  }
+
+  function showToast(msg, durationMs = 1600) {
+    if (!document.body || !msg) return;
+    let el = document.getElementById('hu-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hu-toast';
+      el.className = 'notranslate';
+      document.body.appendChild(el);
+    }
+    el.textContent = String(msg);
+    el.classList.add('open');
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toastTimer = 0;
+      const cur = document.getElementById('hu-toast');
+      if (cur) cur.classList.remove('open');
+    }, durationMs);
+  }
+
+  function ensureSharedObserver() {
+    if (sharedObs || !document.body || typeof MutationObserver !== 'function') return;
+    sharedObs = new MutationObserver(() => {
+      if (rafScheduled) return;
+      rafScheduled = true;
+      requestAnimationFrame(() => {
+        rafScheduled = false;
+        for (const [name, mod] of modules.entries()) {
+          if (activeState.get(name) && typeof mod.onDomMutation === 'function') {
+            safeCall(`${name}.onDomMutation`, () => mod.onDomMutation());
+          }
+        }
+      });
+    });
+    sharedObs.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function sync(settingsSnapshot) {
+    const s = settingsSnapshot || getSettings();
+    let anyActive = false;
+    for (const [name, mod] of modules.entries()) {
+      const want = s[mod.key] !== false;
+      const cur = Boolean(activeState.get(name));
+      if (want && !cur) {
+        safeCall(`${name}.mount`, () => mod.mount());
+        activeState.set(name, true);
+      } else if (!want && cur) {
+        safeCall(`${name}.unmount`, () => mod.unmount());
+        activeState.set(name, false);
+      }
+      if (activeState.get(name)) anyActive = true;
+    }
+    if (anyActive) ensureSharedObserver();
+  }
+
+  function teardown() {
+    if (sharedObs) {
+      try { sharedObs.disconnect(); } catch {}
+      sharedObs = null;
+    }
+    if (toastTimer) {
+      window.clearTimeout(toastTimer);
+      toastTimer = 0;
+    }
+    const toast = document.getElementById('hu-toast');
+    if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
+    convStatsCache = { convId: '', rounds: null, steps: null, updatedAt: 0 };
+
+    for (const [name, mod] of modules.entries()) {
+      if (activeState.get(name)) {
+        safeCall(`${name}.unmount`, () => mod.unmount());
+        activeState.set(name, false);
+      }
+    }
+  }
+
+  function registerModule(name, def) {
+    if (!name || !def || !def.key) return;
+    modules.set(name, def);
+    activeState.set(name, false);
+  }
+
+  window.__HAKIMI_UNIVERSE_HUB__ = {
+    escHtml,
+    getConvId,
+    getApiBase,
+    getApiToken,
+    getSettings,
+    isFeatureEnabled,
+    showToast,
+    safeCall,
+    registerModule,
+    setConvStats,
+    getConvRounds,
+  };
+
+  window.__HAKIMI_UNIVERSE_FEATURES__ = {
+    sync,
+    teardown,
+    status() {
+      const mods = {};
+      for (const [name, mod] of modules.entries()) {
+        mods[name] = { key: mod.key, active: Boolean(activeState.get(name)) };
+      }
+      return {
+        modules: mods,
+        errorCount: errorLog.length,
+        errors: errorLog.slice(),
+      };
+    },
+  };
+})();

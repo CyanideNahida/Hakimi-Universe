@@ -1,0 +1,2571 @@
+// Feature 3: Codex Two-Pane Model & Effort Selector (featModelPicker)
+// Pure model & real reasoning-effort selector — zero prompt injection.
+(() => {
+  const hub = window.__HAKIMI_UNIVERSE_HUB__;
+  if (!hub) return;
+
+  const POP_ID = 'hu-model-picker';
+  const MP_EFFORT_STORE = 'hu-mp-effort-cache:v3';
+  const MP_CATALOG_STORE = 'hu-mp-catalog-cache:v3';
+  const MP_MEMORY_STORE = 'hu-mp-effort-memory:v2';
+
+  const MODEL_NAME_RX = /\b(Gemini|Claude|GPT|Orchestrator|Opus|Sonnet|Haiku|Flash|Pro|Neon|Carbon|Argon|Hydrogen)\b/i;
+  const EFFORT_PAREN_TAIL_RX = /^(.*?)\s*\(\s*(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)\s*\)\s*$/i;
+  const EFFORT_TAIL_RX = /^(.*?)\s+(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)\s*$/i;
+  const EFFORT_WORD_RX = /^(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)$/i;
+  const BADGE_TOKEN_RX = /^(New|新|Leaving\s*Soon|即将下线|即将停用|Notice|Hint|提示)$/i;
+  const TRAILING_BADGE_RX = /\s+(?:New|新|Leaving\s*Soon|即将下线|即将停用)$/i;
+
+  const DEFAULT_EFFORT_TIERS = [
+    { label: 'Low', short: 'Low', isEffort: true },
+    { label: 'Medium', short: 'Med', isEffort: true },
+    { label: 'High', short: 'High', isEffort: true },
+    { label: 'Extra High', short: 'Ex High', isEffort: true },
+  ];
+
+  // Canonical Codex / Antigravity effort ladder order
+  const EFFORT_ORDER = [
+    'off', 'none', 'minimal', 'low', 'medium', 'mid',
+    'high', 'xhigh', 'extra-high', 'extra high', 'ex high', 'max', 'ultra',
+  ];
+
+  // WCAG AA verified per-tier palettes (hue 216.6deg -> 263.9deg)
+  const EFFORT_FILL_LIGHT = {
+    off: '#8a8a8f',
+    minimal: '#4a8ef8',
+    low: '#3a83f7',
+    medium: '#4a72f2',
+    high: '#5f5ce8',
+    xhigh: '#7b48e8',
+    max: '#914ef6',
+  };
+  const EFFORT_INK_LIGHT = {
+    off: '#707073',
+    minimal: '#2b62bd',
+    low: '#2f6fd0',
+    medium: '#3a55b8',
+    high: '#4a3fc0',
+    xhigh: '#6a35c8',
+    max: '#8b46ee',
+  };
+  const EFFORT_FILL_DARK = {
+    off: '#737378',
+    minimal: '#3684ff',
+    low: '#448dff',
+    medium: '#6e90ff',
+    high: '#928fff',
+    xhigh: '#b18dff',
+    max: '#bd91ff',
+  };
+  const EFFORT_INK_DARK = {
+    off: '#a9a9ae',
+    minimal: '#73a9ff',
+    low: '#76aafe',
+    medium: '#8ba7ff',
+    high: '#a4a2ff',
+    xhigh: '#bc9cff',
+    max: '#c39bff',
+  };
+
+  const RAIL_BASE_LIGHT = '#e8e7e8';
+  const RAIL_BASE_DARK = '#232324';
+  const RAIL_BASE_ORBIT = '#110d24';
+  const TRACK_TINT = 0.22;
+
+  const PHI = 0.6180339887498949;
+  const SPARKLE_COUNT = 22;
+  const BLOOM_COUNT = 18;
+  const WARN_HOLD_MS = 1750;
+
+  // Hand-drawn minimal SVG paths
+  const ICO = {
+    chevron: 'm9 18 6-6-6-6',
+    back: 'm15 18-6-6 6-6',
+    check: 'm20 6-11 11-5-5',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',
+    menu: 'M4 7h16M4 12h16M4 17h16',
+  };
+
+  function svgIcon(name, cls, opts) {
+    const o = opts || {};
+    const fill = o.fill || 'none';
+    const sw = o.strokeWidth != null ? o.strokeWidth : 1.8;
+    return (
+      `<svg class="${cls || 'hu-mp-ico'}" viewBox="0 0 24 24" aria-hidden="true" fill="${fill}" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">` +
+        `<path d="${ICO[name] || ICO.chevron}"/>` +
+      '</svg>'
+    );
+  }
+
+  function hash01(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function buildSparkles(count) {
+    const out = [];
+    for (let i = 0; i < count; i += 1) {
+      const b = 0.5 + 0.5 * hash01(i * 7 + 3);
+      out.push({
+        top: `${(10 + 80 * hash01(i * 13 + 5)).toFixed(1)}%`,
+        b: b.toFixed(2),
+        dur: `${(1.6 + 2.2 * hash01(i * 3 + 11)).toFixed(2)}s`,
+        delay: `${(-((i * PHI) % 1) * 3.8).toFixed(2)}s`,
+      });
+    }
+    return out;
+  }
+
+  function buildBloom(count) {
+    const out = [];
+    for (let i = 0; i < count; i += 1) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const t = hash01(i * 5 + 2);
+      const deg = side > 0 ? 108 + 56 * t : 180 + (72 - 56 * t);
+      const ang = (deg * Math.PI) / 180;
+      const near = 9 + 5 * hash01(i * 11 + 7);
+      const far = 0.72 + 0.55 * hash01(i * 17 + 3);
+      const rx = 34 + 12 * hash01(i * 23 + 13);
+      const ry = 20 + 9 * hash01(i * 29 + 19);
+      out.push({
+        x0: `${(Math.cos(ang) * near).toFixed(1)}px`,
+        y0: `${(Math.sin(ang) * near).toFixed(1)}px`,
+        x1: `${(Math.cos(ang) * rx * far).toFixed(1)}px`,
+        y1: `${(Math.sin(ang) * ry * far).toFixed(1)}px`,
+        sz: `${(3.4 + 2.6 * hash01(i * 31 + 5)).toFixed(1)}px`,
+        bmax: (0.7 + 0.3 * hash01(i * 37 + 23)).toFixed(2),
+        bd: `${(0.6 + 0.3 * hash01(i * 41 + 11)).toFixed(2)}s`,
+        bdel: `${(0.05 * hash01(i * 43 + 17)).toFixed(3)}s`,
+      });
+    }
+    return out;
+  }
+
+  const SPARKLES = buildSparkles(SPARKLE_COUNT);
+  const BLOOM_MOTES = buildBloom(BLOOM_COUNT);
+
+  function mixHex(a, b, t) {
+    const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+    const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+    const out = pa.map((v, i) => Math.round(v + (pb[i] - v) * t));
+    return `#${out.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  function isOrbitActive() {
+    const html = document.documentElement;
+    return Boolean(html && html.getAttribute('data-orb-active') === '1');
+  }
+
+  function isDarkSurface() {
+    if (isOrbitActive()) return true;
+    const html = document.documentElement;
+    const body = document.body;
+    if (html && (html.classList.contains('dark') || html.getAttribute('data-theme') === 'dark')) return true;
+    if (body && (body.classList.contains('theme-dark') || body.classList.contains('dark') || body.hasAttribute('data-ds-dark-theme'))) return true;
+    return false;
+  }
+
+  function effortBucket(raw) {
+    const k = String(raw || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!k) return 'medium';
+    if (k === 'off' || k === 'none' || k === '关闭' || k === '无') return 'off';
+    if (k === 'minimal' || k === 'min') return 'minimal';
+    if (k === 'low') return 'low';
+    if (k === 'medium' || k === 'med' || k === 'mid') return 'medium';
+    if (k === 'high') return 'high';
+    if (k === 'xhigh' || k === 'x-high' || k === 'extra high' || k === 'ex high' || k === 'extra-high') return 'xhigh';
+    if (k === 'max' || k === 'ultra') return 'max';
+    return 'low';
+  }
+
+  function effortRank(raw) {
+    const k = String(raw || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const idx = EFFORT_ORDER.indexOf(k);
+    return idx >= 0 ? idx : 50;
+  }
+
+  function sortEffortOptions(list) {
+    if (!Array.isArray(list)) return [];
+    const copy = list.slice();
+    if (copy.every((o) => o && o.isEffort)) {
+      copy.sort((a, b) => effortRank(a.label) - effortRank(b.label));
+    }
+    return copy;
+  }
+
+  function isPeakEffort(label, idx, total) {
+    const b = effortBucket(label);
+    if (b === 'max') return true;
+    if (b === 'xhigh' && total >= 3 && idx === total - 1) return true;
+    return false;
+  }
+
+  function paletteFor(label) {
+    const b = effortBucket(label);
+    const dark = isDarkSurface();
+    const orbit = isOrbitActive();
+    const fill = (dark ? EFFORT_FILL_DARK : EFFORT_FILL_LIGHT)[b] || (dark ? '#448dff' : '#3a83f7');
+    const ink = (dark ? EFFORT_INK_DARK : EFFORT_INK_LIGHT)[b] || (dark ? '#76aafe' : '#2f6fd0');
+    const base = orbit ? RAIL_BASE_ORBIT : (dark ? RAIL_BASE_DARK : RAIL_BASE_LIGHT);
+    const track = mixHex(base, fill, TRACK_TINT);
+    const mote = mixHex(fill, '#ffffff', dark ? 0.3 : 0.42);
+    return { bucket: b, dark, orbit, fill, ink, track, mote };
+  }
+
+  function cleanBadgeNoise(raw) {
+    let s = String(raw || '').replace(/\s+/g, ' ').trim();
+    while (TRAILING_BADGE_RX.test(s)) {
+      s = s.replace(TRAILING_BADGE_RX, '').trim();
+    }
+    return s;
+  }
+
+  function detectModelFamily(name) {
+    const s = String(name || '');
+    if (/^Orchestrator\b/i.test(s)) return 'orch';
+    if (/\bClaude\b|Opus|Sonnet|Haiku/i.test(s)) return 'claude';
+    if (/\bGPT\b|\bo[134]\b/i.test(s)) return 'gpt';
+    return 'gemini';
+  }
+
+  function shortEffortLabel(raw) {
+    const s = String(raw || '').trim();
+    if (/^Medium$/i.test(s)) return 'Med';
+    if (/^Extra\s*High$|^Ex\s*High$|^X-?High$/i.test(s)) return 'Ex High';
+    if (/^Minimal$/i.test(s)) return 'Min';
+    return s;
+  }
+
+  function displayEffortWord(raw) {
+    const s = String(raw || '').trim();
+    if (/^Off$|^None$/i.test(s)) return 'Off';
+    if (/^Minimal$|^Min$/i.test(s)) return 'Minimal';
+    if (/^Low$/i.test(s)) return 'Low';
+    if (/^Medium$|^Med$|^Mid$/i.test(s)) return 'Medium';
+    if (/^High$/i.test(s)) return 'High';
+    if (/^X-?High$|^Ex\s*High$|^Extra\s*High$/i.test(s)) return 'Extra High';
+    if (/^Max$|^Ultra$/i.test(s)) return 'Max';
+    return s;
+  }
+
+  function splitModelAndEffort(raw) {
+    const s = cleanBadgeNoise(raw);
+    const pm = s.match(EFFORT_PAREN_TAIL_RX);
+    if (pm) return { base: pm[1].trim(), effort: pm[2].trim() };
+    const m = s.match(EFFORT_TAIL_RX);
+    if (m) return { base: m[1].trim(), effort: m[2].trim() };
+    const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Low|Medium|High|Extra\s*High|Ex\s*High|X-?High|Max|Ultra)$/i);
+    if (glued) return { base: glued[1].trim(), effort: glued[2].trim() };
+    return { base: s, effort: '' };
+  }
+
+  function shortOrchSubLabel(subLabel) {
+    const sp = splitModelAndEffort(subLabel || '');
+    if (!sp.base) return '';
+    return sp.effort ? `${sp.base} · ${displayEffortWord(sp.effort)}` : sp.base;
+  }
+
+  function fuzzyMatchOrdered(text, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return true;
+    const s = String(text || '').toLowerCase();
+    if (s.includes(q)) return true;
+    let qi = 0;
+    for (let i = 0; i < s.length && qi < q.length; i += 1) {
+      if (s[i] === q[qi]) qi += 1;
+    }
+    return qi === q.length;
+  }
+
+  function isValidCachedEntry(key, arr) {
+    if (!Array.isArray(arr) || arr.length < 2) return false;
+    const isOrchRoot = /^Orchestrator$/i.test(key);
+    return arr.every((o) => {
+      if (!o || typeof o.label !== 'string') return false;
+      const lbl = o.label.trim();
+      if (!lbl || /HAKIMI|ANTIGRAVITY/i.test(lbl)) return false;
+      if (isOrchRoot) return MODEL_NAME_RX.test(o.base || lbl);
+      return EFFORT_WORD_RX.test(lbl) || MODEL_NAME_RX.test(o.base || lbl);
+    });
+  }
+
+  function loadEffortCache() {
+    const out = Object.create(null);
+    let pruned = false;
+    try {
+      const raw = localStorage.getItem(MP_EFFORT_STORE) || localStorage.getItem('hu-mp-effort-cache:v2');
+      if (!raw) return out;
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === 'object') {
+        Object.keys(obj).forEach((k) => {
+          if (TRAILING_BADGE_RX.test(k) || !isValidCachedEntry(k, obj[k])) {
+            pruned = true;
+            return;
+          }
+          out[k] = sortEffortOptions(obj[k]);
+        });
+      }
+      if (pruned) saveEffortCache(out);
+    } catch {}
+    return out;
+  }
+
+  function saveEffortCache(cache) {
+    try { localStorage.setItem(MP_EFFORT_STORE, JSON.stringify(cache)); } catch {}
+  }
+
+  function loadCatalogCache() {
+    try {
+      const raw = localStorage.getItem(MP_CATALOG_STORE) || localStorage.getItem('hu-mp-catalog-cache:v2');
+      if (!raw) return { items: [], hasUsage: false };
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.items)) return { items: [], hasUsage: false };
+      const items = parsed.items
+        .filter((x) => x && typeof x.baseName === 'string' && x.baseName.trim() && !TRAILING_BADGE_RX.test(x.baseName))
+        .map((x) => ({
+          el: null,
+          baseName: x.baseName,
+          family: x.family || detectModelFamily(x.baseName),
+          effortLabel: x.effortLabel || '',
+          subLabel: x.subLabel || '',
+          hasSubmenu: Boolean(x.hasSubmenu),
+          isNew: Boolean(x.isNew),
+          isLeaving: Boolean(x.isLeaving),
+          isSelected: Boolean(x.isSelected),
+        }));
+      return { items, hasUsage: Boolean(parsed.hasUsage) };
+    } catch {
+      return { items: [], hasUsage: false };
+    }
+  }
+
+  function saveCatalogCache(items, hasUsage) {
+    try {
+      const clean = (items || []).map((x) => ({
+        baseName: x.baseName,
+        family: x.family,
+        effortLabel: x.effortLabel || '',
+        subLabel: x.subLabel || '',
+        hasSubmenu: Boolean(x.hasSubmenu),
+        isNew: Boolean(x.isNew),
+        isLeaving: Boolean(x.isLeaving),
+        isSelected: Boolean(x.isSelected),
+      }));
+      localStorage.setItem(MP_CATALOG_STORE, JSON.stringify({ items: clean, hasUsage: Boolean(hasUsage), updatedAt: Date.now() }));
+    } catch {}
+  }
+
+  function normalizeMemoryKey(key) {
+    return String(key || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function mergeMemoryEntries(target, obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    let changed = false;
+    Object.keys(obj).forEach((k) => {
+      const normKey = normalizeMemoryKey(k);
+      const val = String(obj[k] || '').trim();
+      if (normKey && EFFORT_WORD_RX.test(val) && target[normKey] !== val) {
+        target[normKey] = val;
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  function loadEffortMemory() {
+    const out = Object.create(null);
+    // 1. Synchronous disk state injected by hakimi-universe daemon (survives Antigravity port changes & restarts!)
+    try {
+      const disk = window.__AGY_ORBITAL_DISK_SETTINGS__;
+      if (disk && disk.modelEffortMemory) mergeMemoryEntries(out, disk.modelEffortMemory);
+    } catch {}
+    // 2. Same-origin localStorage overlay (catches in-session updates if page reloaded)
+    try {
+      const raw = localStorage.getItem(MP_MEMORY_STORE);
+      if (raw) mergeMemoryEntries(out, JSON.parse(raw));
+    } catch {}
+    return out;
+  }
+
+  function persistMemoryToDaemon(mem) {
+    const snapshot = { ...mem };
+    try {
+      if (window.__AGY_ORBITAL_DISK_SETTINGS__ && typeof window.__AGY_ORBITAL_DISK_SETTINGS__ === 'object') {
+        window.__AGY_ORBITAL_DISK_SETTINGS__.modelEffortMemory = snapshot;
+      }
+    } catch {}
+    try {
+      const apiBase = typeof hub.getApiBase === 'function' ? hub.getApiBase() : (window.__HAKIMI_UNIVERSE_API_BASE__ || '');
+      const apiToken = typeof hub.getApiToken === 'function' ? hub.getApiToken() : (window.__HAKIMI_UNIVERSE_API_TOKEN__ || '');
+      if (apiBase && apiToken && typeof fetch === 'function') {
+        void fetch(`${apiBase}/api/model-memory`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Universe-Token': apiToken },
+          body: JSON.stringify({ memory: snapshot }),
+          keepalive: true,
+        }).catch(() => {});
+        return;
+      }
+    } catch {}
+    try {
+      if (typeof window.__agyOrbitalPersistState === 'function') {
+        window.__agyOrbitalPersistState(JSON.stringify({ modelEffortMemory: snapshot, _updatedAt: Date.now() }));
+      }
+    } catch {}
+  }
+
+  function hydrateEffortMemoryFromDaemon() {
+    try {
+      const apiBase = typeof hub.getApiBase === 'function' ? hub.getApiBase() : (window.__HAKIMI_UNIVERSE_API_BASE__ || '');
+      if (!apiBase || typeof fetch !== 'function') return;
+      void fetch(`${apiBase}/api/model-memory`, { cache: 'no-store' })
+        .then((r) => (r && r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !data.ok || !data.memory || typeof data.memory !== 'object') return;
+          let added = false;
+          Object.keys(data.memory).forEach((k) => {
+            const normKey = normalizeMemoryKey(k);
+            const val = String(data.memory[k] || '').trim();
+            if (normKey && EFFORT_WORD_RX.test(val) && !state.effortMemory[normKey]) {
+              state.effortMemory[normKey] = val;
+              added = true;
+            }
+          });
+          if (added) {
+            try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(state.effortMemory)); } catch {}
+            if (state.open && !state.sliderDragging) renderAll();
+          }
+        })
+        .catch(() => {});
+    } catch {}
+  }
+
+  function saveEffortMemory(mem) {
+    try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(mem)); } catch {}
+    persistMemoryToDaemon(mem);
+  }
+
+  function getRememberedEffort(modelKey) {
+    const k = normalizeMemoryKey(modelKey);
+    if (!k) return '';
+    return state.effortMemory[k] || '';
+  }
+
+  function rememberModelEffort(modelKey, effortLabel) {
+    const k = normalizeMemoryKey(modelKey);
+    const val = String(effortLabel || '').trim();
+    if (!k || !EFFORT_WORD_RX.test(val)) return;
+    if (state.effortMemory[k] === val) return;
+    state.effortMemory[k] = val;
+    saveEffortMemory(state.effortMemory);
+  }
+
+  let mounted = false;
+  let boundTriggerBtn = null;
+  let globalListenersBound = false;
+  let themeObs = null;
+  let warningTimer = 0;
+  let bloomCleanTimer = 0;
+
+  // Active drag state owned by document capture listeners
+  let activeDrag = null;
+
+  const state = {
+    open: false,
+    pane: 'effort', // 'effort' | 'models'
+    modelView: 1, // 1 = full grouped model list, 2 = Orchestrator sub-model drill-down
+    query: '',
+    highlightIdx: 0,
+    items: [],
+    hasUsage: false,
+    usageEl: null,
+    nativeRoot: null,
+    focusedName: '',
+    orchSubBase: '',
+    rawBypassUntil: 0,
+    suppressNextTriggerClickUntil: 0,
+    busySwitching: false,
+    sliderDragging: false,
+    userInteractedSinceOpen: false,
+    userActionSeq: 0,
+    probingModel: '',
+    pendingSwitch: null,
+    seenSliderIdx: null,
+    wasPeak: false,
+    warningActive: false,
+    bloomSeq: 0,
+    effortCache: loadEffortCache(),
+    catalogCache: loadCatalogCache(),
+    effortMemory: loadEffortMemory(),
+    intent: null,
+    reconciling: false,
+    lastSubTrigger: null,
+    captureTimer: 0,
+    captureObs: null,
+  };
+
+  function collectLeafTexts(el) {
+    const out = [];
+    if (!el) return out;
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const t = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+        if (t) out.push(t);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName;
+      if (tag === 'SVG' || tag === 'STYLE' || tag === 'SCRIPT') return;
+      let c = node.firstChild;
+      while (c) { walk(c); c = c.nextSibling; }
+    };
+    walk(el);
+    return out;
+  }
+
+  function getSpacedText(el) {
+    return collectLeafTexts(el).join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function setCapturing(flag) {
+    const html = document.documentElement;
+    if (!html) return;
+    if (flag) {
+      if (html.getAttribute('data-hu-mp-capturing') !== '1') html.setAttribute('data-hu-mp-capturing', '1');
+      if (html.getAttribute('data-agy-mp-capturing') !== '1') html.setAttribute('data-agy-mp-capturing', '1');
+    } else {
+      html.removeAttribute('data-hu-mp-capturing');
+      html.removeAttribute('data-agy-mp-capturing');
+    }
+  }
+
+  function findModelTriggerInComposer(composer) {
+    const root = composer || document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
+    if (!root) return null;
+    const explicit = root.querySelector('[data-testid="model-selector-trigger"]') || root.querySelector('[data-model-label]');
+    if (explicit) return explicit;
+    const buttons = root.querySelectorAll('button, [role="button"]');
+    for (let i = 0; i < buttons.length; i += 1) {
+      const b = buttons[i];
+      const tid = b.getAttribute('data-testid') || '';
+      if (/project|permission|voice|mic/i.test(tid)) continue;
+      const txt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt.length >= 3 && txt.length <= 64 && MODEL_NAME_RX.test(txt)) return b;
+    }
+    return null;
+  }
+
+  function isMainAppShell(el) {
+    if (!el || el === document.body || el === document.documentElement) return true;
+    if (el.id === 'root' || el.id === 'app') return true;
+    if (el.querySelector && el.querySelector('.surface-composer, [data-testid="title-menu-bar"], [data-testid="app-logo-menu-trigger"], [role="navigation"], main')) return true;
+    const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && (r.width > 560 || r.height > Math.max(680, window.innerHeight * 0.88))) return true;
+    return false;
+  }
+
+  function isOwnPluginElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const id = el.id || '';
+    if (id === POP_ID || id.startsWith('hu-') || id.startsWith('agy-orbital-') || id.startsWith('agy-')) return true;
+    return Boolean(el.closest(`#${POP_ID}, [id^="hu-"], [id^="agy-orbital-"], [id^="agy-"]`));
+  }
+
+  function isMenuClosingOrDetached(el) {
+    if (!el || el.nodeType !== 1 || !el.isConnected) return true;
+    if (
+      el.getAttribute('data-state') === 'closed' ||
+      el.hasAttribute('data-ending-style') ||
+      el.hasAttribute('data-closed') ||
+      el.getAttribute('aria-hidden') === 'true'
+    ) {
+      return true;
+    }
+    return Boolean(el.closest('[data-ending-style], [data-state="closed"], [data-closed]'));
+  }
+
+  function getModelClickableRows(rootEl) {
+    if (!rootEl) return [];
+    const ariaItems = Array.from(rootEl.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]')).filter((item) => {
+      const ownerMenu = item.closest('[role="menu"], [role="listbox"]');
+      return !ownerMenu || ownerMenu === rootEl;
+    });
+    if (ariaItems.length >= 2) return ariaItems;
+    const btns = Array.from(rootEl.querySelectorAll('button')).filter((b) => {
+      const t = (b.textContent || '').trim();
+      return t.length >= 2 && t.length <= 120;
+    });
+    if (btns.length >= 2) return btns;
+
+    const allDivs = Array.from(rootEl.querySelectorAll('div, li'));
+    const rows = [];
+    for (let i = 0; i < allDivs.length; i += 1) {
+      const d = allDivs[i];
+      const t = (d.innerText || d.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!t || t.length > 100) continue;
+      if (!MODEL_NAME_RX.test(t) && !/查看用量|用量统计|View\s*Usage/i.test(t)) continue;
+      const childMatches = Array.from(d.children).filter((c) => MODEL_NAME_RX.test(c.textContent || '')).length;
+      if (childMatches >= 2) continue;
+      const hasChildDivWithModel = Array.from(d.querySelectorAll('div')).some(
+        (sub) => sub !== d && (sub.textContent || '').trim().length >= 6 && MODEL_NAME_RX.test(sub.textContent || '') && sub.getBoundingClientRect().height >= 26,
+      );
+      if (hasChildDivWithModel) continue;
+      const rect = d.getBoundingClientRect();
+      if (rect.height >= 24 && rect.height <= 64 && rect.width >= 120) rows.push(d);
+    }
+    return rows;
+  }
+
+  function isModelPopupContainer(el) {
+    if (!el || el.nodeType !== 1 || isMenuClosingOrDetached(el)) return false;
+    if (el.hasAttribute('data-nested') || isOwnPluginElement(el) || el.closest('.surface-composer, [role="navigation"]')) return false;
+    if (isMainAppShell(el)) return false;
+    if (el.querySelector('[data-testid="model-selector-effort-group-row"], [data-model-base]')) {
+      return true;
+    }
+    const txt = getSpacedText(el);
+    if (txt.length < 18 || txt.length > 3000) return false;
+    const rows = getModelClickableRows(el);
+    let hits = 0;
+    for (let i = 0; i < rows.length; i += 1) {
+      if (MODEL_NAME_RX.test(getSpacedText(rows[i]))) hits += 1;
+    }
+    return hits >= 2;
+  }
+
+  function getStealthTargetRoot(el) {
+    if (!el) return null;
+    const popper = el.closest('[data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal]');
+    if (popper && popper !== document.body && !isMainAppShell(popper)) return popper;
+    let cur = el;
+    while (cur.parentElement && cur.parentElement !== document.body && !isMainAppShell(cur.parentElement)) {
+      cur = cur.parentElement;
+    }
+    return cur;
+  }
+
+  function markStealth(el) {
+    if (!el || el.id === POP_ID || isMainAppShell(el)) return;
+    el.classList.add('hu-native-model-stealth', 'agy-native-model-stealth');
+    const root = getStealthTargetRoot(el);
+    if (root && root !== document.body && root.id !== POP_ID && !isMainAppShell(root)) {
+      root.classList.add('hu-native-model-stealth', 'agy-native-model-stealth');
+    }
+  }
+
+  function clearAllStealth() {
+    setCapturing(false);
+    document.querySelectorAll('.hu-native-model-stealth, .agy-native-model-stealth').forEach((el) => {
+      el.classList.remove('hu-native-model-stealth', 'agy-native-model-stealth');
+    });
+  }
+
+  function findNativeModelRoot() {
+    const directMenus = document.querySelectorAll('[role="menu"], [data-radix-menu-content], [role="listbox"], [data-radix-popper-content-wrapper]');
+    for (let i = directMenus.length - 1; i >= 0; i -= 1) {
+      if (isModelPopupContainer(directMenus[i])) return directMenus[i];
+    }
+    const portals = document.querySelectorAll('[data-floating-ui-portal], body > div');
+    for (let i = portals.length - 1; i >= 0; i -= 1) {
+      if (isModelPopupContainer(portals[i])) return portals[i];
+    }
+    return null;
+  }
+
+  function parseNativeModelMenu(menuEl, triggerText) {
+    const rows = getModelClickableRows(menuEl);
+    const items = [];
+    const seenNames = new Set();
+    let usageEl = null;
+    const trigClean = cleanBadgeNoise(triggerText || '');
+    const trigParsed = splitModelAndEffort(trigClean);
+    const trigBaseLower = (trigParsed.base || '').toLowerCase();
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const el = rows[i];
+      const testId = el.getAttribute('data-testid') || '';
+      if (testId === 'model-selector-plan-footer') continue;
+      if (testId === 'model-selector-view-usage') {
+        usageEl = el;
+        continue;
+      }
+
+      const parts = collectLeafTexts(el).filter((p) => !/^[✓✔>›ⓘ•·]$/.test(p));
+      if (!parts.length) continue;
+      const rawSpaced = parts.join(' ');
+      if (/查看用量|用量统计|View\s*Usage/i.test(rawSpaced)) {
+        usageEl = el;
+        continue;
+      }
+      if (/Upgrade\s*to\s*AI\s*Ultra|升级\s*AI\s*Ultra/i.test(rawSpaced)) continue;
+
+      const attrBase = cleanBadgeNoise(el.getAttribute('data-model-base') || '');
+      if (!attrBase && !MODEL_NAME_RX.test(rawSpaced)) continue;
+
+      const isNew = parts.some((p) => /^(New|新)$/i.test(p)) || /\s(?:New|新)(?:\s|$)/i.test(rawSpaced);
+      const isLeaving = parts.some((p) => /^(Leaving\s*Soon|即将下线|即将停用)$/i.test(p));
+      const coreParts = parts.map((p) => cleanBadgeNoise(p)).filter((p) => p && !BADGE_TOKEN_RX.test(p));
+      if (!coreParts.length && !attrBase) continue;
+
+      let baseName = '';
+      let effortLabel = '';
+      let subLabel = '';
+      let hasSubmenu = el.getAttribute('aria-haspopup') === 'menu' || Boolean(el.querySelector('svg.lucide-chevron-right'));
+
+      const probeFam = detectModelFamily(attrBase || coreParts[0] || '');
+      if (probeFam === 'orch') {
+        baseName = 'Orchestrator';
+        const rest = cleanBadgeNoise(coreParts.slice(1).join(' ').trim() || (coreParts[0] || '').replace(/^Orchestrator\s*/i, '').trim());
+        const sp = splitModelAndEffort(rest);
+        subLabel = sp.effort ? `${sp.base} ${sp.effort}` : rest;
+        hasSubmenu = true;
+      } else if (attrBase) {
+        baseName = attrBase;
+        for (let k = coreParts.length - 1; k >= 0; k -= 1) {
+          if (EFFORT_WORD_RX.test(coreParts[k])) {
+            effortLabel = coreParts[k];
+            break;
+          }
+          if (coreParts[k].toLowerCase() !== attrBase.toLowerCase() && coreParts[k].toLowerCase().startsWith(attrBase.toLowerCase())) {
+            const rem = coreParts[k].slice(attrBase.length).trim();
+            if (EFFORT_WORD_RX.test(rem)) {
+              effortLabel = rem;
+              break;
+            }
+          }
+        }
+        if (!effortLabel) {
+          const sp = splitModelAndEffort(coreParts.join(' '));
+          if (sp.effort) effortLabel = sp.effort;
+        }
+        if (effortLabel) hasSubmenu = true;
+      } else if (coreParts.length >= 2 && EFFORT_WORD_RX.test(coreParts[coreParts.length - 1])) {
+        effortLabel = coreParts[coreParts.length - 1];
+        baseName = cleanBadgeNoise(coreParts.slice(0, -1).join(' '));
+        hasSubmenu = true;
+      } else {
+        const joined = cleanBadgeNoise(coreParts.join(' '));
+        const sp = splitModelAndEffort(joined);
+        baseName = sp.base;
+        if (sp.effort) {
+          effortLabel = sp.effort;
+          hasSubmenu = true;
+        } else {
+          const parenM = joined.match(/\((Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)\)/i);
+          if (parenM) effortLabel = parenM[1].trim();
+        }
+      }
+
+      const fam = detectModelFamily(baseName);
+      const dedupeKey = baseName.toLowerCase();
+      if (!baseName || seenNames.has(dedupeKey)) continue;
+      seenNames.add(dedupeKey);
+
+      const isSelected =
+        el.getAttribute('aria-checked') === 'true' ||
+        el.getAttribute('data-state') === 'checked' ||
+        el.hasAttribute('data-checked') ||
+        Boolean(el.querySelector('svg.lucide-check')) ||
+        Boolean(trigBaseLower && trigBaseLower === dedupeKey) ||
+        Boolean(fam === 'orch' && /^Orchestrator\b/i.test(trigClean));
+
+      items.push({
+        el,
+        baseName,
+        family: fam,
+        effortLabel,
+        subLabel,
+        hasSubmenu,
+        isNew,
+        isLeaving,
+        isSelected,
+      });
+    }
+    return { items, usageEl };
+  }
+
+  function dispatchRadixClick(el) {
+    if (!el) return;
+    try {
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 10, top: 10, width: 40, height: 24 };
+      const cx = Math.round(r.left + r.width * 0.5);
+      const cy = Math.round(r.top + r.height * 0.5);
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy }));
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: cx, clientY: cy }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, buttons: 0, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, buttons: 0, clientX: cx, clientY: cy }));
+      el.click();
+    } catch {
+      try { el.click(); } catch {}
+    }
+  }
+
+  const waitMs = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+  function findVisibleSubmenuOptions(excludeRoots, mode) {
+    const isOrch = mode === 'orch' || mode === true;
+    const effortOnly = mode === 'effort';
+    const excludes = Array.isArray(excludeRoots) ? excludeRoots.filter(Boolean) : excludeRoots ? [excludeRoots] : [];
+    const pools = document.querySelectorAll(
+      '[role="menu"], [data-radix-menu-content], [role="listbox"], [data-radix-popper-content-wrapper]',
+    );
+    const maxW = isOrch ? 480 : 380;
+    const maxH = isOrch ? 580 : 460;
+    for (let i = pools.length - 1; i >= 0; i -= 1) {
+      const p = pools[i];
+      if (!p || isMenuClosingOrDetached(p) || isOwnPluginElement(p)) continue;
+      if (isMainAppShell(p)) continue;
+      if (excludes.some((ex) => p === ex || p.contains(ex))) continue;
+      const rc = p.getBoundingClientRect();
+      if (rc.width < 50 || rc.width > maxW || rc.height < 36 || rc.height > maxH) continue;
+      const rawTxt = getSpacedText(p);
+      if (!rawTxt || rawTxt.length > (isOrch ? 1800 : 600)) continue;
+      if (/模型选择|查看用量|用量统计|View\s*Usage/i.test(rawTxt)) continue;
+
+      const looksEffort = !isOrch && (/Thinking\s*effort|思考强度/i.test(rawTxt) || (/\bLow\b/i.test(rawTxt) && /\bHigh\b/i.test(rawTxt)));
+      let candEls = Array.from(p.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"], button')).filter((item) => {
+        const ownerMenu = item.closest('[role="menu"], [role="listbox"]');
+        return !ownerMenu || ownerMenu === p;
+      });
+      if (candEls.length < 2) {
+        candEls = Array.from(p.querySelectorAll('div, li')).filter((d) => {
+          if (d.children.length > 4) return false;
+          const t = cleanBadgeNoise(getSpacedText(d).replace(/[✓✔ⓘ>›]/g, ''));
+          if (!t || t.length > (isOrch ? 80 : 48) || /^Thinking\s*effort$|^思考强度$/i.test(t)) return false;
+          const dr = d.getBoundingClientRect();
+          return dr.height >= 18 && dr.height <= 64 && (EFFORT_WORD_RX.test(t) || (!effortOnly && MODEL_NAME_RX.test(t)));
+        });
+      }
+
+      const opts = [];
+      const seen = new Set();
+      for (let j = 0; j < candEls.length; j += 1) {
+        const el = candEls[j];
+        const attrBase = cleanBadgeNoise(el.getAttribute('data-model-base') || '');
+        const parts = collectLeafTexts(el)
+          .filter((pt) => !/^[✓✔>›ⓘ•·]$/.test(pt))
+          .map((pt) => cleanBadgeNoise(pt))
+          .filter((pt) => pt && !BADGE_TOKEN_RX.test(pt));
+        const lbl = cleanBadgeNoise(parts.join(' '));
+        if (!lbl || lbl.length > (isOrch ? 80 : 48) || /^Thinking\s*effort$|^思考强度$/i.test(lbl)) continue;
+        const isEff = EFFORT_WORD_RX.test(lbl);
+        const isMod = Boolean(attrBase) || MODEL_NAME_RX.test(lbl);
+        if (effortOnly) { if (!isEff) continue; }
+        else if (isOrch) { if (!isMod) continue; }
+        else if (!isEff && !isMod) continue;
+        const k = lbl.toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const sp = isOrch
+          ? (attrBase ? { base: attrBase, effort: splitModelAndEffort(lbl).effort } : splitModelAndEffort(lbl))
+          : { base: lbl, effort: '' };
+        const normLabel = isOrch && sp.effort ? `${sp.base} ${sp.effort}` : lbl;
+        const hasNestedSub = isOrch && (el.getAttribute('aria-haspopup') === 'menu' || Boolean(el.querySelector('svg.lucide-chevron-right')) || Boolean(sp.effort));
+        opts.push({ label: normLabel, base: sp.base, effort: sp.effort, hasNestedSub, short: shortEffortLabel(normLabel), el, isEffort: isOrch ? false : isEff });
+      }
+      if (effortOnly) {
+        if (opts.length >= 2 && opts.every((o) => o.isEffort)) { markStealth(p); return { root: p, opts: sortEffortOptions(opts), isEffort: true }; }
+      } else if (isOrch) {
+        if (opts.length >= 2 && opts.every((o) => MODEL_NAME_RX.test(o.base || o.label))) {
+          markStealth(p);
+          return { root: p, opts, isEffort: false };
+        }
+      } else if (opts.length >= 2 && (looksEffort || opts.every((o) => o.isEffort || MODEL_NAME_RX.test(o.label)))) {
+        const allEff = opts.every((o) => o.isEffort) || looksEffort;
+        markStealth(p);
+        return { root: p, opts: allEff ? sortEffortOptions(opts) : opts, isEffort: allEff };
+      }
+    }
+    return null;
+  }
+
+  function waitForDomMatch(finder, timeoutMs, retryStepFn) {
+    return new Promise((resolve) => {
+      const first = finder();
+      if (first) { resolve(first); return; }
+      let done = false;
+      let obs = null;
+      let timer = 0;
+      let retryTimer = 0;
+      let step = 0;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        if (obs) try { obs.disconnect(); } catch {}
+        if (timer) window.clearTimeout(timer);
+        if (retryTimer) window.clearInterval(retryTimer);
+        resolve(val || null);
+      };
+      obs = new MutationObserver(() => { const hit = finder(); if (hit) finish(hit); });
+      obs.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-open', 'data-closed', 'data-ending-style', 'data-state'],
+      });
+      if (retryStepFn) {
+        retryTimer = window.setInterval(() => {
+          step += 1;
+          const hit = finder();
+          if (hit) { finish(hit); return; }
+          retryStepFn(step);
+        }, 36);
+      }
+      timer = window.setTimeout(() => finish(finder()), timeoutMs);
+    });
+  }
+
+  async function dismissNativeMenuAndWait() {
+    state.lastSubTrigger = null;
+    const root = findNativeModelRoot();
+    if (!root) return;
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+    } catch {}
+    await waitMs(70);
+  }
+
+  async function ensureStealthNativeMenuOpen() {
+    let root = findNativeModelRoot();
+    if (root && root.isConnected && !isMenuClosingOrDetached(root)) {
+      markStealth(root);
+      state.nativeRoot = root;
+      return root;
+    }
+    state.lastSubTrigger = null;
+    const trig = findModelTriggerInComposer();
+    if (!trig) return null;
+    setCapturing(true);
+    state.rawBypassUntil = Date.now() + 900;
+    dispatchRadixClick(trig);
+    root = await waitForDomMatch(() => findNativeModelRoot(), 1400);
+    if (!state.busySwitching && !state.probingModel) setCapturing(false);
+    if (root) {
+      markStealth(root);
+      state.nativeRoot = root;
+    }
+    return root;
+  }
+
+  async function hoverElementForSubmenu(rowEl, excludeRoots, mode) {
+    if (!rowEl || !rowEl.isConnected) return null;
+    const trigEl =
+      rowEl.closest('[role="menuitem"][aria-haspopup="menu"]') ||
+      rowEl.closest('[aria-haspopup="menu"]') ||
+      rowEl.closest('[role="menuitem"]') ||
+      rowEl.querySelector('[aria-haspopup="menu"]') ||
+      rowEl;
+
+    const isNested3 = Array.isArray(excludeRoots) && excludeRoots.length >= 2;
+    if (isNested3) {
+      await waitMs(48);
+      if (!document.contains(trigEl)) return null;
+    }
+
+    // Exclude any pre-existing submenu left open by a DIFFERENT row so we never click a stale submenu
+    const baseExcludes = Array.isArray(excludeRoots) ? excludeRoots.filter(Boolean) : excludeRoots ? [excludeRoots] : [];
+    const alreadyOwned =
+      state.lastSubTrigger === trigEl ||
+      trigEl.getAttribute('aria-expanded') === 'true' ||
+      trigEl.hasAttribute('data-popup-open') ||
+      trigEl.hasAttribute('data-open');
+    const staleExcludes = [];
+    if (!alreadyOwned) {
+      document
+        .querySelectorAll('[role="menu"], [data-radix-menu-content], [role="listbox"], [data-radix-popper-content-wrapper]')
+        .forEach((el) => {
+          if (!el || isOwnPluginElement(el) || isMainAppShell(el)) return;
+          if (baseExcludes.some((ex) => el === ex || el.contains(ex))) return;
+          staleExcludes.push(el);
+        });
+    }
+    const effectiveExcludes = staleExcludes.length ? baseExcludes.concat(staleExcludes) : baseExcludes;
+
+    const r = trigEl.getBoundingClientRect();
+    const cx = Math.round(r.left + Math.max(12, r.width * 0.65));
+    const cy = Math.round(r.top + Math.max(8, r.height * 0.5));
+    setCapturing(true);
+    const pOpts = { bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy };
+    const mOpts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+    const fireHover = (dx) => {
+      try { trigEl.focus({ preventScroll: true }); } catch {}
+      trigEl.dispatchEvent(new PointerEvent('pointerover', { ...pOpts, clientX: cx + dx }));
+      trigEl.dispatchEvent(new PointerEvent('pointerenter', { ...pOpts, bubbles: false, clientX: cx + dx }));
+      trigEl.dispatchEvent(new PointerEvent('pointermove', { ...pOpts, clientX: cx + dx }));
+      trigEl.dispatchEvent(new MouseEvent('mouseover', { ...mOpts, clientX: cx + dx }));
+      trigEl.dispatchEvent(new MouseEvent('mousemove', { ...mOpts, clientX: cx + dx }));
+    };
+    const fireRight = () => {
+      try { trigEl.focus({ preventScroll: true }); } catch {}
+      trigEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39, which: 39, bubbles: true, cancelable: true }));
+    };
+
+    fireHover(0);
+    fireRight();
+    const sub = await waitForDomMatch(
+      () => (document.contains(trigEl) ? findVisibleSubmenuOptions(effectiveExcludes, mode) : null),
+      850,
+      (step) => {
+        if (!document.contains(trigEl)) return;
+        if (step === 2 || step === 5 || step === 9) fireHover(step);
+        if (step === 3 || step === 7) fireRight();
+      },
+    );
+    state.lastSubTrigger = sub ? trigEl : null;
+    if (!state.busySwitching && !state.probingModel) setCapturing(false);
+    return sub;
+  }
+
+  async function openSubmenuForModel(mainRoot, modelBaseName) {
+    const parsed = parseNativeModelMenu(mainRoot, '');
+    const row = parsed.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
+    if (!row || !row.el) return null;
+    const isOrch = row.family === 'orch' || /^Orchestrator\b/i.test(modelBaseName);
+    return hoverElementForSubmenu(row.el, [mainRoot], isOrch ? 'orch' : 'effort');
+  }
+
+  async function probeModelOptionsLive(modelBaseName) {
+    if (!mounted || !modelBaseName || state.busySwitching || state.captureObs || state.probingModel === modelBaseName) return;
+    const item = state.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
+    if (!item || !item.hasSubmenu) return;
+    if (state.effortCache[modelBaseName] && state.effortCache[modelBaseName].length >= 2) return;
+    const seqAtStart = state.userActionSeq;
+    state.probingModel = modelBaseName;
+    try {
+      const mainRoot = await ensureStealthNativeMenuOpen();
+      if (!mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
+      const sub = await openSubmenuForModel(mainRoot, modelBaseName);
+      if (!sub || sub.opts.length < 2 || state.userActionSeq !== seqAtStart) return;
+      state.effortCache[modelBaseName] = sortEffortOptions(
+        sub.opts.map((o) => ({
+          label: o.label,
+          base: o.base || o.label,
+          effort: o.effort || '',
+          hasNestedSub: Boolean(o.hasNestedSub),
+          short: o.short,
+          isEffort: o.isEffort,
+        })),
+      );
+      saveEffortCache(state.effortCache);
+      if (state.open && !state.sliderDragging) {
+        renderAll();
+      }
+    } finally {
+      if (state.probingModel === modelBaseName) state.probingModel = '';
+      if (!state.busySwitching && !state.captureObs) setCapturing(false);
+    }
+  }
+
+  async function probeOrchSubEffortLive(orchName, subBase) {
+    const cacheKey = `${orchName}::${subBase}`;
+    if (!mounted || !subBase || state.busySwitching || state.captureObs || state.probingModel === cacheKey) return;
+    if (state.effortCache[cacheKey] && state.effortCache[cacheKey].length >= 2) return;
+    const seqAtStart = state.userActionSeq;
+    state.probingModel = cacheKey;
+    try {
+      const mainRoot = await ensureStealthNativeMenuOpen();
+      if (!mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
+      const sub2 = await openSubmenuForModel(mainRoot, orchName);
+      if (!sub2 || state.userActionSeq !== seqAtStart) return;
+      const row2 = sub2.opts.find(
+        (o) => (o.base || o.label).toLowerCase() === subBase.toLowerCase() || o.label.toLowerCase() === subBase.toLowerCase(),
+      );
+      if (!row2 || !row2.el) return;
+      const sub3 = await hoverElementForSubmenu(row2.el, [mainRoot, sub2.root], 'effort');
+      if (sub3 && sub3.opts.length >= 2 && state.userActionSeq === seqAtStart) {
+        state.effortCache[cacheKey] = sortEffortOptions(
+          sub3.opts.map((o) => ({ label: o.label, short: o.short, isEffort: true })),
+        );
+        saveEffortCache(state.effortCache);
+        if (state.open && !state.sliderDragging) {
+          renderAll();
+        }
+      }
+    } finally {
+      if (state.probingModel === cacheKey) state.probingModel = '';
+      if (!state.busySwitching && !state.captureObs) setCapturing(false);
+    }
+  }
+
+  function applyOptimisticSelection(modelBaseName, nextEffortOrSub, isOrchSub) {
+    let found = false;
+    for (let i = 0; i < state.items.length; i += 1) {
+      const it = state.items[i];
+      const match = it.baseName.toLowerCase() === modelBaseName.toLowerCase();
+      it.isSelected = match;
+      if (match) {
+        found = true;
+        if (nextEffortOrSub) {
+          if (isOrchSub || it.family === 'orch') it.subLabel = nextEffortOrSub;
+          else it.effortLabel = nextEffortOrSub;
+        }
+      }
+    }
+    if (found) {
+      state.catalogCache = { items: state.items.map((x) => ({ ...x, el: null })), hasUsage: state.hasUsage };
+      saveCatalogCache(state.items, state.hasUsage);
+    }
+    enhanceModelTriggerButton(isOrchSub ? splitModelAndEffort(nextEffortOrSub || '').effort : nextEffortOrSub);
+  }
+
+  async function executeSwitchAction(action) {
+    if (!action) return;
+    setCapturing(true);
+    try {
+      const mainRoot = await ensureStealthNativeMenuOpen();
+      if (!mainRoot) return;
+      if (action.type === 'usage') {
+        const parsed = parseNativeModelMenu(mainRoot, '');
+        if (parsed.usageEl) {
+          closeModelPicker(false);
+          dispatchRadixClick(parsed.usageEl);
+        }
+        return;
+      }
+      if (action.type === 'model') {
+        const parsed = parseNativeModelMenu(mainRoot, '');
+        const live = parsed.items.find((x) => x.baseName.toLowerCase() === action.modelBaseName.toLowerCase());
+        if (live && live.el) {
+          dispatchRadixClick(live.el);
+          applyOptimisticSelection(live.baseName, live.effortLabel || '', false);
+          window.setTimeout(() => enhanceModelTriggerButton(), 70);
+          if (state.pendingSwitch) await waitMs(90);
+        }
+        return;
+      }
+      if (action.type === 'sub2') {
+        let activeRoot = mainRoot;
+        let sub = await openSubmenuForModel(activeRoot, action.modelBaseName);
+        if (!sub) {
+          await dismissNativeMenuAndWait();
+          activeRoot = await ensureStealthNativeMenuOpen();
+          if (activeRoot) sub = await openSubmenuForModel(activeRoot, action.modelBaseName);
+        }
+        if (sub) {
+          state.effortCache[action.modelBaseName] = sortEffortOptions(
+            sub.opts.map((o) => ({
+              label: o.label,
+              base: o.base || o.label,
+              effort: o.effort || '',
+              hasNestedSub: Boolean(o.hasNestedSub),
+              short: o.short,
+              isEffort: o.isEffort,
+            })),
+          );
+          saveEffortCache(state.effortCache);
+          const targetLower = action.targetLabel.toLowerCase();
+          const targetNorm = normEffortKey(action.targetLabel);
+          const match = sub.opts.find(
+            (o) =>
+              o.label.toLowerCase() === targetLower ||
+              (sub.isEffort && normEffortKey(o.label) === targetNorm) ||
+              (o.base && o.base.toLowerCase() === targetLower),
+          );
+          if (match && match.el) {
+            dispatchRadixClick(match.el);
+            state.lastSubTrigger = null;
+            const isOrch = /^Orchestrator\b/i.test(action.modelBaseName);
+            if (!isOrch && EFFORT_WORD_RX.test(match.label)) {
+              rememberModelEffort(action.modelBaseName, match.label);
+            }
+            applyOptimisticSelection(action.modelBaseName, match.label, isOrch);
+            if (state.open && !state.sliderDragging) renderAll();
+            window.setTimeout(() => enhanceModelTriggerButton(), 70);
+            if (state.pendingSwitch) await waitMs(90);
+            return;
+          }
+        }
+        return;
+      }
+      if (action.type === 'orch3') {
+        let activeRoot = mainRoot;
+        let sub2 = await openSubmenuForModel(activeRoot, action.orchName);
+        if (!sub2) {
+          await dismissNativeMenuAndWait();
+          activeRoot = await ensureStealthNativeMenuOpen();
+          if (activeRoot) sub2 = await openSubmenuForModel(activeRoot, action.orchName);
+        }
+        if (!sub2) return;
+        const row2 = sub2.opts.find(
+          (o) => (o.base || o.label).toLowerCase() === action.subBase.toLowerCase() || o.label.toLowerCase() === action.subBase.toLowerCase(),
+        );
+        if (!row2 || !row2.el) return;
+        const sub3 = await hoverElementForSubmenu(row2.el, [activeRoot, sub2.root], 'effort');
+        if (sub3 && sub3.opts.length > 0) {
+          const cacheKey = `${action.orchName}::${action.subBase}`;
+          state.effortCache[cacheKey] = sortEffortOptions(
+            sub3.opts.map((o) => ({ label: o.label, short: o.short, isEffort: true })),
+          );
+          saveEffortCache(state.effortCache);
+          const wantNorm = normEffortKey(action.targetEffort || '');
+          const match3 =
+            (wantNorm && sub3.opts.find((o) => normEffortKey(o.label) === wantNorm)) ||
+            sub3.opts.find((o) => o.label.toLowerCase() === String(action.targetEffort || '').toLowerCase()) ||
+            sub3.opts[Math.floor(sub3.opts.length / 2)];
+          if (match3 && match3.el) {
+            dispatchRadixClick(match3.el);
+            state.lastSubTrigger = null;
+            rememberModelEffort(cacheKey, match3.label);
+            applyOptimisticSelection(action.orchName, `${action.subBase} ${match3.label}`, true);
+            if (state.open && !state.sliderDragging) renderAll();
+            window.setTimeout(() => enhanceModelTriggerButton(), 70);
+            if (state.pendingSwitch) await waitMs(90);
+            return;
+          }
+        }
+      }
+    } finally {
+      if (!state.pendingSwitch) setCapturing(false);
+    }
+  }
+
+  // ---------- Native-truth verification: the composer trigger is the source of truth ----------
+  function normEffortKey(raw) {
+    const k = String(raw || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (k === 'xhigh' || k === 'extrahigh' || k === 'exhigh') return 'xhigh';
+    if (k === 'ultra') return 'max';
+    if (k === 'med' || k === 'mid') return 'medium';
+    if (k === 'min') return 'minimal';
+    if (k === 'none') return 'off';
+    return k;
+  }
+
+  function readTriggerState() {
+    const trig = findModelTriggerInComposer();
+    if (!trig) return null;
+    const txt = cleanBadgeNoise(getSpacedText(trig) || trig.textContent || '');
+    if (!txt) return null;
+    if (/^Orchestrator\b/i.test(txt)) {
+      let rest = cleanBadgeNoise(txt.replace(/^Orchestrator(?:\s*[·•\-:]\s*|\s+)/i, ''));
+      if (rest.startsWith('(') && rest.endsWith(')')) rest = rest.slice(1, -1).trim();
+      const sp = splitModelAndEffort(rest);
+      return { model: 'Orchestrator', sub: sp.base, effort: sp.effort };
+    }
+    const sp = splitModelAndEffort(txt);
+    return { model: sp.base, sub: '', effort: sp.effort };
+  }
+
+  function setIntent(model, sub, effort) {
+    state.intent = { model: String(model || ''), sub: String(sub || ''), effort: String(effort || '') };
+  }
+
+  function intentSatisfied(intent, cur) {
+    if (!intent || !cur || !cur.model) return false;
+    if (intent.model.toLowerCase() !== cur.model.toLowerCase()) return false;
+    const isOrch = intent.model.toLowerCase() === 'orchestrator';
+    if (intent.sub && cur.sub && intent.sub.toLowerCase() !== String(cur.sub).toLowerCase()) return false;
+    if (intent.effort && cur.effort && normEffortKey(intent.effort) !== normEffortKey(cur.effort)) return false;
+    if (!isOrch && intent.effort && !cur.effort) return false;
+    return true;
+  }
+
+  async function waitForIntent(intent) {
+    const delays = [120, 120, 160, 180];
+    for (let i = 0; i < delays.length; i += 1) {
+      await waitMs(delays[i]);
+      if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return false;
+      if (intentSatisfied(intent, readTriggerState())) return true;
+    }
+    return false;
+  }
+
+  // Adopt whatever the native selector really ended up with; never overwrite saved memory on a failed switch
+  function settleIntentFromTruth(intent, matched) {
+    if (state.intent === intent) state.intent = null;
+    const cur = readTriggerState();
+    if (!cur || !cur.model) return;
+    const shouldSave = Boolean(matched || !intent || !intent.effort);
+    if (cur.sub && cur.effort) {
+      if (shouldSave) rememberModelEffort(`${cur.model}::${cur.sub}`, cur.effort);
+      applyOptimisticSelection(cur.model, `${cur.sub} ${cur.effort}`, true);
+    } else if (cur.effort) {
+      if (shouldSave) rememberModelEffort(cur.model, cur.effort);
+      applyOptimisticSelection(cur.model, cur.effort, false);
+    } else if (cur.model.toLowerCase() === 'orchestrator') {
+      if (cur.sub) applyOptimisticSelection(cur.model, cur.sub, true);
+      else enhanceModelTriggerButton();
+    } else {
+      applyOptimisticSelection(cur.model, '', false);
+    }
+    if (state.open && !state.sliderDragging) renderAll();
+  }
+
+  async function reconcileIntent() {
+    const intent = state.intent;
+    if (!intent || state.reconciling || !mounted) return;
+    if (await waitForIntent(intent)) {
+      settleIntentFromTruth(intent, true);
+      return;
+    }
+    if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return;
+
+    // Native did not land on the requested state: dismiss stale menu and retry directly on the target path (never click top-level Medium first)
+    state.reconciling = true;
+    try {
+      await dismissNativeMenuAndWait();
+      if (intent.sub) {
+        await runOrQueueSwitch({
+          type: 'orch3',
+          orchName: intent.model,
+          subBase: intent.sub,
+          targetEffort: intent.effort || 'Medium',
+        });
+      } else if (intent.effort) {
+        await runOrQueueSwitch({ type: 'sub2', modelBaseName: intent.model, targetLabel: intent.effort });
+      } else {
+        await runOrQueueSwitch({ type: 'model', modelBaseName: intent.model });
+      }
+    } finally {
+      state.reconciling = false;
+    }
+    if (state.intent !== intent) return;
+    const matched = await waitForIntent(intent);
+    if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return;
+    settleIntentFromTruth(intent, matched);
+  }
+
+  async function runOrQueueSwitch(action) {
+    state.userActionSeq += 1;
+    state.userInteractedSinceOpen = true;
+    if (state.busySwitching) {
+      state.pendingSwitch = action;
+      return;
+    }
+    state.busySwitching = true;
+    try {
+      let cur = action;
+      while (cur) {
+        await executeSwitchAction(cur);
+        cur = state.pendingSwitch;
+        state.pendingSwitch = null;
+      }
+    } finally {
+      state.busySwitching = false;
+      setCapturing(false);
+    }
+    void reconcileIntent();
+  }
+
+  function resolveActiveContext() {
+    const focused =
+      state.items.find((x) => x.baseName.toLowerCase() === (state.focusedName || '').toLowerCase()) ||
+      state.items.find((x) => x.isSelected) ||
+      state.items[0] ||
+      null;
+
+    if (!focused) {
+      const trig = findModelTriggerInComposer();
+      const sp = splitModelAndEffort(trig ? trig.textContent : '');
+      return {
+        item: null,
+        displayModel: sp.base || '选择模型',
+        isOrch: /^Orchestrator\b/i.test(sp.base || ''),
+        subBase: '',
+        hasEffort: Boolean(sp.effort),
+        tiers: sp.effort ? DEFAULT_EFFORT_TIERS : [],
+        currentEffort: sp.effort || '',
+        needsProbe: false,
+      };
+    }
+
+    if (focused.family === 'orch') {
+      const orchCached = state.effortCache[focused.baseName];
+      const curParsed = splitModelAndEffort(focused.subLabel || '');
+      const curSubBase = (
+        state.orchSubBase ||
+        curParsed.base ||
+        (orchCached && orchCached[0] ? splitModelAndEffort(orchCached[0].label).base : '')
+      ).trim();
+      let curSubEff = curParsed.effort || '';
+      if ((!curSubEff || curSubBase.toLowerCase() !== curParsed.base.toLowerCase()) && orchCached) {
+        const hit = orchCached.find((o) => splitModelAndEffort(o.label).base.toLowerCase() === curSubBase.toLowerCase());
+        curSubEff = (hit && splitModelAndEffort(hit.label).effort) || 'Medium';
+      }
+      const sub3Key = curSubBase ? `${focused.baseName}::${curSubBase}` : '';
+      const sub3Mem = sub3Key ? getRememberedEffort(sub3Key) : '';
+      const sub3Cached = (sub3Key && state.effortCache[sub3Key]) || (curSubBase && state.effortCache[curSubBase]) || null;
+      return {
+        item: focused,
+        displayModel: curSubBase ? `Orchestrator · ${curSubBase}` : focused.baseName,
+        isOrch: true,
+        subBase: curSubBase,
+        hasEffort: Boolean(curSubBase),
+        tiers: sub3Cached && sub3Cached.length >= 2 ? sub3Cached : DEFAULT_EFFORT_TIERS,
+        currentEffort: curSubEff || sub3Mem || 'Medium',
+        needsProbe: !orchCached || orchCached.length < 2 || Boolean(curSubBase && !sub3Cached),
+      };
+    }
+
+    const cached = state.effortCache[focused.baseName];
+    const remembered = getRememberedEffort(focused.baseName);
+    const hasEffort = Boolean(focused.hasSubmenu || focused.effortLabel || remembered || (cached && cached.length >= 2));
+    return {
+      item: focused,
+      displayModel: focused.baseName,
+      isOrch: false,
+      subBase: '',
+      hasEffort,
+      tiers: hasEffort ? (cached && cached.length >= 2 ? cached : DEFAULT_EFFORT_TIERS) : [],
+      currentEffort: focused.effortLabel || remembered || 'Medium',
+      needsProbe: Boolean(focused.hasSubmenu && (!cached || cached.length < 2)),
+    };
+  }
+
+  function commitEffortChoice(ctx, targetLabel) {
+    if (!ctx || !ctx.item || !targetLabel) return;
+    if (ctx.isOrch && ctx.subBase) {
+      state.orchSubBase = ctx.subBase;
+      rememberModelEffort(`${ctx.item.baseName}::${ctx.subBase}`, targetLabel);
+      setIntent(ctx.item.baseName, ctx.subBase, targetLabel);
+      applyOptimisticSelection(ctx.item.baseName, `${ctx.subBase} ${targetLabel}`, true);
+      void runOrQueueSwitch({ type: 'orch3', orchName: ctx.item.baseName, subBase: ctx.subBase, targetEffort: targetLabel });
+      return;
+    }
+    rememberModelEffort(ctx.item.baseName, targetLabel);
+    setIntent(ctx.item.baseName, '', targetLabel);
+    applyOptimisticSelection(ctx.item.baseName, targetLabel, false);
+    void runOrQueueSwitch({ type: 'sub2', modelBaseName: ctx.item.baseName, targetLabel });
+  }
+
+  function chooseModelFromList(item) {
+    if (!item) return;
+    state.userInteractedSinceOpen = true;
+    state.focusedName = item.baseName;
+    if (item.family === 'orch') {
+      state.modelView = 2;
+      state.query = '';
+      state.highlightIdx = 0;
+      renderAll();
+      if (!state.effortCache[item.baseName] || state.effortCache[item.baseName].length < 2) {
+        void probeModelOptionsLive(item.baseName);
+      }
+      return;
+    }
+    clearPeakWarning();
+    state.seenSliderIdx = null;
+    state.pane = 'effort';
+    state.modelView = 1;
+    state.query = '';
+
+    const remembered = getRememberedEffort(item.baseName);
+    const desiredEffort = remembered || item.effortLabel || '';
+    const hasTiers = Boolean(item.hasSubmenu || desiredEffort || (state.effortCache[item.baseName] && state.effortCache[item.baseName].length >= 2));
+
+    setIntent(item.baseName, '', hasTiers && remembered ? remembered : '');
+    applyOptimisticSelection(item.baseName, desiredEffort, false);
+    renderAll();
+
+    const action =
+      hasTiers && remembered
+        ? { type: 'sub2', modelBaseName: item.baseName, targetLabel: remembered }
+        : { type: 'model', modelBaseName: item.baseName };
+
+    void runOrQueueSwitch(action).then(() => {
+      if (
+        item.hasSubmenu &&
+        (!state.effortCache[item.baseName] || state.effortCache[item.baseName].length < 2) &&
+        state.open &&
+        state.focusedName.toLowerCase() === item.baseName.toLowerCase()
+      ) {
+        void probeModelOptionsLive(item.baseName);
+      }
+    });
+  }
+
+  function chooseOrchSubModel(orchItem, rawLabel, subBase) {
+    if (!orchItem || !subBase) return;
+    state.userInteractedSinceOpen = true;
+    state.focusedName = orchItem.baseName;
+    state.orchSubBase = subBase;
+    clearPeakWarning();
+    state.seenSliderIdx = null;
+    state.pane = 'effort';
+    state.modelView = 1;
+    state.query = '';
+
+    const sp = splitModelAndEffort(rawLabel);
+    const cacheKey = `${orchItem.baseName}::${subBase}`;
+    const remembered = getRememberedEffort(cacheKey);
+    const targetEffort = remembered || sp.effort || 'Medium';
+    const optimisticLabel = `${subBase} ${targetEffort}`;
+    setIntent(orchItem.baseName, subBase, targetEffort);
+    applyOptimisticSelection(orchItem.baseName, optimisticLabel, true);
+    renderAll();
+
+    // Orchestrator level-2 sub-model rows are submenu triggers in Base UI; always drill into level-3 leaf effort item
+    const action = {
+      type: 'orch3',
+      orchName: orchItem.baseName,
+      subBase,
+      targetEffort,
+    };
+
+    void runOrQueueSwitch(action).then(() => {
+      if (!state.effortCache[cacheKey] && state.open) {
+        void probeOrchSubEffortLive(orchItem.baseName, subBase);
+      }
+    });
+  }
+
+  // ---------- Peak Warning & Arrival Bloom ----------
+  function clearPeakWarning() {
+    if (warningTimer) {
+      window.clearTimeout(warningTimer);
+      warningTimer = 0;
+    }
+    state.warningActive = false;
+    const pop = document.getElementById(POP_ID);
+    if (pop) pop.classList.remove('hu-mp-message');
+  }
+
+  function triggerPeakWarning() {
+    if (warningTimer) window.clearTimeout(warningTimer);
+    state.warningActive = true;
+    const pop = document.getElementById(POP_ID);
+    if (pop) {
+      // Restart single-shot sweep animation cleanly
+      const warn = pop.querySelector('.hu-mp-warning');
+      if (warn) {
+        const stack = warn.querySelector('.hu-mp-warn-stack');
+        if (stack) {
+          stack.style.animation = 'none';
+          void stack.offsetWidth;
+          stack.style.animation = '';
+        }
+        const txt = warn.querySelector('.hu-mp-warn-text');
+        if (txt) {
+          txt.style.animation = 'none';
+          void txt.offsetWidth;
+          txt.style.animation = '';
+        }
+      }
+      pop.classList.add('hu-mp-message');
+    }
+    warningTimer = window.setTimeout(() => {
+      warningTimer = 0;
+      state.warningActive = false;
+      const cur = document.getElementById(POP_ID);
+      if (cur) cur.classList.remove('hu-mp-message');
+    }, WARN_HOLD_MS);
+  }
+
+  function fireArrivalBloom(railEl) {
+    if (!railEl) return;
+    if (bloomCleanTimer) {
+      window.clearTimeout(bloomCleanTimer);
+      bloomCleanTimer = 0;
+    }
+    const old = railEl.querySelector('.hu-mp-bloom');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    state.bloomSeq += 1;
+    const bloom = document.createElement('div');
+    bloom.className = 'hu-mp-bloom';
+    bloom.setAttribute('aria-hidden', 'true');
+    bloom.innerHTML =
+      '<i class="hu-mp-halo"></i>' +
+      BLOOM_MOTES.map(
+        (m) =>
+          `<i class="hu-mp-bp" style="--x0:${m.x0};--y0:${m.y0};--x1:${m.x1};--y1:${m.y1};--sz:${m.sz};--bmax:${m.bmax};--bd:${m.bd};--bdel:${m.bdel}"></i>`,
+      ).join('');
+    railEl.appendChild(bloom);
+    bloomCleanTimer = window.setTimeout(() => {
+      bloomCleanTimer = 0;
+      if (bloom.parentNode) bloom.parentNode.removeChild(bloom);
+    }, 960);
+  }
+
+  // ---------- Document-owned Slider Drag Cleanup ----------
+  function detachActiveDrag(commit, clientX) {
+    if (!activeDrag) return;
+    const drag = activeDrag;
+    activeDrag = null;
+    state.sliderDragging = false;
+    document.removeEventListener('pointermove', drag.onMove, true);
+    document.removeEventListener('pointerup', drag.onUp, true);
+    document.removeEventListener('pointercancel', drag.onCancel, true);
+    window.removeEventListener('blur', drag.onBlur);
+    if (drag.rafId) window.cancelAnimationFrame(drag.rafId);
+    if (drag.rail) drag.rail.classList.remove('dragging');
+    if (drag.pointerId != null && drag.rail) {
+      try { drag.rail.releasePointerCapture(drag.pointerId); } catch {}
+    }
+    if (commit) drag.onFinish(clientX);
+    else drag.onRollback();
+  }
+
+  // ---------- Popover Positioning (Normal-Flow Height Auto — Zero Empty Void) ----------
+  function positionModelPicker(anchorBtn) {
+    const pop = document.getElementById(POP_ID);
+    if (!pop) return;
+    const btn = anchorBtn || findModelTriggerInComposer() || boundTriggerBtn;
+    if (!btn || !btn.isConnected) return;
+    const r = btn.getBoundingClientRect();
+    const width = Math.min(272, window.innerWidth - 24);
+    const left = Math.max(12, Math.min((r.left + r.right - width) * 0.5, window.innerWidth - width - 12));
+    const bottom = Math.max(12, window.innerHeight - r.top + 8);
+    const maxH = Math.max(120, Math.min(440, window.innerHeight - bottom - 16));
+
+    pop.style.setProperty('--hu-mp-left', `${Math.round(left)}px`);
+    pop.style.setProperty('--hu-mp-bottom', `${Math.round(bottom)}px`);
+    pop.style.setProperty('--hu-mp-max-h', `${Math.round(maxH)}px`);
+  }
+
+  // ---------- Effort Pane Rendering & Live Paint ----------
+  function applyEffortVisuals(pop, rail, ctx, tiers, idx, continuousPos) {
+    const n = tiers.length;
+    const safeIdx = Math.max(0, Math.min(n - 1, idx));
+    const opt = tiers[safeIdx] || { label: ctx.currentEffort || 'Medium' };
+    const frac = continuousPos != null ? continuousPos : (n > 1 ? safeIdx / (n - 1) : 1);
+    const pal = paletteFor(opt.label);
+    const peak = isPeakEffort(opt.label, safeIdx, n);
+
+    pop.classList.toggle('hu-mp-peak', peak);
+    pop.style.setProperty('--hu-ink', pal.ink);
+    pop.style.setProperty('--hu-fill', pal.fill);
+
+    const headText = pop.querySelector('[data-hu-head-label="1"]');
+    if (headText) headText.textContent = displayEffortWord(opt.label);
+
+    if (rail) {
+      rail.style.setProperty('--hu-pos', frac.toFixed(4));
+      rail.style.setProperty('--hu-fill', pal.fill);
+      rail.style.setProperty('--hu-track', pal.track);
+      rail.style.setProperty('--hu-mote', pal.mote);
+      rail.setAttribute('aria-valuenow', String(safeIdx));
+      rail.setAttribute('aria-valuetext', displayEffortWord(opt.label));
+      rail.querySelectorAll('.hu-mp-dot').forEach((d, i) => {
+        d.classList.toggle('passed', i <= safeIdx);
+      });
+    }
+
+    // Peak warning transition (only on non-peak -> peak)
+    if (peak && !state.wasPeak && state.seenSliderIdx !== null) {
+      triggerPeakWarning();
+    } else if (!peak && state.wasPeak) {
+      clearPeakWarning();
+    }
+    state.wasPeak = peak;
+
+    // Arrival bloom when landing on far-right stop from another stop
+    if (state.open && n > 1 && state.seenSliderIdx !== null && safeIdx === n - 1 && state.seenSliderIdx !== safeIdx) {
+      fireArrivalBloom(rail);
+    }
+    state.seenSliderIdx = safeIdx;
+  }
+
+  function renderEffortPane(pop) {
+    const pane = pop.querySelector('.hu-mp-effort-pane');
+    if (!pane) return;
+
+    const ctx = resolveActiveContext();
+    const tiers = ctx.tiers;
+    const n = tiers.length;
+    const curLower = String(ctx.currentEffort || '').toLowerCase();
+    let curIdx = tiers.findIndex((o) => o.label.toLowerCase() === curLower);
+    if (curIdx < 0 && n > 0) curIdx = Math.min(n - 1, Math.max(0, Math.floor(n / 2)));
+
+    const currentOpt = n > 0 ? tiers[curIdx] : null;
+    const pal = paletteFor(currentOpt ? currentOpt.label : '');
+    const peak = Boolean(currentOpt && isPeakEffort(currentOpt.label, curIdx, n));
+    const frac = n > 1 ? curIdx / (n - 1) : 1;
+
+    if (state.seenSliderIdx === null) {
+      state.seenSliderIdx = curIdx;
+      state.wasPeak = peak;
+    }
+
+    pop.classList.toggle('hu-mp-peak', peak);
+    pop.style.setProperty('--hu-ink', pal.ink);
+    pop.style.setProperty('--hu-fill', pal.fill);
+
+    const dotsHtml = tiers
+      .map((o, i) => {
+        const tick = n > 1 ? i / (n - 1) : 0;
+        return `<i class="hu-mp-dot${i <= curIdx ? ' passed' : ''}" data-tick-idx="${i}" style="--hu-tick:${tick.toFixed(4)}"></i>`;
+      })
+      .join('');
+
+    const sparklesHtml = SPARKLES.map(
+      (s) =>
+        `<i class="hu-mp-sp" style="top:${s.top};--b:${s.b};animation-duration:${s.dur};animation-delay:${s.delay}"></i>`,
+    ).join('');
+
+    const railHtml =
+      n >= 2
+        ? `<div class="hu-mp-rail" data-hu-rail="1" role="slider" tabindex="0" aria-label="推理强度" aria-valuemin="0" aria-valuemax="${n - 1}" aria-valuenow="${curIdx}" aria-valuetext="${hub.escHtml(displayEffortWord(currentOpt.label))}" style="--hu-pos:${frac.toFixed(4)};--hu-fill:${pal.fill};--hu-track:${pal.track};--hu-mote:${pal.mote}">` +
+            '<div class="hu-mp-fill"></div>' +
+            dotsHtml +
+            `<div class="hu-mp-sparks">${sparklesHtml}</div>` +
+            '<div class="hu-mp-knob"></div>' +
+          '</div>'
+        : '<div class="hu-mp-noeffort">此模型未提供推理强度</div>';
+
+    pane.innerHTML =
+      `<button type="button" class="hu-mp-model-link" data-hu-open-models="1" aria-label="切换模型" title="${hub.escHtml(ctx.displayModel)}">` +
+        '<span class="hu-mp-heading">' +
+          `<span data-hu-head-label="1">${hub.escHtml(currentOpt ? displayEffortWord(currentOpt.label) : '选择模型')}</span>` +
+          svgIcon('chevron', 'hu-mp-chev-sm', { strokeWidth: 2 }) +
+        '</span>' +
+        `<span class="hu-mp-model-name">${hub.escHtml(ctx.displayModel)}</span>` +
+      '</button>' +
+      '<div class="hu-mp-warning" aria-hidden="true">' +
+        '<span class="hu-mp-warn-stack">' +
+          '<span class="hu-mp-warn-glow" aria-hidden="true">更快消耗使用额度</span>' +
+          '<span class="hu-mp-warn-text">更快消耗使用额度</span>' +
+        '</span>' +
+      '</div>' +
+      railHtml;
+
+    // Bind center model link -> flip to Models Pane
+    const modelLink = pane.querySelector('[data-hu-open-models="1"]');
+    if (modelLink) {
+      modelLink.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearPeakWarning();
+        state.userInteractedSinceOpen = true;
+        state.pane = 'models';
+        state.modelView = 1;
+        state.query = '';
+        state.highlightIdx = 0;
+        renderAll();
+        const mlist = pop.querySelector('.hu-mp-mlist');
+        if (mlist) mlist.scrollTop = 0;
+        const input = pop.querySelector('.hu-mp-search-input');
+        if (input) window.setTimeout(() => { try { input.focus({ preventScroll: true }); } catch {} }, 40);
+      });
+    }
+
+    // Bind slider rail (document-owned drag + hover tick highlight + keyboard)
+    const rail = pane.querySelector('[data-hu-rail="1"]');
+    if (rail && n >= 2) {
+      let committedIdx = curIdx;
+      const fracFromX = (clientX, rect) => {
+        const box = rect || rail.getBoundingClientRect();
+        if (!box || box.width <= 30) return 0;
+        return Math.max(0, Math.min(1, (clientX - box.left - 15) / (box.width - 30)));
+      };
+
+      const clearHoveredTick = () => {
+        rail.querySelectorAll('.hu-mp-dot.hovered').forEach((d) => d.classList.remove('hovered'));
+      };
+
+      rail.addEventListener('pointermove', (e) => {
+        if (activeDrag) return;
+        const box = rail.getBoundingClientRect();
+        if (!box || box.width <= 30) return;
+        const i = Math.round(fracFromX(e.clientX, box) * (n - 1));
+        const tickX = box.left + 15 + (i / (n - 1)) * (box.width - 30);
+        const near = Math.abs(e.clientX - tickX) < 10 && i !== committedIdx;
+        rail.querySelectorAll('.hu-mp-dot').forEach((d, idx) => {
+          d.classList.toggle('hovered', near && idx === i);
+        });
+      });
+
+      rail.addEventListener('pointerleave', clearHoveredTick);
+
+      rail.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault();
+        e.stopPropagation();
+        detachActiveDrag(false);
+        clearHoveredTick();
+        try { rail.focus({ preventScroll: true }); } catch {}
+
+        const cachedBox = rail.getBoundingClientRect();
+        state.sliderDragging = true;
+        state.userInteractedSinceOpen = true;
+        rail.classList.add('dragging');
+        try { rail.setPointerCapture(e.pointerId); } catch {}
+
+        let previewIdx = Math.round(fracFromX(e.clientX, cachedBox) * (n - 1));
+        let pendingFrac = fracFromX(e.clientX, cachedBox);
+
+        applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac);
+
+        const drag = {
+          rail,
+          pointerId: e.pointerId,
+          rafId: 0,
+          onMove(ev) {
+            if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
+            pendingFrac = fracFromX(ev.clientX, cachedBox);
+            previewIdx = Math.round(pendingFrac * (n - 1));
+            if (!drag.rafId) {
+              drag.rafId = window.requestAnimationFrame(() => {
+                drag.rafId = 0;
+                if (!activeDrag) return;
+                applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac);
+              });
+            }
+          },
+          onUp(ev) {
+            if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
+            detachActiveDrag(true, ev.clientX);
+          },
+          onCancel(ev) {
+            if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
+            detachActiveDrag(false);
+          },
+          onBlur() {
+            detachActiveDrag(true, NaN);
+          },
+          onFinish(releaseX) {
+            const finalIdx = Number.isFinite(releaseX)
+              ? Math.round(fracFromX(releaseX, cachedBox) * (n - 1))
+              : previewIdx;
+            const clamped = Math.max(0, Math.min(n - 1, finalIdx));
+            const snapFrac = clamped / (n - 1);
+            committedIdx = clamped;
+            applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac);
+            if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
+          },
+          onRollback() {
+            const snapFrac = committedIdx / (n - 1);
+            applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac);
+          },
+        };
+
+        activeDrag = drag;
+        document.addEventListener('pointermove', drag.onMove, true);
+        document.addEventListener('pointerup', drag.onUp, true);
+        document.addEventListener('pointercancel', drag.onCancel, true);
+        window.addEventListener('blur', drag.onBlur);
+      });
+
+      rail.addEventListener('keydown', (e) => {
+        let next = committedIdx;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = n - 1;
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        const clamped = Math.max(0, Math.min(n - 1, next));
+        committedIdx = clamped;
+        applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1));
+        if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
+      });
+    }
+
+    if (ctx.needsProbe && ctx.item) {
+      if (ctx.isOrch) {
+        if (!state.effortCache[ctx.item.baseName]) void probeModelOptionsLive(ctx.item.baseName);
+        else if (ctx.subBase) void probeOrchSubEffortLive(ctx.item.baseName, ctx.subBase);
+      } else {
+        void probeModelOptionsLive(ctx.item.baseName);
+      }
+    }
+  }
+
+  // ---------- Models Pane Rendering (View 1: Grouped List + Search; View 2: Orchestrator Sub-models) ----------
+  function modelPriceOrderRank(name) {
+    const s = String(name || '');
+    if (/\bHydrogen\b/i.test(s)) return 10;
+    if (/\bNeon\b/i.test(s)) return 20;
+    if (/\bCarbon\b/i.test(s)) return 30;
+    return 1000;
+  }
+
+  function sortModelsByDisplayOrder(list, getName) {
+    if (!Array.isArray(list) || list.length < 2) return list;
+    return list
+      .map((item, idx) => ({ item, idx, rank: modelPriceOrderRank(getName(item)) }))
+      .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.idx - b.idx))
+      .map((entry) => entry.item);
+  }
+
+  function buildGroupedModels(query) {
+    const filtered = state.items.filter((it) => fuzzyMatchOrdered(it.baseName, query));
+    const groups = [
+      { id: 'gemini', title: 'Gemini', rows: sortModelsByDisplayOrder(filtered.filter((x) => x.family === 'gemini' && !x.isLeaving), (x) => x.baseName) },
+      { id: 'orch', title: 'Orchestrator', rows: filtered.filter((x) => x.family === 'orch') },
+      { id: 'claude', title: 'Claude', rows: filtered.filter((x) => x.family === 'claude') },
+      { id: 'other', title: 'GPT / 其他', rows: filtered.filter((x) => x.family === 'gpt' || (x.family !== 'gemini' && x.family !== 'orch' && x.family !== 'claude')) },
+      { id: 'leaving', title: '即将下线', rows: filtered.filter((x) => x.family === 'gemini' && x.isLeaving) },
+    ];
+    return groups.filter((g) => g.rows.length > 0);
+  }
+
+  function renderModelsPane(pop) {
+    const pane = pop.querySelector('.hu-mp-models-pane');
+    if (!pane) return { groups: [], orchSubs: [] };
+
+    const groups = buildGroupedModels(state.query);
+    const flatRows = [];
+    groups.forEach((g) => g.rows.forEach((r) => flatRows.push(r)));
+
+    const orchItem = state.items.find((x) => x.family === 'orch') || null;
+    const orchSubs = orchItem && Array.isArray(state.effortCache[orchItem.baseName]) ? state.effortCache[orchItem.baseName] : [];
+
+    if (state.highlightIdx >= flatRows.length) state.highlightIdx = 0;
+
+    let viewport = pane.querySelector('.hu-mp-viewport');
+    if (!viewport) {
+      pane.innerHTML =
+        '<div class="hu-mp-viewport">' +
+          '<div class="hu-mp-page hu-mp-slot1">' +
+            '<div class="hu-mp-mhead">' +
+              '<button type="button" class="hu-mp-back" data-hu-back-effort="1" aria-label="返回强度滑条" title="返回">' +
+                svgIcon('back', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
+              '</button>' +
+              '<span class="hu-mp-mtitle">切换模型</span>' +
+              '<div class="hu-mp-mtools">' +
+                '<button type="button" class="hu-mp-util-btn" data-hu-usage="1" title="查看模型用量" style="display:none">用量</button>' +
+                '<button type="button" class="hu-mp-util-btn hu-mp-util-ico" data-hu-raw="1" title="临时切回原生菜单">' +
+                  svgIcon('menu', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+            '<label class="hu-mp-search">' +
+              svgIcon('search', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
+              '<input type="text" class="hu-mp-search-input outline-none" placeholder="搜索模型…" aria-label="搜索模型" spellcheck="false">' +
+            '</label>' +
+            '<div class="hu-mp-mlist" role="menu" aria-label="模型列表"></div>' +
+          '</div>' +
+          '<div class="hu-mp-page hu-mp-slot2">' +
+            '<div class="hu-mp-mhead">' +
+              '<button type="button" class="hu-mp-back" data-hu-back-v1="1" aria-label="返回模型列表" title="返回">' +
+                svgIcon('back', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
+              '</button>' +
+              '<span class="hu-mp-mtitle">Orchestrator 子模型</span>' +
+            '</div>' +
+            '<div class="hu-mp-orch-list" role="menu" aria-label="Orchestrator 子模型"></div>' +
+          '</div>' +
+        '</div>';
+
+      viewport = pane.querySelector('.hu-mp-viewport');
+
+      const backEffort = pane.querySelector('[data-hu-back-effort="1"]');
+      if (backEffort) {
+        backEffort.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.pane = 'effort';
+          state.modelView = 1;
+          state.query = '';
+          renderAll();
+        });
+      }
+
+      const backV1 = pane.querySelector('[data-hu-back-v1="1"]');
+      if (backV1) {
+        backV1.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.modelView = 1;
+          renderAll();
+        });
+      }
+
+      const usageBtn = pane.querySelector('[data-hu-usage="1"]');
+      if (usageBtn) {
+        usageBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.usageEl && state.usageEl.isConnected) {
+            const el = state.usageEl;
+            closeModelPicker(false);
+            dispatchRadixClick(el);
+          } else {
+            void runOrQueueSwitch({ type: 'usage' });
+          }
+        });
+      }
+
+      const rawBtn = pane.querySelector('[data-hu-raw="1"]');
+      if (rawBtn) {
+        rawBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.rawBypassUntil = Date.now() + 2200;
+          const hadNative = Boolean(findNativeModelRoot());
+          closeModelPicker(false);
+          if (!hadNative) {
+            const trig = findModelTriggerInComposer();
+            if (trig) dispatchRadixClick(trig);
+          }
+        });
+      }
+
+      const searchInput = pane.querySelector('.hu-mp-search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', () => {
+          state.query = searchInput.value;
+          state.highlightIdx = 0;
+          updateModelsListContent(pop);
+        });
+        searchInput.addEventListener('keydown', (e) => {
+          const curGroups = buildGroupedModels(state.query);
+          const curFlat = [];
+          curGroups.forEach((g) => g.rows.forEach((r) => curFlat.push(r)));
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!curFlat.length) return;
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            state.highlightIdx = (state.highlightIdx + delta + curFlat.length) % curFlat.length;
+            updateModelsHighlight(pop);
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const pick = curFlat[state.highlightIdx];
+            if (pick) chooseModelFromList(pick);
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            state.highlightIdx = 0;
+            updateModelsHighlight(pop);
+          } else if (e.key === 'End' && curFlat.length) {
+            e.preventDefault();
+            state.highlightIdx = curFlat.length - 1;
+            updateModelsHighlight(pop);
+          }
+        });
+      }
+    }
+
+    viewport.classList.toggle('view2', state.modelView === 2);
+    const slot2 = pane.querySelector('.hu-mp-slot2');
+    if (slot2) {
+      if (state.modelView !== 2) slot2.setAttribute('inert', '');
+      else slot2.removeAttribute('inert');
+    }
+
+    const usageBtn = pane.querySelector('[data-hu-usage="1"]');
+    if (usageBtn) usageBtn.style.display = state.hasUsage || state.usageEl ? 'inline-flex' : 'none';
+
+    const searchInput = pane.querySelector('.hu-mp-search-input');
+    if (searchInput && searchInput.value !== state.query) searchInput.value = state.query;
+
+    updateModelsListContent(pop);
+    updateOrchSubList(pop, orchItem, orchSubs);
+
+    return { groups, orchSubs };
+  }
+
+  function updateModelsHighlight(pop) {
+    const list = pop.querySelector('.hu-mp-mlist');
+    if (!list) return;
+    list.querySelectorAll('.hu-mp-mrow').forEach((btn, idx) => {
+      btn.classList.toggle('hovered', idx === state.highlightIdx);
+      if (idx === state.highlightIdx) {
+        try { btn.scrollIntoView({ block: 'nearest' }); } catch {}
+      }
+    });
+  }
+
+  function updateModelsListContent(pop) {
+    const list = pop.querySelector('.hu-mp-mlist');
+    if (!list) return;
+    const groups = buildGroupedModels(state.query);
+    if (!groups.length) {
+      list.innerHTML = `<div class="hu-mp-empty">${state.items.length ? '没有匹配的模型' : '正在同步模型列表…'}</div>`;
+      if (state.pane === 'models') positionModelPicker();
+      return;
+    }
+
+    let flatIdx = 0;
+    const html = groups
+      .map((g) => {
+        const rowsHtml = g.rows
+          .map((it) => {
+            const idx = flatIdx;
+            flatIdx += 1;
+            const isSel = Boolean(it.isSelected);
+            const cachedTiers = state.effortCache[it.baseName];
+            let badgeText = '';
+            let isNa = false;
+            if (it.family === 'orch') {
+              const osp = splitModelAndEffort(it.subLabel || '');
+              const oSub = osp.base || '';
+              const oEff = isSel ? osp.effort : (oSub ? (getRememberedEffort(`${it.baseName}::${oSub}`) || osp.effort) : '');
+              badgeText = oSub ? (oEff ? `${oSub} · ${displayEffortWord(oEff)}` : oSub) : '子模型';
+            } else {
+              const eff = isSel
+                ? (it.effortLabel || getRememberedEffort(it.baseName))
+                : (getRememberedEffort(it.baseName) || it.effortLabel);
+              if (eff) {
+                badgeText = displayEffortWord(eff);
+              } else if (cachedTiers && cachedTiers.length >= 2) {
+                badgeText = `${cachedTiers.length} 档`;
+              } else if (!it.hasSubmenu) {
+                badgeText = '无档位';
+                isNa = true;
+              }
+            }
+            const rightIcon =
+              it.family === 'orch'
+                ? svgIcon('chevron', 'hu-mp-row-chev', { strokeWidth: 2 })
+                : svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 });
+
+            return (
+              `<button type="button" class="hu-mp-mrow${isSel ? ' sel' : ''}${isNa ? ' na' : ''}${it.isLeaving ? ' leaving' : ''}${idx === state.highlightIdx ? ' hovered' : ''}" role="menuitemradio" aria-checked="${isSel}" data-model="${hub.escHtml(it.baseName)}" data-flat-idx="${idx}">` +
+                '<span class="hu-mp-mrow-l">' +
+                  `<span class="hu-mp-mname">${hub.escHtml(it.baseName)}</span>` +
+                  (it.isNew ? '<span class="hu-mp-badge-new">新</span>' : '') +
+                '</span>' +
+                '<span class="hu-mp-mrow-r">' +
+                  (badgeText ? `<span class="hu-mp-cnt">${hub.escHtml(badgeText)}</span>` : '') +
+                  rightIcon +
+                '</span>' +
+              '</button>'
+            );
+          })
+          .join('');
+        return `<div class="hu-mp-sec">${hub.escHtml(g.title)}</div>${rowsHtml}`;
+      })
+      .join('');
+
+    list.innerHTML = html;
+    list.querySelectorAll('.hu-mp-mrow').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => {
+        const i = Number(btn.getAttribute('data-flat-idx'));
+        if (Number.isFinite(i)) {
+          state.highlightIdx = i;
+          list.querySelectorAll('.hu-mp-mrow').forEach((b, k) => b.classList.toggle('hovered', k === i));
+        }
+      });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = btn.getAttribute('data-model');
+        const target = state.items.find((x) => x.baseName === name);
+        if (target) chooseModelFromList(target);
+      });
+    });
+
+    if (state.pane === 'models') positionModelPicker();
+  }
+
+  function updateOrchSubList(pop, orchItem, orchSubs) {
+    const list = pop.querySelector('.hu-mp-orch-list');
+    if (!list) return;
+    if (!orchItem || !orchSubs.length) {
+      list.innerHTML = '<div class="hu-mp-empty">正在同步子模型…</div>';
+      return;
+    }
+    const curParsed = splitModelAndEffort(orchItem.subLabel || '');
+    const curSubBase = (state.orchSubBase || curParsed.base || '').toLowerCase();
+
+    const orderedSubs = sortModelsByDisplayOrder(orchSubs, (o) => splitModelAndEffort(o.label).base);
+    list.innerHTML = orderedSubs
+      .map((o) => {
+        const sp = splitModelAndEffort(o.label);
+        const isCur = curSubBase && sp.base.toLowerCase() === curSubBase;
+        const memEff = getRememberedEffort(`${orchItem.baseName}::${sp.base}`);
+        const effToShow = isCur ? (curParsed.effort || memEff || sp.effort) : (memEff || sp.effort);
+        const badge = effToShow ? displayEffortWord(effToShow) : '';
+        return (
+          `<button type="button" class="hu-mp-mrow${isCur ? ' sel' : ''}" role="menuitemradio" aria-checked="${isCur}" data-sub-lbl="${hub.escHtml(o.label)}" data-sub-base="${hub.escHtml(sp.base)}">` +
+            `<span class="hu-mp-mrow-l"><span class="hu-mp-mname">${hub.escHtml(sp.base)}</span></span>` +
+            '<span class="hu-mp-mrow-r">' +
+              (badge ? `<span class="hu-mp-cnt">${hub.escHtml(badge)}</span>` : '') +
+              svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 }) +
+            '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    list.querySelectorAll('.hu-mp-mrow').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const rawLbl = btn.getAttribute('data-sub-lbl') || '';
+        const subBase = btn.getAttribute('data-sub-base') || '';
+        chooseOrchSubModel(orchItem, rawLbl, subBase);
+      });
+    });
+  }
+
+  // ---------- Popover Shell & Unified Render ----------
+  function ensurePickerPop() {
+    let pop = document.getElementById(POP_ID);
+    if (pop) return pop;
+    pop = document.createElement('section');
+    pop.id = POP_ID;
+    pop.className = 'notranslate';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', '推理强度与模型选择器');
+    pop.setAttribute('aria-hidden', 'true');
+    pop.setAttribute('inert', '');
+    pop.innerHTML =
+      '<div class="hu-mp-pane hu-mp-models-pane hu-mp-pane-hidden" inert></div>' +
+      '<div class="hu-mp-pane hu-mp-effort-pane"></div>';
+    document.body.appendChild(pop);
+
+    pop.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pop.addEventListener('mousedown', (e) => e.stopPropagation());
+    return pop;
+  }
+
+  function renderAll(anchorBtn) {
+    const pop = ensurePickerPop();
+    const effortPane = pop.querySelector('.hu-mp-effort-pane');
+    const modelsPane = pop.querySelector('.hu-mp-models-pane');
+
+    renderEffortPane(pop);
+    renderModelsPane(pop);
+
+    const onModels = state.pane === 'models';
+    pop.setAttribute('data-pane', onModels ? 'models' : 'effort');
+    if (effortPane) {
+      effortPane.classList.toggle('hu-mp-pane-hidden', onModels);
+      if (onModels) effortPane.setAttribute('inert', '');
+      else effortPane.removeAttribute('inert');
+    }
+    if (modelsPane) {
+      modelsPane.classList.toggle('hu-mp-pane-hidden', !onModels);
+      if (!onModels) modelsPane.setAttribute('inert', '');
+      else modelsPane.removeAttribute('inert');
+    }
+
+    positionModelPicker(anchorBtn);
+  }
+
+  function stopCaptureWatch() {
+    if (state.captureObs) { state.captureObs.disconnect(); state.captureObs = null; }
+    if (state.captureTimer) { window.clearTimeout(state.captureTimer); state.captureTimer = 0; }
+    if (!state.busySwitching && !state.probingModel) setCapturing(false);
+  }
+
+  function closeModelPicker(dismissNative) {
+    detachActiveDrag(false);
+    stopCaptureWatch();
+    clearPeakWarning();
+    state.open = false;
+    state.pane = 'effort';
+    state.modelView = 1;
+    state.query = '';
+    state.highlightIdx = 0;
+    state.seenSliderIdx = null;
+    state.wasPeak = false;
+    state.lastSubTrigger = null;
+
+    const pop = document.getElementById(POP_ID);
+    if (pop) {
+      pop.classList.remove('open');
+      pop.setAttribute('data-pane', 'effort');
+      pop.setAttribute('aria-hidden', 'true');
+      pop.setAttribute('inert', '');
+      const ep = pop.querySelector('.hu-mp-effort-pane');
+      const mp = pop.querySelector('.hu-mp-models-pane');
+      if (ep) ep.classList.remove('hu-mp-pane-hidden');
+      if (mp) mp.classList.add('hu-mp-pane-hidden');
+    }
+    if (boundTriggerBtn) boundTriggerBtn.setAttribute('aria-expanded', 'false');
+    if (dismissNative) {
+      const root = findNativeModelRoot();
+      if (root) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+    if (!state.busySwitching) clearAllStealth();
+  }
+
+  function openOptimisticFromCache(anchorBtn) {
+    if (!mounted) return false;
+    const trigText = cleanBadgeNoise(anchorBtn ? anchorBtn.textContent : '');
+    const trigParsed = splitModelAndEffort(trigText);
+    const trigBaseLower = (trigParsed.base || '').toLowerCase();
+    const isOrchActive = /^Orchestrator\b/i.test(trigText);
+
+    if (state.catalogCache.items && state.catalogCache.items.length > 0) {
+      const cloned = state.catalogCache.items.map((it) => {
+        const match = isOrchActive ? it.family === 'orch' : Boolean(trigBaseLower && it.baseName.toLowerCase() === trigBaseLower);
+        let effLabel = it.effortLabel;
+        if (match && !isOrchActive && trigParsed.effort) {
+          effLabel = trigParsed.effort;
+        }
+        return {
+          ...it,
+          el: null,
+          isSelected: match,
+          effortLabel: effLabel,
+        };
+      });
+      state.items = cloned;
+      state.hasUsage = state.catalogCache.hasUsage;
+      const sel = cloned.find((x) => x.isSelected) || cloned[0];
+      state.focusedName = sel.baseName;
+    } else if (trigParsed.base) {
+      state.items = [{
+        el: null,
+        baseName: trigParsed.base,
+        family: detectModelFamily(trigParsed.base),
+        effortLabel: trigParsed.effort || '',
+        subLabel: '',
+        hasSubmenu: Boolean(trigParsed.effort),
+        isNew: false,
+        isLeaving: false,
+        isSelected: true,
+      }];
+      state.focusedName = trigParsed.base;
+    } else {
+      return false;
+    }
+
+    state.userInteractedSinceOpen = false;
+    state.pane = 'effort';
+    state.modelView = 1;
+    state.query = '';
+    state.seenSliderIdx = null;
+    state.open = true;
+
+    const pop = ensurePickerPop();
+    renderAll(anchorBtn);
+    pop.classList.add('open');
+    pop.removeAttribute('aria-hidden');
+    pop.removeAttribute('inert');
+    if (anchorBtn) anchorBtn.setAttribute('aria-expanded', 'true');
+    return true;
+  }
+
+  function attachPickerFromRoot(menuRoot, anchorBtn) {
+    if (!mounted || !menuRoot) return false;
+    markStealth(menuRoot);
+    const parsed = parseNativeModelMenu(menuRoot, anchorBtn ? anchorBtn.textContent : '');
+    if (!parsed.items.length) return false;
+    stopCaptureWatch();
+    state.nativeRoot = menuRoot;
+    state.usageEl = parsed.usageEl;
+    state.hasUsage = Boolean(parsed.usageEl);
+
+    // Sync active model's live effort into memory, and hydrate inactive models from memory
+    for (let i = 0; i < parsed.items.length; i += 1) {
+      const it = parsed.items[i];
+      // Native rows are the source of truth. Only the selected row's real effort is recorded;
+      // inactive rows show native defaults and must never be written into memory or overridden.
+      if (!it.isSelected || state.busySwitching || state.intent) continue;
+      if (it.family === 'orch') {
+        const sp = splitModelAndEffort(it.subLabel || '');
+        if (sp.base && sp.effort) rememberModelEffort(`${it.baseName}::${sp.base}`, sp.effort);
+      } else if (it.effortLabel) {
+        rememberModelEffort(it.baseName, it.effortLabel);
+      }
+    }
+
+    state.catalogCache = { items: parsed.items.map((x) => ({ ...x, el: null })), hasUsage: state.hasUsage };
+    saveCatalogCache(parsed.items, state.hasUsage);
+
+    const wasOpen = state.open;
+    if (wasOpen && (state.userInteractedSinceOpen || state.busySwitching || state.intent)) {
+      // User already interacted during stealth mount: keep their optimistic selection, only refresh DOM refs
+      parsed.items.forEach((fresh) => {
+        const existing = state.items.find((x) => x.baseName.toLowerCase() === fresh.baseName.toLowerCase());
+        if (existing) {
+          existing.el = fresh.el;
+          existing.hasSubmenu = fresh.hasSubmenu;
+          existing.isNew = fresh.isNew;
+          existing.isLeaving = fresh.isLeaving;
+        } else {
+          state.items.push(fresh);
+        }
+      });
+      return true;
+    }
+
+    state.items = parsed.items;
+
+    if (!wasOpen) {
+      state.userInteractedSinceOpen = false;
+      const sel = parsed.items.find((x) => x.isSelected) || parsed.items[0];
+      state.focusedName = sel.baseName;
+      state.pane = 'effort';
+      state.modelView = 1;
+      state.seenSliderIdx = null;
+      state.open = true;
+
+      const pop = ensurePickerPop();
+      renderAll(anchorBtn);
+      pop.classList.add('open');
+      pop.removeAttribute('aria-hidden');
+      pop.removeAttribute('inert');
+      if (anchorBtn) anchorBtn.setAttribute('aria-expanded', 'true');
+      void probeModelOptionsLive(sel.baseName);
+      return true;
+    }
+
+    if (!state.userInteractedSinceOpen) {
+      const sel = parsed.items.find((x) => x.isSelected) || parsed.items[0];
+      state.focusedName = sel.baseName;
+    }
+    if (!state.sliderDragging) {
+      renderAll(anchorBtn);
+    }
+    const focusName = state.focusedName || (parsed.items[0] && parsed.items[0].baseName) || '';
+    if (focusName) void probeModelOptionsLive(focusName);
+    return true;
+  }
+
+  function armZeroFrameCapture(anchorBtn) {
+    if (!mounted || Date.now() < state.rawBypassUntil) return;
+    stopCaptureWatch();
+    setCapturing(true);
+    const obs = new MutationObserver(() => {
+      const root = findNativeModelRoot();
+      if (root) attachPickerFromRoot(root, anchorBtn);
+    });
+    obs.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-open', 'data-closed', 'data-ending-style', 'data-state'],
+    });
+    state.captureObs = obs;
+    state.captureTimer = window.setTimeout(() => {
+      const root = findNativeModelRoot();
+      if (!root || !attachPickerFromRoot(root, anchorBtn)) stopCaptureWatch();
+    }, 1600);
+  }
+
+  const onTriggerPointerDown = (e) => {
+    if (!mounted || e.button !== 0 || Date.now() < state.rawBypassUntil) return;
+    if (state.open) {
+      state.suppressNextTriggerClickUntil = Date.now() + 450;
+      e.preventDefault();
+      e.stopPropagation();
+      closeModelPicker(true);
+      return;
+    }
+    armZeroFrameCapture(e.currentTarget);
+    openOptimisticFromCache(e.currentTarget);
+  };
+
+  const onTriggerClick = (e) => {
+    if (!mounted || Date.now() < state.rawBypassUntil) return;
+    if (Date.now() < state.suppressNextTriggerClickUntil) {
+      state.suppressNextTriggerClickUntil = 0;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const root = findNativeModelRoot();
+    if (root) attachPickerFromRoot(root, e.currentTarget);
+  };
+
+  function detachTriggerBtn() {
+    if (!boundTriggerBtn) return;
+    boundTriggerBtn.removeEventListener('pointerdown', onTriggerPointerDown, true);
+    boundTriggerBtn.removeEventListener('click', onTriggerClick, true);
+    boundTriggerBtn.classList.remove('hu-model-trigger');
+    boundTriggerBtn.removeAttribute('data-hu-mfamily');
+    boundTriggerBtn.removeAttribute('data-hu-effort');
+    boundTriggerBtn.removeAttribute('aria-expanded');
+    boundTriggerBtn.style.removeProperty('--hu-mp-trigger-ink');
+    boundTriggerBtn = null;
+  }
+
+  function enhanceModelTriggerButton(effortOverride) {
+    if (!mounted) return null;
+    const btn = findModelTriggerInComposer();
+    if (!btn) return null;
+    if (boundTriggerBtn && boundTriggerBtn !== btn) detachTriggerBtn();
+    if (!btn.classList.contains('hu-model-trigger')) btn.classList.add('hu-model-trigger');
+
+    const rawTxt = btn.textContent || '';
+    const sp = splitModelAndEffort(rawTxt);
+    const fam = detectModelFamily(sp.base || rawTxt);
+    if (btn.getAttribute('data-hu-mfamily') !== fam) btn.setAttribute('data-hu-mfamily', fam);
+
+    const eff = effortOverride || sp.effort || '';
+    if (!effortOverride && !state.busySwitching && !state.sliderDragging && !state.intent && sp.base && sp.effort && !/^Orchestrator\b/i.test(sp.base)) {
+      rememberModelEffort(sp.base, sp.effort);
+    }
+    if (eff) {
+      const pal = paletteFor(eff);
+      if (btn.getAttribute('data-hu-effort') !== pal.bucket) btn.setAttribute('data-hu-effort', pal.bucket);
+      btn.style.setProperty('--hu-mp-trigger-ink', pal.ink);
+    } else {
+      btn.removeAttribute('data-hu-effort');
+      btn.style.removeProperty('--hu-mp-trigger-ink');
+    }
+
+    if (boundTriggerBtn !== btn) {
+      boundTriggerBtn = btn;
+      btn.addEventListener('pointerdown', onTriggerPointerDown, true);
+      btn.addEventListener('click', onTriggerClick, true);
+    }
+    return btn;
+  }
+
+  const onDocPointerDown = (e) => {
+    if (!state.open || state.busySwitching || !e.isTrusted) return;
+    if (e.target instanceof Element && e.target.closest(`#${POP_ID}, .hu-model-trigger`)) return;
+    closeModelPicker(true);
+  };
+
+  const onDocKeyDown = (e) => {
+    if (!state.open || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    // Step-by-step Escape back-out: Orchestrator View 2 -> Model List View 1 -> Effort Pane -> Close
+    if (state.pane === 'models') {
+      if (state.modelView === 2) {
+        state.modelView = 1;
+        renderAll();
+      } else {
+        state.pane = 'effort';
+        state.query = '';
+        renderAll();
+      }
+      return;
+    }
+    closeModelPicker(true);
+  };
+
+  const onWindowRelayout = () => {
+    if (!state.open) return;
+    positionModelPicker(null);
+  };
+
+  function startThemeObserver() {
+    if (themeObs || typeof MutationObserver !== 'function') return;
+    const onThemeFlip = () => {
+      if (!mounted) return;
+      enhanceModelTriggerButton();
+      if (state.open && !state.sliderDragging) renderAll();
+    };
+    themeObs = new MutationObserver(onThemeFlip);
+    if (document.documentElement) {
+      themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-orb-active', 'data-theme'] });
+    }
+    if (document.body) {
+      themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-ds-dark-theme'] });
+    }
+  }
+
+  function stopThemeObserver() {
+    if (themeObs) {
+      try { themeObs.disconnect(); } catch {}
+      themeObs = null;
+    }
+  }
+
+  hub.registerModule('modelPicker', {
+    key: 'featModelPicker',
+    mount() {
+      if (mounted) return;
+      mounted = true;
+      if (!globalListenersBound) {
+        globalListenersBound = true;
+        document.addEventListener('pointerdown', onDocPointerDown, true);
+        document.addEventListener('keydown', onDocKeyDown, true);
+        window.addEventListener('resize', onWindowRelayout);
+      }
+      startThemeObserver();
+      hydrateEffortMemoryFromDaemon();
+      enhanceModelTriggerButton();
+    },
+    onDomMutation() {
+      enhanceModelTriggerButton();
+    },
+    unmount() {
+      mounted = false;
+      closeModelPicker(false);
+      detachTriggerBtn();
+      stopThemeObserver();
+      if (globalListenersBound) {
+        globalListenersBound = false;
+        document.removeEventListener('pointerdown', onDocPointerDown, true);
+        document.removeEventListener('keydown', onDocKeyDown, true);
+        window.removeEventListener('resize', onWindowRelayout);
+      }
+      const pop = document.getElementById(POP_ID);
+      if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+    },
+  });
+})();

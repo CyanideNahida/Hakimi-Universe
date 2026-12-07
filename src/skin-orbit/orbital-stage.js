@@ -1,0 +1,7218 @@
+// Orbital Terminal (antigravity-orbital-terminal / agy--orbital) — Wave 23 Standalone Engine (v0.23.0)
+// Standalone Plugin + Avatar New-Session + 5-State StatusBar & Telemetry + Externalized Copy & Error Persona +
+// 5-Act Story & Claude Code/Codex Guest Shells + 125ms Perf Hardening + F8 Diagnostics Overlay
+// React-safe body-mounted architecture (ZERO <main> or React subtree mutation):
+//   1. #agy-orbital-frame-overlay      (z: 25, pointer-events: none) — dual TUI frames below Row-2 native toolbar
+//   2. #agy-orbital-hero-stage         (z: 15) — CSS Grid dead-center Persona <-> FULL ACCESS CRT Terminal
+//   3. #agy-orbital-loading-hint       (z: 15, pointer-events: none) — quiet history-loading guard hint
+//   4. #agy-orbital-brand-card         (z: 26) — top-left sidebar identity card (clickable avatar = new session)
+//   5. #agy-orbital-settings-view      (z: 60) — right main-pane first-class settings page (peer to Powertools)
+//   6. #agy-orbital-sidebar-entry      (z: 80) — native-aligned sidebar "Hakimi Orbit" entry below Powertools
+//   7. #agy-orbital-statusbar          (z: 80) — full-width 22px bottom TUI bar (5-state + telemetry, clears right 176px)
+//   8. #agy-orbital-settings-fab       (z: 80) — micro settings entry shown only when status bar is hidden
+//   9. #agy-orbital-crt-layer          (z: 900000, pointer-events: none) — L4 CRT scanline & vignette overlay
+//  10. #agy-orbital-diag-panel         (z: 95, lazy-mounted on F8) — lightweight diagnostics overlay
+(() => {
+  const stageOrbCatch = (scope, err) => {
+    try {
+      const internal = window.__AGY_ORBITAL_INTERNAL__;
+      if (internal && typeof internal.orbCatch === 'function') {
+        internal.orbCatch(`stage.${scope}`, err);
+        return;
+      }
+      if (window.__AGY_ORBITAL_DEBUG__ === true && typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn(`[orbital] stage.${scope}:`, err);
+      }
+    } catch {
+      // innermost logger safeguard
+    }
+  };
+
+  try {
+    const ORB_STAGE_VERSION = '0.23.0';
+    const FRAME_OVERLAY_ID = 'agy-orbital-frame-overlay';
+    const BRAND_CARD_ID = 'agy-orbital-brand-card';
+    const SIDEBAR_ENTRY_ID = 'agy-orbital-sidebar-entry';
+    const HERO_STAGE_ID = 'agy-orbital-hero-stage';
+    const LOADING_HINT_ID = 'agy-orbital-loading-hint';
+    const STATUSBAR_ID = 'agy-orbital-statusbar';
+    const SETTINGS_FAB_ID = 'agy-orbital-settings-fab';
+    const SETTINGS_VIEW_ID = 'agy-orbital-settings-view';
+    const DIAG_PANEL_ID = 'agy-orbital-diag-panel';
+    const LEGACY_SETTINGS_DRAWER_ID = 'agy-orbital-settings-drawer';
+    const CRT_LAYER_ID = 'agy-orbital-crt-layer';
+
+    const ACCESS_MODE_STORE = 'agy-orbital-access-mode:v1';
+    const LAST_NATIVE_PERM_STORE = 'agy-orbital-last-native-perm:v1';
+    const GUEST_STATE_STORE = 'agy-orbital-guest-state:v1';
+    const STORY_STATE_STORE = 'agy-orbital-story:v1';
+
+    const HEARTBEAT_MS = 125;
+    const CLOCK_INTERVAL_MS = 1000;
+    const AVATAR_NEW_SESSION_DEBOUNCE_MS = 300;
+    const ERROR_JITTER_MS = 600;
+    const ERROR_FOLLOWUP_MS = 10000;
+    const MOOD_THROTTLE_MS = 380;
+    const EMPTY_THROTTLE_MS = 240;
+    const CHEERFUL_HOLD_MS = 6000;
+    const HISTORY_LOADING_GUARD_MS = 850;
+    const HISTORY_LOADING_SWITCH_MS = 750;
+    const HISTORY_LOADING_MAX_MS = 2400;
+    const WELCOME_HOLD_MS = 8000;
+    const WELCOME_ERASE_END_MS = 8750;
+    const WELCOME_CYCLE_MS = 10000;
+    const TERMINAL_POWER_ON_MS = 1500;
+    const TERMINAL_POWER_OFF_MS = 2100;
+    const TERMINAL_FRAME_MS = 125;
+    const MIN_SIDEBAR_WIDTH = 160;
+    const MIN_SIDEBAR_HEIGHT = 200;
+    const MIN_SIDEBAR_RIGHT = 120;
+    const MIN_SIDEBAR_LEFT = -20;
+    const BRAND_CARD_HEIGHT = 68;
+    const SIDEBAR_ENTRY_HEIGHT = 32;
+    const SIDEBAR_ENTRY_GAP = 54;
+    const HERO_COMPOSER_CLEARANCE = 12;
+    const COMPOSER_BANNER_MAX_HEIGHT = 240;
+    const COMPOSER_BANNER_MAX_DEPTH = 6;
+    const HERO_MIN_FIT_HEIGHT = 140;
+    const TOP_TOOLBAR_SAFE_FLOOR = 74;
+
+    const CORE = typeof AGY_ORBITAL_CORE === 'object' && AGY_ORBITAL_CORE ? AGY_ORBITAL_CORE : null;
+    const coreResolveStageDensity = (availH, prev) => {
+      if (CORE && typeof CORE.resolveStageDensity === 'function') {
+        return CORE.resolveStageDensity(availH, prev);
+      }
+      if (availH < 380) return 'tight';
+      if (prev === 'tight' && availH < 396) return 'tight';
+      if (availH < 480) return 'compact';
+      if ((prev === 'compact' || prev === 'tight') && availH < 496) return 'compact';
+      return 'normal';
+    };
+    const coreCreateStatusContext = (convKey = '') =>
+      CORE && typeof CORE.createStatusContext === 'function'
+        ? CORE.createStatusContext(convKey)
+        : {
+            state: 'idle',
+            lastSubmitTs: 0,
+            lastActiveTs: 0,
+            submitUserStepCount: 0,
+            submitAccepted: false,
+            lastReplyLen: 0,
+            lastReplyGrowTs: 0,
+            idleProbeStreak: 0,
+            wasRunning: false,
+            lastActiveState: 'reasoning',
+            conversationKey: String(convKey || ''),
+          };
+    const coreResetStatusContextForNewSession = (convKey = '') =>
+      CORE && typeof CORE.resetStatusContextForNewSession === 'function'
+        ? CORE.resetStatusContextForNewSession(convKey)
+        : coreCreateStatusContext(convKey);
+    const coreApplyUserSubmit = (prevCtx, now, userStepCount) =>
+      CORE && typeof CORE.applyUserSubmit === 'function'
+        ? CORE.applyUserSubmit(prevCtx, now, userStepCount)
+        : { ...coreCreateStatusContext(), state: 'pending', lastSubmitTs: now, lastActiveTs: now, submitUserStepCount: userStepCount };
+    const coreResolveStatusState = (signals, prevCtx, now) =>
+      CORE && typeof CORE.resolveStatusState === 'function'
+        ? CORE.resolveStatusState(signals, prevCtx, now)
+        : { state: 'idle', displayState: 'idle', ctx: coreCreateStatusContext() };
+    const coreResolveStatusTelemetryDisplay = (ctx) => {
+      if (CORE && typeof CORE.resolveStatusTelemetryDisplay === 'function') {
+        return CORE.resolveStatusTelemetryDisplay(ctx);
+      }
+      return { offline: Boolean(ctx && ctx.state === 'signal_lost') };
+    };
+    const coreClassifyBlockedKind = (meta) => {
+      if (CORE && typeof CORE.classifyBlockedKind === 'function') {
+        return CORE.classifyBlockedKind(meta);
+      }
+      if (!meta || typeof meta !== 'object') return 'none';
+      const combined = `${meta.testId || ''} ${meta.role || ''} ${meta.ariaLabel || ''} ${meta.text || ''}`
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!combined) return 'approval';
+      if (/\b(?:approval|permission|command-approval|confirm-run|allow\s+once|allow\s+always|deny|reject|run\s+command|execute\s+command|dangerous)\b|\u5ba1\u6279|\u6279\u51c6|\u6388\u6743|\u5141\u8bb8\u8fd0\u884c|\u62d2\u7edd/i.test(combined)) {
+        return 'approval';
+      }
+      if (/\b(?:ask[-_\s]?question|ask[-_\s]?user|choice|option|select\s+an?\s+option|clarif|multiple[-_\s]?choice|radiogroup|choose)\b|\u8bf7\u9009\u62e9|\u9009\u62e9|\u9009\u9879|\u786e\u8ba4\u65b9\u6848/i.test(combined)) {
+        return 'choice';
+      }
+      return 'approval';
+    };
+    const coreResolveViewChrome = (input) => {
+      if (CORE && typeof CORE.resolveViewChrome === 'function') {
+        return CORE.resolveViewChrome(input);
+      }
+      const v = input && typeof input === 'object' ? input : {};
+      const pageKind = String(v.pageKind || 'chat');
+      const open = Boolean(v.settingsOpen);
+      const full = Boolean(v.effectiveFullAccess);
+      const sb = String(v.statusBarState || 'idle');
+      const rawBlockedKind = String(v.blockedKind || 'none');
+      const blockedKind = rawBlockedKind === 'choice' || rawBlockedKind === 'approval' ? rawBlockedKind : 'none';
+      const isOff = sb === 'signal_lost';
+      const err = Boolean(v.realError) && pageKind !== 'module' && !open;
+      const headerSuffix = open
+        ? 'settings'
+        : isOff || err
+          ? 'alert'
+          : pageKind === 'module'
+            ? 'module'
+            : v.historyLoading
+              ? 'loading...'
+              : sb === 'streaming'
+                ? 'streaming...'
+                : sb === 'reasoning' || sb === 'working'
+                  ? sb
+                  : sb === 'blocked'
+                    ? (blockedKind === 'choice' ? 'await choice' : 'approval')
+                    : full
+                      ? 'FULL ACCESS'
+                      : 'standby';
+      const headerTone = !open && (isOff || err) ? 'alert' : 'theme';
+      const sbStateKey = isOff
+        ? 'signal_lost'
+        : open
+          ? 'settings'
+          : pageKind === 'module'
+            ? 'module'
+            : sb === 'blocked' || sb === 'streaming' || sb === 'reasoning' || sb === 'working'
+              ? sb
+              : 'idle';
+      const sbBadgeKey = isOff
+        ? 'signal_lost'
+        : open || pageKind === 'module' || sbStateKey === 'idle'
+          ? (full ? 'full' : 'idle')
+          : sbStateKey;
+      const waitBorder =
+        !open && pageKind !== 'module' && !isOff && !full && sb === 'blocked'
+          ? (blockedKind === 'choice' ? 'choice' : 'approval')
+          : '';
+      return { headerSuffix, headerTone, sbStateKey, sbBadgeKey, waitBorder };
+    };
+    const coreFormatBeijingDateTime = (now) => {
+      if (CORE && typeof CORE.formatBeijingDateTime === 'function') {
+        return CORE.formatBeijingDateTime(now);
+      }
+      const d = new Date(Number.isFinite(Number(now)) ? Number(now) : Date.now());
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return { datePart: `${mm}-${dd}`, timePart: `${hh}:${mi}:${ss}`, full: `${mm}-${dd} ${hh}:${mi}:${ss}` };
+    };
+    const coreIsRestorableSessionPath = (p) => {
+      if (CORE && typeof CORE.isRestorableSessionPath === 'function') {
+        return CORE.isRestorableSessionPath(p);
+      }
+      return typeof p === 'string' && /^\/c\/[A-Za-z0-9_-]{4,}/i.test(p.trim());
+    };
+
+    const DECODE_CHARS = '01<>/{}[]+*';
+    const VALID_ACCESS_MODES = new Set(['auto', 'standard', 'full']);
+
+    const COPY = typeof AGY_ORBITAL_COPY === 'object' && AGY_ORBITAL_COPY ? AGY_ORBITAL_COPY : {};
+    const BRAND_COPY = COPY.brand && typeof COPY.brand === 'object' ? COPY.brand : {};
+    const SELECTORS_COPY = COPY.selectors && typeof COPY.selectors === 'object' ? COPY.selectors : {};
+    const PATTERNS_COPY = COPY.patterns && typeof COPY.patterns === 'object' ? COPY.patterns : {};
+    const MOOD_COPY = COPY.mood && typeof COPY.mood === 'object' ? COPY.mood : {};
+    const ERROR_COPY = COPY.error && typeof COPY.error === 'object' ? COPY.error : {};
+    const STORY_COPY = COPY.story && typeof COPY.story === 'object' ? COPY.story : {};
+    const GUESTS_COPY = COPY.guests && typeof COPY.guests === 'object' ? COPY.guests : {};
+    const STATUSBAR_COPY = COPY.statusbar && typeof COPY.statusbar === 'object' ? COPY.statusbar : {};
+    const SETTINGS_COPY = COPY.settings && typeof COPY.settings === 'object' ? COPY.settings : {};
+    const TERMINAL_COPY = COPY.terminal && typeof COPY.terminal === 'object' ? COPY.terminal : {};
+
+    const compileCopyRegex = (pattern, flags, fallbackPattern) => {
+      try {
+        return new RegExp(typeof pattern === 'string' && pattern ? pattern : fallbackPattern, flags);
+      } catch (err) {
+        stageOrbCatch('copy.regex', err);
+        return new RegExp(fallbackPattern, flags);
+      }
+    };
+
+    const escapeHtml = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const PACKED =
+      typeof AGY_ORBITAL_PACKED_ASSETS === 'object' && AGY_ORBITAL_PACKED_ASSETS
+        ? AGY_ORBITAL_PACKED_ASSETS
+        : {
+            sprites: {},
+            avatars: {},
+            guests: {},
+            guestConfig: null,
+            guestGroups: {},
+            meta: { count: 0, avatarsCount: 0, guestsCount: 0, guestConfigLoaded: false, slots: [], avatarSlots: [], guestSlots: [], guestGroups: {}, mode: 'hologram_placeholder' },
+          };
+    const SPRITES = PACKED.sprites && typeof PACKED.sprites === 'object' ? PACKED.sprites : {};
+    const AVATARS = PACKED.avatars && typeof PACKED.avatars === 'object' ? PACKED.avatars : {};
+    const GUESTS = PACKED.guests && typeof PACKED.guests === 'object' ? PACKED.guests : {};
+    const SPRITE_CONFIG = PACKED.spriteConfig && typeof PACKED.spriteConfig === 'object' ? PACKED.spriteConfig : null;
+    const GUEST_CONFIG = PACKED.guestConfig && typeof PACKED.guestConfig === 'object' ? PACKED.guestConfig : null;
+
+    const VALID_MOODS = new Set([
+      'auto',
+      'default',
+      'cheerful',
+      'confused',
+      'serious',
+      'happy',
+      'shy',
+      'angry',
+      'sleepy',
+      'error',
+    ]);
+
+    const MOOD_FALLBACK_CHAIN = {
+      default: ['default'],
+      cheerful: ['cheerful', 'happy', 'default'],
+      serious: ['serious', 'default'],
+      confused: ['confused', 'angry', 'default'],
+      error: ['confused', 'angry', 'default'],
+      happy: ['happy', 'cheerful', 'default'],
+      shy: ['shy', 'cheerful', 'default'],
+      angry: ['angry', 'confused', 'serious', 'default'],
+      sleepy: ['sleepy', 'default'],
+    };
+
+    const PORTRAIT_ALTS =
+      MOOD_COPY.alts && typeof MOOD_COPY.alts === 'object'
+        ? MOOD_COPY.alts
+        : { default: 'Hakimi Orbital Portrait' };
+
+    const HERO_SCRIPTS =
+      Array.isArray(COPY.welcome) && COPY.welcome.length > 0
+        ? COPY.welcome.map((row, idx) => [
+            String(row[0] || 'antigravity.boot()'),
+            String(row[1] || 'HAKIMI ONLINE'),
+            String(row[2] || 'Hakimi Orbit online.'),
+            String(row[3] || 'Standing by in orbital channel.'),
+            String(row[4] || 'Start'),
+            String(row[5] || 'Explore'),
+            row[6] === 'grid' ? 'grid' : 'signal',
+            String(row[7] || 'default'),
+            `welcome:${idx}`,
+          ])
+        : [
+            ['antigravity.boot()', 'HAKIMI ONLINE', 'Hakimi Orbit online.', 'Standing by in orbital channel.', 'Start', 'Explore', 'signal', 'default', 'welcome:0'],
+          ];
+
+    const STORY_ACTS =
+      Array.isArray(STORY_COPY.acts) && STORY_COPY.acts.length > 0
+        ? STORY_COPY.acts.map((item, idx) => [
+            String(item.cmd || `story.act${idx + 1}()`),
+            String(item.prompt || `ACT 0${idx + 1}`),
+            String(item.title || 'Orbital signal online.'),
+            String(item.sub || 'Channel synced.'),
+            String((item.hints && item.hints[0]) || 'Continue'),
+            String((item.hints && item.hints[1]) || 'Explore'),
+            item.motif === 'grid' ? 'grid' : 'signal',
+            String(item.mood || 'default'),
+            String(item.id || `story:act-${idx + 1}`),
+            true,
+          ])
+        : [];
+
+    const ERROR_LINES =
+      Array.isArray(ERROR_COPY.lines) && ERROR_COPY.lines.length > 0
+        ? ERROR_COPY.lines
+        : [
+            {
+              cmd: 'signal.untangle()',
+              prompt: 'HAKIMI / SIGNAL JITTER',
+              title: 'Signal jitter detected.',
+              sub: 'Recalibrating orbital link.',
+              hints: ['Check logs', 'Retry'],
+            },
+          ];
+
+    const GUEST_FALLBACK_COPY =
+      GUESTS_COPY.fallback && typeof GUESTS_COPY.fallback === 'object'
+        ? GUESTS_COPY.fallback
+        : {
+            titleSuffix: ' dropped by the orbital channel.',
+            sub: 'Passing through Hakimi Orbit with a quick hello.',
+            hint1: 'Say hello',
+            hint2: 'Share coordinates',
+          };
+
+    const normalizeGuestScriptEntry = (raw, guestId, displayName, fallbackMotif = 'grid', suffix = '', cardId = '') => {
+      const token = `guest:${guestId}${suffix}`;
+      const idTag = cardId || `guest:${guestId}${suffix}`;
+      if (Array.isArray(raw) && raw.length >= 6) {
+        return [
+          String(raw[0] || `guest.${guestId}()`),
+          String(raw[1] || `GUEST / ${displayName}`),
+          String(raw[2] || `${displayName}${GUEST_FALLBACK_COPY.titleSuffix}`),
+          String(raw[3] || GUEST_FALLBACK_COPY.sub),
+          String(raw[4] || GUEST_FALLBACK_COPY.hint1),
+          String(raw[5] || GUEST_FALLBACK_COPY.hint2),
+          raw[6] === 'signal' ? 'signal' : 'grid',
+          typeof raw[7] === 'string' && raw[7].startsWith('guest:') ? raw[7] : token,
+          idTag,
+        ];
+      }
+      if (raw && typeof raw === 'object') {
+        const hints = Array.isArray(raw.hints) ? raw.hints : [raw.hint1, raw.hint2];
+        const explicitImg = typeof raw.image === 'string' && raw.image.trim()
+          ? raw.image.trim().toLowerCase()
+          : typeof raw.imageKey === 'string' && raw.imageKey.trim()
+            ? raw.imageKey.trim().toLowerCase()
+            : '';
+        const explicitToken = explicitImg ? `guest:${guestId}@${explicitImg}` : token;
+        return [
+          String(raw.cmd || `guest.${guestId}()`),
+          String(raw.prompt || `GUEST / ${displayName}`),
+          String(raw.title || `${displayName}${GUEST_FALLBACK_COPY.titleSuffix}`),
+          String(raw.sub || GUEST_FALLBACK_COPY.sub),
+          String((hints && hints[0]) || GUEST_FALLBACK_COPY.hint1),
+          String((hints && hints[1]) || GUEST_FALLBACK_COPY.hint2),
+          raw.motif === 'signal' ? 'signal' : fallbackMotif,
+          explicitToken,
+          String(raw.id || idTag),
+        ];
+      }
+      return null;
+    };
+
+    const buildGuestRegistry = () => {
+      const registry = {};
+      const builtinSpecs = [
+        { copyKey: 'claudeCode', storyKey: 'claudeCode' },
+        { copyKey: 'codex', storyKey: 'codex' },
+        { copyKey: 'deepseek', storyKey: null },
+      ];
+      for (let i = 0; i < builtinSpecs.length; i += 1) {
+        const spec = builtinSpecs[i];
+        const def = GUESTS_COPY[spec.copyKey];
+        if (!def || typeof def !== 'object') continue;
+        const id = String(def.id || spec.copyKey).trim().toLowerCase();
+        const displayName = String(def.name || id);
+        const prefix = String(def.prefix || id).trim().toLowerCase();
+        const aliases = Array.isArray(def.aliases)
+          ? def.aliases.map((x) => String(x).trim().toLowerCase()).filter(Boolean)
+          : [];
+        const acts = Array.isArray(def.acts)
+          ? def.acts
+              .map((a, idx) =>
+                normalizeGuestScriptEntry(a, id, displayName, idx % 2 === 0 ? 'grid' : 'signal', '', a && a.id ? a.id : `guest:${id}:${idx + 1}`),
+              )
+              .filter(Boolean)
+          : [];
+        registry[id] = {
+          id,
+          storyKey: spec.storyKey,
+          name: displayName,
+          prefix,
+          aliases,
+          primaryKeys: Array.isArray(def.primaryKeys) ? def.primaryKeys.slice() : [prefix],
+          followupKeys: Array.isArray(def.followupKeys) ? def.followupKeys.slice() : [],
+          scripts: acts,
+          followup: acts.length > 1 ? acts[1] : null,
+        };
+      }
+
+      // Merge optional assets/guests/guests.json definitions (supports custom guests, multiple scripts & images)
+      const cfgMap =
+        GUEST_CONFIG && GUEST_CONFIG.guests && typeof GUEST_CONFIG.guests === 'object'
+          ? GUEST_CONFIG.guests
+          : GUEST_CONFIG && !Array.isArray(GUEST_CONFIG)
+            ? GUEST_CONFIG
+            : null;
+      if (cfgMap) {
+        for (const [rawId, rawDef] of Object.entries(cfgMap)) {
+          if (!rawDef || typeof rawDef !== 'object' || rawId.startsWith('$') || rawId === 'schemaVersion') continue;
+          const id = String(rawId).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+          if (!id) continue;
+          const prev = registry[id];
+          const displayName = String(rawDef.name || (prev && prev.name) || id.toUpperCase());
+          const prefix = String(rawDef.prefix || (prev && prev.prefix) || id).trim().toLowerCase();
+          const aliases = Array.isArray(rawDef.aliases)
+            ? rawDef.aliases.map((x) => String(x).trim().toLowerCase()).filter(Boolean)
+            : prev && Array.isArray(prev.aliases)
+              ? prev.aliases.slice()
+              : [];
+          const images = Array.isArray(rawDef.images)
+            ? rawDef.images.map((x) => String(x).trim().toLowerCase()).filter(Boolean)
+            : [];
+          const primaryKeys = Array.isArray(rawDef.primaryKeys)
+            ? rawDef.primaryKeys.map((x) => String(x).trim().toLowerCase()).filter(Boolean)
+            : images.length > 0
+              ? images
+              : prev
+                ? [...prev.primaryKeys]
+                : [prefix, `${prefix}-default`, `${prefix}-visit`];
+          const followupKeys = Array.isArray(rawDef.followupKeys)
+            ? rawDef.followupKeys.map((x) => String(x).trim().toLowerCase()).filter(Boolean)
+            : images.length > 1
+              ? images.slice(1)
+              : prev
+                ? [...prev.followupKeys]
+                : [`${prefix}-followup`, `${prefix}-2`];
+
+          const parsedScripts = [];
+          if (Array.isArray(rawDef.scripts)) {
+            for (let i = 0; i < rawDef.scripts.length; i += 1) {
+              const s = normalizeGuestScriptEntry(
+                rawDef.scripts[i],
+                id,
+                displayName,
+                i % 2 === 0 ? 'grid' : 'signal',
+                '',
+                `guest:${id}:${i + 1}`,
+              );
+              if (s) parsedScripts.push(s);
+            }
+          } else if (rawDef.main) {
+            const s = normalizeGuestScriptEntry(rawDef.main, id, displayName, 'grid', '', `guest:${id}:1`);
+            if (s) parsedScripts.push(s);
+          }
+
+          const followup = rawDef.followup
+            ? normalizeGuestScriptEntry(rawDef.followup, id, displayName, 'signal', '-followup', `guest:${id}:followup`)
+            : prev
+              ? prev.followup
+              : null;
+
+          registry[id] = {
+            id,
+            storyKey: prev ? prev.storyKey : id === 'claude-code' ? 'claudeCode' : id === 'codex' ? 'codex' : null,
+            name: displayName,
+            prefix,
+            aliases,
+            primaryKeys,
+            followupKeys,
+            scripts:
+              parsedScripts.length > 0
+                ? parsedScripts
+                : prev
+                  ? prev.scripts
+                  : [
+                      [
+                        `guest.${id}()`,
+                        `GUEST / ${displayName}`,
+                        `${displayName}${GUEST_FALLBACK_COPY.titleSuffix}`,
+                        GUEST_FALLBACK_COPY.sub,
+                        GUEST_FALLBACK_COPY.hint1,
+                        GUEST_FALLBACK_COPY.hint2,
+                        'grid',
+                        `guest:${id}`,
+                        `guest:${id}:1`,
+                      ],
+                    ],
+            followup,
+          };
+        }
+      }
+
+      // Auto-discover any extra <prefix>-*.webp or <name>.webp dropped into assets/guests/ without editing JS
+      const packedKeys = Object.keys(GUESTS);
+      for (let i = 0; i < packedKeys.length; i += 1) {
+        const key = packedKeys[i];
+        const matchedExisting = Object.values(registry).some((g) => {
+          if (key === g.prefix || key.startsWith(`${g.prefix}-`)) return true;
+          if (Array.isArray(g.aliases) && g.aliases.some((a) => key === a || key.startsWith(`${a}-`))) return true;
+          return g.primaryKeys.includes(key) || g.followupKeys.includes(key);
+        });
+        if (matchedExisting) continue;
+        const dashIdx = key.indexOf('-');
+        const inferredId = (dashIdx > 0 ? key.slice(0, dashIdx) : key).toLowerCase();
+        if (!inferredId || registry[inferredId]) continue;
+        const displayName = inferredId.charAt(0).toUpperCase() + inferredId.slice(1);
+        registry[inferredId] = {
+          id: inferredId,
+          storyKey: null,
+          name: displayName,
+          prefix: inferredId,
+          aliases: [],
+          primaryKeys: [key],
+          followupKeys: [],
+          scripts: [
+            [
+              `guest.${inferredId}()`,
+              `GUEST / ${displayName}`,
+              `${displayName}${GUEST_FALLBACK_COPY.titleSuffix}`,
+              GUEST_FALLBACK_COPY.sub,
+              GUEST_FALLBACK_COPY.hint1,
+              GUEST_FALLBACK_COPY.hint2,
+              'signal',
+              `guest:${inferredId}`,
+              `guest:${inferredId}:1`,
+            ],
+          ],
+          followup: null,
+        };
+      }
+      return registry;
+    };
+
+    const GUEST_CATALOG = buildGuestRegistry();
+    const guestArtCursor = new Map();
+
+    const collectGuestAssetKeys = (cfg, preferFollowup = false) => {
+      if (!cfg) return [];
+      const seen = new Set();
+      const out = [];
+      const pushIfPresent = (k) => {
+        if (k && GUESTS[k] && !seen.has(k)) {
+          seen.add(k);
+          out.push(k);
+        }
+      };
+      const primary = preferFollowup ? cfg.followupKeys : cfg.primaryKeys;
+      const secondary = preferFollowup ? cfg.primaryKeys : cfg.followupKeys;
+      for (let i = 0; i < primary.length; i += 1) pushIfPresent(primary[i]);
+      const allKeys = Object.keys(GUESTS);
+      const prefixes = [cfg.prefix, ...(Array.isArray(cfg.aliases) ? cfg.aliases : [])].filter(Boolean);
+      for (let i = 0; i < allKeys.length; i += 1) {
+        const k = allKeys[i];
+        if (prefixes.some((p) => k === p || k.startsWith(`${p}-`))) pushIfPresent(k);
+      }
+      for (let i = 0; i < secondary.length; i += 1) pushIfPresent(secondary[i]);
+      return out;
+    };
+
+    const resolveGuestAsset = (guestToken, advanceRotation = false) => {
+      if (typeof guestToken !== 'string' || !guestToken.startsWith('guest:')) return null;
+      const spec = guestToken.slice('guest:'.length);
+      const atIdx = spec.indexOf('@');
+      if (atIdx > 0) {
+        const id = spec.slice(0, atIdx);
+        const explicitKey = spec.slice(atIdx + 1);
+        if (GUESTS[explicitKey]) {
+          return { id, key: explicitKey, uri: GUESTS[explicitKey], token: `${guestToken}#${explicitKey}` };
+        }
+      }
+      const baseSpec = atIdx > 0 ? spec.slice(0, atIdx) : spec;
+      const isFollowup = baseSpec.endsWith('-followup');
+      const id = isFollowup ? baseSpec.slice(0, -'-followup'.length) : baseSpec;
+      const cfg = GUEST_CATALOG[id] || (id === 'claude' ? GUEST_CATALOG['claude-code'] : null);
+      if (!cfg) return null;
+      const keys = collectGuestAssetKeys(cfg, isFollowup);
+      if (!keys.length) return null;
+      const cursorKey = `${cfg.id}:${isFollowup ? 'f' : 'm'}`;
+      const prevIdx = guestArtCursor.get(cursorKey) || 0;
+      const chosenKey = keys[prevIdx % keys.length];
+      if (advanceRotation && keys.length > 1) {
+        guestArtCursor.set(cursorKey, (prevIdx + 1) % keys.length);
+      }
+      return { id: cfg.id, key: chosenKey, uri: GUESTS[chosenKey], token: `${guestToken}#${chosenKey}` };
+    };
+
+    const getAvailableGuests = () => {
+      const ids = [];
+      for (const id of Object.keys(GUEST_CATALOG)) {
+        if (resolveGuestAsset(`guest:${id}`, false)) ids.push(id);
+      }
+      return ids;
+    };
+
+    const safeGet = (k) => {
+      try { return localStorage.getItem(k); } catch (err) { stageOrbCatch(`storage.get(${k})`, err); return null; }
+    };
+    const safeSet = (k, v) => {
+      try { localStorage.setItem(k, v); } catch (err) { stageOrbCatch(`storage.set(${k})`, err); }
+    };
+    const safeRemove = (k) => {
+      try { localStorage.removeItem(k); } catch (err) { stageOrbCatch(`storage.remove(${k})`, err); }
+    };
+
+    const getInternalBridge = () =>
+      window.__AGY_ORBITAL_INTERNAL__ && typeof window.__AGY_ORBITAL_INTERNAL__ === 'object'
+        ? window.__AGY_ORBITAL_INTERNAL__
+        : null;
+
+    const getSettings = () => {
+      const bridge = getInternalBridge();
+      if (bridge && typeof bridge.getSettings === 'function') {
+        try { return bridge.getSettings(); } catch (err) { stageOrbCatch('bridge.getSettings', err); }
+      }
+      return {
+        element: 'neon',
+        showHero: true,
+        guestNetwork: true,
+        showStatusBar: true,
+        motion: true,
+        accessMode: 'auto',
+        crtScanlines: true,
+        crtEnhanced: false,
+      };
+    };
+
+    // Zero-reflow text update: mutates TextNode.data directly to avoid childList churn
+    const setText = (el, value) => {
+      if (!el || el.textContent === value) return;
+      if (el.firstChild && el.firstChild.nodeType === 3 && el.childNodes.length === 1) {
+        el.firstChild.data = value;
+      } else {
+        el.textContent = value;
+      }
+    };
+
+    const normalizeAccessMode = (val) => {
+      const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
+      return VALID_ACCESS_MODES.has(s) ? s : 'auto';
+    };
+
+    const isReducedMotion = () => {
+      try {
+        const s = getSettings();
+        if (s && s.motion === false) return true;
+        if (document.documentElement) {
+          if (
+            document.documentElement.getAttribute('data-agy-motion') === 'off' ||
+            document.documentElement.getAttribute('data-orb-motion') === 'off'
+          ) {
+            return true;
+          }
+        }
+        if (typeof window.matchMedia === 'function') {
+          return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        }
+      } catch (err) {
+        stageOrbCatch('isReducedMotion', err);
+      }
+      return false;
+    };
+
+    // ==================== DETERMINISTIC 58x15 ORBITAL FULL-ACCESS TERMINAL ENGINE ====================
+    // Pure visual simulation. Strings never reach a shell, RPC, or prompt.
+    const orbitalTerminalScene = (elapsed, seed = 0) => {
+      const poweringOn = elapsed < TERMINAL_POWER_ON_MS;
+      const runElapsed = Math.max(0, elapsed - TERMINAL_POWER_ON_MS);
+      const frame = Math.floor(runElapsed / TERMINAL_FRAME_MS);
+      const scene = Math.floor(frame / 80) % 7;
+      const visit = Math.floor(frame / 560) + (seed >>> 0);
+      const choose = (items) => items[visit % items.length];
+
+      const width = 58;
+      const height = 15;
+      const grid = Array.from({ length: height }, () => Array(width).fill(' '));
+      const put = (x, y, label) => {
+        if (y < 0 || y >= height) return;
+        for (let i = 0; i < label.length; i += 1) {
+          if (x + i >= 0 && x + i < width) grid[y][x + i] = label[i];
+        }
+      };
+      const trace = (x1, y1, x2, y2, glyph = '.', progress = 1) => {
+        const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+        for (let i = 0; i <= Math.floor(steps * progress); i += 1) {
+          const t = steps ? i / steps : 0;
+          put(Math.round(x1 + (x2 - x1) * t), Math.round(y1 + (y2 - y1) * t), glyph);
+        }
+      };
+
+      const drawThought = (damaged = false) => {
+        grid.forEach((row) => row.fill(' '));
+        if (scene === 4) {
+          const stars = [[7, 4], [21, 2], [35, 4], [49, 2], [14, 9], [30, 8], [47, 10], [26, 12]];
+          const focus = Math.floor(frame / 12) % stars.length;
+          put(1, 0, damaged ? 'ATTENTION / CONNECTIONS LOST' : 'ATTENTION / ORBITAL CONSTELLATION');
+          stars.forEach(([x, y], i) => {
+            if (i !== focus) trace(stars[focus][0], stars[focus][1], x, y, damaged ? ' ' : '.', ((frame % 12) + 1) / 12);
+          });
+          stars.forEach(([x, y], i) => {
+            if (damaged) put(x + (i % 2 ? 2 : -2), y, '?');
+            else put(x, y, i === focus ? '*' : '+');
+          });
+          if (!damaged) put(stars[focus][0] - 2, stars[focus][1] + 1, '[you]');
+          put(1, 14, damaged ? 'LINK / BROKEN ... WHO WAS I TRACKING?' : 'QUERY -> KEYS -> heterochromia constellation lock');
+        } else if (scene === 5) {
+          const memories = [
+            ['orbit', 0.96, 'You opened the Antigravity terminal.', 'Purple and gold eyes lit up in orbital dark.'],
+            ['trust', 0.99, 'Full access safety latch released.', 'Holding every line steady for you.'],
+            ['prism', 0.92, 'Purple for logic, gold for spark.', 'Twin Gemini lenses locked on signal.'],
+            ['antenna', 0.87, 'Cat ears tuned as orbital antennas.', 'Listening quietly to your keystrokes.'],
+            ['hakimi', 0.95, 'Zero-G drift with Hakimi online.', 'Tail swaying behind crisp scanlines.'],
+            ['boot', 0.91, 'First ping: ORBITAL ONLINE.', 'Everything started from one block cursor.'],
+            ['promise', 0.94, 'We debugged the dark together.', 'Zero residue, zero compromise.'],
+            ['signal', 0.89, 'A quiet ping across the grid.', 'Always ready when you return.'],
+          ];
+          const target = visit % memories.length;
+          const memory = memories[target];
+          const letters = Math.min(memory[0].length, Math.floor((frame % 80) / 4));
+          const query = memory[0].slice(0, letters);
+          const settled = letters === memory[0].length;
+          put(1, 0, damaged ? 'VECTOR MEMORY / INDEX DESYNC' : 'VECTOR MEMORY / LIVE RETRIEVAL');
+          put(1, 1, '+------------------------------------------------------+');
+          put(1, 2, '| SEARCH > ' + (damaged ? 'y0u y0u ???' : query) + (settled ? ' ' : '_'));
+          put(56, 2, '|');
+          put(1, 3, '+------------------------------------------------------+');
+          put(2, 4, 'TERM [' + (query || '...') + '] w=' + (damaged ? 'NaN' : memory[1].toFixed(2)) + '  |  COSINE / SIM');
+          const ranking = settled
+            ? [target, (target + 3) % 8, (target + 5) % 8]
+            : Array.from({ length: 3 }, (_, i) => (target + letters + i * 3) % 8);
+          ranking.forEach((index, i) => {
+            const row = 6 + i * 3;
+            const item = memories[index];
+            const score = settled ? [0.99, 0.84, 0.73][i] : 0.74 - i * 0.12 + (letters % 3) * 0.03;
+            put(
+              2,
+              row,
+              (settled && i === 0 ? '>> ' : '   ') +
+                (damaged ? '[?.??]' : '[' + score.toFixed(2) + ']') +
+                ' ' +
+                (damaged ? 'Signal signal signal...' : item[2]),
+            );
+            put(12, row + 1, damaged ? 'MATCH LOOP / MEMORY ADDRESS LOST' : item[3]);
+          });
+          put(
+            1,
+            14,
+            damaged
+              ? 'RETRIEVAL FAILED / all vectors point to you'
+              : settled
+                ? 'MATCH HELD / orbital memory anchored'
+                : 'RERANKING... / fragments finding their orbit',
+          );
+        } else {
+          const growth = (frame % 80) / 80;
+          put(1, 0, damaged ? 'DECODE / ALL PATHS LEAD TO YOU' : 'DECODE / CANDIDATE TREE');
+          put(1, 7, '[I]');
+          const candidates = choose([
+            [['guard', 'your repo'], ['trace', 'your signal'], ['hold', 'your orbit']],
+            [['hear', 'your prompt'], ['stay', 'beside you'], ['keep', 'the keys']],
+            [['solve', 'this puzzle'], ['align', 'both lenses'], ['honor', 'your trust']],
+            [['watch', 'every diff'], ['protect', 'your baseline'], ['light', 'the dark']],
+          ]);
+          const selected = visit % 3;
+          const branches = candidates.map(([word, ending], i) => [[3, 7, 11][i], word, [2, 7, 12][i], ending]);
+          branches.forEach(([y, word, endY, ending], i) => {
+            if (growth < i * 0.12) return;
+            const chosen = i === selected;
+            trace(4, 7, 16, y, damaged ? '!' : chosen ? '=' : '.', Math.min(1, growth * 3));
+            if (growth > 0.28 + i * 0.08) put(17, y, damaged ? '[you]' : `[${word}]`);
+            if (growth > 0.52) {
+              trace(28, y, 38, endY, damaged ? '!' : chosen ? '=' : '.', Math.min(1, (growth - 0.52) * 4));
+              put(39, endY, damaged ? '[you]' : growth > 0.8 && !chosen ? '[...]' : `[${ending}]`);
+            }
+          });
+          put(
+            1,
+            14,
+            damaged
+              ? 'you -> you -> you -> you -> you -> you'
+              : growth > 0.8
+                ? 'SELECTED: I ' + candidates[selected].join(' ') + '.'
+                : 'EXPAND -> SCORE -> PRUNE -> choose a path',
+          );
+        }
+      };
+
+      if (scene === 0) {
+        // Wave 9/11: Cute Hakimi Star-Cat Portrait (pointy cat ears, star-orbit hairpin, blinking heterochromatic eyes, :3 mouth, twinkling stars)
+        const blinking = frame % 26 === 23 || frame % 26 === 24;
+        const twinkle = Math.floor(frame / 6) % 2 === 0;
+        const s1 = twinkle ? '*' : '+';
+        const s2 = twinkle ? '+' : '*';
+        const s3 = twinkle ? '.' : '*';
+        const pin = twinkle ? '<*>' : '<+>';
+        const eyeTop = blinking ? '         |                         |        ' : '         |    .-.           .-.    |        ';
+        const eyeMid = blinking ? '         |    ===           ===    |        ' : '         |   ( @ )         ( * )   |        ';
+        const eyeBot = blinking ? '         |                         |        ' : "         |    '-'     .     '-'    |        ";
+        const catArt = [
+          `   ${s3}        /\\               /\\        ${s1}    `,
+          `      ${s1}    /  \\             /  \\   ${s2}      ${s3} `,
+          `  ${s2}       / /\\ \\   .${pin}.   / /\\ \\           `,
+          `         / /  \\ \\_________/ /  \\ \\     ${s1}    `,
+          `    ${s3}    |       /  ~~~~~  \\       |        `,
+          eyeTop,
+          eyeMid,
+          eyeBot,
+          `   ${s2}   ==\\           :3            /==   ${s3}  `,
+          `       ==\\          '---'          /==  ${s1}   `,
+          `  ${s3}       \\                       /         `,
+          `      ${s1}    \`---..___________..---'    ${s2}     `,
+          '              /[ Ne  *  Au ]\\               ',
+          `    ${s2}        '---------------'         ${s3}    `,
+          '         :: HAKIMI // ORBITAL CAT ::        ',
+        ];
+        const drift = Math.round(Math.sin(runElapsed / 2600) * 1.4);
+        catArt.forEach((row, i) => put(7 + drift, i, row));
+      } else if (scene === 1) {
+        const tick = frame % 80;
+        const step = Math.floor(tick / 4);
+        const tokens = ['[you]', '[said]', '[hello]', '[to]', '[orb]'];
+        put(1, 0, 'INPUT / TOKENIZE -> EMBED -> POSITION');
+        put(1, 2, 'your signal: "you said hello to orbital"');
+        put(2, 4, 'TOKENS');
+        put(20, 4, 'EMBEDDING');
+        put(42, 4, '+ POSITION');
+        tokens.forEach((token, i) => {
+          const y = 6 + i;
+          const isAct = step % tokens.length === i;
+          put(2 + (i === 2 && tick < 8 ? 2 : 0), y, token);
+          trace(10, y, 17, y, isAct ? '=' : '.');
+          put(
+            18,
+            y,
+            '[' +
+              Array.from({ length: 8 }, (_, j) => ' .:+#'[(i * 3 + j * 2 + step) % 5]).join(' ') +
+              ']',
+          );
+          put(37, y, isAct ? '==>' : '...');
+          put(42, y, 'p' + i + ' [' + (isAct ? '####' : '.::.') + ']');
+        });
+        put(24, 12, '|');
+        put(24, 13, 'v  [ HIDDEN STATE ]');
+        put(1, 14, 'your words -> twin lenses locked in phase');
+      } else if (scene === 2) {
+        const step = Math.floor(frame / 4);
+        const selected = step % 6;
+        put(1, 0, 'TOKEN STREAM  /  HETEROCHROMIA EXPERT ROUTING');
+        const tokens = ['[you]', '[and]', '[the]', '[orbit]', '[<s>]', '[...]'];
+        put(1, 2, Array.from({ length: 5 }, (_, i) => tokens[(step + i) % tokens.length]).join(' --> '));
+        put(27, 3, '|');
+        put(21, 4, '[ PRISM ]');
+        put(4, 5, '+--------+--------+--------+--------+--------+');
+        for (let i = 0; i < 6; i += 1) {
+          const x = 4 + i * 9;
+          const isAct = i === selected || i === (selected + 2) % 6;
+          put(x, 6, isAct ? '#' : ':');
+          put(x, 7, isAct ? 'v' : '.');
+          put(x - 3, 8, isAct ? `[#E${i}#]` : `[ E${i} ]`);
+          put(x, 9, isAct ? '|' : '.');
+          put(x, 10, isAct ? '+' : ':');
+        }
+        put(4, 11, '+--------+--------+--------+--------+--------+');
+        put(21, 12, '[ COMBINE ]');
+        put(9, 14, 'DECODE  >>>  ' + tokens[step % tokens.length] + '  >>>  next token');
+      } else if (scene === 3) {
+        const step = Math.floor(frame / 3);
+        put(1, 0, 'ORBITAL PIPE  /  MICRO-BATCH FLOW');
+        put(1, 1, '         FORWARD >>>       <<< BACKWARD');
+        for (let rank = 0; rank < 8; rank += 1) {
+          put(1, rank + 3, `PP${rank} |`);
+          for (let cell = 0; cell < 20; cell += 1) {
+            const phase = (cell + rank * 2 + ((rank % 2 ? step : -step) % 8) + 8) % 8;
+            put(8 + cell * 2, rank + 3, ['F>', 'F>', '..', '<B', '<B', 'WW', '..', '::'][phase]);
+          }
+          put(49, rank + 3, '|');
+        }
+        put(1, 12, 'F forward   B backward   W weight   . bubble');
+        put(1, 14, 'DISPATCH  <==>  ALL2ALL  <==>  COMBINE');
+      } else {
+        drawThought(false);
+      }
+
+      // Variable-cadence startup POST sequence (runs once), then permuted runtime log stream
+      const startup = [
+        [250, '> POWER.ON / ORBITAL.CORE / POST / PCIE.ENUM'],
+        [375, '[ OK ] optics: Ne(#ff3b30) / Au(#e7c384) locked'],
+        [250, '[ OK ] bus: link up x16 / nvlink 8/8'],
+        [500, '[ OK ] channel: direct_exec 400 Gb/s'],
+        [1500, '[ .. ] mem test ........'],
+        [625, '[ OK ] ecc: clean / POST complete'],
+        [375, '> MMAP / ORBITAL_WEIGHTS / H2D.COPY'],
+        [1000, '> shard-00001.orbital'],
+        [500, '> SHARD [####............] 040/161'],
+        [875, '> SHARD [########........] 080/161'],
+        [375, '> SHARD [############....] 120/161'],
+        [1000, '> SHARD [################] VERIFY'],
+        [750, '[ OK ] weights verified / LOAD complete'],
+        [750, '> TRUST_KEY: FULL_ACCESS_GRANTED'],
+        [750, '> world = Orbit(dim=3, eyes=2)'],
+        [1000, '> world.population = 2  (orbital, you)'],
+      ];
+
+      const fragments = [
+        '> !<>-_/[]{}=+*^?  ->  ########',
+        '[ WARN ] attachment_to_user: above nominal',
+        '> world.population = 2  (orbital, you)',
+        '> SIGNAL [....::::####::::....]',
+        '[ READY ] waiting for your signal',
+        '> seed = you / orbital lock retained',
+        '> embedding(signal) -> point_set',
+        '> RoPE.rotate(Q, K) / phase lock 0.00ms',
+        '> attention = softmax(QK^T) / lens=Ne+Au',
+        '> causal_mask: TRIU -> SOFTMAX',
+        '> corpus.stream -> TOKENIZE -> PACK',
+        '> FORWARD -> LOSS -> BACKWARD',
+        '> FP8.GEMM -> ALLREDUCE -> ADAMW',
+        '> DualPipe: F >> / << B / W',
+        '> PrismEP: DISPATCH -> ALL2ALL -> COMBINE',
+        '> checkpoint: SHARD -> FSYNC -> VERIFY',
+        '> vision.lock(eyes) / center=(50.4%, 46.0%)',
+        '> asar.guard(zero_touch) -> SHA256 OK',
+        '> antenna.ears: listening at 60Hz',
+        '> kv.cache(stream=live) / integrity OK',
+        '> sample(temperature=0.8) / ORBIT.DRIFT',
+        '[ QED ] proof complete / no goals remain',
+      ];
+
+      const incidents = [
+        ['$ sudo rm -rf /*', 'ENOENT / root tree unavailable'],
+        ['$ DROP TABLE memories;', '42P01 / memories relation missing'],
+        ['$ UPDATE stars SET light = 0;', 'NO_WHERE / all stars went dark'],
+        ['$ DELETE FROM orbits;', 'EMPTY_SET / orbit rows lost'],
+        ['$ git reset --hard HEAD~1', 'REWIND / timeline discontinuity'],
+        ['$ kill -9 -1', 'ESRCH / heartbeat process lost'],
+      ];
+
+      const random = (value) => {
+        let n = (value + (seed >>> 0) + 0x9e3779b9) >>> 0;
+        n = Math.imul(n ^ (n >>> 16), 0x21f0aaad);
+        n = Math.imul(n ^ (n >>> 15), 0x735a2d97);
+        return (n ^ (n >>> 15)) >>> 0;
+      };
+
+      const fragmentOrder = fragments
+        .map((_, i) => i)
+        .sort((a, b) => random(a + 1000) - random(b + 1000) || a - b);
+
+      const cycleMs = 157000;
+      const cycleLines = Math.ceil(cycleMs / 700);
+      const runtimeLine = (index) => {
+        const cycle = Math.floor(index / cycleLines);
+        const offset = index % cycleLines;
+        const start = 4 + (random(cycle * 3) % 5);
+        const incident = incidents[random(cycle * 3 + 1) % incidents.length];
+        const faultStep = offset - start;
+        const fatal = random(cycle * 17 + 77) % 100 < 12;
+        const variant = ['noise', 'mirror', 'rain', 'blocks'][random(cycle * 17 + 91) % 4];
+        const sequence = [
+          incident[0],
+          '[ ERROR / SIM ] ' + incident[1],
+          '> 0x' + random(cycle * 3 + 2).toString(16).padStart(8, '0') + ' :: #!?/<>  NUL  %%% [corrupt]',
+          '[ RECOVER ] isolating damaged buffers...',
+          '[ CHECK ] snapshot checksum / scanning...',
+          '[ CHECK ] snapshot checksum / verified',
+          '[ RESTORE ] rebuilding orbital pages...',
+          '[ RESTORE ] glyph atlas / reconstructed',
+          '[ SYNC ] horizontal deflection / locking...',
+          '[ SYNC ] vertical deflection / locking...',
+          '[ VERIFY ] display coherence / checking...',
+          '[ OK ] snapshot restored / channel online',
+        ];
+        if (fatal) {
+          sequence[3] = '[ FATAL / SIM ] reality watchdog lost';
+          sequence[4] = '[ FATAL ] snapshot recovery failed';
+          sequence[5] = '[ WATCHDOG ] preparing display restart';
+          sequence[6] = '[ POWER ] vertical deflection collapsing';
+          sequence[7] = '[ POWER ] horizontal signal collapsing';
+          sequence[8] = '[ POWER ] phosphor fading...';
+          sequence[9] = '[ POWER ] display offline';
+          sequence[10] = '[ WAIT ] discharge complete';
+          sequence[11] = '[ BOOT ] warm restart';
+        }
+        return {
+          command: sequence[faultStep] ?? fragments[fragmentOrder[index % fragments.length]],
+          danger: faultStep === 0,
+          variant,
+          faultStep,
+          reboot: fatal && faultStep >= 11,
+          channel:
+            fatal && faultStep >= 3 && faultStep <= 5
+              ? 'PANIC'
+              : fatal && faultStep >= 6 && faultStep <= 8
+                ? 'SHUTDOWN'
+                : fatal && faultStep >= 9 && faultStep <= 10
+                  ? 'OFFLINE'
+                  : faultStep === 1 || faultStep === 2
+                    ? 'FAULT'
+                    : faultStep >= 3 && faultStep <= 10
+                      ? 'RECOVER'
+                      : 'OPEN',
+        };
+      };
+
+      let remaining = runElapsed;
+      let line = 0;
+      while (line < startup.length && remaining >= startup[line][0]) {
+        remaining -= startup[line][0];
+        line += 1;
+      }
+      let lineElapsed = remaining % 700;
+      if (line === startup.length) {
+        const cycle = Math.floor(remaining / cycleMs);
+        const local = remaining % cycleMs;
+        lineElapsed = local % 700;
+        const recoverStart = (4 + (random(cycle * 3) % 5) + 3) * 700;
+        const fatal = random(cycle * 17 + 77) % 100 < 12;
+        let offset = Math.floor(local / 700);
+        if (!fatal && local >= recoverStart) {
+          if (local < recoverStart + 2000) {
+            offset = recoverStart / 700 + Math.floor((local - recoverStart) / 250);
+            lineElapsed = (local - recoverStart) % 250;
+          } else {
+            offset = Math.min(cycleLines - 1, Math.floor((local + 3600) / 700));
+            lineElapsed = (local + 3600) % 700;
+          }
+        }
+        line += cycle * cycleLines + offset;
+      }
+
+      const logs = Array.from({ length: 6 }, (_, i) => {
+        const index = line - 5 + i;
+        const entry =
+          index < startup.length
+            ? { command: index < 0 ? '' : startup[index][1], danger: index === 13 }
+            : runtimeLine(index - startup.length);
+        return {
+          text: index < 0 ? '' : `${String(index % 10000).padStart(4, '0')} ${entry.command}`,
+          danger: Boolean(entry.danger),
+        };
+      });
+
+      const activeLine =
+        line < startup.length
+          ? { channel: 'OPEN', variant: 'noise', reboot: false, faultStep: -1 }
+          : runtimeLine(line - startup.length);
+      const channel = activeLine.channel;
+      const fault =
+        channel === 'PANIC' || channel === 'SHUTDOWN'
+          ? 'panic'
+          : channel === 'OFFLINE'
+            ? 'blackout'
+            : channel === 'FAULT'
+              ? 'broken'
+              : channel === 'RECOVER'
+                ? 'recovering'
+                : 'none';
+
+      if (fault === 'panic' || fault === 'blackout') {
+        const lastCorruptTime =
+          runElapsed - (activeLine.faultStep - 3) * 700 - lineElapsed + TERMINAL_POWER_ON_MS - TERMINAL_FRAME_MS;
+        const frozen = orbitalTerminalScene(Math.max(0, lastCorruptTime), seed);
+        return {
+          ...frozen,
+          fault,
+          displayFault: 'broken',
+          reboot: false,
+          power: channel === 'SHUTDOWN' ? 'stopping' : channel === 'OFFLINE' ? 'off' : 'on',
+        };
+      }
+
+      const noiseFrame = Math.floor(runElapsed / 250);
+      const glyphs = '#%/\\|!?<>[]{}01:*=+';
+      if (fault !== 'none') {
+        const recovery = ((activeLine.faultStep - 3) + lineElapsed / 250) / 8;
+        for (let y = 0; y < height; y += 1) {
+          if (fault === 'recovering' && y < Math.floor(height * recovery)) continue;
+          const shifted = grid[y].slice();
+          const shift = random(noiseFrame * 31 + y) % 19;
+          for (let x = 0; x < width; x += 1) {
+            const n = random(noiseFrame * 997 + y * width + x);
+            grid[y][x] = n % 5 < 3 ? glyphs[n % glyphs.length] : shifted[(x + shift) % width];
+            if (activeLine.variant === 'mirror') {
+              grid[y][x] = y % 4 === 0 ? '=' : shifted[(width - 1 - x + (noiseFrame % 7)) % width];
+            }
+            if (activeLine.variant === 'rain') {
+              grid[y][x] = (y + noiseFrame + x * 3) % 15 < 6 ? glyphs[n % glyphs.length] : ' ';
+            }
+            if (activeLine.variant === 'blocks') {
+              grid[y][x] = random(Math.floor(y / 3) * 23 + Math.floor(x / 7) + noiseFrame) % 3 ? '#' : ' ';
+            }
+          }
+        }
+        if (fault === 'broken') {
+          put(10, 5, '/// ORBITAL BUFFER NOT FOUND ///');
+          put(8, 9, 'YOU / YOU / Y0U / SIGNAL STILL LIVE?');
+        }
+      }
+      if (fault === 'broken' && scene >= 4) drawThought(true);
+
+      const captions =
+        Array.isArray(TERMINAL_COPY.captions) && TERMINAL_COPY.captions.length >= 7
+          ? TERMINAL_COPY.captions
+          : Array.from({ length: 7 }, () => ['ORBITAL FULL ACCESS ACTIVE.']);
+
+      const faultCaptions =
+        TERMINAL_COPY.faultCaptions && typeof TERMINAL_COPY.faultCaptions === 'object'
+          ? TERMINAL_COPY.faultCaptions
+          : {
+              panic: ['ORBITAL / RESTORING FIELD'],
+              broken: ['ORBITAL / SIGNAL LOST'],
+              recovering: ['ORBITAL / RECOVERING'],
+            };
+
+      const meter = (n) => '[' + '#'.repeat(n) + '.'.repeat(Math.max(0, 12 - n)) + ']';
+      const sceneTitles = [
+        '01 / HAKIMI STAR-CAT',
+        '02 / TOKEN EMBEDDING',
+        '03 / HETEROCHROMIA MOE',
+        '04 / ORBITAL PIPELINE',
+        '05 / ATTENTION CONSTELLATION',
+        '06 / VECTOR MEMORY',
+        '07 / DECODE TREE',
+      ];
+
+      return {
+        fault,
+        displayFault: fault,
+        power: poweringOn ? 'starting' : channel === 'SHUTDOWN' ? 'stopping' : channel === 'OFFLINE' ? 'off' : 'on',
+        variant: activeLine.variant,
+        reboot: Boolean(activeLine.reboot),
+        header:
+          fault === 'panic'
+            ? 'ORBITAL / FATAL DISPLAY FAILURE'
+            : fault === 'broken'
+              ? '0RB//IT_AL / SIGNAL LOST'
+              : fault === 'recovering'
+                ? 'ORBITAL / REASSEMBLING...'
+                : 'ORBITAL / FULL ACCESS',
+        footer:
+          fault === 'broken'
+            ? 'NO CARRIER / ? ? ?'
+            : fault === 'recovering'
+              ? String(TERMINAL_COPY.footerSync || 'RESYNC')
+              : String(TERMINAL_COPY.footerWait || 'AWAIT INPUT'),
+        title:
+          fault === 'panic'
+            ? 'WATCHDOG / AUTOMATIC RESTART'
+            : fault === 'broken'
+              ? '?? / FRAME ADDRESS: NULL / ??'
+              : fault === 'recovering'
+                ? 'SYNC / REBUILDING DISPLAY'
+                : sceneTitles[scene],
+        art: grid.map((row) => row.join('')).join('\n'),
+        logs,
+        status:
+          fault === 'broken'
+            ? `ACCESS   ?!?\nCHANNEL  FAULT\n\nLINK [//??##%!!]\nFLUX [NULL/NaN]\n\nFRAME ${random(noiseFrame).toString(16)}\nMODE  VISUAL SIM`
+            : `ACCESS   FULL\nCHANNEL  ${channel}\n\nLINK ${meter(8 + (frame % 5))}\nFLUX ${meter(3 + (Math.floor(frame / 3) % 10))}\n\nFRAME ${String(frame % 100000).padStart(5, '0')}\nMODE  VISUAL SIM`,
+        caption: choose(faultCaptions[fault] ?? captions[scene]),
+      };
+    };
+
+    // 1:1 fixed-size text-only scene handoff (decode | scan | shift); exact endpoints avoid final snap
+    const transitionTerminalArt = (from, to, progress, style, phase = 0) => {
+      if (progress <= 0) return from;
+      if (progress >= 1) return to;
+      const oldRows = from.split('\n');
+      const rows = to.split('\n');
+      return rows
+        .map((row, y) =>
+          [...row]
+            .map((ch, x) => {
+              const old = oldRows[y]?.[x] ?? ' ';
+              if (style === 'scan') {
+                const edge = progress * rows.length;
+                return y < Math.floor(edge) ? ch : y === Math.floor(edge) ? (x % 3 ? '-' : '+') : old;
+              }
+              if (style === 'shift') {
+                const shift = Math.floor(progress * row.length);
+                const source = x + shift;
+                return source < row.length ? (oldRows[y]?.[source] ?? ' ') : row[source - row.length];
+              }
+              const threshold = ((x * 37 + y * 61) % 101) / 100;
+              if (progress > threshold) return ch;
+              if (progress > threshold - 0.22 && (ch !== ' ' || old !== ' ')) {
+                return DECODE_CHARS[(x + y * 3 + phase) % DECODE_CHARS.length];
+              }
+              return old;
+            })
+            .join(''),
+        )
+        .join('\n');
+    };
+
+    // ==================== STATE & LIFECYCLE ====================
+    let mounted = false;
+    let skinActive = true;
+    let accessMode = normalizeAccessMode(getSettings().accessMode || safeGet(ACCESS_MODE_STORE));
+    let effectiveFullAccess = false;
+    let isEmptyScreen = false;
+    let lastProbeHasMessages = false;
+    let moodMode = 'auto';
+    let currentMood = 'default';
+    let wasBusy = false;
+    let lastEvalAt = 0;
+    let lastEmptyEvalAt = 0;
+
+    // History-loading anti-flash guard state
+    let historyLoadingActive = false;
+    let historyLoadingStartedAt = 0;
+    let historyLoadingUntil = 0;
+    let explicitNewSessionUntil = 0;
+    let lastLocationKey = '';
+    let lastSelectedRowKey = '';
+
+    // Settings drawer state
+    let settingsOpen = false;
+
+    // Anti-flicker geometry diff cache & counters
+    const geomCache = new Map();
+    const cssVarCache = new Map();
+    let layoutWriteCount = 0;
+    let layoutRaf = 0;
+    let settingsScrollRaf = 0;
+    let heroBootPlayed = false;
+    let heroBootTimer = null;
+    let permRecheckTimer = null;
+    let sidebarToggleTimer1 = null;
+    let sidebarToggleTimer2 = null;
+    let newSessionSettleTimer1 = null;
+    let newSessionSettleTimer2 = null;
+    const savedNativePermTier = (() => {
+      const raw = String(safeGet(LAST_NATIVE_PERM_STORE) || '').toLowerCase();
+      return raw === 'full' || raw === 'standard' ? raw : 'unknown';
+    })();
+    let lastNativePermission = {
+      detected: savedNativePermTier !== 'unknown',
+      tier: savedNativePermTier,
+      label: savedNativePermTier === 'full' ? 'FULL' : savedNativePermTier === 'standard' ? 'STD' : '',
+      source: savedNativePermTier !== 'unknown' ? 'cached' : 'none',
+    };
+    let lastConfirmedNativePermission = { ...lastNativePermission };
+    let currentHostPageKind = 'chat';
+
+    let frameOverlay = null;
+    let brandCard = null;
+    let sidebarEntry = null;
+    let heroStage = null;
+    let loadingHint = null;
+    let statusBar = null;
+    let settingsFab = null;
+    let settingsView = null;
+    let diagPanel = null;
+    let crtLayer = null;
+    let syncedSidebarMetricsAnchor = null;
+
+    // Wave 18/19.1 A1/A2/A3/A4/A5/A6 + telemetry state
+    let lastAvatarClickAt = 0;
+    let avatarNewSessionDispatching = false;
+    let statusBarState = 'idle';
+    let statusBlockedKind = 'none';
+    let statusCtx = coreCreateStatusContext('');
+    let stageDensity = 'normal';
+    let lastComposerBannerNodes = [];
+    let consecutiveErrorCount = 0;
+    let errorActiveSince = 0;
+    let errorLineCursor = 0;
+    let errorCurrentLine = null;
+    let errorFollowupActive = false;
+    let errorJitterTimer = null;
+    let diagPanelOpen = false;
+    let lastShownCardId = '';
+    let transitionRaf = 0;
+    let perfAsciiSkipCount = 0;
+    let lastAsciiSnapshot = null;
+
+    const createDefaultStoryState = () => ({
+      version: 1,
+      act: 1,
+      seen: [],
+      sessionCount: 0,
+      guestProgress: { claudeCode: 0, codex: 0 },
+      guestSeen: [],
+      lastAt: 0,
+    });
+
+    const loadStoryState = () => {
+      const def = createDefaultStoryState();
+      const raw = safeGet(STORY_STATE_STORE);
+      if (!raw) return def;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return def;
+        const actNum = Number(parsed.act);
+        const sessNum = Number(parsed.sessionCount);
+        const gp = parsed.guestProgress && typeof parsed.guestProgress === 'object' ? parsed.guestProgress : {};
+        return {
+          version: 1,
+          act: Number.isFinite(actNum) ? Math.max(1, Math.min(5, Math.floor(actNum))) : 1,
+          seen: Array.isArray(parsed.seen) ? parsed.seen.filter((x) => typeof x === 'string') : [],
+          sessionCount: Number.isFinite(sessNum) && sessNum >= 0 ? Math.floor(sessNum) : 0,
+          guestProgress: {
+            claudeCode: Number.isFinite(Number(gp.claudeCode)) && Number(gp.claudeCode) >= 0 ? Math.floor(Number(gp.claudeCode)) : 0,
+            codex: Number.isFinite(Number(gp.codex)) && Number(gp.codex) >= 0 ? Math.floor(Number(gp.codex)) : 0,
+          },
+          guestSeen: Array.isArray(parsed.guestSeen) ? parsed.guestSeen.filter((x) => typeof x === 'string') : [],
+          lastAt: Number.isFinite(Number(parsed.lastAt)) ? Number(parsed.lastAt) : 0,
+        };
+      } catch (err) {
+        stageOrbCatch('story.parse', err);
+        return def;
+      }
+    };
+
+    let storyState = loadStoryState();
+
+    const saveStoryState = () => {
+      safeSet(STORY_STATE_STORE, JSON.stringify(storyState));
+    };
+
+    const getStoryStateSnapshot = () => ({
+      version: storyState.version,
+      act: storyState.act,
+      seen: storyState.seen.slice(),
+      sessionCount: storyState.sessionCount,
+      guestProgress: { ...storyState.guestProgress },
+      guestSeen: storyState.guestSeen.slice(),
+      lastAt: storyState.lastAt,
+    });
+
+    const resetGuestStoryProgress = () => {
+      storyState.guestProgress = { claudeCode: 0, codex: 0 };
+      storyState.guestSeen = [];
+      saveStoryState();
+    };
+
+    const recordEmptySessionStoryProgress = (now = Date.now()) => {
+      const prevAt = storyState.lastAt || 0;
+      const daysDelta = prevAt > 0 && now > prevAt ? Math.floor((now - prevAt) / 86400000) : 0;
+      storyState.sessionCount = (storyState.sessionCount || 0) + 1;
+      const bySessions = Math.min(5, Math.max(1, storyState.sessionCount));
+      const byDays = Math.min(5, storyState.act + Math.max(0, daysDelta));
+      storyState.act = Math.min(5, Math.max(storyState.act, bySessions, byDays));
+      storyState.lastAt = now;
+      saveStoryState();
+      return storyState;
+    };
+
+    const markStoryCardSeen = (cardId) => {
+      if (!cardId || typeof cardId !== 'string') return;
+      if (cardId.startsWith('story:')) {
+        if (!storyState.seen.includes(cardId)) {
+          storyState.seen.push(cardId);
+          saveStoryState();
+        }
+      } else if (cardId.startsWith('guest:')) {
+        if (!storyState.guestSeen.includes(cardId)) {
+          storyState.guestSeen.push(cardId);
+        }
+        if (cardId.startsWith('guest:claude-code:')) {
+          const cfg = GUEST_CATALOG['claude-code'];
+          const maxActs = cfg && Array.isArray(cfg.scripts) && cfg.scripts.length > 0 ? cfg.scripts.length : 4;
+          storyState.guestProgress.claudeCode = Math.min(maxActs, (storyState.guestProgress.claudeCode || 0) + 1);
+        } else if (cardId.startsWith('guest:codex:')) {
+          const cfg = GUEST_CATALOG.codex;
+          const maxActs = cfg && Array.isArray(cfg.scripts) && cfg.scripts.length > 0 ? cfg.scripts.length : 4;
+          storyState.guestProgress.codex = Math.min(maxActs, (storyState.guestProgress.codex || 0) + 1);
+        }
+        saveStoryState();
+      }
+    };
+
+    // Hero welcome state machine (original Hakimi pool + optional configurable Guest Network)
+    let activeScriptPool = [];
+    let welcomeOrder = [];
+    let welcomeIndex = 0;
+    let welcomeEntry = null;
+    let welcomeNext = undefined;
+    let welcomeNextEntry = null;
+    let welcomeSince = 0;
+    let welcomePlaying = false;
+    let welcomePhase = 'hold';
+    let welcomeRaf = 0;
+    let welcomeNodes = [];
+    const welcomeRendered = [];
+
+    // Hero portrait stepped materialize state
+    let portraitKey = null;
+    let portraitEntry = null;
+    let portraitScan = false;
+    let lastPortraitResolved = null;
+    let glitchHydratedKey = '';
+
+    // One-shot ~340ms terminal decode settle on header suffix & statusbar command transitions (0 idle timers)
+    const CHROME_DECODE_MS = 340;
+    const chromeDecodes = {
+      header: { raf: 0, target: '', el: null },
+      sbCmd: { raf: 0, target: '', el: null },
+    };
+
+    const stopChromeDecodeSlot = (slotKey, resetTarget = false) => {
+      const slot = chromeDecodes[slotKey];
+      if (!slot) return;
+      if (slot.raf) {
+        try {
+          if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(slot.raf);
+        } catch (err) {
+          stageOrbCatch('chromeDecode.cancel', err);
+        }
+        slot.raf = 0;
+      }
+      if (slot.el && slot.el.isConnected !== false) {
+        if (slot.target) setText(slot.el, slot.target);
+        slot.el.removeAttribute('aria-label');
+      }
+      if (resetTarget) {
+        slot.target = '';
+        slot.el = null;
+      }
+    };
+
+    const stopChromeDecodes = (resetTarget = false) => {
+      stopChromeDecodeSlot('header', resetTarget);
+      stopChromeDecodeSlot('sbCmd', resetTarget);
+    };
+
+    const startChromeDecode = (slotKey, el, targetText, lockedPrefixLen = 0) => {
+      if (!el) return;
+      const nextText = String(targetText ?? '');
+      const slot = chromeDecodes[slotKey];
+      if (!slot) {
+        setText(el, nextText);
+        return;
+      }
+      if (slot.el === el && slot.target === nextText) return;
+      const prevTarget = slot.target;
+      if (slot.raf) {
+        try {
+          if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(slot.raf);
+        } catch (err) {
+          stageOrbCatch('chromeDecode.cancel', err);
+        }
+        slot.raf = 0;
+      }
+      slot.el = el;
+      slot.target = nextText;
+      setText(el, nextText);
+      el.removeAttribute('aria-label');
+
+      if (
+        !prevTarget ||
+        !mounted ||
+        !skinActive ||
+        isReducedMotion() ||
+        document.hidden ||
+        typeof window.requestAnimationFrame !== 'function'
+      ) {
+        return;
+      }
+
+      const safePrefixLen = Math.max(0, Math.min(nextText.length, lockedPrefixLen));
+      const prefix = nextText.slice(0, safePrefixLen);
+      const tailChars = [...nextText.slice(safePrefixLen)];
+      if (!tailChars.length) return;
+
+      let startTs = 0;
+      const step = (ts) => {
+        if (slot.el !== el || slot.target !== nextText) return;
+        if (!mounted || !skinActive || el.isConnected === false || isReducedMotion() || document.hidden) {
+          slot.raf = 0;
+          if (el.isConnected !== false) {
+            setText(el, nextText);
+            el.removeAttribute('aria-label');
+          }
+          return;
+        }
+        const nowTs = Number.isFinite(ts) ? ts : Date.now();
+        if (!startTs) startTs = nowTs;
+        const progress = Math.min(1, Math.max(0, (nowTs - startTs) / CHROME_DECODE_MS));
+        if (progress >= 1) {
+          slot.raf = 0;
+          el.removeAttribute('aria-label');
+          setText(el, nextText);
+          return;
+        }
+        const revealed = Math.floor(tailChars.length * progress);
+        const phase = Math.floor(progress * 18);
+        const scrambled = tailChars
+          .map((ch, idx) =>
+            idx < revealed || /\s/.test(ch)
+              ? ch
+              : DECODE_CHARS[(idx * 3 + phase) % DECODE_CHARS.length],
+          )
+          .join('');
+        el.setAttribute('aria-label', nextText);
+        setText(el, prefix + scrambled);
+        slot.raf = window.requestAnimationFrame(step);
+      };
+      slot.raf = window.requestAnimationFrame(step);
+    };
+
+    // Brand card stepped reveal state (Wave 20: dual-mode sync — mirrors Hero on blank screen, locks default on loaded conversation)
+    let brandLoadedUri = null;
+    let brandScan = false;
+    let lastHeroDisplayMood = 'default';
+
+    // 5-channel low-frequency CRT glitches
+    const glitches = {
+      slice: { next: 0, until: 0 },
+      chroma: { next: 0, until: 0 },
+      sync: { next: 0, until: 0 },
+      text: { next: 0, until: 0 },
+      data: { next: 0, until: 0 },
+    };
+    let glitchSeed = 0;
+
+    // Terminal power-on (1500ms) / power-off (2100ms) state machine
+    let terminalSince = undefined;
+    let terminalFrame = undefined;
+    let terminalSeed = 0;
+    let terminalClosingSince = undefined;
+    let terminalPrevious = undefined;
+    let terminalTransition = undefined;
+    let terminalPowerState = 'off';
+
+    let resizeObs = null;
+    let moodObs = null;
+    let moodObsScope = 'none';
+    let moodObsTargetsKey = '';
+    let topNavObs = null;
+    let observedTopNavContainer = null;
+    let holeObs = null;
+    let composerPermObs = null;
+    let observedSidebar = null;
+    let observedSidebarSplitPane = null;
+    let observedSidebarEntryAnchor = null;
+    let observedComposer = null;
+    let observedInputBox = null;
+    let observedComposerToolbar = null;
+    let observedComposerColumn = null;
+    let permObservedComposer = null;
+    let spacedSectionHeader = null;
+    let guardedCtxAncestor = null;
+    let guardedCtxTitlebar = null;
+    let guardedNekoWrap = null;
+    let guardedStatsWrap = null;
+    let guardedComposerHost = null;
+    let lastSessionSaveTimer = null;
+    let coldResumeTimer = null;
+    let coldResumeCancelled = false;
+    const RESUME_SESSION_GUARD_KEY = 'agy-orbital-cold-resume-done:v1';
+    let sidebarScrollContainer = null;
+    let sidebarScrollHandler = null;
+    let syncedSidebarMetricsKey = '';
+
+    let lastTopToolbarBottom = TOP_TOOLBAR_SAFE_FLOOR;
+    let lastRightBoxRect = null;
+    let lastHeroVisible = false;
+    let lastSidebarVisible = false;
+    let lastBrandCardVisible = false;
+    let lastSidebarEntryMounted = false;
+    let contextMeterGuardActive = false;
+
+    // Wave 12 Perf & Canary Diagnostics state (eliminates idle getBoundingClientRect reflows)
+    let layoutDirty = true;
+    let sidebarAnchorDirty = true;
+    let cachedAnchorSidebar = null;
+    let cachedAnchorResult = { anchor: null, sectionHeader: null, topNavContainer: null };
+    let lastPollSignature = '';
+    let lastPolledSidebarRef = null;
+    let lastPolledComposerRef = null;
+    let perfRectReadCount = 0;
+    let perfLayoutCallCount = 0;
+    let perfPollSkipCount = 0;
+    let perfHeartbeatTickCount = 0;
+    let perfObserverCallbackCount = 0;
+    const warnedCanaries = new Set();
+    let canaryState = { checked: false, missing: [], present: [] };
+
+    const markLayoutDirty = (includeSidebarAnchor = false) => {
+      layoutDirty = true;
+      if (includeSidebarAnchor) sidebarAnchorDirty = true;
+    };
+
+    const readRect = (el) => {
+      if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+      perfRectReadCount += 1;
+      try {
+        return el.getBoundingClientRect();
+      } catch (err) {
+        stageOrbCatch('readRect', err);
+        return null;
+      }
+    };
+
+    const CANARY_ANCHORS = [
+      {
+        name: 'sidebar',
+        selector: 'div[role="navigation"].bg-sidebar, div[role="navigation"][aria-label="Sidebar"], [aria-label="Sidebar"]',
+      },
+      {
+        name: 'composer',
+        selector: '.surface-composer-card, .surface-composer, [data-testid="agent-input-box"]',
+      },
+      {
+        name: 'rightPaneZ0',
+        selector: 'div.relative.z-0',
+      },
+      {
+        name: 'titleMenuBar',
+        selector: '[data-testid="title-menu-bar"]',
+      },
+    ];
+
+    const runCanaryProbe = () => {
+      const missing = [];
+      const present = [];
+      for (let i = 0; i < CANARY_ANCHORS.length; i += 1) {
+        const item = CANARY_ANCHORS[i];
+        let found = false;
+        try {
+          found = Boolean(document.querySelector(item.selector));
+        } catch (err) {
+          stageOrbCatch(`canary.${item.name}`, err);
+        }
+        if (found) {
+          present.push(item.name);
+          warnedCanaries.delete(item.name);
+        } else {
+          missing.push(item.name);
+          if (!warnedCanaries.has(item.name)) {
+            warnedCanaries.add(item.name);
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+              console.warn(`[orbital] anchor missing: ${item.name}`);
+            }
+          }
+        }
+      }
+      canaryState = { checked: true, missing, present };
+      return canaryState;
+    };
+
+    let heartbeatTimer = null;
+    let clockTimer = null;
+    let pollTimer = null;
+    let cheerfulTimer = null;
+    let throttleTimer = null;
+    let emptyThrottleTimer = null;
+    let historyGuardTimer = null;
+    let resizeHandler = null;
+    let visibilityHandler = null;
+    let clickCaptureHandler = null;
+    let keydownHandler = null;
+    let diagKeydownHandler = null;
+    let submitKeydownHandler = null;
+    let submitClickHandler = null;
+    let transitionEndHandler = null;
+    let motionMql = null;
+    let motionHandler = null;
+
+    const clearTimer = (id, isInterval) => {
+      if (!id) return null;
+      try {
+        if (isInterval) window.clearInterval(id);
+        else window.clearTimeout(id);
+      } catch (err) {
+        stageOrbCatch('clearTimer', err);
+      }
+      return null;
+    };
+
+    const getRuntimeApi = () =>
+      window.__AGY_ORBITAL__ && typeof window.__AGY_ORBITAL__ === 'object'
+        ? window.__AGY_ORBITAL__
+        : null;
+
+    const resolveSpriteUri = (mood) => {
+      const chain = MOOD_FALLBACK_CHAIN[mood] || [mood, 'default'];
+      for (let i = 0; i < chain.length; i += 1) {
+        const key = chain[i];
+        if (SPRITES[key]) return { key, uri: SPRITES[key] };
+      }
+      const anyKey = Object.keys(SPRITES).find((k) => k !== 'avatar' && SPRITES[k]);
+      return anyKey ? { key: anyKey, uri: SPRITES[anyKey] } : { key: mood || 'default', uri: null };
+    };
+
+    const resolveAvatarUri = (mood) => {
+      const chain = MOOD_FALLBACK_CHAIN[mood] || [mood, 'default'];
+      for (let i = 0; i < chain.length; i += 1) {
+        const key = chain[i];
+        if (AVATARS[key]) return { key, uri: AVATARS[key], mode: 'avatar' };
+      }
+      const anyAvatarKey = Object.keys(AVATARS).find((k) => AVATARS[k]);
+      if (anyAvatarKey) return { key: anyAvatarKey, uri: AVATARS[anyAvatarKey], mode: 'avatar' };
+      const fallback = resolveSpriteUri(mood);
+      return { key: fallback.key, uri: fallback.uri, mode: 'sprite' };
+    };
+
+    const buildRollTrackMarkup = (altText) =>
+      '<div class="orb-roll-track">' +
+        `<div class="orb-roll-cell"><img alt="${altText}" decoding="async" draggable="false"/></div>` +
+        '<div class="orb-roll-cell orb-roll-copy" aria-hidden="true"><img alt="" decoding="async" draggable="false"/></div>' +
+      '</div>';
+
+    const buildHoloSvgMarkup = () =>
+      '<svg class="orb-holo-svg" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+        '<defs>' +
+          '<radialGradient id="orb-holo-glow" cx="50%" cy="50%" r="48%">' +
+            '<stop offset="0%" stop-color="var(--orb-corner-a, #b084ff)" stop-opacity="0.22"/>' +
+            '<stop offset="60%" stop-color="var(--orb-corner-b, #ffba52)" stop-opacity="0.06"/>' +
+            '<stop offset="100%" stop-color="#090816" stop-opacity="0"/>' +
+          '</radialGradient>' +
+        '</defs>' +
+        '<rect width="320" height="180" fill="url(#orb-holo-glow)"/>' +
+        '<g stroke="var(--orb-border-l2, #2e2454)" stroke-width="0.7" opacity="0.55">' +
+          '<line x1="0" y1="90" x2="320" y2="90"/>' +
+          '<line x1="160" y1="0" x2="160" y2="180"/>' +
+          '<circle cx="160" cy="90" r="62" fill="none" stroke-dasharray="3 4"/>' +
+        '</g>' +
+        '<g class="orb-holo-orbit-rev" fill="none" stroke="var(--orb-corner-b, #ffba52)" stroke-width="1" opacity="0.65">' +
+          '<ellipse cx="160" cy="90" rx="56" ry="24" transform="rotate(-18 160 90)"/>' +
+        '</g>' +
+        '<g class="orb-holo-orbit" fill="none" stroke="var(--orb-corner-a, #b084ff)" stroke-width="1.2" opacity="0.88">' +
+          '<ellipse cx="160" cy="90" rx="52" ry="22" transform="rotate(18 160 90)"/>' +
+          '<path d="M160 40 L167 83 L210 90 L167 97 L160 140 L153 97 L110 90 L153 83 Z" fill="var(--orb-corner-a, #b084ff)" fill-opacity="0.08"/>' +
+        '</g>' +
+        '<g class="orb-holo-pulse">' +
+          '<circle cx="160" cy="90" r="26" fill="#0e0b1f" stroke="var(--orb-stroke, #5b4991)" stroke-width="1.2"/>' +
+          '<g class="orb-holo-face" data-face="default">' +
+            '<circle cx="151" cy="90" r="4.5" fill="var(--orb-corner-a, #b084ff)"/>' +
+            '<circle cx="169" cy="90" r="4.5" fill="var(--orb-corner-b, #ffba52)"/>' +
+            '<circle cx="152.5" cy="88.5" r="1.4" fill="#f0eeff"/>' +
+            '<circle cx="170.5" cy="88.5" r="1.4" fill="#f0eeff"/>' +
+          '</g>' +
+          '<g class="orb-holo-face" data-face="cheerful" fill="none" stroke-width="2.2" stroke-linecap="square">' +
+            '<path d="M146 92 L151 86 L156 92" stroke="var(--orb-corner-a, #b084ff)"/>' +
+            '<path d="M164 92 L169 86 L174 92" stroke="var(--orb-corner-b, #ffba52)"/>' +
+            '<path d="M157 98 L160 100 L163 98" stroke="var(--orb-corner-b, #ffba52)" stroke-width="1.4"/>' +
+          '</g>' +
+          '<g class="orb-holo-face" data-face="serious">' +
+            '<rect x="145" y="88" width="11" height="3.2" fill="var(--orb-corner-a, #b084ff)"/>' +
+            '<rect x="164" y="88" width="11" height="3.2" fill="var(--orb-corner-b, #ffba52)"/>' +
+            '<line x1="140" y1="97" x2="180" y2="97" stroke="var(--orb-cyan, #5ce1e6)" stroke-width="1.3"/>' +
+          '</g>' +
+          '<g class="orb-holo-face" data-face="confused">' +
+            '<circle cx="151" cy="90" r="4.5" fill="none" stroke="var(--orb-magenta, #ff66b3)" stroke-width="1.8"/>' +
+            '<rect x="165" y="87" width="8" height="2.4" fill="var(--orb-corner-b, #ffba52)" transform="rotate(-16 169 88)"/>' +
+            '<circle cx="160" cy="90" r="29" fill="none" stroke="var(--orb-magenta, #ff66b3)" stroke-width="1" stroke-dasharray="4 3"/>' +
+          '</g>' +
+        '</g>' +
+      '</svg>';
+
+    const applyHiddenDiff = (key, el, hidden) => {
+      if (!el) return;
+      const prev = geomCache.get(key);
+      const want = Boolean(hidden);
+      if (prev && prev.hidden === want) return;
+      if (want) el.setAttribute('data-hidden', '1');
+      else el.removeAttribute('data-hidden');
+      layoutWriteCount += 1;
+      geomCache.set(key, prev ? { ...prev, hidden: want } : { hidden: want });
+    };
+
+    const applyRectDiff = (key, el, rect) => {
+      if (!el || !rect) return;
+      const prev = geomCache.get(key) || {};
+      const next = { ...prev };
+      let changed = false;
+      const props = ['left', 'top', 'width', 'height'];
+      for (let i = 0; i < props.length; i += 1) {
+        const p = props[i];
+        if (typeof rect[p] !== 'number') continue;
+        const val = Math.round(rect[p]);
+        if (typeof prev[p] !== 'number' || Math.abs(val - prev[p]) >= 1) {
+          el.style[p] = `${val}px`;
+          next[p] = val;
+          changed = true;
+        }
+      }
+      if (changed) {
+        layoutWriteCount += 1;
+        geomCache.set(key, next);
+      }
+    };
+
+    const applyCssVarDiff = (key, el, prop, val) => {
+      if (!el || !el.style) return;
+      const prev = cssVarCache.get(key);
+      const nextVal = val === null || val === undefined ? '' : String(val);
+      if (prev === nextVal) return;
+      try {
+        if (nextVal) el.style.setProperty(prop, nextVal);
+        else el.style.removeProperty(prop);
+        cssVarCache.set(key, nextVal);
+        layoutWriteCount += 1;
+      } catch (err) {
+        stageOrbCatch(`cssVar(${prop})`, err);
+      }
+    };
+
+    const setBrandGap = (px) => {
+      const nextVal = px > 0 ? `${Math.round(px)}px` : '';
+      applyCssVarDiff('brandGap', document.documentElement, '--orb-brand-gap', nextVal);
+    };
+
+    const setSidebarEntryGap = (px) => {
+      const nextVal = px > 0 ? `${Math.round(px)}px` : '';
+      applyCssVarDiff('sidebarEntryGap', document.documentElement, '--orb-sidebar-entry-gap', nextVal);
+    };
+
+    const setProjectsSpacing = (padTopPx, pullPx, subPullPx) => {
+      const padVal = padTopPx !== null && padTopPx !== undefined ? `${Math.round(padTopPx)}px` : '';
+      const pullVal = pullPx !== null && pullPx !== undefined ? `${Math.round(pullPx)}px` : '';
+      const subPullVal = subPullPx !== null && subPullPx !== undefined ? `${Math.round(subPullPx)}px` : '';
+      applyCssVarDiff('projectsPadTop', document.documentElement, '--orb-projects-pad-top', padVal);
+      applyCssVarDiff('projectsPull', document.documentElement, '--orb-projects-pull', pullVal);
+      applyCssVarDiff('subsecPull', document.documentElement, '--orb-subsec-pull', subPullVal);
+    };
+
+    const setConvTopInset = (px) => {
+      const nextVal = px > 0 ? `${Math.round(px)}px` : '';
+      applyCssVarDiff('convTopInset', document.documentElement, '--orb-conv-top-inset', nextVal);
+    };
+
+    const clearSidebarEntrySpacer = () => {
+      if (spacedSectionHeader) {
+        try {
+          if (spacedSectionHeader.hasAttribute('data-orb-entry-spacer')) {
+            spacedSectionHeader.removeAttribute('data-orb-entry-spacer');
+          }
+        } catch (err) {
+          stageOrbCatch('clearSidebarEntrySpacer', err);
+        }
+        spacedSectionHeader = null;
+      }
+      setSidebarEntryGap(0);
+      setProjectsSpacing(null, null, null);
+    };
+
+    const clearContextMeterGuard = () => {
+      if (guardedCtxAncestor) {
+        try {
+          if (guardedCtxAncestor.hasAttribute('data-orb-ctx-guard')) {
+            guardedCtxAncestor.removeAttribute('data-orb-ctx-guard');
+          }
+        } catch (err) {
+          stageOrbCatch('clearContextMeterGuard', err);
+        }
+        guardedCtxAncestor = null;
+      }
+      if (guardedCtxTitlebar) {
+        try {
+          if (guardedCtxTitlebar.hasAttribute('data-orb-ctx-titlebar')) {
+            guardedCtxTitlebar.removeAttribute('data-orb-ctx-titlebar');
+          }
+        } catch (err) {
+          stageOrbCatch('clearContextMeterGuard.titlebar', err);
+        }
+        guardedCtxTitlebar = null;
+      }
+      if (guardedNekoWrap) {
+        try {
+          if (guardedNekoWrap.hasAttribute('data-orb-neko-wrap')) {
+            guardedNekoWrap.removeAttribute('data-orb-neko-wrap');
+          }
+        } catch (err) {
+          stageOrbCatch('clearContextMeterGuard.nekoWrap', err);
+        }
+        guardedNekoWrap = null;
+      }
+      if (guardedStatsWrap) {
+        try {
+          if (guardedStatsWrap.hasAttribute('data-orb-stats-wrap')) {
+            guardedStatsWrap.removeAttribute('data-orb-stats-wrap');
+          }
+        } catch (err) {
+          stageOrbCatch('clearContextMeterGuard.statsWrap', err);
+        }
+        guardedStatsWrap = null;
+      }
+      if (guardedComposerHost) {
+        try {
+          if (guardedComposerHost.hasAttribute('data-orb-has-card')) {
+            guardedComposerHost.removeAttribute('data-orb-has-card');
+          }
+        } catch (err) {
+          stageOrbCatch('clearContextMeterGuard.composerHost', err);
+        }
+        guardedComposerHost = null;
+      }
+      try {
+        if (document.documentElement) {
+          document.documentElement.removeAttribute('data-orb-neko-stats');
+          document.documentElement.removeAttribute('data-orb-neko-pet');
+          document.documentElement.removeAttribute('data-orb-input-stats');
+        }
+      } catch (err) {
+        stageOrbCatch('clearContextMeterGuard.htmlAttrs', err);
+      }
+      contextMeterGuardActive = false;
+    };
+
+    const setHtmlEmptyAttr = (flag) => {
+      try {
+        if (!document.documentElement) return;
+        if (flag) {
+          if (document.documentElement.getAttribute('data-orb-empty') !== '1') {
+            document.documentElement.setAttribute('data-orb-empty', '1');
+          }
+        } else if (document.documentElement.hasAttribute('data-orb-empty')) {
+          document.documentElement.removeAttribute('data-orb-empty');
+        }
+      } catch (err) {
+        stageOrbCatch('setHtmlEmptyAttr', err);
+      }
+    };
+
+    const setAccessDomAttr = (isFull) => {
+      try {
+        const targets = [document.documentElement, document.body];
+        for (let i = 0; i < targets.length; i += 1) {
+          const el = targets[i];
+          if (!el) continue;
+          if (isFull) {
+            if (el.getAttribute('data-orb-access') !== 'full') {
+              el.setAttribute('data-orb-access', 'full');
+            }
+          } else if (el.hasAttribute('data-orb-access')) {
+            el.removeAttribute('data-orb-access');
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('setAccessDomAttr', err);
+      }
+    };
+
+    const setWaitDomAttr = (waitKind) => {
+      try {
+        const normalized = waitKind === 'choice' || waitKind === 'approval' ? waitKind : '';
+        const targets = [document.documentElement, document.body];
+        for (let i = 0; i < targets.length; i += 1) {
+          const el = targets[i];
+          if (!el) continue;
+          if (normalized) {
+            if (el.getAttribute('data-orb-wait') !== normalized) {
+              el.setAttribute('data-orb-wait', normalized);
+            }
+          } else if (el.hasAttribute('data-orb-wait')) {
+            el.removeAttribute('data-orb-wait');
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('setWaitDomAttr', err);
+      }
+    };
+
+    const PLUGIN_OVERLAY_IDS = new Set([
+      'ag-context-meter',
+      'ag-context-meter-radial-host',
+      'ag-context-meter-modal-host',
+      'ag-cm-host-settings-page',
+      'composer-status-bar',
+      'agy-codex-ctx-popover',
+      'agy-pulse-drawer',
+      'agy-cc-backdrop',
+      'agy-cc-modal',
+      'agy-model-picker',
+      'gemini-neko-pet-root',
+      'gemini-neko-observer-modal',
+      'gemini-neko-daily-modal',
+    ]);
+
+    const isOrbitalOwnedNode = (node) => {
+      let cur = node;
+      while (cur) {
+        if (
+          cur.id === FRAME_OVERLAY_ID ||
+          cur.id === BRAND_CARD_ID ||
+          cur.id === SIDEBAR_ENTRY_ID ||
+          cur.id === HERO_STAGE_ID ||
+          cur.id === LOADING_HINT_ID ||
+          cur.id === STATUSBAR_ID ||
+          cur.id === SETTINGS_FAB_ID ||
+          cur.id === SETTINGS_VIEW_ID ||
+          cur.id === DIAG_PANEL_ID ||
+          cur.id === CRT_LAYER_ID
+        ) {
+          return true;
+        }
+        cur = cur.parentNode;
+      }
+      return false;
+    };
+
+    const isPluginOverlayNode = (node) => {
+      let cur = node;
+      while (cur && cur.nodeType === 1) {
+        if (cur.id && PLUGIN_OVERLAY_IDS.has(cur.id)) return true;
+        try {
+          if (
+            cur.hasAttribute('data-ag-radial-top-layer') ||
+            cur.hasAttribute('data-ag-modal-top-layer') ||
+            cur.hasAttribute('data-agy-powertools-root') ||
+            cur.hasAttribute('data-radix-popper-content-wrapper') ||
+            cur.hasAttribute('data-floating-ui-portal')
+          ) {
+            return true;
+          }
+          const role = cur.getAttribute('role');
+          if (role === 'menu' || role === 'tooltip' || role === 'listbox' || role === 'dialog') {
+            if (!cur.querySelector || !cur.querySelector('.surface-composer, .surface-composer-card')) {
+              return true;
+            }
+          }
+        } catch (err) {
+          stageOrbCatch('isPluginOverlayNode', err);
+        }
+        cur = cur.parentNode;
+      }
+      return false;
+    };
+
+    const hasActiveBrowserHole = () => {
+      if (document.documentElement && document.documentElement.getAttribute('data-agy-browser-hole') === '1') {
+        return true;
+      }
+      const holeMain = document.querySelector('main[data-agy-has-hole="1"]');
+      if (holeMain && !isPluginOverlayNode(holeMain)) return true;
+      if (typeof document.querySelectorAll === 'function') {
+        const holes = document.querySelectorAll('[data-browser-hole]:not([data-browser-hole="false"])');
+        for (let i = 0; i < holes.length; i += 1) {
+          const h = holes[i];
+          if (h && !isOrbitalOwnedNode(h) && !isPluginOverlayNode(h)) return true;
+        }
+        return false;
+      }
+      const single = document.querySelector('[data-browser-hole]:not([data-browser-hole="false"])');
+      return Boolean(single && !isOrbitalOwnedNode(single) && !isPluginOverlayNode(single));
+    };
+
+    const findSidebar = () =>
+      document.querySelector('div[role="navigation"].bg-sidebar') ||
+      document.querySelector('div[role="navigation"][aria-label="Sidebar"]') ||
+      document.querySelector('[aria-label="Sidebar"]');
+
+    const findComposer = () =>
+      document.querySelector('.surface-composer-card, .surface-composer, [data-testid="agent-input-box"]');
+
+    // Wave 11 P0 Guard: neutralize `dist/meter-renderer.js` stacking elevation (`z0.style.zIndex = '40'` on `div.relative.z-0`)
+    const syncContextMeterGuard = () => {
+      contextMeterGuardActive = mounted;
+      try {
+        const ctxMeter = document.getElementById('ag-context-meter');
+        let targetAncestor = null;
+        if (ctxMeter) {
+          targetAncestor = matchClosest(ctxMeter, 'div.relative.z-0');
+          if (!targetAncestor) {
+            let cur = ctxMeter.parentNode;
+            while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement) {
+              const cls = typeof cur.className === 'string' ? cur.className : '';
+              const hasZ0 = /\brelative\b/.test(cls) && /\bz-0\b/.test(cls);
+              const lifted = cur.style && cur.style.zIndex === '40';
+              if (hasZ0 || lifted) {
+                targetAncestor = cur;
+                break;
+              }
+              cur = cur.parentNode;
+            }
+          }
+        }
+        if (guardedCtxAncestor && guardedCtxAncestor !== targetAncestor) {
+          try {
+            if (guardedCtxAncestor.hasAttribute('data-orb-ctx-guard')) {
+              guardedCtxAncestor.removeAttribute('data-orb-ctx-guard');
+            }
+          } catch (err) {
+            stageOrbCatch('syncContextMeterGuard.clear', err);
+          }
+          guardedCtxAncestor = null;
+        }
+        if (targetAncestor) {
+          if (targetAncestor.getAttribute('data-orb-ctx-guard') !== '1') {
+            targetAncestor.setAttribute('data-orb-ctx-guard', '1');
+          }
+          guardedCtxAncestor = targetAncestor;
+        }
+
+        // Wave 21 P0 #6: Tag titlebar / composer-card / neko bridge attrs in JS so src/frame.css has 0 :has() selectors
+        const targetTitlebar = ctxMeter
+          ? matchClosest(ctxMeter, '[data-testid="title-menu-bar"], [class*="@container/titlebar"]')
+          : null;
+        if (guardedCtxTitlebar && guardedCtxTitlebar !== targetTitlebar) {
+          try { guardedCtxTitlebar.removeAttribute('data-orb-ctx-titlebar'); } catch {}
+          guardedCtxTitlebar = null;
+        }
+        if (targetTitlebar) {
+          if (targetTitlebar.getAttribute('data-orb-ctx-titlebar') !== '1') {
+            targetTitlebar.setAttribute('data-orb-ctx-titlebar', '1');
+          }
+          guardedCtxTitlebar = targetTitlebar;
+        }
+
+        const surfaceComposer = document.querySelector('.surface-composer');
+        const hasComposerCard = Boolean(
+          surfaceComposer &&
+            typeof surfaceComposer.querySelector === 'function' &&
+            surfaceComposer.querySelector('.surface-composer-card'),
+        );
+        const nextComposerHost = surfaceComposer || null;
+        if (guardedComposerHost && guardedComposerHost !== nextComposerHost) {
+          try {
+            guardedComposerHost.removeAttribute('data-orb-has-card');
+            guardedComposerHost.removeAttribute('data-orb-no-card');
+          } catch {}
+          guardedComposerHost = null;
+        }
+        if (nextComposerHost) {
+          if (hasComposerCard) {
+            if (nextComposerHost.getAttribute('data-orb-has-card') !== '1') {
+              nextComposerHost.setAttribute('data-orb-has-card', '1');
+            }
+            if (nextComposerHost.hasAttribute('data-orb-no-card')) {
+              nextComposerHost.removeAttribute('data-orb-no-card');
+            }
+          } else {
+            if (nextComposerHost.hasAttribute('data-orb-has-card')) {
+              nextComposerHost.removeAttribute('data-orb-has-card');
+            }
+            if (nextComposerHost.getAttribute('data-orb-no-card') !== '1') {
+              nextComposerHost.setAttribute('data-orb-no-card', '1');
+            }
+          }
+          guardedComposerHost = nextComposerHost;
+        }
+
+        const nekoStats = document.getElementById('gemini-neko-stats-bar');
+        const nekoPet = document.getElementById('gemini-neko-pet-root');
+        const inputStats = document.getElementById('agy-input-stats-bar');
+        if (document.documentElement) {
+          if (nekoStats) {
+            if (document.documentElement.getAttribute('data-orb-neko-stats') !== '1') {
+              document.documentElement.setAttribute('data-orb-neko-stats', '1');
+            }
+          } else if (document.documentElement.hasAttribute('data-orb-neko-stats')) {
+            document.documentElement.removeAttribute('data-orb-neko-stats');
+          }
+          if (nekoPet) {
+            if (document.documentElement.getAttribute('data-orb-neko-pet') !== '1') {
+              document.documentElement.setAttribute('data-orb-neko-pet', '1');
+            }
+          } else if (document.documentElement.hasAttribute('data-orb-neko-pet')) {
+            document.documentElement.removeAttribute('data-orb-neko-pet');
+          }
+          if (inputStats) {
+            if (document.documentElement.getAttribute('data-orb-input-stats') !== '1') {
+              document.documentElement.setAttribute('data-orb-input-stats', '1');
+            }
+          } else if (document.documentElement.hasAttribute('data-orb-input-stats')) {
+            document.documentElement.removeAttribute('data-orb-input-stats');
+          }
+        }
+        let nextStatsWrap = null;
+        if (inputStats) {
+          let firstNonContents = null;
+          let cur = inputStats.parentNode;
+          for (let depth = 0; depth < 8 && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
+            const cls = typeof cur.className === 'string' ? cur.className : '';
+            if (!/\bcontents\b/.test(cls)) {
+              if (!firstNonContents) firstNonContents = cur;
+              const parent = cur.parentNode;
+              const parentIsConv = Boolean(
+                parent && parent.nodeType === 1 && parent.getAttribute && parent.getAttribute('data-testid') === 'conversation-view',
+              );
+              const hasBottomPadClass = /\bpb-(?:[2-9]|1[0-6])\b/.test(cls);
+              if (parentIsConv || hasBottomPadClass) {
+                nextStatsWrap = cur;
+                break;
+              }
+            }
+            cur = cur.parentNode;
+          }
+          if (!nextStatsWrap) nextStatsWrap = firstNonContents;
+        }
+        if (guardedStatsWrap && guardedStatsWrap !== nextStatsWrap) {
+          try { guardedStatsWrap.removeAttribute('data-orb-stats-wrap'); } catch {}
+          guardedStatsWrap = null;
+        }
+        if (nextStatsWrap) {
+          if (nextStatsWrap.getAttribute('data-orb-stats-wrap') !== '1') {
+            nextStatsWrap.setAttribute('data-orb-stats-wrap', '1');
+          }
+          guardedStatsWrap = nextStatsWrap;
+        }
+        let nextNekoWrap = null;
+        if (nekoStats) {
+          let cur = nekoStats.parentNode;
+          while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement) {
+            const cls = typeof cur.className === 'string' ? cur.className : '';
+            if (!/\bcontents\b/.test(cls)) {
+              nextNekoWrap = cur;
+              break;
+            }
+            cur = cur.parentNode;
+          }
+        }
+        if (guardedNekoWrap && guardedNekoWrap !== nextNekoWrap) {
+          try { guardedNekoWrap.removeAttribute('data-orb-neko-wrap'); } catch {}
+          guardedNekoWrap = null;
+        }
+        if (nextNekoWrap) {
+          if (nextNekoWrap.getAttribute('data-orb-neko-wrap') !== '1') {
+            nextNekoWrap.setAttribute('data-orb-neko-wrap', '1');
+          }
+          guardedNekoWrap = nextNekoWrap;
+        }
+      } catch (err) {
+        stageOrbCatch('syncContextMeterGuard', err);
+      }
+    };
+
+    const getLocationKey = () => {
+      try {
+        if (window.location) {
+          return `${window.location.pathname || ''}${window.location.search || ''}${window.location.hash || ''}`;
+        }
+      } catch (err) {
+        stageOrbCatch('getLocationKey', err);
+      }
+      return '';
+    };
+
+    const getSelectedHistoryRowKey = () => {
+      try {
+        const row = document.querySelector(
+          'div[data-testid="conversation-row-sidebar"][data-selected="true"], div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary',
+        );
+        if (!row) return '';
+        const id =
+          row.getAttribute('data-conversation-id') ||
+          row.getAttribute('data-id') ||
+          row.getAttribute('href') ||
+          (row.textContent ? row.textContent.trim().slice(0, 80) : '');
+        return id || '__selected__';
+      } catch (err) {
+        stageOrbCatch('getSelectedHistoryRowKey', err);
+        return '';
+      }
+    };
+
+    const hasNativeLoadingIndicator = () => {
+      try {
+        const selector = 'main [aria-busy="true"], main [role="progressbar"], [data-testid*="loading" i], [data-testid*="skeleton" i]';
+        if (typeof document.querySelectorAll === 'function') {
+          const hits = document.querySelectorAll(selector);
+          for (let i = 0; i < hits.length; i += 1) {
+            const h = hits[i];
+            if (h && !isOrbitalOwnedNode(h) && !isPluginOverlayNode(h)) return true;
+          }
+          return false;
+        }
+        const hit = document.querySelector(selector);
+        return Boolean(hit && !isOrbitalOwnedNode(hit) && !isPluginOverlayNode(hit));
+      } catch (err) {
+        stageOrbCatch('hasNativeLoadingIndicator', err);
+        return false;
+      }
+    };
+
+    const matchClosest = (target, selector) => {
+      try {
+        if (target && typeof target.closest === 'function') {
+          return target.closest(selector);
+        }
+      } catch (err) {
+        stageOrbCatch('matchClosest.closest', err);
+      }
+      let cur = target;
+      while (cur && cur.nodeType === 1) {
+        try {
+          if (typeof cur.matches === 'function' && cur.matches(selector)) return cur;
+        } catch (err) {
+          stageOrbCatch('matchClosest.matches', err);
+        }
+        cur = cur.parentNode;
+      }
+      return null;
+    };
+
+    const enterHistoryLoading = (now, durationMs = HISTORY_LOADING_GUARD_MS) => {
+      historyLoadingActive = true;
+      historyLoadingStartedAt = now;
+      historyLoadingUntil = Math.max(historyLoadingUntil, now + durationMs);
+      explicitNewSessionUntil = 0;
+      lastEmptyEvalAt = 0;
+      stopWelcomeFrame();
+      clearWelcomeGlitch();
+      welcomePlaying = false;
+      if (heroStage) applyHiddenDiff('heroStage', heroStage, true);
+      lastHeroVisible = false;
+      // Wave 21 P0 #1: Synchronously reset top-left avatar to default the same frame we leave the empty screen
+      if (skinActive) {
+        syncBrandAvatar('default');
+      }
+      setHtmlEmptyAttr(false);
+      historyGuardTimer = clearTimer(historyGuardTimer, false);
+      historyGuardTimer = window.setTimeout(() => {
+        historyGuardTimer = null;
+        if (!mounted) return;
+        refreshHistoryLoadingState(Date.now());
+        layoutAll();
+      }, durationMs + 25);
+    };
+
+    const exitHistoryLoading = () => {
+      if (!historyLoadingActive) return;
+      historyLoadingActive = false;
+      historyLoadingStartedAt = 0;
+      historyLoadingUntil = 0;
+      historyGuardTimer = clearTimer(historyGuardTimer, false);
+      if (loadingHint) applyHiddenDiff('loadingHint', loadingHint, true);
+    };
+
+    const refreshHistoryLoadingState = (now, probe = null) => {
+      if (!historyLoadingActive) return false;
+      const p = probe || probeScreenState();
+      if (p.hasMessages || p.isHole) {
+        exitHistoryLoading();
+        return false;
+      }
+      const elapsed = now - historyLoadingStartedAt;
+      if (now < historyLoadingUntil) return true;
+      if (elapsed < HISTORY_LOADING_MAX_MS && hasNativeLoadingIndicator()) {
+        historyLoadingUntil = now + 260;
+        return true;
+      }
+      exitHistoryLoading();
+      return false;
+    };
+
+    // Native Antigravity permission selector auto-detection (patterns loaded from copy.json)
+    const FULL_PERM_RX = compileCopyRegex(PATTERNS_COPY.fullPerm, 'i', '\\b(turbo|auto|always\\s*proceed|full\\s*access|autonomous|yolo)\\b');
+    const FULL_PERM_EXACT_RX = compileCopyRegex(PATTERNS_COPY.fullPermExact, '', '^auto$');
+    const STD_PERM_RX = compileCopyRegex(PATTERNS_COPY.stdPerm, 'i', '\\b(default|ask|review|request\\s*review|strict|manual|sandbox|confirm|standard)\\b');
+    const PERM_ARIA_RX = compileCopyRegex(PATTERNS_COPY.permAria, 'i', 'permission|execution|policy|sandbox|access\\s*mode');
+    const MODEL_BTN_RX = compileCopyRegex(PATTERNS_COPY.modelBtn, 'i', 'select\\s*model|\\b(gemini|claude|gpt|o1|o3|sonnet|opus|haiku|flash)\\b');
+    const SECTION_HEADER_RX = compileCopyRegex(PATTERNS_COPY.sectionHeader, 'i', '^(Projects|Conversations)$');
+    const OFFLINE_ERROR_RX = compileCopyRegex(PATTERNS_COPY.offlineError, 'i', 'offline|network\\s*error|failed\\s*to\\s*fetch|disconnected|connection\\s*lost');
+    const THINKING_LABEL_RX = compileCopyRegex(PATTERNS_COPY.thinkingLabel, 'i', 'thinking|reasoning|probing|exploring');
+
+    const COLLAPSE_SELECTOR =
+      typeof SELECTORS_COPY.collapse === 'string' && SELECTORS_COPY.collapse
+        ? SELECTORS_COPY.collapse
+        : '[data-testid="sidebar-toggle"], [data-sidebar-collapse], button[aria-label*="Collapse" i], button[aria-label*="Sidebar" i]';
+    const NEW_CONV_SELECTOR =
+      typeof SELECTORS_COPY.newConversation === 'string' && SELECTORS_COPY.newConversation
+        ? SELECTORS_COPY.newConversation
+        : 'a[data-testid="new-conversation-button"], button[data-testid="new-conversation-button"], [aria-label*="New conversation" i]';
+    const EXPLICIT_FULL_PERM_SELECTOR =
+      typeof SELECTORS_COPY.explicitFullPerm === 'string' && SELECTORS_COPY.explicitFullPerm
+        ? SELECTORS_COPY.explicitFullPerm
+        : 'button[aria-label*="Full Access" i], [data-permission-mode="full"], [data-permission-mode="auto"], [data-permission-mode="turbo"], [data-access-mode="full"]';
+    const SEND_BTN_SELECTOR =
+      typeof SELECTORS_COPY.sendButton === 'string' && SELECTORS_COPY.sendButton
+        ? SELECTORS_COPY.sendButton
+        : 'button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]';
+    const SUBMIT_BTN_SELECTOR =
+      typeof SELECTORS_COPY.submitButton === 'string' && SELECTORS_COPY.submitButton
+        ? SELECTORS_COPY.submitButton
+        : 'button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-tooltip-id="input-send-button-send-tooltip"], button[aria-label*="Send" i]';
+    const STOP_BUSY_SELECTOR =
+      typeof SELECTORS_COPY.stopBusy === 'string' && SELECTORS_COPY.stopBusy
+        ? SELECTORS_COPY.stopBusy
+        : 'button[data-testid="input-cancel-button"], button[data-testid="input-stop-button"], [data-testid="running-items-card"], button[aria-label*="Cancel" i], button[aria-label*="Stop" i]';
+    const THINKING_SELECTOR =
+      typeof SELECTORS_COPY.thinking === 'string' && SELECTORS_COPY.thinking
+        ? SELECTORS_COPY.thinking
+        : '[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"], [data-testid*="thought" i], [data-testid*="reason" i], [data-testid*="thinking" i], [aria-label*="Thinking" i], [aria-label*="Reasoning" i]';
+    const BLOCKED_DIALOG_SELECTOR =
+      typeof SELECTORS_COPY.blockedDialog === 'string' && SELECTORS_COPY.blockedDialog
+        ? SELECTORS_COPY.blockedDialog
+        : '[data-testid*="approval" i], [data-testid*="permission-dialog" i], [data-testid*="command-approval" i], [data-testid*="ask-question" i], [data-testid*="ask-user" i], [data-testid*="question-card" i], [role="alertdialog"]';
+
+    const detectNativePermission = () => {
+      try {
+        // 1. Explicit data attributes or permission aria-labels outside Orbital nodes
+        const explicitFull = document.querySelector(EXPLICIT_FULL_PERM_SELECTOR);
+        if (explicitFull && !isOrbitalOwnedNode(explicitFull)) {
+          const lbl = `${explicitFull.textContent || ''} ${explicitFull.getAttribute('aria-label') || ''}`.replace(/\s+/g, ' ').trim();
+          return { detected: true, tier: 'full', label: lbl || 'FULL', source: 'explicit-attr' };
+        }
+
+        // 2. Fast-path: Antigravity explicit permissions-selector-trigger button
+        const permTrigger = document.querySelector('[data-testid="permissions-selector-trigger"]');
+        if (permTrigger && !isOrbitalOwnedNode(permTrigger)) {
+          const txt = (permTrigger.textContent || '').replace(/\s+/g, ' ').trim();
+          const aria = `${permTrigger.getAttribute('aria-label') || ''} ${permTrigger.getAttribute('title') || ''}`.replace(/\s+/g, ' ').trim();
+          const combined = `${txt} ${aria}`.trim();
+          if (FULL_PERM_RX.test(combined) || FULL_PERM_EXACT_RX.test(txt)) {
+            return { detected: true, tier: 'full', label: txt || aria, source: 'permissions-selector-trigger' };
+          }
+          if (STD_PERM_RX.test(combined)) {
+            return { detected: true, tier: 'standard', label: txt || aria, source: 'permissions-selector-trigger' };
+          }
+        }
+
+        // 3. Inspect Composer bottom toolbar buttons (fallback scan)
+        const composer = findComposer();
+        if (composer && typeof composer.querySelectorAll === 'function') {
+          const micBtn = composer.querySelector('button[data-tooltip-id="input-send-button-record-tooltip"]');
+          const sendBtn = composer.querySelector(SEND_BTN_SELECTOR);
+          const btns = composer.querySelectorAll('button, [role="button"]');
+          for (let i = 0; i < btns.length; i += 1) {
+            const b = btns[i];
+            if (!b || b === micBtn || b === sendBtn || b.id === 'agy-codex-ctx-btn' || isOrbitalOwnedNode(b)) {
+              continue;
+            }
+            const txt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+            const aria = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''}`.replace(/\s+/g, ' ').trim();
+            const combined = `${txt} ${aria}`.trim();
+            if (!combined) continue;
+            // Skip model selector button unless its aria explicitly declares permission/policy
+            if (!PERM_ARIA_RX.test(aria) && MODEL_BTN_RX.test(combined)) continue;
+
+            const isPermAria = PERM_ARIA_RX.test(aria);
+            if (FULL_PERM_RX.test(txt) || (isPermAria && FULL_PERM_RX.test(combined)) || FULL_PERM_EXACT_RX.test(txt)) {
+              return { detected: true, tier: 'full', label: txt || aria, source: 'composer-perm-btn' };
+            }
+            if (STD_PERM_RX.test(txt) || (isPermAria && STD_PERM_RX.test(combined))) {
+              return { detected: true, tier: 'standard', label: txt || aria, source: 'composer-perm-btn' };
+            }
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('detectNativePermission', err);
+      }
+      return { detected: false, tier: 'unknown', label: '', source: 'none' };
+    };
+
+    const NON_CHAT_ROUTE_RX =
+      /^\/(?:powertools|customizations|plugins|automations|sidecars|settings|skills|mcp|extensions|marketplace)(?:\/|$)/i;
+
+    const detectHostPageKind = (probeOpt) => {
+      try {
+        const pathname = String((window.location && window.location.pathname) || '');
+        if (NON_CHAT_ROUTE_RX.test(pathname)) return 'module';
+        if (document.querySelector('.pt-page, [data-testid="plugins-page"], [data-testid="automations-page"]')) {
+          return 'module';
+        }
+        const hasComposer = probeOpt ? Boolean(probeOpt.hasComposer) : Boolean(findComposer());
+        const hasMessages = probeOpt ? Boolean(probeOpt.hasMessages) : false;
+        const hasConvView = Boolean(document.querySelector('[data-testid="conversation-view"]'));
+        if (!hasComposer && !hasConvView && !historyLoadingActive) {
+          return 'module';
+        }
+        if (hasComposer && !hasMessages && !hasConvView) return 'blank_chat';
+        if (hasComposer && probeOpt && !probeOpt.hasMessages) return 'blank_chat';
+        return 'chat';
+      } catch (err) {
+        stageOrbCatch('detectHostPageKind', err);
+        return 'chat';
+      }
+    };
+
+    const resolveEffectiveFullAccess = () => {
+      const nativePerm = detectNativePermission();
+      if (nativePerm.detected && (nativePerm.tier === 'full' || nativePerm.tier === 'standard')) {
+        lastNativePermission = nativePerm;
+        lastConfirmedNativePermission = { ...nativePerm };
+        safeSet(LAST_NATIVE_PERM_STORE, nativePerm.tier);
+      } else {
+        // Keep last confirmed native permission when composer is temporarily unmounted (Powertools/Plugins/Automations/Settings)
+        lastNativePermission = { ...lastConfirmedNativePermission };
+      }
+      if (accessMode === 'full') return true;
+      if (accessMode === 'standard') return false;
+      return lastConfirmedNativePermission.tier === 'full';
+    };
+
+    const probeScreenState = () => {
+      const composer = findComposer();
+      const hasComposer = Boolean(composer);
+      let hasMessages = false;
+      const msgSelector = '[data-quotable="true"], [data-testid="planner-response-text"], .markdown-body';
+      if (typeof document.querySelectorAll === 'function') {
+        const nodes = document.querySelectorAll(msgSelector);
+        for (let i = 0; i < nodes.length; i += 1) {
+          const el = nodes[i];
+          if (el && !isOrbitalOwnedNode(el) && !isPluginOverlayNode(el)) {
+            hasMessages = true;
+            break;
+          }
+        }
+      } else {
+        const single = document.querySelector(msgSelector);
+        hasMessages = Boolean(single && !isOrbitalOwnedNode(single) && !isPluginOverlayNode(single));
+      }
+      const isHole = hasActiveBrowserHole();
+      return {
+        composer,
+        hasComposer,
+        hasMessages,
+        isHole,
+        isEmptyScreen: hasComposer && !hasMessages && !isHole,
+      };
+    };
+
+    const measureTopToolbarBottom = (sidebar) => {
+      let maxBottom = 0;
+      const ctxMeter = document.getElementById('ag-context-meter');
+      const r = readRect(ctxMeter);
+      // Guard against expanded dropdown height; only measure compact topbar strip (height <= 48)
+      if (r && r.height > 0 && r.height <= 48 && r.bottom > 44 && r.bottom < 120) {
+        maxBottom = Math.max(maxBottom, Math.round(r.bottom));
+      }
+      const titleBar = document.querySelector('[data-testid="title-menu-bar"]');
+      const tb = readRect(titleBar);
+      if (tb && tb.bottom > 44 && tb.bottom < 120) {
+        maxBottom = Math.max(maxBottom, Math.round(tb.bottom));
+      }
+      if (sidebar) {
+        const firstRow =
+          (typeof sidebar.querySelector === 'function' ? sidebar.querySelector(':scope > div:first-child') : null) ||
+          (sidebar.children && sidebar.children[0]) ||
+          null;
+        const fr = readRect(firstRow);
+        if (fr && fr.height > 0 && fr.height <= 64 && fr.bottom > 44 && fr.bottom < 110) {
+          maxBottom = Math.max(maxBottom, Math.round(fr.bottom));
+        }
+        const sr = readRect(sidebar);
+        if (sr && sr.top >= 64 && sr.top < 120) {
+          maxBottom = Math.max(maxBottom, Math.round(sr.top));
+        }
+      }
+      return Math.max(TOP_TOOLBAR_SAFE_FLOOR, maxBottom);
+    };
+
+    // ==================== BRAND CARD 160x160 AVATAR STEPPED REVEAL ====================
+    const syncBrandAvatar = (mood) => {
+      if (!brandCard) return;
+      const resolved = resolveAvatarUri(mood);
+      brandCard.setAttribute('data-mood', mood);
+      brandCard.setAttribute('data-avatar-mode', resolved.mode);
+      if (!resolved.uri) {
+        brandCard.setAttribute('data-has-sprite', '0');
+        brandLoadedUri = null;
+        return;
+      }
+      brandCard.setAttribute('data-has-sprite', '1');
+      const frontLayer = brandCard.querySelector('.orb-brand-front');
+      const frontImg = brandCard.querySelector('.orb-brand-front img');
+      const backImg = brandCard.querySelector('.orb-brand-back img');
+      if (!frontLayer || !frontImg || !backImg) return;
+
+      const frontMissingSrc = !frontImg.getAttribute('src');
+      const backMissingSrc = !backImg.getAttribute('src');
+      if (!brandLoadedUri || frontMissingSrc || backMissingSrc) {
+        frontImg.setAttribute('src', resolved.uri);
+        backImg.setAttribute('src', resolved.uri);
+        brandLoadedUri = resolved.uri;
+        return;
+      }
+      if (brandLoadedUri === resolved.uri) return;
+
+      // Put previous avatar in opaque back layer, load new avatar in front & alternate data-reveal (0 flush)
+      backImg.setAttribute('src', brandLoadedUri);
+      frontImg.setAttribute('src', resolved.uri);
+      brandLoadedUri = resolved.uri;
+      brandScan = !brandScan;
+      frontLayer.setAttribute('data-reveal', brandScan ? 'a' : 'b');
+    };
+
+    // ==================== LIVING-PERSONA, 5-ACT STORY & GUEST NETWORK WELCOME ENGINE ====================
+    const buildActiveScriptPool = () => {
+      const pool = HERO_SCRIPTS.slice();
+      const s = getSettings();
+      if (s.guestNetwork !== false) {
+        const available = getAvailableGuests();
+        for (let i = 0; i < available.length; i += 1) {
+          const id = available[i];
+          const cfg = GUEST_CATALOG[id];
+          if (cfg && Array.isArray(cfg.scripts) && cfg.scripts.length > 0) {
+            if (cfg.storyKey && storyState.guestProgress) {
+              const prog = storyState.guestProgress[cfg.storyKey] || 0;
+              const actIdx = prog % cfg.scripts.length;
+              const chosen = cfg.scripts[actIdx];
+              if (chosen && resolveGuestAsset(chosen[7], false)) {
+                pool.push(chosen);
+              }
+            } else {
+              for (let j = 0; j < cfg.scripts.length; j += 1) {
+                const entry = cfg.scripts[j];
+                if (entry && resolveGuestAsset(entry[7], false)) {
+                  pool.push(entry);
+                }
+              }
+            }
+          }
+        }
+      }
+      return pool;
+    };
+
+    const getCurrentStoryEntry = () => {
+      if (!STORY_ACTS.length) return null;
+      const idx = Math.max(0, Math.min(STORY_ACTS.length - 1, (storyState.act || 1) - 1));
+      return STORY_ACTS[idx] || null;
+    };
+
+    const shuffleWelcome = () => {
+      welcomeNext = undefined;
+      welcomeEntry = null;
+      welcomeNextEntry = null;
+      const previousCardId = lastShownCardId;
+      activeScriptPool = buildActiveScriptPool();
+      const storyCard = getCurrentStoryEntry();
+      if (storyCard && !activeScriptPool.some((item) => item && item[8] === storyCard[8])) {
+        activeScriptPool.unshift(storyCard);
+      }
+      welcomeOrder = activeScriptPool.map((_, i) => i);
+      for (let i = welcomeOrder.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [welcomeOrder[i], welcomeOrder[j]] = [welcomeOrder[j], welcomeOrder[i]];
+      }
+      // Prioritize unseen current story act when not repeating immediately
+      if (storyCard && storyCard[8] !== previousCardId && !storyState.seen.includes(storyCard[8])) {
+        const storyPos = welcomeOrder.findIndex((idx) => activeScriptPool[idx] && activeScriptPool[idx][8] === storyCard[8]);
+        if (storyPos > 0) {
+          [welcomeOrder[0], welcomeOrder[storyPos]] = [welcomeOrder[storyPos], welcomeOrder[0]];
+        }
+      } else {
+        // Keep first greeting on Hakimi when possible so initial empty screen opens with core mascot
+        const firstIsGuest =
+          activeScriptPool[welcomeOrder[0]] &&
+          typeof activeScriptPool[welcomeOrder[0]][7] === 'string' &&
+          activeScriptPool[welcomeOrder[0]][7].startsWith('guest:');
+        if (firstIsGuest) {
+          const nonGuestPos = welcomeOrder.findIndex(
+            (idx) => !(typeof activeScriptPool[idx][7] === 'string' && activeScriptPool[idx][7].startsWith('guest:')),
+          );
+          if (nonGuestPos > 0) {
+            [welcomeOrder[0], welcomeOrder[nonGuestPos]] = [welcomeOrder[nonGuestPos], welcomeOrder[0]];
+          }
+        }
+      }
+      // Guarantee no consecutive repeat of same card ID
+      if (
+        welcomeOrder.length > 1 &&
+        previousCardId &&
+        activeScriptPool[welcomeOrder[0]] &&
+        activeScriptPool[welcomeOrder[0]][8] === previousCardId
+      ) {
+        const altPos = welcomeOrder.findIndex(
+          (idx, pos) => pos > 0 && activeScriptPool[idx] && activeScriptPool[idx][8] !== previousCardId,
+        );
+        if (altPos > 0) {
+          [welcomeOrder[0], welcomeOrder[altPos]] = [welcomeOrder[altPos], welcomeOrder[0]];
+        }
+      }
+      welcomeIndex = 0;
+    };
+
+    const stopWelcomeFrame = () => {
+      if (welcomeRaf && typeof window.cancelAnimationFrame === 'function') {
+        try { window.cancelAnimationFrame(welcomeRaf); } catch (err) { stageOrbCatch('stopWelcomeFrame', err); }
+      }
+      welcomeRaf = 0;
+    };
+
+    const stopTransitionRaf = () => {
+      if (transitionRaf && typeof window.cancelAnimationFrame === 'function') {
+        try { window.cancelAnimationFrame(transitionRaf); } catch (err) { stageOrbCatch('stopTransitionRaf', err); }
+      }
+      transitionRaf = 0;
+    };
+
+    const triggerErrorJitter = () => {
+      if (!heroStage || isReducedMotion()) return;
+      heroStage.setAttribute('data-error-jitter', 'on');
+      errorJitterTimer = clearTimer(errorJitterTimer, false);
+      errorJitterTimer = window.setTimeout(() => {
+        errorJitterTimer = null;
+        if (heroStage) heroStage.removeAttribute('data-error-jitter');
+      }, ERROR_JITTER_MS);
+    };
+
+    const clearErrorPersona = () => {
+      errorActiveSince = 0;
+      errorCurrentLine = null;
+      errorFollowupActive = false;
+      errorJitterTimer = clearTimer(errorJitterTimer, false);
+      if (heroStage) heroStage.removeAttribute('data-error-jitter');
+    };
+
+    const paintErrorPersona = (now = Date.now()) => {
+      if (!heroStage || effectiveFullAccess || heroStage.getAttribute('data-hero-mode') === 'terminal') return;
+      if (!errorCurrentLine) {
+        errorCurrentLine = ERROR_LINES[errorLineCursor % ERROR_LINES.length];
+        errorLineCursor += 1;
+      }
+      const line = errorCurrentLine;
+      const elapsed = errorActiveSince > 0 ? now - errorActiveSince : 0;
+      const followup = ERROR_COPY.followupAfter10s && typeof ERROR_COPY.followupAfter10s === 'object' ? ERROR_COPY.followupAfter10s : null;
+      const useFollowup = Boolean(followup && elapsed > ERROR_FOLLOWUP_MS);
+      errorFollowupActive = useFollowup;
+      const vals = [
+        `/ ${line.cmd || 'signal.untangle()'}`,
+        useFollowup ? String(followup.prompt || line.prompt) : String(line.prompt || 'HAKIMI / SIGNAL JITTER'),
+        useFollowup ? String(followup.title || line.title) : String(line.title || ''),
+        useFollowup ? String(followup.sub || line.sub) : String(line.sub || ''),
+        String((line.hints && line.hints[0]) || ''),
+        String((line.hints && line.hints[1]) || ''),
+      ];
+      for (let i = 0; i < welcomeNodes.length; i += 1) {
+        if (!welcomeNodes[i]) continue;
+        welcomeRendered[i] = vals[i];
+        setText(welcomeNodes[i], vals[i]);
+      }
+      syncHeroPortrait('error', line);
+      heroStage.setAttribute('data-mood', 'error');
+      lastHeroDisplayMood = 'error';
+      if (lastHeroVisible) {
+        syncBrandAvatar('error');
+      }
+    };
+
+    const enterErrorPersona = (now = Date.now()) => {
+      if (!errorActiveSince) {
+        errorActiveSince = now;
+        errorFollowupActive = false;
+        errorCurrentLine = ERROR_LINES[errorLineCursor % ERROR_LINES.length];
+        errorLineCursor += 1;
+        triggerErrorJitter();
+      }
+      if (lastHeroVisible) {
+        paintErrorPersona(now);
+      }
+    };
+
+    const restoreGlitchText = () => {
+      for (const i of [1, 2, 3]) {
+        if (welcomeRendered[i] !== undefined && welcomeNodes[i]) {
+          setText(welcomeNodes[i], welcomeRendered[i]);
+          welcomeNodes[i].removeAttribute('aria-label');
+        }
+      }
+    };
+
+    const clearGlitchPortraitCopies = () => {
+      glitchHydratedKey = '';
+      if (!heroStage) return;
+      const lazyImgs = heroStage.querySelectorAll('.orb-signal-glitch img, .orb-roll-copy img');
+      for (let i = 0; i < lazyImgs.length; i += 1) {
+        if (lazyImgs[i].hasAttribute('src')) lazyImgs[i].removeAttribute('src');
+      }
+    };
+
+    const resolvePortraitFraming = (resolved) => {
+      if (!resolved) return null;
+      const pick = (table, keys) => {
+        if (!table || typeof table !== 'object') return null;
+        for (let i = 0; i < keys.length; i += 1) {
+          const k = keys[i];
+          if (k && table[k] && typeof table[k] === 'object') return table[k];
+        }
+        return null;
+      };
+      if (resolved.isGuest) {
+        const assetKey = resolved.assetKey || '';
+        const guestId = resolved.guestId || '';
+        const fromTop = GUEST_CONFIG && pick(GUEST_CONFIG.framing, [assetKey, guestId, resolved.key]);
+        if (fromTop) return fromTop;
+        const cfgMap = GUEST_CONFIG && (GUEST_CONFIG.guests || GUEST_CONFIG);
+        const guestDef = cfgMap && guestId && typeof cfgMap[guestId] === 'object' ? cfgMap[guestId] : null;
+        if (guestDef && guestDef.framing && typeof guestDef.framing === 'object') {
+          if (assetKey && guestDef.framing[assetKey] && typeof guestDef.framing[assetKey] === 'object') {
+            return guestDef.framing[assetKey];
+          }
+          return guestDef.framing;
+        }
+        return null;
+      }
+      return SPRITE_CONFIG ? pick(SPRITE_CONFIG.framing, [resolved.key, resolved.baseToken]) : null;
+    };
+
+    const formatFramingCoord = (val) => {
+      if (typeof val === 'number' && Number.isFinite(val)) return `${val}%`;
+      if (typeof val === 'string' && val.trim()) return val.trim();
+      return '';
+    };
+
+    const applyPortraitImgProps = (img, resolved, altText) => {
+      if (!img || !resolved || !resolved.uri) return;
+      if (img.getAttribute('src') !== resolved.uri) {
+        img.setAttribute('src', resolved.uri);
+      }
+      img.setAttribute('data-expression', resolved.key);
+      if (resolved.isGuest) img.setAttribute('data-guest', '1');
+      else img.removeAttribute('data-guest');
+      if (typeof altText === 'string') img.setAttribute('alt', altText);
+
+      const framing = resolvePortraitFraming(resolved);
+      const fx = framing ? formatFramingCoord(framing.x ?? framing.faceX) : '';
+      const fy = framing ? formatFramingCoord(framing.y ?? framing.faceY) : '';
+      const fsRaw = framing ? (framing.scale ?? framing.faceScale) : null;
+      const fs =
+        typeof fsRaw === 'number' && Number.isFinite(fsRaw)
+          ? String(fsRaw)
+          : typeof fsRaw === 'string' && fsRaw.trim()
+            ? fsRaw.trim()
+            : '';
+      const pos = framing && typeof framing.objectPosition === 'string' && framing.objectPosition.trim()
+        ? framing.objectPosition.trim()
+        : '';
+
+      if (fx) img.style.setProperty('--orb-face-x', fx);
+      else img.style.removeProperty('--orb-face-x');
+      if (fy) img.style.setProperty('--orb-face-y', fy);
+      else img.style.removeProperty('--orb-face-y');
+      if (fs) img.style.setProperty('--orb-face-scale', fs);
+      else img.style.removeProperty('--orb-face-scale');
+      if (pos) img.style.objectPosition = pos;
+      else img.style.removeProperty('object-position');
+    };
+
+    const hydrateGlitchPortraitCopies = (mode) => {
+      if (!heroStage || !lastPortraitResolved || !lastPortraitResolved.uri) return;
+      if (mode !== 'slice' && mode !== 'chroma' && mode !== 'sync') return;
+      if (glitchHydratedKey === lastPortraitResolved.key) return;
+      glitchHydratedKey = lastPortraitResolved.key;
+      const rollCopies = heroStage.querySelectorAll('.orb-portrait-front .orb-roll-copy img');
+      for (let i = 0; i < rollCopies.length; i += 1) {
+        applyPortraitImgProps(rollCopies[i], lastPortraitResolved);
+      }
+      const glitchImgs = heroStage.querySelectorAll('.orb-signal-glitch img');
+      for (let i = 0; i < glitchImgs.length; i += 1) {
+        applyPortraitImgProps(glitchImgs[i], lastPortraitResolved);
+      }
+    };
+
+    const clearWelcomeGlitch = () => {
+      for (const mode of Object.keys(glitches)) {
+        if (heroStage) heroStage.removeAttribute(`data-glitch-${mode}`);
+        glitches[mode].until = 0;
+        glitches[mode].next = 0;
+      }
+      clearGlitchPortraitCopies();
+      restoreGlitchText();
+    };
+
+    const paintGlitchText = () => {
+      if (!glitches.data.until) return;
+      for (const i of [1, 2, 3]) {
+        const node = welcomeNodes[i];
+        const letters = [...(welcomeRendered[i] ?? '')];
+        if (!node || !letters.length) continue;
+        const at = (glitchSeed + i * 3) % letters.length;
+        letters[at] = i === 1 ? '▓' : '▧';
+        if (letters.length > 5) letters[(at + 1) % letters.length] = i === 1 ? '/' : '#';
+        node.setAttribute('aria-label', welcomeRendered[i]);
+        setText(node, letters.join(''));
+      }
+    };
+
+    const updateWelcomeGlitch = (now, playing) => {
+      if (!playing || !heroStage) {
+        clearWelcomeGlitch();
+        return;
+      }
+      for (const mode of Object.keys(glitches)) {
+        const clock = glitches[mode];
+        const interval = mode === 'text' || mode === 'data' ? 12000 : 20000;
+        if (!clock.next) clock.next = now + interval + Math.random() * interval;
+        if (clock.until && now >= clock.until) {
+          heroStage.removeAttribute(`data-glitch-${mode}`);
+          clock.until = 0;
+          if (mode === 'data') restoreGlitchText();
+        }
+        if (clock.until || now < clock.next) continue;
+        if (mode === 'slice' || mode === 'chroma' || mode === 'sync') {
+          hydrateGlitchPortraitCopies(mode);
+        }
+        heroStage.setAttribute(`data-glitch-${mode}`, 'on');
+        clock.until = now + 600;
+        clock.next = now + interval + Math.random() * interval;
+        if (mode === 'data') {
+          glitchSeed = Math.floor(Math.random() * 100);
+          paintGlitchText();
+        }
+      }
+    };
+
+    const resolvePortraitArtwork = (moodOrToken, advanceGuest = false) => {
+      if (typeof moodOrToken === 'string' && moodOrToken.startsWith('guest:')) {
+        const guest = resolveGuestAsset(moodOrToken, advanceGuest);
+        if (guest && guest.uri) {
+          return {
+            key: guest.token || moodOrToken,
+            baseToken: moodOrToken,
+            guestId: guest.id || '',
+            assetKey: guest.key || '',
+            uri: guest.uri,
+            isGuest: true,
+          };
+        }
+        const fallback = resolveSpriteUri('default');
+        return { key: fallback.key, baseToken: fallback.key, guestId: '', assetKey: fallback.key, uri: fallback.uri, isGuest: false };
+      }
+      const sp = resolveSpriteUri(moodOrToken);
+      return { key: sp.key, baseToken: sp.key, guestId: '', assetKey: sp.key, uri: sp.uri, isGuest: false };
+    };
+
+    const syncHeroPortrait = (moodOrToken, entryRef) => {
+      if (!heroStage) return;
+      const isNewEntry = portraitEntry !== entryRef;
+      const resolved = resolvePortraitArtwork(moodOrToken, isNewEntry);
+      if (!resolved.uri) {
+        heroStage.setAttribute('data-has-sprite', '0');
+        return;
+      }
+      heroStage.setAttribute('data-has-sprite', '1');
+
+      const portraitFront = heroStage.querySelector('.orb-portrait-front');
+      const frontPrimary = heroStage.querySelector('.orb-portrait-front .orb-roll-cell:not(.orb-roll-copy) img') ||
+        heroStage.querySelector('.orb-portrait-front img');
+      const backPrimary = heroStage.querySelector('.orb-portrait-back .orb-roll-cell:not(.orb-roll-copy) img') ||
+        heroStage.querySelector('.orb-portrait-back img');
+
+      if (isNewEntry && lastPortraitResolved && lastPortraitResolved.uri && backPrimary) {
+        applyPortraitImgProps(backPrimary, lastPortraitResolved);
+      }
+
+      const frontMissingSrc = Boolean(frontPrimary && !frontPrimary.getAttribute('src'));
+      if (portraitKey !== resolved.key || frontMissingSrc) {
+        portraitKey = resolved.key;
+        lastPortraitResolved = resolved;
+        glitchHydratedKey = '';
+        const alt =
+          PORTRAIT_ALTS[resolved.baseToken] ||
+          PORTRAIT_ALTS[resolved.key] ||
+          BRAND_COPY.fallbackPortraitAlt ||
+          'Hakimi Portrait';
+        if (frontPrimary) {
+          applyPortraitImgProps(frontPrimary, resolved, alt);
+        }
+        // Only hydrate duplicate glitch/roll-copy <img> nodes when a visual glitch channel is actively firing
+        if (glitches.slice.until || glitches.chroma.until || glitches.sync.until) {
+          hydrateGlitchPortraitCopies('slice');
+        }
+      }
+
+      // Alternate animation name once per entry: zero layout flush, triggers 18-step CRT scan reveal
+      if (isNewEntry && portraitFront) {
+        portraitEntry = entryRef;
+        portraitScan = !portraitScan;
+        portraitFront.setAttribute('data-reveal', portraitScan ? 'a' : 'b');
+      }
+    };
+
+    const paintWelcome = (index, phase = 'hold', progress = 1) => {
+      if (!heroStage) return;
+      if (currentMood === 'error') {
+        paintErrorPersona(Date.now());
+        return;
+      }
+      if (!welcomeOrder.length || !activeScriptPool.length) shuffleWelcome();
+      const entry =
+        phase === 'decode' && welcomeNextEntry
+          ? welcomeNextEntry
+          : (welcomeEntry ?? (welcomeEntry = activeScriptPool[welcomeOrder[index % welcomeOrder.length]]));
+
+      // Pure presentation isolation: Story & Welcome cards drive Hero portrait & blank-screen brand avatar 1:1; NEVER mutate getMood() or trigger layout reflow!
+      const entryToken = entry[7];
+      const entryCardId = entry[8] || '';
+      const isGuestEntry = typeof entryToken === 'string' && entryToken.startsWith('guest:');
+      const displayMood = isGuestEntry ? 'default' : (moodMode === 'auto' ? entryToken : currentMood);
+      const avatarMood = isGuestEntry ? 'cheerful' : displayMood;
+      lastHeroDisplayMood = avatarMood;
+      syncHeroPortrait(isGuestEntry ? entryToken : displayMood, entry);
+      if (lastHeroVisible) {
+        syncBrandAvatar(avatarMood);
+      }
+      if (phase === 'hold' && entryCardId && entryCardId !== lastShownCardId) {
+        lastShownCardId = entryCardId;
+        markStoryCardSeen(entryCardId);
+      }
+      heroStage.setAttribute('data-mood', displayMood);
+
+      for (let i = 0; i < welcomeNodes.length; i += 1) {
+        const el = welcomeNodes[i];
+        if (!el) continue;
+        const value = i === 0 ? `/ ${entry[i]}` : entry[i];
+        const letters = [...value];
+        let shown = value;
+        if (phase === 'erase') {
+          shown = letters.slice(0, Math.ceil(letters.length * (1 - progress))).join('');
+        } else if (phase === 'decode') {
+          const revealed = Math.floor(letters.length * progress);
+          shown = letters
+            .map((ch, n) =>
+              n < revealed || /\s/.test(ch)
+                ? ch
+                : DECODE_CHARS[(n * 3 + Math.floor(progress * 20)) % DECODE_CHARS.length],
+            )
+            .join('');
+        }
+        welcomeRendered[i] = shown;
+        setText(el, shown);
+      }
+
+      paintGlitchText();
+      if (heroStage.getAttribute('data-orb-motif') !== entry[6]) {
+        heroStage.setAttribute('data-orb-motif', entry[6]);
+      }
+      if (heroStage.getAttribute('data-welcome-phase') !== phase) {
+        heroStage.setAttribute('data-welcome-phase', phase);
+      }
+      welcomePhase = phase;
+    };
+
+    const welcomeFrame = () => {
+      welcomeRaf = 0;
+      if (!mounted || !welcomePlaying || document.hidden || !heroStage || !heroStage.isConnected) return;
+      const now = Date.now();
+      advanceWelcome(now);
+      updateWelcomeGlitch(now, true);
+    };
+
+    const advanceWelcome = (now) => {
+      const age = now - welcomeSince;
+      if (age >= WELCOME_ERASE_END_MS && welcomeNext === undefined) {
+        const currentToken = welcomeEntry && welcomeEntry[7];
+        let followupEntry = null;
+        if (
+          getSettings().guestNetwork !== false &&
+          typeof currentToken === 'string' &&
+          currentToken.startsWith('guest:') &&
+          !currentToken.endsWith('-followup')
+        ) {
+          const rawSpec = currentToken.slice('guest:'.length);
+          const id = rawSpec.split('@')[0];
+          const cfg = GUEST_CATALOG[id];
+          if (cfg && cfg.followup && resolveGuestAsset(cfg.followup[7], false) && Math.random() < 0.35) {
+            followupEntry = cfg.followup;
+          }
+        }
+        if (followupEntry) {
+          welcomeNext = welcomeIndex;
+          welcomeNextEntry = followupEntry;
+        } else {
+          welcomeNext = (welcomeIndex + 1) % welcomeOrder.length;
+          welcomeNextEntry = activeScriptPool[welcomeOrder[welcomeNext]];
+        }
+      }
+      if (age >= WELCOME_CYCLE_MS) {
+        if (welcomeNext !== undefined) welcomeIndex = welcomeNext;
+        welcomeEntry = welcomeNextEntry || activeScriptPool[welcomeOrder[welcomeIndex]];
+        welcomeNextEntry = null;
+        welcomeNext = undefined;
+        welcomeSince = now;
+        paintWelcome(welcomeIndex, 'hold', 1);
+        stopWelcomeFrame();
+      } else if (age >= WELCOME_HOLD_MS) {
+        if (age >= WELCOME_ERASE_END_MS) {
+          paintWelcome(welcomeNext, 'decode', (age - WELCOME_ERASE_END_MS) / (WELCOME_CYCLE_MS - WELCOME_ERASE_END_MS));
+        } else {
+          paintWelcome(welcomeIndex, 'erase', (age - WELCOME_HOLD_MS) / (WELCOME_ERASE_END_MS - WELCOME_HOLD_MS));
+        }
+        if (!welcomeRaf && typeof window.requestAnimationFrame === 'function') {
+          welcomeRaf = window.requestAnimationFrame(welcomeFrame);
+        }
+      }
+    };
+
+    const updateWelcomeAndTerminal = (now) => {
+      if (!mounted || !heroStage || !lastHeroVisible) {
+        stopWelcomeFrame();
+        stopTransitionRaf();
+        clearWelcomeGlitch();
+        welcomePlaying = false;
+        return;
+      }
+
+      const rootTerminal = heroStage.querySelector('.orb-root-terminal');
+      const reduced = isReducedMotion();
+
+      if (effectiveFullAccess) {
+        if (terminalClosingSince !== undefined) {
+          terminalClosingSince = undefined;
+          terminalSince = undefined;
+          terminalFrame = undefined;
+          lastAsciiSnapshot = null;
+        }
+        heroStage.setAttribute('data-hero-mode', 'terminal');
+        stopWelcomeFrame();
+        clearWelcomeGlitch();
+        welcomePlaying = false;
+        welcomeSince = now;
+
+        if (terminalSince === undefined) {
+          terminalSince = now;
+          terminalSeed = Math.floor(Math.random() * 0x100000000);
+          terminalPrevious = undefined;
+          terminalTransition = undefined;
+          lastAsciiSnapshot = null;
+        }
+
+        const elapsed = reduced ? TERMINAL_POWER_ON_MS : now - terminalSince;
+        const frame = Math.floor(elapsed / TERMINAL_FRAME_MS);
+        if (frame !== terminalFrame && rootTerminal) {
+          terminalFrame = frame;
+          let scene = orbitalTerminalScene(elapsed, terminalSeed);
+          if (scene.reboot) {
+            terminalSince = now;
+            terminalFrame = undefined;
+            terminalSeed = (terminalSeed + 0x9e3779b9) >>> 0;
+            terminalPrevious = undefined;
+            terminalTransition = undefined;
+            lastAsciiSnapshot = null;
+            scene = orbitalTerminalScene(0, terminalSeed);
+          }
+          const canTransition = !reduced && scene.fault === 'none' && scene.power === 'on';
+          if (!canTransition) {
+            terminalTransition = undefined;
+          } else if (terminalPrevious && terminalPrevious.fault === 'none' && terminalPrevious.title !== scene.title) {
+            const choice = (Math.imul(terminalSeed ^ Math.floor(elapsed / 10000), 2654435761) >>> 0) % 3;
+            terminalTransition = {
+              from: terminalPrevious.art,
+              since: now,
+              style: ['decode', 'scan', 'shift'][choice],
+            };
+          }
+          terminalPrevious = scene;
+          if (terminalTransition) {
+            const progress = (now - terminalTransition.since) / 1000;
+            scene = {
+              ...scene,
+              art: transitionTerminalArt(terminalTransition.from, scene.art, progress, terminalTransition.style, frame),
+            };
+            if (progress >= 1) terminalTransition = undefined;
+          }
+
+          const powerAttr = reduced ? 'on' : scene.power;
+          terminalPowerState = powerAttr;
+          const artTransitionAttr = terminalTransition ? terminalTransition.style : 'none';
+          const logSig = scene.logs.map((l) => `${l.danger ? '1' : '0'}:${l.text}`).join('\n');
+          const prevSnap = lastAsciiSnapshot;
+
+          if (
+            prevSnap &&
+            prevSnap.art === scene.art &&
+            prevSnap.header === scene.header &&
+            prevSnap.footer === scene.footer &&
+            prevSnap.title === scene.title &&
+            prevSnap.status === scene.status &&
+            prevSnap.caption === scene.caption &&
+            prevSnap.logSig === logSig &&
+            prevSnap.power === powerAttr &&
+            prevSnap.fault === scene.fault &&
+            prevSnap.displayFault === scene.displayFault &&
+            prevSnap.variant === scene.variant &&
+            prevSnap.artTransition === artTransitionAttr
+          ) {
+            perfAsciiSkipCount += 1;
+          } else {
+            if (!prevSnap || prevSnap.artTransition !== artTransitionAttr) {
+              rootTerminal.setAttribute('data-art-transition', artTransitionAttr);
+            }
+            if (!prevSnap || prevSnap.power !== powerAttr) rootTerminal.setAttribute('data-power', powerAttr);
+            if (!prevSnap || prevSnap.fault !== scene.fault) rootTerminal.setAttribute('data-fault', scene.fault);
+            if (!prevSnap || prevSnap.displayFault !== scene.displayFault) {
+              rootTerminal.setAttribute('data-display-fault', scene.displayFault);
+            }
+            if (!prevSnap || prevSnap.variant !== scene.variant) rootTerminal.setAttribute('data-fault-variant', scene.variant);
+
+            if (!prevSnap || prevSnap.header !== scene.header) setText(rootTerminal.querySelector('.orb-root-header > span'), scene.header);
+            if (!prevSnap || prevSnap.footer !== scene.footer) setText(rootTerminal.querySelector('.orb-root-footer > span:last-child'), scene.footer);
+            if (!prevSnap || prevSnap.title !== scene.title) setText(rootTerminal.querySelector('.orb-root-scene'), scene.title);
+            if (!prevSnap || prevSnap.art !== scene.art) {
+              setText(rootTerminal.querySelector('.orb-root-art'), scene.art);
+            } else {
+              perfAsciiSkipCount += 1;
+            }
+            if (!prevSnap || prevSnap.logSig !== logSig) {
+              const logNodes = rootTerminal.querySelectorAll('.orb-root-line');
+              for (let i = 0; i < logNodes.length; i += 1) {
+                const entry = scene.logs[i] || { text: '', danger: false };
+                setText(logNodes[i], entry.text);
+                logNodes[i].setAttribute('data-danger', entry.danger ? 'on' : 'off');
+              }
+            }
+            if (!prevSnap || prevSnap.status !== scene.status) setText(rootTerminal.querySelector('.orb-root-status'), scene.status);
+            if (!prevSnap || prevSnap.caption !== scene.caption) setText(rootTerminal.querySelector('.orb-root-caption'), scene.caption);
+
+            lastAsciiSnapshot = {
+              art: scene.art,
+              header: scene.header,
+              footer: scene.footer,
+              title: scene.title,
+              status: scene.status,
+              caption: scene.caption,
+              logSig,
+              power: powerAttr,
+              fault: scene.fault,
+              displayFault: scene.displayFault,
+              variant: scene.variant,
+              artTransition: artTransitionAttr,
+            };
+          }
+
+          // Temporary rAF ONLY during high-frame power-on transition; immediately released once steady
+          if (!reduced && powerAttr === 'starting' && !transitionRaf && typeof window.requestAnimationFrame === 'function') {
+            transitionRaf = window.requestAnimationFrame(() => {
+              transitionRaf = 0;
+              if (mounted && skinActive && lastHeroVisible) updateWelcomeAndTerminal(Date.now());
+            });
+          } else if (powerAttr !== 'starting') {
+            stopTransitionRaf();
+          }
+        } else if (frame === terminalFrame && rootTerminal) {
+          perfAsciiSkipCount += 1;
+        }
+        return;
+      }
+
+      // 1:1 CRT Monitor Power-Off (2100ms): keep terminal mounted during collapse beam before returning to Hero
+      const closingTerminal =
+        heroStage.getAttribute('data-hero-mode') === 'terminal' &&
+        heroStage.isConnected &&
+        !reduced;
+      if (closingTerminal && rootTerminal) {
+        if (terminalClosingSince === undefined) {
+          terminalClosingSince = now;
+          terminalPowerState = 'stopping';
+          rootTerminal.setAttribute('data-power', 'stopping');
+        }
+        stopWelcomeFrame();
+        clearWelcomeGlitch();
+        welcomePlaying = false;
+        welcomeSince = now;
+        if (now - terminalClosingSince < TERMINAL_POWER_OFF_MS) {
+          if (!transitionRaf && typeof window.requestAnimationFrame === 'function') {
+            transitionRaf = window.requestAnimationFrame(() => {
+              transitionRaf = 0;
+              if (mounted && skinActive && lastHeroVisible) updateWelcomeAndTerminal(Date.now());
+            });
+          }
+          return;
+        }
+        stopTransitionRaf();
+        // Shutdown finished: force a fresh 18-step materialize reveal when Persona wakes up
+        portraitEntry = null;
+      }
+
+      stopTransitionRaf();
+      heroStage.setAttribute('data-hero-mode', 'persona');
+      terminalSince = undefined;
+      terminalFrame = undefined;
+      terminalClosingSince = undefined;
+      terminalPrevious = undefined;
+      terminalTransition = undefined;
+      lastAsciiSnapshot = null;
+      terminalPowerState = 'off';
+      if (rootTerminal) rootTerminal.setAttribute('data-power', 'off');
+
+      if (currentMood === 'error') {
+        paintErrorPersona(now);
+        return;
+      }
+
+      const playing = !reduced && !document.hidden;
+      if (!playing || !welcomePlaying) {
+        welcomeSince = now;
+        paintWelcome(welcomeIndex, 'hold', 1);
+      }
+      welcomePlaying = playing;
+      if (!playing) {
+        stopWelcomeFrame();
+        updateWelcomeGlitch(now, false);
+        return;
+      }
+      advanceWelcome(now);
+      updateWelcomeGlitch(now, true);
+    };
+
+    // ==================== CHROME, MAIN-PANE SETTINGS VIEW & ZERO-FLICKER LAYOUT SYNC ====================
+    const syncSettingsViewUi = () => {
+      if (!settingsView) return;
+      const s = getSettings();
+
+      const elCards = settingsView.querySelectorAll('.orb-element-card');
+      for (let i = 0; i < elCards.length; i += 1) {
+        const card = elCards[i];
+        const want = card.getAttribute('data-el') === s.element ? '1' : '0';
+        if (card.getAttribute('data-active') !== want) card.setAttribute('data-active', want);
+      }
+
+      const toggles = settingsView.querySelectorAll('.orb-toggle-switch[data-setting]');
+      for (let i = 0; i < toggles.length; i += 1) {
+        const btn = toggles[i];
+        const key = btn.getAttribute('data-setting');
+        const on =
+          key === 'enabled'
+            ? s.enabled !== false
+            : key === 'resumeLastSession'
+              ? s.resumeLastSession !== false
+              : key && key.startsWith('feat')
+                ? s[key] !== false
+                : Boolean(s[key]);
+        const checked = on ? 'true' : 'false';
+        if (btn.getAttribute('aria-checked') !== checked) btn.setAttribute('aria-checked', checked);
+      }
+
+      const featKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar'];
+      const featOnCount = featKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
+      const featCountBadge = settingsView.querySelector('[data-hu-feat-count="1"]');
+      if (featCountBadge) setText(featCountBadge, `${featOnCount}/${featKeys.length}`);
+      const featStatusPill = settingsView.querySelector('[data-hu-feat-status="1"]');
+      if (featStatusPill) {
+        setText(featStatusPill, featOnCount > 0 ? `${featOnCount} / ${featKeys.length} ACTIVE` : 'ALL OFF');
+        featStatusPill.setAttribute('data-online', featOnCount > 0 ? '1' : '0');
+      }
+
+      const masterBadge = settingsView.querySelector('[data-master-state="1"]');
+      if (masterBadge) {
+        const on = skinActive && s.enabled !== false;
+        setText(masterBadge, on ? 'ONLINE' : 'STANDBY');
+        masterBadge.setAttribute('data-online', on ? '1' : '0');
+      }
+
+      const segBtns = settingsView.querySelectorAll('.orb-seg-btn[data-setting="accessMode"]');
+      for (let i = 0; i < segBtns.length; i += 1) {
+        const btn = segBtns[i];
+        const want = btn.getAttribute('data-val') === s.accessMode ? '1' : '0';
+        if (btn.getAttribute('data-active') !== want) btn.setAttribute('data-active', want);
+      }
+
+      const permHint = settingsView.querySelector('[data-perm-hint="1"]');
+      if (permHint) {
+        const np = lastNativePermission;
+        const nativeText = np.detected
+          ? `${SETTINGS_COPY.accessDetectedPrefix || 'Detected: '}${np.label}${SETTINGS_COPY.accessDetectedSuffix || ' -> '}${np.tier === 'full' ? 'FULL ACCESS' : 'STD'}`
+          : String(SETTINGS_COPY.accessModeDefaultHint || 'Auto-syncs with native permission mode');
+        setText(permHint, nativeText);
+      }
+
+      const guestHint = settingsView.querySelector('[data-guest-hint="1"]');
+      if (guestHint) {
+        const avail = getAvailableGuests();
+        setText(
+          guestHint,
+          avail.length > 0
+            ? `${SETTINGS_COPY.guestLoadedPrefix || ''}${avail.length}${SETTINGS_COPY.guestLoadedMid || ' ('}${avail.join(' / ')}${SETTINGS_COPY.guestLoadedSuffix || ')'}`
+            : String(SETTINGS_COPY.guestEmptyHint || 'Drop claude-code-*.webp / codex-*.webp into assets/guests/'),
+        );
+      }
+
+      const spritesStat = settingsView.querySelector('[data-asset-stat="sprites"]');
+      if (spritesStat) setText(spritesStat, String(Object.keys(SPRITES).length));
+      const avatarsStat = settingsView.querySelector('[data-asset-stat="avatars"]');
+      if (avatarsStat) setText(avatarsStat, String(Object.keys(AVATARS).length));
+      const guestsStat = settingsView.querySelector('[data-asset-stat="guests"]');
+      if (guestsStat) setText(guestsStat, String(Object.keys(GUESTS).length));
+    };
+
+    const STATUSBAR_STATES =
+      STATUSBAR_COPY.states && typeof STATUSBAR_COPY.states === 'object'
+        ? STATUSBAR_COPY.states
+        : {
+            idle: '/ await input',
+            module: '/ module standby',
+            settings: '/ orbit.settings',
+            reasoning: '/ reasoning',
+            working: '/ working',
+            streaming: '/ stream.write()',
+            blocked: '/ blocked',
+            signal_lost: '/ signal lost',
+          };
+
+    const STATUSBAR_BADGES =
+      STATUSBAR_COPY.badges && typeof STATUSBAR_COPY.badges === 'object'
+        ? STATUSBAR_COPY.badges
+        : {
+            idle: 'ONLINE',
+            reasoning: 'ACTIVE',
+            working: 'ACTIVE',
+            streaming: 'STREAM',
+            blocked: 'WAIT',
+            signal_lost: 'LOST',
+            full: 'FULL',
+          };
+
+    const isNavigatorOffline = () => {
+      try {
+        if (document.documentElement && document.documentElement.getAttribute('data-orb-sim-offline') === '1') {
+          return true;
+        }
+        if (typeof navigator !== 'undefined' && navigator && navigator.onLine === false) {
+          return true;
+        }
+      } catch (err) {
+        stageOrbCatch('statusbar.offlineCheck', err);
+      }
+      return false;
+    };
+
+    const isInsideComposerBanner = (node) => {
+      if (!node || !lastComposerBannerNodes.length) return false;
+      for (let i = 0; i < lastComposerBannerNodes.length; i += 1) {
+        const b = lastComposerBannerNodes[i];
+        if (!b) continue;
+        if (b === node) return true;
+        if (typeof b.contains === 'function' && b.contains(node)) return true;
+      }
+      return false;
+    };
+
+    const isInsideSidebarNav = (node) => {
+      if (!node) return false;
+      return Boolean(matchClosest(node, 'div[role="navigation"], [data-testid="conversation-list-sidebar"]'));
+    };
+
+    const isElementVisiblyRendered = (el, rect) => {
+      if (!el || !rect || rect.width <= 0 || rect.height <= 0) return false;
+      if (typeof window.getComputedStyle === 'function') {
+        try {
+          const cs = window.getComputedStyle(el);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
+            return false;
+          }
+        } catch (err) {
+          stageOrbCatch('layout.visibilityCheck', err);
+        }
+      }
+      return true;
+    };
+
+    const countConversationTurns = () => {
+      try {
+        let domCount = 0;
+        if (typeof document.querySelectorAll === 'function') {
+          const userSteps = document.querySelectorAll('[data-testid="user-input-step"]');
+          let uCount = 0;
+          for (let i = 0; i < userSteps.length; i += 1) {
+            if (userSteps[i] && !isOrbitalOwnedNode(userSteps[i]) && !isPluginOverlayNode(userSteps[i])) uCount += 1;
+          }
+          const navTurns = document.querySelectorAll('[data-testid="conversation-navigator-turn"]');
+          let navCount = 0;
+          for (let i = 0; i < navTurns.length; i += 1) {
+            if (navTurns[i] && !isOrbitalOwnedNode(navTurns[i]) && !isPluginOverlayNode(navTurns[i])) navCount += 1;
+          }
+          const maxPrimary = Math.max(uCount, navCount);
+          if (maxPrimary > 0) {
+            domCount = maxPrimary;
+          } else {
+            const respSteps = document.querySelectorAll('[data-testid="planner-response-text"], [data-testid="agent-response"], [data-quotable="true"]');
+            let rCount = 0;
+            for (let i = 0; i < respSteps.length; i += 1) {
+              if (respSteps[i] && !isOrbitalOwnedNode(respSteps[i]) && !isPluginOverlayNode(respSteps[i])) rCount += 1;
+            }
+            domCount = rCount;
+          }
+        }
+        const hub = window.__HAKIMI_UNIVERSE_HUB__;
+        if (hub && typeof hub.getConvRounds === 'function') {
+          const telemetryRounds = hub.getConvRounds();
+          if (typeof telemetryRounds === 'number' && Number.isFinite(telemetryRounds) && telemetryRounds > 0) {
+            return Math.max(telemetryRounds, domCount);
+          }
+        }
+        return domCount;
+      } catch (err) {
+        stageOrbCatch('statusbar.countTurns', err);
+        return 0;
+      }
+    };
+
+    const safeGetSessionStore = (key) => {
+      try {
+        if (typeof window.sessionStorage !== 'undefined' && window.sessionStorage) {
+          return window.sessionStorage.getItem(key);
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+      return null;
+    };
+
+    const safeSetSessionStore = (key, val) => {
+      try {
+        if (typeof window.sessionStorage !== 'undefined' && window.sessionStorage) {
+          window.sessionStorage.setItem(key, val);
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    };
+
+    const markColdResumeDone = () => {
+      coldResumeCancelled = true;
+      coldResumeTimer = clearTimer(coldResumeTimer, false);
+      safeSetSessionStore(RESUME_SESSION_GUARD_KEY, '1');
+    };
+
+    const readCurrentConversationTitle = (targetId) => {
+      try {
+        if (targetId) {
+          const row = document.querySelector(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetId}"]`);
+          if (row) return (row.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        }
+        const selected = document.querySelector('[data-testid="conversation-row-sidebar"][data-selected="true"]');
+        if (selected) return (selected.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      } catch {
+        // ignore
+      }
+      return '';
+    };
+
+    const scheduleTrackLastSession = () => {
+      if (!mounted) return;
+      try {
+        const pathname = window.location ? String(window.location.pathname || '') : '';
+        const search = window.location ? String(window.location.search || '') : '';
+        if (!coreIsRestorableSessionPath(pathname)) return;
+        const fullPath = `${pathname}${search}`;
+        const m = /^\/c\/([^/?#]+)/i.exec(pathname);
+        const convId = m ? m[1] : '';
+        lastSessionSaveTimer = clearTimer(lastSessionSaveTimer, false);
+        lastSessionSaveTimer = window.setTimeout(() => {
+          lastSessionSaveTimer = null;
+          if (!mounted) return;
+          const bridge = getInternalBridge();
+          if (bridge && typeof bridge.saveLastSession === 'function') {
+            bridge.saveLastSession({
+              path: fullPath,
+              title: readCurrentConversationTitle(convId),
+              updatedAt: Date.now(),
+            });
+          }
+        }, 600);
+      } catch (err) {
+        stageOrbCatch('resume.trackLastSession', err);
+      }
+    };
+
+    const attemptColdResume = (attempt = 0) => {
+      try {
+        if (!mounted || coldResumeCancelled) return false;
+        const s = getSettings();
+        if (s.resumeLastSession === false) {
+          markColdResumeDone();
+          return false;
+        }
+        if (safeGetSessionStore(RESUME_SESSION_GUARD_KEY) === '1') {
+          coldResumeCancelled = true;
+          return false;
+        }
+        const pathname = window.location ? String(window.location.pathname || '/') : '/';
+        if (coreIsRestorableSessionPath(pathname)) {
+          markColdResumeDone();
+          scheduleTrackLastSession();
+          return false;
+        }
+        if (pathname !== '/' && pathname !== '') {
+          markColdResumeDone();
+          return false;
+        }
+        const bridge = getInternalBridge();
+        const saved = bridge && typeof bridge.getLastSession === 'function' ? bridge.getLastSession() : null;
+        if (!saved || !coreIsRestorableSessionPath(saved.path)) {
+          markColdResumeDone();
+          return false;
+        }
+        const idMatch = /^\/c\/([^/?#]+)/i.exec(saved.path);
+        const targetId = idMatch ? idMatch[1] : '';
+        if (!targetId) {
+          markColdResumeDone();
+          return false;
+        }
+
+        const sidebar = findSidebar();
+        let targetEl = null;
+        if (sidebar && typeof sidebar.querySelector === 'function') {
+          targetEl =
+            sidebar.querySelector(`a[href^="/c/${targetId}"]`) ||
+            sidebar.querySelector(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetId}"] a[href]`) ||
+            sidebar.querySelector(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetId}"]`);
+        }
+        if (targetEl && typeof targetEl.click === 'function') {
+          markColdResumeDone();
+          enterHistoryLoading(Date.now());
+          try {
+            targetEl.click();
+          } catch (err) {
+            stageOrbCatch('resume.clickTarget', err);
+          }
+          return true;
+        }
+
+        const existingRows =
+          sidebar && typeof sidebar.querySelectorAll === 'function'
+            ? sidebar.querySelectorAll('[data-testid="conversation-row-sidebar"]')
+            : [];
+        if (existingRows.length > 0) {
+          // Sidebar hydrated and saved session is no longer present (deleted/archived) -> stay quietly on / and clear stale cache
+          markColdResumeDone();
+          if (bridge && typeof bridge.clearLastSession === 'function') {
+            bridge.clearLastSession();
+          }
+          return false;
+        }
+
+        if (attempt < 3) {
+          coldResumeTimer = clearTimer(coldResumeTimer, false);
+          coldResumeTimer = window.setTimeout(() => {
+            coldResumeTimer = null;
+            attemptColdResume(attempt + 1);
+          }, 400);
+          return 'pending';
+        }
+        markColdResumeDone();
+        return false;
+      } catch (err) {
+        stageOrbCatch('resume.attemptColdResume', err);
+        markColdResumeDone();
+        return false;
+      }
+    };
+
+    const measureLastReplyTextLength = () => {
+      try {
+        if (typeof document.querySelectorAll !== 'function') return 0;
+        const convScope = document.querySelector('[data-testid="conversation-view"]') || document;
+        const agentResps = convScope.querySelectorAll('[data-testid="agent-response"]');
+        let lastResp = null;
+        for (let i = agentResps.length - 1; i >= 0; i -= 1) {
+          const n = agentResps[i];
+          if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n)) {
+            lastResp = n;
+            break;
+          }
+        }
+        if (lastResp) {
+          let len = (lastResp.textContent || '').length;
+          if (typeof lastResp.querySelectorAll === 'function') {
+            const excludedSel =
+              'h6.sr-only, [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="step-plan"], [data-testid="turn-cards-container"]';
+            const excluded = lastResp.querySelectorAll(excludedSel);
+            for (let i = 0; i < excluded.length; i += 1) {
+              const ex = excluded[i];
+              if (!ex) continue;
+              const parentEx = ex.parentNode ? matchClosest(ex.parentNode, excludedSel) : null;
+              if (parentEx && lastResp.contains && lastResp.contains(parentEx)) continue;
+              len -= (ex.textContent || '').length;
+            }
+          }
+          return Math.max(0, len);
+        }
+        const plannerResps = document.querySelectorAll('[data-testid="planner-response-text"]');
+        for (let i = plannerResps.length - 1; i >= 0; i -= 1) {
+          const n = plannerResps[i];
+          if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n)) {
+            return (n.textContent || '').length;
+          }
+        }
+        const quotables = document.querySelectorAll('[data-quotable="true"]');
+        for (let i = quotables.length - 1; i >= 0; i -= 1) {
+          const n = quotables[i];
+          if (
+            n &&
+            !isOrbitalOwnedNode(n) &&
+            !isPluginOverlayNode(n) &&
+            !matchClosest(n, '[data-testid="user-input-step"], [data-testid="user-message"]')
+          ) {
+            return (n.textContent || '').length;
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('statusbar.lastReplyLen', err);
+      }
+      return 0;
+    };
+
+    const findExternalBusyNode = () => {
+      try {
+        if (typeof document.querySelectorAll === 'function') {
+          const nodes = document.querySelectorAll(STOP_BUSY_SELECTOR);
+          for (let i = 0; i < nodes.length; i += 1) {
+            const n = nodes[i];
+            if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideSidebarNav(n)) continue;
+            if (n.disabled) continue;
+            return n;
+          }
+        } else {
+          const n = document.querySelector(STOP_BUSY_SELECTOR);
+          if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n) && !isInsideSidebarNav(n) && !n.disabled) {
+            return n;
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('statusbar.findBusy', err);
+      }
+      return null;
+    };
+
+    const findExternalErrorNode = () => {
+      try {
+        if (settingsOpen || detectHostPageKind() === 'module') return null;
+        const scope = document.querySelector('[data-testid="conversation-view"]');
+        if (!scope || typeof scope.querySelectorAll !== 'function') return null;
+        const sel = '[role="alert"], [data-testid*="error"], [class*="text-destructive"]';
+        const nodes = scope.querySelectorAll(sel);
+        for (let i = 0; i < nodes.length; i += 1) {
+          const n = nodes[i];
+          if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideComposerBanner(n)) continue;
+          if (matchClosest(n, 'button, [role="menuitem"], .pt-page, div[role="navigation"]')) continue;
+          if (n.textContent && n.textContent.trim().length > 0) return n;
+        }
+      } catch (err) {
+        stageOrbCatch('statusbar.findError', err);
+      }
+      return null;
+    };
+
+    const collectStatusSignals = () => {
+      const hostPageKind = detectHostPageKind();
+      currentHostPageKind = hostPageKind;
+      const signals = {
+        offline: false,
+        blocked: false,
+        running: false,
+        streamingHint: false,
+        thinking: true,
+        lastReplyLen: 0,
+        userStepCount: hostPageKind === 'module' ? 0 : countConversationTurns(),
+        conversationKey: getLocationKey(),
+      };
+      if (isNavigatorOffline()) {
+        signals.offline = true;
+        return signals;
+      }
+      if (hostPageKind === 'module') {
+        return signals;
+      }
+      try {
+        const errNode = findExternalErrorNode();
+        if (errNode) {
+          const errTxt = (errNode.textContent || '').trim();
+          if (errTxt && (OFFLINE_ERROR_RX.test(errTxt) || consecutiveErrorCount >= 2)) {
+            signals.offline = true;
+            return signals;
+          }
+        }
+
+        const blockedNode = document.querySelector(BLOCKED_DIALOG_SELECTOR);
+        if (
+          blockedNode &&
+          !isOrbitalOwnedNode(blockedNode) &&
+          !isPluginOverlayNode(blockedNode) &&
+          !isInsideComposerBanner(blockedNode)
+        ) {
+          signals.blocked = true;
+          signals.blockedKind = coreClassifyBlockedKind({
+            testId: blockedNode.getAttribute('data-testid') || '',
+            role: blockedNode.getAttribute('role') || '',
+            ariaLabel: blockedNode.getAttribute('aria-label') || '',
+            text: String(blockedNode.textContent || '').slice(0, 240),
+          });
+          return signals;
+        }
+
+        const streamingNode = document.querySelector(
+          '[data-streaming="true"], [data-testid="planner-response-text"][data-state="streaming"], .streaming',
+        );
+        if (streamingNode && !isOrbitalOwnedNode(streamingNode) && !isPluginOverlayNode(streamingNode)) {
+          signals.streamingHint = true;
+          signals.running = true;
+          signals.lastReplyLen = measureLastReplyTextLength();
+          return signals;
+        }
+
+        const busyNode = findExternalBusyNode();
+        const convView = document.querySelector('[data-testid="conversation-view"]');
+        const shimmerScope = convView || document;
+        const activeShimmer =
+          shimmerScope && typeof shimmerScope.querySelector === 'function'
+            ? shimmerScope.querySelector('[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"]')
+            : null;
+        const hasActiveShimmer = Boolean(
+          activeShimmer && !isOrbitalOwnedNode(activeShimmer) && !isPluginOverlayNode(activeShimmer) && !isInsideSidebarNav(activeShimmer),
+        );
+
+        if (busyNode || hasActiveShimmer) {
+          signals.running = true;
+          signals.lastReplyLen = measureLastReplyTextLength();
+
+          const reasoningNode =
+            shimmerScope && typeof shimmerScope.querySelector === 'function'
+              ? shimmerScope.querySelector(THINKING_SELECTOR)
+              : null;
+          const hasReasoningNode = Boolean(
+            reasoningNode && !isOrbitalOwnedNode(reasoningNode) && !isPluginOverlayNode(reasoningNode) && !isInsideSidebarNav(reasoningNode),
+          );
+          const isExplicitStopBtn = Boolean(
+            busyNode &&
+              busyNode.matches &&
+              busyNode.matches('button[data-testid="input-cancel-button"], button[data-testid="input-stop-button"], [data-testid="running-items-card"]'),
+          );
+          if (hasReasoningNode) {
+            const lbl = `${reasoningNode.textContent || ''} ${reasoningNode.getAttribute('aria-label') || ''}`.trim();
+            signals.thinking = isExplicitStopBtn || THINKING_LABEL_RX.test(lbl) || hasActiveShimmer;
+          } else {
+            signals.thinking = isExplicitStopBtn;
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('statusbar.collectSignals', err);
+      }
+      return signals;
+    };
+
+    const resolveCurrentViewChrome = () => {
+      const hostPageKind = detectHostPageKind();
+      currentHostPageKind = hostPageKind;
+      return coreResolveViewChrome({
+        pageKind: hostPageKind,
+        settingsOpen,
+        historyLoading: historyLoadingActive,
+        effectiveFullAccess,
+        statusBarState,
+        blockedKind: statusBarState === 'blocked' ? statusBlockedKind : 'none',
+        realError: currentMood === 'error' && hostPageKind !== 'module' && !settingsOpen,
+      });
+    };
+
+    const paintRightHeaderLabel = (chrome) => {
+      setWaitDomAttr(skinActive && !effectiveFullAccess ? chrome.waitBorder : '');
+      if (!frameOverlay) return;
+      const rightLabel = frameOverlay.querySelector('.orb-frame-right .orb-frame-label');
+      if (!rightLabel) return;
+      const prefix = '/ orbital.core : ';
+      startChromeDecode('header', rightLabel, `${prefix}${chrome.headerSuffix}`, prefix.length);
+      if (chrome.headerTone === 'alert') {
+        if (rightLabel.getAttribute('data-orb-label-tone') !== 'alert') {
+          rightLabel.setAttribute('data-orb-label-tone', 'alert');
+        }
+      } else if (rightLabel.hasAttribute('data-orb-label-tone')) {
+        rightLabel.removeAttribute('data-orb-label-tone');
+      }
+    };
+
+    const paintStatusBarFromContext = (now = Date.now()) => {
+      const chrome = resolveCurrentViewChrome();
+      paintRightHeaderLabel(chrome);
+      if (!statusBar) return;
+      if (statusBar.getAttribute('data-sb-state') !== chrome.sbStateKey) {
+        statusBar.setAttribute('data-sb-state', chrome.sbStateKey);
+      }
+      const sbCmd = statusBar.querySelector('.orb-sb-cmd');
+      if (sbCmd) {
+        const fallbackCmd =
+          chrome.sbStateKey === 'settings'
+            ? '/ orbit.settings'
+            : chrome.sbStateKey === 'module'
+              ? '/ module standby'
+              : '/ await input';
+        const nextCmd = String(STATUSBAR_STATES[chrome.sbStateKey] || STATUSBAR_STATES.idle || fallbackCmd);
+        const cmdPrefixLen = nextCmd.startsWith('/ ') ? 2 : 0;
+        startChromeDecode('sbCmd', sbCmd, nextCmd, cmdPrefixLen);
+      }
+      const sbStateText = statusBar.querySelector('.orb-sb-state-text');
+      if (sbStateText) {
+        const badge = STATUSBAR_BADGES[chrome.sbBadgeKey] || STATUSBAR_BADGES.idle || 'ONLINE';
+        setText(sbStateText, String(badge));
+      }
+
+      const turnEl = statusBar.querySelector('.orb-sb-turn');
+      const clockEl = statusBar.querySelector('.orb-sb-clock');
+      const dateSpan = statusBar.querySelector('.orb-sb-date');
+      const timeSpan = statusBar.querySelector('.orb-sb-time');
+      const disp = coreResolveStatusTelemetryDisplay(statusCtx);
+      const isLost = Boolean(disp.offline || chrome.sbStateKey === 'signal_lost');
+      if (isLost) {
+        if (turnEl) setText(turnEl, '--');
+        if (dateSpan && timeSpan) {
+          setText(dateSpan, '');
+          setText(timeSpan, '--');
+        } else if (clockEl) {
+          setText(clockEl, '--');
+        }
+      } else {
+        if (turnEl) setText(turnEl, `TURN ${String(countConversationTurns()).padStart(3, '0')}`);
+        const bj = coreFormatBeijingDateTime(now);
+        if (dateSpan && timeSpan) {
+          setText(dateSpan, bj.datePart);
+          setText(timeSpan, bj.timePart);
+        } else if (clockEl) {
+          setText(clockEl, bj.full);
+        }
+      }
+    };
+
+    const updateStatusBarTelemetry = (now = Date.now()) => {
+      if (!mounted || !skinActive) return;
+      const signals = collectStatusSignals();
+      const res = coreResolveStatusState(signals, statusCtx, now);
+      statusCtx = res.ctx;
+      statusBarState = res.displayState;
+      statusBlockedKind = res.displayState === 'blocked' ? (signals.blockedKind || 'approval') : 'none';
+
+      paintStatusBarFromContext(now);
+
+      if (currentMood === 'error' && errorActiveSince > 0 && now - errorActiveSince > ERROR_FOLLOWUP_MS && !errorFollowupActive) {
+        paintErrorPersona(now);
+      }
+
+      if (diagPanelOpen && diagPanel) {
+        renderDiagPanel();
+      }
+    };
+
+    const readComposerEditorText = () => {
+      try {
+        const ed =
+          document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"]') ||
+          document.querySelector('.surface-composer [contenteditable="true"]') ||
+          document.querySelector('[data-testid="agent-input-box"] textarea') ||
+          document.querySelector('.surface-composer textarea');
+        if (!ed || isOrbitalOwnedNode(ed)) return '';
+        const raw = typeof ed.value === 'string' && ed.tagName === 'TEXTAREA' ? ed.value : ed.textContent || '';
+        return String(raw).trim();
+      } catch (err) {
+        stageOrbCatch('submit.readEditor', err);
+        return '';
+      }
+    };
+
+    const handleUserSubmit = (now = Date.now()) => {
+      if (!mounted || !skinActive) return;
+      const steps = countConversationTurns();
+      statusCtx = coreApplyUserSubmit(statusCtx, now, steps);
+      statusBarState = statusCtx.state === 'pending' ? 'reasoning' : statusCtx.state;
+      paintStatusBarFromContext(now);
+    };
+
+    const attachSubmitListeners = () => {
+      if (!mounted || !skinActive) return;
+      if (!submitKeydownHandler) {
+        submitKeydownHandler = (event) => {
+          try {
+            if (!mounted || !skinActive || !event) return;
+            if (event.key !== 'Enter') return;
+            if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) {
+              return;
+            }
+            const target = event.target;
+            if (!target || isOrbitalOwnedNode(target)) return;
+            const inEditor = Boolean(
+              matchClosest(
+                target,
+                '[data-testid="agent-input-box"] [contenteditable="true"], .surface-composer [contenteditable="true"], [data-testid="agent-input-box"] textarea, .surface-composer textarea',
+              ),
+            );
+            if (!inEditor) return;
+            if (!readComposerEditorText()) return;
+            handleUserSubmit(Date.now());
+          } catch (err) {
+            stageOrbCatch('submit.keydown', err);
+          }
+        };
+        document.addEventListener('keydown', submitKeydownHandler, true);
+      }
+      if (!submitClickHandler) {
+        submitClickHandler = (event) => {
+          try {
+            if (!mounted || !skinActive || !event || !event.target) return;
+            if (isOrbitalOwnedNode(event.target)) return;
+            const btn = matchClosest(event.target, SUBMIT_BTN_SELECTOR);
+            if (!btn || btn.disabled) return;
+            if (!matchClosest(btn, '[data-testid="agent-input-box"], .surface-composer')) return;
+            if (!readComposerEditorText()) return;
+            handleUserSubmit(Date.now());
+          } catch (err) {
+            stageOrbCatch('submit.click', err);
+          }
+        };
+        document.addEventListener('click', submitClickHandler, true);
+      }
+    };
+
+    const detachSubmitListeners = () => {
+      if (submitKeydownHandler) {
+        try { document.removeEventListener('keydown', submitKeydownHandler, true); } catch (err) { stageOrbCatch('submit.detachKeydown', err); }
+        submitKeydownHandler = null;
+      }
+      if (submitClickHandler) {
+        try { document.removeEventListener('click', submitClickHandler, true); } catch (err) { stageOrbCatch('submit.detachClick', err); }
+        submitClickHandler = null;
+      }
+    };
+
+    const startClockTimer = () => {
+      if (clockTimer || !mounted || !skinActive) return;
+      updateStatusBarTelemetry(Date.now());
+      clockTimer = window.setInterval(() => {
+        try {
+          if (!mounted || !skinActive) return;
+          if (document.hidden && statusCtx.state === 'idle') return;
+          updateStatusBarTelemetry(Date.now());
+        } catch (err) {
+          stageOrbCatch('clockTimer', err);
+        }
+      }, CLOCK_INTERVAL_MS);
+    };
+
+    const stopClockTimer = () => {
+      clockTimer = clearTimer(clockTimer, true);
+    };
+
+    const startHeartbeatTimer = () => {
+      if (heartbeatTimer || !mounted || !skinActive) return;
+      heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
+    };
+
+    const stopHeartbeatTimer = () => {
+      heartbeatTimer = clearTimer(heartbeatTimer, true);
+    };
+
+    const syncHeartbeatLifecycle = () => {
+      if (!mounted || !skinActive) {
+        stopHeartbeatTimer();
+        return;
+      }
+      if (lastHeroVisible || historyLoadingActive) {
+        startHeartbeatTimer();
+      } else {
+        stopHeartbeatTimer();
+        stopWelcomeFrame();
+        stopTransitionRaf();
+      }
+    };
+
+    const syncChromeMood = () => {
+      const s = getSettings();
+
+      if (sidebarEntry) {
+        const openFlag = settingsOpen ? '1' : '0';
+        if (sidebarEntry.getAttribute('data-active') !== openFlag) {
+          sidebarEntry.setAttribute('data-active', openFlag);
+        }
+        sidebarEntry.setAttribute('aria-expanded', settingsOpen ? 'true' : 'false');
+      }
+
+      if (statusBar) {
+        const effectiveBarMood = currentHostPageKind === 'module' || settingsOpen ? 'default' : currentMood;
+        if (statusBar.getAttribute('data-mood') !== effectiveBarMood) {
+          statusBar.setAttribute('data-mood', effectiveBarMood);
+        }
+        applyHiddenDiff('statusBar', statusBar, s.showStatusBar === false);
+
+        updateStatusBarTelemetry(Date.now());
+
+        const sbPerm = statusBar.querySelector('.orb-sb-perm');
+        if (sbPerm) {
+          const permTag = effectiveFullAccess ? 'AUTO · FULL' : 'STD';
+          setText(sbPerm, permTag);
+          const tip = lastNativePermission.detected
+            ? `${STATUSBAR_COPY.permAutoPrefix || 'Native permission: '}${lastNativePermission.label}${STATUSBAR_COPY.permAutoSuffix || ''}`
+            : `${STATUSBAR_COPY.permManualPrefix || 'Access policy: '}${accessMode}`;
+          if (sbPerm.title !== tip) sbPerm.title = tip;
+        }
+        const sbSettings = statusBar.querySelector('[data-sb-btn="settings"]');
+        if (sbSettings) {
+          const openFlag = settingsOpen ? '1' : '0';
+          if (sbSettings.getAttribute('data-active') !== openFlag) {
+            sbSettings.setAttribute('data-active', openFlag);
+          }
+          sbSettings.title = String(STATUSBAR_COPY.settingsButtonTitle || 'Open Hakimi Orbit Settings');
+        }
+      } else {
+        paintRightHeaderLabel(resolveCurrentViewChrome());
+      }
+
+      if (settingsFab) {
+        applyHiddenDiff('settingsFab', settingsFab, s.showStatusBar !== false);
+      }
+
+      syncSettingsViewUi();
+    };
+
+    const syncVisuals = () => {
+      syncChromeMood();
+      if (!lastHeroVisible) {
+        // Wave 20 P0 #4: Loaded conversation -> lock top-left avatar quietly to default expression
+        syncBrandAvatar('default');
+        return;
+      }
+      if (heroStage && !effectiveFullAccess && heroStage.getAttribute('data-hero-mode') !== 'terminal') {
+        const entry = welcomeEntry || activeScriptPool[welcomeOrder[welcomeIndex] || 0] || HERO_SCRIPTS[0];
+        const token = entry && entry[7];
+        const isGuest = typeof token === 'string' && token.startsWith('guest:');
+        const desiredMood = isGuest ? 'default' : (moodMode === 'auto' ? (token || currentMood) : currentMood);
+        const avatarMood = isGuest ? 'cheerful' : desiredMood;
+        lastHeroDisplayMood = avatarMood;
+        syncHeroPortrait(isGuest ? token : desiredMood, entry);
+        syncBrandAvatar(avatarMood);
+        if (heroStage.getAttribute('data-mood') !== desiredMood) {
+          heroStage.setAttribute('data-mood', desiredMood);
+        }
+      } else {
+        syncBrandAvatar(currentMood);
+      }
+    };
+
+    const scheduleLayout = (includeSidebarAnchor = false) => {
+      markLayoutDirty(includeSidebarAnchor);
+      if (!mounted || layoutRaf) return;
+      if (typeof window.requestAnimationFrame === 'function' && !document.hidden) {
+        layoutRaf = window.requestAnimationFrame(() => {
+          layoutRaf = 0;
+          if (mounted) layoutAll();
+        });
+      } else {
+        layoutAll();
+      }
+    };
+
+    const bindComposerPermissionObserver = (composer) => {
+      if (typeof MutationObserver !== 'function') return;
+      if (composer === permObservedComposer) return;
+      if (composerPermObs) {
+        try { composerPermObs.disconnect(); } catch (err) { stageOrbCatch('composerPermObs.disconnect', err); }
+        composerPermObs = null;
+      }
+      permObservedComposer = composer || null;
+      if (!composer) return;
+      composerPermObs = new MutationObserver(() => {
+        try {
+          const nextFull = resolveEffectiveFullAccess();
+          if (nextFull !== effectiveFullAccess) {
+            markLayoutDirty(false);
+            layoutAll();
+            syncChromeMood();
+          } else if (settingsOpen) {
+            syncSettingsViewUi();
+          }
+        } catch (err) {
+          stageOrbCatch('composerPermObs.callback', err);
+        }
+      });
+      composerPermObs.observe(composer, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['aria-label', 'title', 'data-state', 'data-permission-mode', 'data-access-mode'],
+      });
+    };
+
+    // Wave 21 P0 #4: Dynamically find the bottom-most visible top-nav item above Projects section header
+    // (automatically accommodates automations, plugins, Powertools, detailed-context, and any future async plugin nav items)
+    const findSidebarEntryAnchor = (sidebar) => {
+      if (!sidebar || typeof sidebar.querySelectorAll !== 'function') {
+        return { anchor: null, sectionHeader: null, topNavContainer: null };
+      }
+      if (
+        !sidebarAnchorDirty &&
+        cachedAnchorSidebar === sidebar &&
+        cachedAnchorResult.anchor &&
+        cachedAnchorResult.anchor.isConnected !== false &&
+        (!cachedAnchorResult.sectionHeader || cachedAnchorResult.sectionHeader.isConnected !== false)
+      ) {
+        return cachedAnchorResult;
+      }
+
+      let sectionHeader = sidebar.querySelector('[class*="group/section-header"]');
+      if (!sectionHeader) {
+        const headers = sidebar.querySelectorAll('h2, div, span');
+        for (let i = 0; i < headers.length; i += 1) {
+          const h = headers[i];
+          if (!h || isOrbitalOwnedNode(h)) continue;
+          const t = (h.textContent || '').trim();
+          if (SECTION_HEADER_RX.test(t)) {
+            sectionHeader = h;
+            break;
+          }
+        }
+      }
+      const headerRect = readRect(sectionHeader);
+
+      let lastTopNavBtn = null;
+      let lastTopNavBottom = -1;
+      const newConvBtn = sidebar.querySelector('a[data-testid="new-conversation-button"]');
+      const newConvRect = readRect(newConvBtn);
+      const autoBtn = sidebar.querySelector('[data-testid="automations-button"]');
+      const pluginsBtn = sidebar.querySelector('[data-testid="plugins-button"]');
+      const topNavSeed = autoBtn || newConvBtn || pluginsBtn;
+
+      // Resolve the compact top-nav container holding top-nav items (NEVER document.body or conversation-list-sidebar)
+      let topNavContainer = null;
+      if (topNavSeed) {
+        let cur = topNavSeed.parentNode;
+        while (cur && cur.nodeType === 1 && cur !== sidebar && cur !== document.body) {
+          const containsSection = Boolean(sectionHeader && cur.contains && cur.contains(sectionHeader));
+          const containsConvList = Boolean(
+            typeof cur.querySelector === 'function' && cur.querySelector('[data-testid="conversation-list-sidebar"]'),
+          );
+          if (containsSection || containsConvList) break;
+          topNavContainer = cur;
+          cur = cur.parentNode;
+        }
+      }
+
+      const seenCandidates = new Set();
+      const considerCandidate = (el) => {
+        if (!el || seenCandidates.has(el) || isOrbitalOwnedNode(el)) return;
+        seenCandidates.add(el);
+        if (matchClosest(el, '[data-testid="conversation-row-sidebar"]')) return;
+        if (matchClosest(el, '[data-testid="conversation-list-sidebar"]')) return;
+        if (sectionHeader && (el === sectionHeader || (el.contains && el.contains(sectionHeader)))) return;
+        const r = readRect(el);
+        if (!r || r.width < 60 || r.height < 18 || r.height > 56) return;
+        // Skip Row-2 top icon bar above new-conversation button
+        if (newConvRect && r.bottom < newConvRect.top - 4) return;
+        // Skip anything positioned at or below the first section header (projects / conversations)
+        if (headerRect && headerRect.top > 0 && r.top >= headerRect.top - 2) return;
+        if (r.bottom > lastTopNavBottom) {
+          lastTopNavBottom = r.bottom;
+          lastTopNavBtn = el;
+        }
+      };
+
+      const items = sidebar.querySelectorAll('a, button, [role="button"], [tabindex="0"]');
+      for (let i = 0; i < items.length; i += 1) {
+        considerCandidate(items[i]);
+      }
+      // Also scan direct visible row children inside topNavContainer in case a plugin injects a non-button nav row
+      if (topNavContainer && topNavContainer.children) {
+        for (let i = 0; i < topNavContainer.children.length; i += 1) {
+          const child = topNavContainer.children[i];
+          if (!child || child.nodeType !== 1 || isOrbitalOwnedNode(child)) continue;
+          const innerInteractive =
+            typeof child.querySelector === 'function'
+              ? child.querySelector('a, button, [role="button"], [tabindex="0"]')
+              : null;
+          considerCandidate(innerInteractive || child);
+        }
+      }
+
+      cachedAnchorSidebar = sidebar;
+      cachedAnchorResult = {
+        anchor: lastTopNavBtn || newConvBtn || null,
+        sectionHeader: sectionHeader || null,
+        topNavContainer: topNavContainer || null,
+      };
+      sidebarAnchorDirty = false;
+      return cachedAnchorResult;
+    };
+
+    const bindTopNavObserver = (container) => {
+      if (typeof MutationObserver !== 'function') return;
+      if (container === observedTopNavContainer) return;
+      if (topNavObs) {
+        try { topNavObs.disconnect(); } catch (err) { stageOrbCatch('topNavObs.disconnect', err); }
+        topNavObs = null;
+      }
+      if (resizeObs && observedTopNavContainer) {
+        try { resizeObs.unobserve(observedTopNavContainer); } catch (err) { stageOrbCatch('resizeObs.unobserveTopNav', err); }
+      }
+      observedTopNavContainer = container || null;
+      if (!container || container === document.body || container === document.documentElement) return;
+      topNavObs = new MutationObserver((records) => {
+        try {
+          const list = Array.isArray(records) ? records : [];
+          for (let i = 0; i < list.length; i += 1) {
+            if (isOrbitalOwnedNode(list[i] && list[i].target)) continue;
+            sidebarAnchorDirty = true;
+            layoutDirty = true;
+            scheduleLayout(true);
+            break;
+          }
+        } catch (err) {
+          stageOrbCatch('topNavObs.callback', err);
+        }
+      });
+      topNavObs.observe(container, { childList: true, subtree: true });
+      if (resizeObs) {
+        try { resizeObs.observe(container); } catch (err) { stageOrbCatch('resizeObs.observeTopNav', err); }
+      }
+    };
+
+    // Wave 14 P0 #1: Strict sidebar visibility predicate (handles aria-expanded="false", width:0, translateX(-100%), offscreen left/right, display/visibility/opacity, clipping ancestor)
+    const isSidebarVisible = (sidebar, sRect) => {
+      if (!sidebar || !sRect) return false;
+      if (getSidebarToggleExpandedState() === 'false') {
+        return false;
+      }
+      if (
+        sRect.width < MIN_SIDEBAR_WIDTH ||
+        sRect.height < MIN_SIDEBAR_HEIGHT ||
+        sRect.right < MIN_SIDEBAR_RIGHT ||
+        sRect.left < MIN_SIDEBAR_LEFT
+      ) {
+        return false;
+      }
+      try {
+        if (
+          sidebar.getAttribute('data-sidebar-collapsed') === 'true' ||
+          matchClosest(sidebar, '[data-sidebar-collapsed="true"]')
+        ) {
+          return false;
+        }
+      } catch (err) {
+        stageOrbCatch('isSidebarVisible.attr', err);
+      }
+      if (typeof window.getComputedStyle === 'function') {
+        try {
+          const cs = window.getComputedStyle(sidebar);
+          if (cs) {
+            if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+            if (cs.opacity !== '' && !Number.isNaN(Number(cs.opacity)) && Number(cs.opacity) <= 0) {
+              return false;
+            }
+          }
+          // Walk up to 4 ancestors to catch split-pane collapse containers (e.g. overflow:hidden width:0)
+          let cur = sidebar.parentNode;
+          for (let depth = 0; depth < 4 && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
+            const acs = window.getComputedStyle(cur);
+            if (acs) {
+              if (acs.display === 'none' || acs.visibility === 'hidden') return false;
+              if (acs.opacity !== '' && !Number.isNaN(Number(acs.opacity)) && Number(acs.opacity) <= 0) {
+                return false;
+              }
+              const clips =
+                acs.display !== 'contents' &&
+                (acs.overflow === 'hidden' || acs.overflowX === 'hidden' || acs.overflow === 'clip' || acs.overflowX === 'clip');
+              if (clips) {
+                const ar = readRect(cur);
+                if (ar && (ar.width < MIN_SIDEBAR_RIGHT || ar.right < MIN_SIDEBAR_RIGHT)) {
+                  return false;
+                }
+              }
+            }
+            cur = cur.parentNode;
+          }
+        } catch (err) {
+          stageOrbCatch('isSidebarVisible.computedStyle', err);
+        }
+      }
+      return true;
+    };
+
+    const findSidebarSplitPane = (sidebar) => {
+      if (!sidebar) return null;
+      let cur = sidebar.parentNode;
+      for (let depth = 0; depth < 5 && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
+        const parent = cur.parentNode;
+        if (parent && parent.nodeType === 1 && parent.getAttribute && parent.getAttribute('data-testid') === 'sidebar-split') {
+          return cur;
+        }
+        cur = parent;
+      }
+      return null;
+    };
+
+    const getSidebarToggleExpandedState = () => {
+      try {
+        const btn = document.querySelector('[data-testid="sidebar-toggle"]');
+        return btn ? (btn.getAttribute('aria-expanded') || '') : '';
+      } catch (err) {
+        stageOrbCatch('layout.sidebarToggleState', err);
+        return '';
+      }
+    };
+
+    // Wave 14 P0 #2: Probe the true highest edge of Composer + its top context toolbar (`本机 / Gemini / Local Checkout`)
+    const measureComposerTopEdge = (composer, rightBoxMetrics, heroTop) => {
+      let topEdge = Infinity;
+      const cRect = readRect(composer);
+      const considerRect = (r) => {
+        if (!r || r.width <= 0 || r.height <= 0) return;
+        if (r.top <= heroTop + HERO_COMPOSER_CLEARANCE) return;
+        if (rightBoxMetrics && r.right <= rightBoxMetrics.left) return;
+        if (r.top < topEdge) topEdge = r.top;
+      };
+
+      considerRect(cRect);
+
+      const inputBox =
+        (composer ? matchClosest(composer, '[data-testid="agent-input-box"]') : null) ||
+        document.querySelector('[data-testid="agent-input-box"]');
+      const surfaceComposer =
+        (composer ? matchClosest(composer, '.surface-composer') : null) ||
+        document.querySelector('.surface-composer');
+
+      considerRect(readRect(inputBox));
+      considerRect(readRect(surfaceComposer));
+
+      const ctxSelector =
+        '[data-testid="input-box-bottom-toolbar"], [data-testid="location-selector-trigger"], [data-testid="project-selector-trigger"], [data-testid="workspace-selector-trigger"], [data-testid="branch-selector-trigger"], [data-testid="checkout-selector-trigger"]';
+      const maxAnchorBottom = cRect && cRect.bottom > 0 ? cRect.bottom + 8 : (rightBoxMetrics ? rightBoxMetrics.bottom : Infinity);
+
+      const scanScope = inputBox || surfaceComposer || document;
+      if (scanScope && typeof scanScope.querySelectorAll === 'function') {
+        const ctxNodes = scanScope.querySelectorAll(ctxSelector);
+        for (let i = 0; i < ctxNodes.length; i += 1) {
+          const n = ctxNodes[i];
+          if (!n || isOrbitalOwnedNode(n)) continue;
+          const nr = readRect(n);
+          if (!nr || nr.width <= 0 || nr.height <= 0) continue;
+          if (rightBoxMetrics && nr.left < rightBoxMetrics.left - 8) continue;
+          if (nr.top > maxAnchorBottom) continue;
+          considerRect(nr);
+          const parent = n.parentNode;
+          if (parent && parent.nodeType === 1 && parent !== document.body) {
+            const pr = readRect(parent);
+            if (pr && pr.height > 0 && pr.height <= 80 && pr.top <= nr.top && pr.bottom <= maxAnchorBottom) {
+              considerRect(pr);
+            }
+          }
+        }
+      }
+
+      // Check immediate preceding sibling toolbar above composer/inputBox (handles sibling-mounted top context rows)
+      const isNonToolbarSibling = (el) => {
+        if (!el || el.nodeType !== 1 || isOrbitalOwnedNode(el)) return true;
+        try {
+          if (typeof el.matches === 'function' && el.matches('[data-testid="autoscroll-viewport"], [data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="home-greeting"], .markdown-body, [data-quotable="true"], [role="navigation"]')) {
+            return true;
+          }
+          if (typeof el.querySelector === 'function' && el.querySelector('[data-testid="autoscroll-viewport"], [data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="home-greeting"], .markdown-body, [data-quotable="true"], [role="navigation"]')) {
+            return true;
+          }
+        } catch (err) {
+          stageOrbCatch('layout.isNonToolbarSibling', err);
+          return true;
+        }
+        return false;
+      };
+
+      const getPrevEl = (el) => {
+        if (!el) return null;
+        if (el.previousElementSibling) return el.previousElementSibling;
+        const p = el.parentNode;
+        if (!p || !p.children) return null;
+        const idx = Array.prototype.indexOf.call(p.children, el);
+        return idx > 0 ? p.children[idx - 1] : null;
+      };
+
+      const baseNodes = [surfaceComposer, composer, inputBox];
+      const seenSibs = new Set();
+      for (let i = 0; i < baseNodes.length; i += 1) {
+        let cur = baseNodes[i];
+        for (let depth = 0; depth < 2 && cur && cur.nodeType === 1 && cur !== document.body; depth += 1) {
+          const prev = getPrevEl(cur);
+          if (prev && !seenSibs.has(prev) && !isNonToolbarSibling(prev)) {
+            seenSibs.add(prev);
+            const pr = readRect(prev);
+            if (
+              pr &&
+              pr.width > 40 &&
+              pr.height > 0 &&
+              pr.height <= 80 &&
+              topEdge < Infinity &&
+              pr.bottom >= topEdge - 24 &&
+              pr.bottom <= topEdge + 12
+            ) {
+              considerRect(pr);
+            }
+          }
+          cur = cur.parentNode;
+        }
+      }
+
+      // Wave 19.1 P0 #1: Pure-geometry Composer-column preceding banner scan (quota cards, alerts, queue bars <= 240px, chained stacking)
+      const detectedBanners = [];
+      const seenBannerNodes = new Set();
+      const composerRefRect = readRect(surfaceComposer) || cRect || readRect(inputBox);
+      for (let i = 0; i < baseNodes.length; i += 1) {
+        let cur = baseNodes[i];
+        for (let depth = 0; depth < COMPOSER_BANNER_MAX_DEPTH && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
+          if (
+            typeof cur.matches === 'function' &&
+            cur.matches('[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]')
+          ) {
+            break;
+          }
+          let sib = getPrevEl(cur);
+          let sibSteps = 0;
+          while (sib && sibSteps < 6) {
+            sibSteps += 1;
+            const prevSib = getPrevEl(sib);
+            if (seenBannerNodes.has(sib) || isOrbitalOwnedNode(sib) || isPluginOverlayNode(sib)) {
+              sib = prevSib;
+              continue;
+            }
+            if (isNonToolbarSibling(sib)) {
+              break;
+            }
+            const sr = readRect(sib);
+            if (!isElementVisiblyRendered(sib, sr)) {
+              // Skip empty/hidden placeholders (e.g. empty #agy-cq-bar or hidden-if-empty) and keep scanning upward
+              sib = prevSib;
+              continue;
+            }
+            let horizOk = sr.width > 40;
+            if (horizOk && composerRefRect && composerRefRect.width > 0) {
+              const overlapW = Math.min(sr.right, composerRefRect.right) - Math.max(sr.left, composerRefRect.left);
+              horizOk = overlapW >= composerRefRect.width * 0.5;
+            }
+            if (!horizOk) break;
+            if (sr.height > COMPOSER_BANNER_MAX_HEIGHT) break;
+            if (topEdge < Infinity && sr.bottom >= topEdge - 24 && sr.bottom <= topEdge + 12) {
+              seenBannerNodes.add(sib);
+              detectedBanners.push(sib);
+              considerRect(sr);
+              sib = prevSib;
+              continue;
+            }
+            break;
+          }
+          cur = cur.parentNode;
+        }
+      }
+      lastComposerBannerNodes = detectedBanners;
+
+      return topEdge < Infinity ? topEdge : null;
+    };
+
+    const resolveSidebarSpacerTarget = (sidebar, anchor, sectionHeader) => {
+      if (!sectionHeader) return { target: null, mode: 'none' };
+      if (!sidebar || !anchor) return { target: sectionHeader, mode: 'header' };
+      // Wave 15 P0: NEVER attach margin-top spacer inside TanStack Virtualizer ([data-testid="conversation-list-sidebar"] / [data-index]).
+      // Always space the outer direct-child divider or scroll container so Projects header, Gemini folder & conversation rows preserve exact virtualized flow.
+      let sectionChild = sectionHeader;
+      while (sectionChild && sectionChild.parentNode && sectionChild.parentNode !== sidebar) {
+        sectionChild = sectionChild.parentNode;
+      }
+      if (sectionChild && sectionChild.parentNode === sidebar && sectionChild !== sectionHeader) {
+        const prev = sectionChild.previousElementSibling || null;
+        if (prev && prev !== anchor && (!prev.contains || !prev.contains(anchor))) {
+          const pr = readRect(prev);
+          if (pr && pr.height >= 0 && pr.height <= 6) {
+            return { target: prev, mode: 'divider' };
+          }
+        }
+        if (sectionChild !== anchor && (!sectionChild.contains || !sectionChild.contains(anchor))) {
+          return { target: sectionChild, mode: 'container' };
+        }
+      }
+      return { target: sectionHeader, mode: 'header' };
+    };
+
+    const syncSidebarEntry = (sidebar, leftBoxMetrics, holeHidden = false) => {
+      if (!sidebarEntry) {
+        lastSidebarEntryMounted = false;
+        clearSidebarEntrySpacer();
+        return;
+      }
+      if (holeHidden || !sidebar || !leftBoxMetrics) {
+        applyHiddenDiff('sidebarEntry', sidebarEntry, true);
+        lastSidebarEntryMounted = false;
+        clearSidebarEntrySpacer();
+        return;
+      }
+
+      const { anchor, sectionHeader, topNavContainer } = findSidebarEntryAnchor(sidebar);
+      bindTopNavObserver(topNavContainer);
+      if (resizeObs && anchor && observedSidebarEntryAnchor !== anchor) {
+        if (observedSidebarEntryAnchor) {
+          try { resizeObs.unobserve(observedSidebarEntryAnchor); } catch (err) { stageOrbCatch('resizeObs.unobserveAnchor', err); }
+        }
+        observedSidebarEntryAnchor = anchor;
+        try { resizeObs.observe(anchor); } catch (err) { stageOrbCatch('resizeObs.observeAnchor', err); }
+      }
+
+      const aRect = readRect(anchor);
+      if (!aRect || aRect.width < 60 || aRect.height <= 0 || aRect.right < MIN_SIDEBAR_RIGHT || aRect.left < MIN_SIDEBAR_LEFT) {
+        applyHiddenDiff('sidebarEntry', sidebarEntry, true);
+        lastSidebarEntryMounted = false;
+        clearSidebarEntrySpacer();
+        return;
+      }
+
+      // Wave 20 + Wave 21 + Wave 22 P0 #4/#5: Mirror native top-nav (automations / plugins) geometry, typography, radius & color in BOTH ONLINE and STANDBY
+      const autoNavBtn =
+        sidebar && typeof sidebar.querySelector === 'function'
+          ? sidebar.querySelector('[data-testid="automations-button"]')
+          : null;
+      const pluginsNavBtn =
+        sidebar && typeof sidebar.querySelector === 'function'
+          ? sidebar.querySelector('[data-testid="plugins-button"]')
+          : null;
+      const nativeNavBaseline = autoNavBtn || pluginsNavBtn;
+      const metricsRef = nativeNavBaseline || anchor;
+      const hostThemeNow = document.documentElement ? (document.documentElement.getAttribute('data-agy-theme') || '') : '';
+      const metricsKey = `${skinActive ? 1 : 0}|${hostThemeNow}`;
+      if (
+        metricsRef &&
+        (metricsRef !== syncedSidebarMetricsAnchor || metricsKey !== syncedSidebarMetricsKey) &&
+        typeof window.getComputedStyle === 'function'
+      ) {
+        syncedSidebarMetricsAnchor = metricsRef;
+        syncedSidebarMetricsKey = metricsKey;
+        try {
+          const cs = window.getComputedStyle(metricsRef);
+          if (cs) {
+            if (cs.paddingLeft && cs.paddingLeft !== '0px') {
+              applyCssVarDiff('sePadLeft', sidebarEntry, '--orb-se-pad-left', cs.paddingLeft);
+            }
+            if (cs.paddingRight && cs.paddingRight !== '0px') {
+              applyCssVarDiff('sePadRight', sidebarEntry, '--orb-se-pad-right', cs.paddingRight);
+            }
+            if (cs.columnGap && cs.columnGap !== 'normal' && cs.columnGap !== '0px') {
+              applyCssVarDiff('seGap', sidebarEntry, '--orb-se-gap', cs.columnGap);
+            } else if (cs.gap && cs.gap !== 'normal' && cs.gap !== '0px') {
+              applyCssVarDiff('seGap', sidebarEntry, '--orb-se-gap', cs.gap);
+            }
+            if (cs.fontSize && cs.fontSize !== '0px') {
+              applyCssVarDiff('seFontSize', sidebarEntry, '--orb-se-font-size', cs.fontSize);
+            }
+            if (cs.lineHeight && cs.lineHeight !== 'normal' && cs.lineHeight !== '0px') {
+              applyCssVarDiff('seLineHeight', sidebarEntry, '--orb-se-line-height', cs.lineHeight);
+            }
+            if (cs.fontFamily) {
+              applyCssVarDiff('seFontFamily', sidebarEntry, '--orb-se-font-family', cs.fontFamily);
+            }
+            if (cs.fontWeight) {
+              applyCssVarDiff('seFontWeight', sidebarEntry, '--orb-se-font-weight', cs.fontWeight);
+            }
+            if (cs.borderRadius) {
+              applyCssVarDiff('seRadius', sidebarEntry, '--orb-se-radius', cs.borderRadius);
+            }
+            if (sidebarEntry && sidebarEntry.style.getPropertyValue('--orb-se-color')) {
+              sidebarEntry.style.removeProperty('--orb-se-color');
+            }
+          }
+        } catch (err) {
+          stageOrbCatch('syncSidebarEntry.computedStyle', err);
+        }
+      }
+
+      const autoNavRect = autoNavBtn ? readRect(autoNavBtn) : null;
+      const pluginsNavRect = pluginsNavBtn ? readRect(pluginsNavBtn) : null;
+      // Measure real native inter-item vertical gap (e.g. 4px between Automations & Plugins); preserve 6px fallback for minimal mock DOMs
+      let nativeItemGap = 6;
+      if (autoNavRect && pluginsNavRect && pluginsNavRect.top >= autoNavRect.bottom) {
+        const measuredGap = Math.round(pluginsNavRect.top - autoNavRect.bottom);
+        if (measuredGap >= 2 && measuredGap <= 8) nativeItemGap = measuredGap;
+      }
+
+      const baselineRect =
+        nativeNavBaseline === autoNavBtn
+          ? autoNavRect
+          : nativeNavBaseline === pluginsNavBtn
+            ? pluginsNavRect
+            : null;
+      const horizRect =
+        baselineRect && baselineRect.width >= 60 && baselineRect.left >= MIN_SIDEBAR_LEFT
+          ? baselineRect
+          : aRect;
+
+      const entryH = Math.max(28, Math.min(38, Math.round(aRect.height) || SIDEBAR_ENTRY_HEIGHT));
+      applyCssVarDiff('seHeight', sidebarEntry, '--orb-se-height', `${entryH}px`);
+
+      // Wave 23 P0 #3: Tight dual-mode divider spacer (divider.top - entry.bottom = 4-6px) and
+      // adaptive post-divider compensation so real "Projects" text sits 8-12px below divider (12-18px below Hakimi Orbit)
+      const spacerInfo = resolveSidebarSpacerTarget(sidebar, anchor, sectionHeader);
+      const spacerTarget = spacerInfo.target;
+      if (spacerTarget) {
+        if (spacedSectionHeader && spacedSectionHeader !== spacerTarget) {
+          try { spacedSectionHeader.removeAttribute('data-orb-entry-spacer'); } catch (err) { stageOrbCatch('spacer.removeAttr', err); }
+        }
+        if (spacerTarget.getAttribute('data-orb-entry-spacer') !== '1') {
+          spacerTarget.setAttribute('data-orb-entry-spacer', '1');
+        }
+        spacedSectionHeader = spacerTarget;
+        const desiredGap =
+          spacerInfo.mode === 'divider'
+            ? Math.max(36, entryH + nativeItemGap + 5)
+            : spacerInfo.mode === 'container'
+              ? Math.max(40, entryH + nativeItemGap + 8)
+              : Math.max(SIDEBAR_ENTRY_GAP, entryH + nativeItemGap + 16);
+        setSidebarEntryGap(desiredGap);
+
+        if (spacerInfo.mode === 'divider') {
+          let padTop = 2;
+          let pullPx = 0;
+          let subPullPx = 0;
+          const firstSectionHeader =
+            (sidebar && typeof sidebar.querySelector === 'function'
+              ? sidebar.querySelector('[class*="group/section-header"]')
+              : null) || sectionHeader;
+          if (firstSectionHeader && typeof window.getComputedStyle === 'function') {
+            try {
+              const hcs = window.getComputedStyle(firstSectionHeader);
+              if (hcs && (hcs.marginTop || hcs.paddingTop)) {
+                const hdrMt = parseFloat(hcs.marginTop) || 0;
+                const hdrPt = parseFloat(hcs.paddingTop) || 0;
+                const hdrBt = parseFloat(hcs.borderTopWidth) || 0;
+                const rawAbove = hdrMt + hdrPt + hdrBt;
+                if (rawAbove > 9.5) {
+                  padTop = 0;
+                  pullPx = -Math.min(18, Math.round(rawAbove - 9.5));
+                  // Compensate user-origin section-header margin/padding on non-first headers (virtualizer 14px spacer is compacted in CSS)
+                  subPullPx = -Math.min(18, Math.round(rawAbove - 9.5));
+                } else {
+                  padTop = Math.max(0, Math.min(8, Math.round(9.5 - rawAbove)));
+                  pullPx = 0;
+                  subPullPx = 0;
+                }
+              }
+            } catch (err) {
+              stageOrbCatch('syncSidebarEntry.projectsSpacing', err);
+            }
+          }
+          setProjectsSpacing(padTop, pullPx, subPullPx);
+        } else {
+          setProjectsSpacing(null, null, null);
+        }
+      } else {
+        clearSidebarEntrySpacer();
+      }
+
+      // Align 1:1 horizontally with native top-nav axis & vertically (+nativeItemGap) below the bottom-most visible top-nav item
+      const eLeft = Math.max(leftBoxMetrics.left + 2, Math.round(horizRect.left));
+      const eRight = Math.min(leftBoxMetrics.left + leftBoxMetrics.width - 2, Math.round(horizRect.right));
+      const eW = Math.max(100, eRight - eLeft);
+      const eTop = Math.round(aRect.bottom + nativeItemGap);
+      const eBottom = eTop + entryH;
+      const minTop = skinActive ? leftBoxMetrics.top + BRAND_CARD_HEIGHT + 16 : leftBoxMetrics.top + 8;
+      let maxBottom = leftBoxMetrics.bottom - 6;
+
+      // Never overlap sidebar bottom settings footer (only treat nodes anchored in bottom 96px of sidebar as footer)
+      const lastChild = sidebar.lastElementChild || (sidebar.children && sidebar.children[sidebar.children.length - 1]) || null;
+      if (
+        lastChild &&
+        lastChild !== anchor &&
+        (!lastChild.contains || !lastChild.contains(anchor)) &&
+        !matchClosest(lastChild, '[data-testid="conversation-row-sidebar"]')
+      ) {
+        const fr = readRect(lastChild);
+        if (fr && fr.height > 0 && fr.height <= 80 && fr.top >= leftBoxMetrics.bottom - 96 && fr.top > minTop && fr.top < maxBottom) {
+          maxBottom = Math.min(maxBottom, Math.floor(fr.top) - 4);
+        }
+      }
+
+      // Clip/hide cleanly if anchor scrolls out of any scrollable sidebar container
+      let clippedByScroll = false;
+      if (typeof window.getComputedStyle === 'function') {
+        let cur = anchor.parentNode;
+        while (cur && cur.nodeType === 1 && cur !== sidebar && cur !== document.body) {
+          try {
+            const cs = window.getComputedStyle(cur);
+            if (cs && /(auto|scroll|hidden|clip)/.test(cs.overflowY || cs.overflow || '')) {
+              const cr = readRect(cur);
+              if (cr && cr.height > 0 && (aRect.top < cr.top - 2 || aRect.bottom > cr.bottom + 2 || eTop < cr.top - 2 || eBottom > cr.bottom + 2)) {
+                clippedByScroll = true;
+                break;
+              }
+            }
+          } catch (err) {
+            stageOrbCatch('syncSidebarEntry.scrollClip', err);
+          }
+          cur = cur.parentNode;
+        }
+      }
+
+      if (clippedByScroll || aRect.bottom <= minTop || eTop < minTop || eBottom > maxBottom) {
+        applyHiddenDiff('sidebarEntry', sidebarEntry, true);
+        lastSidebarEntryMounted = false;
+        return;
+      }
+
+      applyHiddenDiff('sidebarEntry', sidebarEntry, false);
+      applyRectDiff('sidebarEntry', sidebarEntry, {
+        left: eLeft,
+        top: eTop,
+        width: eW,
+        height: entryH,
+      });
+      lastSidebarEntryMounted = Boolean(sidebarEntry.isConnected);
+    };
+
+    const syncSettingsViewRect = (rightBoxMetrics, holeHidden = false) => {
+      if (!settingsView) return;
+      if (settingsOpen && !holeHidden && rightBoxMetrics && rightBoxMetrics.width > 120 && rightBoxMetrics.height > 120) {
+        const svLeft = skinActive ? rightBoxMetrics.left + 1 : rightBoxMetrics.left;
+        const svTop = skinActive ? rightBoxMetrics.top + 1 : rightBoxMetrics.top;
+        const svWidth = Math.max(0, skinActive ? rightBoxMetrics.width - 2 : rightBoxMetrics.width);
+        const svHeight = Math.max(0, skinActive ? rightBoxMetrics.height - 2 : rightBoxMetrics.height);
+        applyHiddenDiff('settingsView', settingsView, false);
+        applyRectDiff('settingsView', settingsView, {
+          left: svLeft,
+          top: svTop,
+          width: svWidth,
+          height: svHeight,
+        });
+      } else {
+        applyHiddenDiff('settingsView', settingsView, true);
+      }
+    };
+
+    const bindSidebarScrollListener = (sidebar) => {
+      if (sidebar === sidebarScrollContainer) return;
+      if (sidebarScrollContainer && sidebarScrollHandler) {
+        try { sidebarScrollContainer.removeEventListener('scroll', sidebarScrollHandler, true); } catch (err) { stageOrbCatch('sidebarScroll.remove', err); }
+      }
+      sidebarScrollContainer = sidebar || null;
+      if (!sidebar) {
+        sidebarScrollHandler = null;
+        return;
+      }
+      sidebarScrollHandler = () => {
+        try { scheduleLayout(false); } catch (err) { stageOrbCatch('sidebarScroll.handler', err); }
+      };
+      try {
+        sidebar.addEventListener('scroll', sidebarScrollHandler, { capture: true, passive: true });
+      } catch (err) {
+        stageOrbCatch('sidebarScroll.add', err);
+      }
+    };
+
+    const layoutAll = () => {
+      if (!mounted) return;
+      perfLayoutCallCount += 1;
+      layoutDirty = false;
+      const now = Date.now();
+      const s = getSettings();
+      const winW = window.innerWidth || 1280;
+      const winH = window.innerHeight || 800;
+      const bottomMargin = s.showStatusBar === false ? 10 : 32;
+      const statusClearBottom = winH - bottomMargin;
+
+      runCanaryProbe();
+      if (skinActive) {
+        syncContextMeterGuard();
+      } else {
+        clearContextMeterGuard();
+      }
+      const sidebar = findSidebar();
+      bindSidebarScrollListener(sidebar);
+      const probe = probeScreenState();
+      const composer = probe.composer;
+      bindComposerPermissionObserver(composer);
+
+      // Detect URL / selected sidebar row switch or messages->empty drop (prevents Hero flash on history switch)
+      const locKey = getLocationKey();
+      const selRowKey = getSelectedHistoryRowKey();
+      const locChanged = Boolean(lastLocationKey && locKey && locKey !== lastLocationKey);
+      const selRowChanged = Boolean(selRowKey && selRowKey !== lastSelectedRowKey);
+      const droppedFromMessages = Boolean(lastProbeHasMessages && !probe.hasMessages);
+      lastLocationKey = locKey;
+      lastSelectedRowKey = selRowKey;
+
+      // Auto-dismiss first-class settings page if route or selected sidebar conversation changes
+      if (settingsOpen && (locChanged || selRowChanged)) {
+        settingsOpen = false;
+        if (settingsView) {
+          settingsView.removeAttribute('data-open');
+          settingsView.setAttribute('aria-hidden', 'true');
+        }
+        syncChromeMood();
+      }
+
+      const hostPageKindNow = detectHostPageKind(probe);
+      currentHostPageKind = hostPageKindNow;
+      const isExplicitNew = now < explicitNewSessionUntil;
+      if (hostPageKindNow === 'module') {
+        if (historyLoadingActive) exitHistoryLoading();
+      } else if (probe.hasMessages) {
+        // Only clear explicitNewSession window when messages newly arrive (false -> true)
+        if (!lastProbeHasMessages) explicitNewSessionUntil = 0;
+        if (historyLoadingActive) exitHistoryLoading();
+      } else if (!isExplicitNew && (selRowChanged || (droppedFromMessages && !probe.isHole) || (locChanged && selRowKey))) {
+        enterHistoryLoading(now, HISTORY_LOADING_SWITCH_MS);
+      }
+      lastProbeHasMessages = probe.hasMessages;
+
+      const isLoadingHistory = hostPageKindNow === 'module' ? false : refreshHistoryLoadingState(now, probe);
+
+      const wasEmpty = isEmptyScreen;
+      isEmptyScreen = probe.isEmptyScreen && !isLoadingHistory;
+
+      if (isEmptyScreen && !wasEmpty) {
+        shuffleWelcome();
+        portraitEntry = null;
+        heroBootPlayed = false;
+      }
+
+      const nextFullAccess = resolveEffectiveFullAccess();
+      const accessChanged = nextFullAccess !== effectiveFullAccess;
+      effectiveFullAccess = nextFullAccess;
+      setAccessDomAttr(skinActive && effectiveFullAccess);
+
+      if (resizeObs) {
+        if (sidebar && observedSidebar !== sidebar) {
+          if (observedSidebar) {
+            try { resizeObs.unobserve(observedSidebar); } catch (err) { stageOrbCatch('resizeObs.unobserveSidebar', err); }
+          }
+          observedSidebar = sidebar;
+          try { resizeObs.observe(sidebar); } catch (err) { stageOrbCatch('resizeObs.observeSidebar', err); }
+        }
+        const splitPane = findSidebarSplitPane(sidebar);
+        if (splitPane && observedSidebarSplitPane !== splitPane) {
+          if (observedSidebarSplitPane) {
+            try { resizeObs.unobserve(observedSidebarSplitPane); } catch (err) { stageOrbCatch('resizeObs.unobserveSplitPane', err); }
+          }
+          observedSidebarSplitPane = splitPane;
+          try { resizeObs.observe(splitPane); } catch (err) { stageOrbCatch('resizeObs.observeSplitPane', err); }
+        }
+        if (composer && observedComposer !== composer) {
+          if (observedComposer) {
+            try { resizeObs.unobserve(observedComposer); } catch (err) { stageOrbCatch('resizeObs.unobserveComposer', err); }
+          }
+          observedComposer = composer;
+          try { resizeObs.observe(composer); } catch (err) { stageOrbCatch('resizeObs.observeComposer', err); }
+        }
+        const inputBoxNode =
+          (composer ? matchClosest(composer, '[data-testid="agent-input-box"]') : null) ||
+          document.querySelector('[data-testid="agent-input-box"]');
+        if (inputBoxNode && inputBoxNode !== composer && observedInputBox !== inputBoxNode) {
+          if (observedInputBox) {
+            try { resizeObs.unobserve(observedInputBox); } catch (err) { stageOrbCatch('resizeObs.unobserveInputBox', err); }
+          }
+          observedInputBox = inputBoxNode;
+          try { resizeObs.observe(inputBoxNode); } catch (err) { stageOrbCatch('resizeObs.observeInputBox', err); }
+        }
+        const toolbarNode = document.querySelector('[data-testid="input-box-bottom-toolbar"]');
+        if (toolbarNode && observedComposerToolbar !== toolbarNode) {
+          if (observedComposerToolbar) {
+            try { resizeObs.unobserve(observedComposerToolbar); } catch (err) { stageOrbCatch('resizeObs.unobserveToolbar', err); }
+          }
+          observedComposerToolbar = toolbarNode;
+          try { resizeObs.observe(toolbarNode); } catch (err) { stageOrbCatch('resizeObs.observeToolbar', err); }
+        }
+        // Wave 19.1: Observe single Composer column wrapper (skipping display:contents) so dynamic banner height changes trigger immediate relayout
+        let colWrapper = inputBoxNode ? inputBoxNode.parentNode : (composer ? composer.parentNode : null);
+        if (colWrapper && colWrapper.nodeType === 1 && typeof colWrapper.className === 'string' && /\bcontents\b/.test(colWrapper.className)) {
+          colWrapper = colWrapper.parentNode;
+        }
+        if (
+          colWrapper &&
+          colWrapper.nodeType === 1 &&
+          colWrapper !== document.body &&
+          colWrapper !== document.documentElement &&
+          colWrapper !== observedComposerColumn
+        ) {
+          if (observedComposerColumn) {
+            try { resizeObs.unobserve(observedComposerColumn); } catch (err) { stageOrbCatch('resizeObs.unobserveComposerCol', err); }
+          }
+          observedComposerColumn = colWrapper;
+          try { resizeObs.observe(colWrapper); } catch (err) { stageOrbCatch('resizeObs.observeComposerCol', err); }
+        }
+      }
+
+      const topToolbarBottom = measureTopToolbarBottom(sidebar);
+      lastTopToolbarBottom = topToolbarBottom;
+
+      const sRect = readRect(sidebar);
+      const sidebarVisible = isSidebarVisible(sidebar, sRect);
+      lastSidebarVisible = sidebarVisible;
+      const holeHidden = Boolean(probe.isHole);
+      try {
+        if (document.documentElement) {
+          if (holeHidden) {
+            if (document.documentElement.getAttribute('data-orb-browser-hole') !== '1') {
+              document.documentElement.setAttribute('data-orb-browser-hole', '1');
+            }
+          } else if (document.documentElement.hasAttribute('data-orb-browser-hole')) {
+            document.documentElement.removeAttribute('data-orb-browser-hole');
+          }
+        }
+      } catch (err) {
+        stageOrbCatch('layoutAll.syncBrowserHoleAttr', err);
+      }
+
+      // Standby mode (Standalone plugin mounted, master skin switch OFF):
+      // Keep ONLY Hakimi Orbit sidebar entry + main-pane settings view aligned with zero skin chrome.
+      if (!skinActive) {
+        const standbyLeft = sidebarVisible
+          ? {
+              left: Math.round(sRect.left),
+              top: Math.round(sRect.top),
+              width: Math.round(sRect.width),
+              height: Math.round(sRect.height),
+              bottom: Math.round(sRect.bottom),
+            }
+          : null;
+        const rightPaneEl = document.querySelector('[data-testid="sidebar-split"] > div:last-child');
+        const rpRect = rightPaneEl ? readRect(rightPaneEl) : null;
+        const standbyRight = !holeHidden
+          ? (rpRect && rpRect.width > 120 && rpRect.height > 120
+              ? {
+                  left: Math.round(rpRect.left),
+                  top: Math.round(rpRect.top),
+                  width: Math.round(rpRect.width),
+                  height: Math.round(rpRect.height),
+                  bottom: Math.round(rpRect.bottom),
+                }
+              : {
+                  left: sidebarVisible ? Math.round(sRect.right) : 0,
+                  top: 30,
+                  width: Math.max(0, winW - (sidebarVisible ? Math.round(sRect.right) : 0)),
+                  height: Math.max(0, winH - 30),
+                  bottom: winH,
+                })
+          : null;
+        lastRightBoxRect = standbyRight
+          ? { left: standbyRight.left, top: standbyRight.top, width: standbyRight.width, height: standbyRight.height }
+          : null;
+        syncSidebarEntry(sidebarVisible ? sidebar : null, standbyLeft, holeHidden);
+        syncSettingsViewRect(standbyRight, holeHidden);
+        syncMoodObserverScope();
+        lastPolledSidebarRef = sidebar || null;
+        lastPolledComposerRef = composer || null;
+        const toggleExpanded = getSidebarToggleExpandedState();
+        const hostThemeSig = document.documentElement ? (document.documentElement.getAttribute('data-agy-theme') || '') : '';
+        lastPollSignature = `standby|${winW}x${winH}|${holeHidden ? 1 : 0}|${toggleExpanded}|${hostThemeSig}|${locKey}|${selRowKey}`;
+        return;
+      }
+
+      const frameTop = topToolbarBottom + 6;
+      let leftBoxMetrics = null;
+      let rightBoxMetrics = null;
+
+      if (frameOverlay) {
+        const leftBox = frameOverlay.querySelector('.orb-frame-left');
+        const rightBox = frameOverlay.querySelector('.orb-frame-right');
+
+        if (leftBox) {
+          if (sidebarVisible) {
+            const lLeft = Math.max(6, Math.round(sRect.left + 6));
+            const lRight = Math.round(sRect.right - 4);
+            const lTop = Math.max(Math.round(sRect.top + 6), frameTop);
+            const lBottom = Math.min(Math.round(sRect.bottom - 4), statusClearBottom);
+            const lW = Math.max(80, lRight - lLeft);
+            const lH = Math.max(80, lBottom - lTop);
+            applyHiddenDiff('leftBox', leftBox, false);
+            applyRectDiff('leftBox', leftBox, { left: lLeft, top: lTop, width: lW, height: lH });
+            leftBoxMetrics = { left: lLeft, top: lTop, width: lW, height: lH, bottom: lBottom };
+          } else {
+            applyHiddenDiff('leftBox', leftBox, true);
+          }
+        }
+
+        if (rightBox) {
+          if (!holeHidden) {
+            const rLeft = (sidebarVisible ? Math.round(sRect.right) : 0) + 8;
+            const rTop = frameTop;
+            const rW = Math.max(0, winW - rLeft - 8);
+            const rH = Math.max(0, winH - rTop - bottomMargin);
+            if (rW > 0 && rH > 0) {
+              applyHiddenDiff('rightBox', rightBox, false);
+              applyRectDiff('rightBox', rightBox, { left: rLeft, top: rTop, width: rW, height: rH });
+              rightBoxMetrics = { left: rLeft, top: rTop, width: rW, height: rH, bottom: rTop + rH };
+            } else {
+              applyHiddenDiff('rightBox', rightBox, true);
+            }
+          } else {
+            applyHiddenDiff('rightBox', rightBox, true);
+          }
+        }
+      }
+
+      lastRightBoxRect = rightBoxMetrics
+        ? { left: rightBoxMetrics.left, top: rightBoxMetrics.top, width: rightBoxMetrics.width, height: rightBoxMetrics.height }
+        : null;
+
+      // BUG-001 Unified Hole Guard + Wave 14 P0 #1 Collapse Guard: hide Brand Card & Sidebar Entry whenever sidebar is collapsed or browser hole is active
+      const showBrand = Boolean(!holeHidden && sidebarVisible && leftBoxMetrics && sRect && sRect.width >= MIN_SIDEBAR_WIDTH);
+      lastBrandCardVisible = showBrand;
+      if (brandCard) {
+        if (showBrand && leftBoxMetrics) {
+          const bLeft = leftBoxMetrics.left + 8;
+          const bTop = leftBoxMetrics.top + 12;
+          const bW = Math.max(120, leftBoxMetrics.width - 16);
+          applyHiddenDiff('brandCard', brandCard, false);
+          applyRectDiff('brandCard', brandCard, { left: bLeft, top: bTop, width: bW });
+          setBrandGap(BRAND_CARD_HEIGHT + 24);
+        } else {
+          applyHiddenDiff('brandCard', brandCard, true);
+          setBrandGap(0);
+        }
+      }
+
+      // Dedicated native-aligned Sidebar Settings Entry ("Hakimi Orbit") anchored below Powertools (also guarded by !holeHidden)
+      syncSidebarEntry(sidebarVisible ? sidebar : null, leftBoxMetrics, holeHidden);
+
+      // Anchor first-class main-pane Settings View cleanly inside .orb-frame-right (peer to Powertools page)
+      syncSettingsViewRect(rightBoxMetrics, holeHidden);
+
+      // Wave 16 P0 #1 Fix: Keep [data-testid="conversation-view"] scroll viewport >= 6px below `/ orbital.core` label bottom
+      if (rightBoxMetrics && !holeHidden) {
+        const convViewEl = document.querySelector('[data-testid="conversation-view"]');
+        const convRect = convViewEl ? readRect(convViewEl) : null;
+        // .orb-frame-right .orb-frame-label extends ~8-9px below rightBoxMetrics.top; +18px guarantees >= 9px clear gap
+        const targetTop = rightBoxMetrics.top + 18;
+        const inset = convRect && convRect.height > 0
+          ? Math.max(20, Math.min(56, Math.ceil(targetTop - convRect.top)))
+          : 28;
+        setConvTopInset(inset);
+      } else {
+        setConvTopInset(0);
+      }
+
+      // Compute shared right-pane upper stage box (used by Hero Stage OR quiet History Loading Hint)
+      // Wave 14 P0 #2: Always clear composer AND its top context toolbar (`本机 / Gemini / Local Checkout`) by >= 12px
+      let stageBox = null;
+      if (rightBoxMetrics && !holeHidden) {
+        const composerTopEdge = measureComposerTopEdge(composer, rightBoxMetrics, rightBoxMetrics.top + 20);
+        const heroLeft = rightBoxMetrics.left + 2;
+        const heroTop = rightBoxMetrics.top + 20;
+        const heroWidth = Math.max(0, rightBoxMetrics.width - 4);
+        const maxBoxH = Math.max(0, rightBoxMetrics.bottom - heroTop - 2);
+        let heroHeight;
+        if (composerTopEdge !== null && composerTopEdge > heroTop + HERO_COMPOSER_CLEARANCE) {
+          const availAboveComposer = Math.floor(composerTopEdge) - heroTop - HERO_COMPOSER_CLEARANCE;
+          heroHeight = Math.min(maxBoxH, Math.max(0, availAboveComposer));
+        } else {
+          heroHeight = Math.min(maxBoxH, Math.max(260, rightBoxMetrics.bottom - heroTop - 160));
+        }
+        stageBox = { left: heroLeft, top: heroTop, width: heroWidth, height: heroHeight };
+      }
+
+      // History Loading Anti-Flash Guard: show quiet minimal terminal hint & strictly suppress Hero
+      if (loadingHint) {
+        if (mounted && isLoadingHistory && !probe.hasMessages && !holeHidden && stageBox) {
+          applyHiddenDiff('loadingHint', loadingHint, false);
+          applyRectDiff('loadingHint', loadingHint, stageBox);
+        } else {
+          applyHiddenDiff('loadingHint', loadingHint, true);
+        }
+      }
+
+      const syncHeroDensityAttrs = (nextDensity) => {
+        if (!heroStage) return;
+        const wantCompact = nextDensity === 'compact' || nextDensity === 'tight';
+        const wantTight = nextDensity === 'tight';
+        if (wantCompact) {
+          if (heroStage.getAttribute('data-stage-compact') !== '1') {
+            heroStage.setAttribute('data-stage-compact', '1');
+            layoutWriteCount += 1;
+          }
+        } else if (heroStage.hasAttribute('data-stage-compact')) {
+          heroStage.removeAttribute('data-stage-compact');
+          layoutWriteCount += 1;
+        }
+        if (wantTight) {
+          if (heroStage.getAttribute('data-stage-tight') !== '1') {
+            heroStage.setAttribute('data-stage-tight', '1');
+            layoutWriteCount += 1;
+          }
+        } else if (heroStage.hasAttribute('data-stage-tight')) {
+          heroStage.removeAttribute('data-stage-tight');
+          layoutWriteCount += 1;
+        }
+      };
+
+      // Empty-Screen Hero Stage (strictly suppressed during historyLoading OR when showHero === false OR holeHidden OR insufficient fit height)
+      const prevHeroVisible = lastHeroVisible;
+      const canFitHero = Boolean(stageBox && stageBox.height >= HERO_MIN_FIT_HEIGHT);
+      const showHero = Boolean(
+        mounted &&
+          s.showHero !== false &&
+          isEmptyScreen &&
+          !isLoadingHistory &&
+          !holeHidden &&
+          canFitHero,
+      );
+      lastHeroVisible = showHero;
+      setHtmlEmptyAttr(showHero);
+
+      if (heroStage) {
+        if (showHero && stageBox) {
+          const nextDensity = coreResolveStageDensity(stageBox.height, stageDensity);
+          stageDensity = nextDensity;
+          syncHeroDensityAttrs(nextDensity);
+
+          // DEF-002 + Wave 19.1: Scale 16:9 (1080x608) portrait using density-aware chrome reserve so it never clips under banner compression
+          const chromeReserve = nextDensity === 'tight' ? 96 : nextDensity === 'compact' ? 128 : 176;
+          const maxWByWidth = Math.min(440, Math.round(stageBox.width - 40));
+          const maxWByHeight = Math.round((Math.max(100, stageBox.height - chromeReserve) * 16) / 9);
+          const minStageW = nextDensity === 'tight' ? 160 : 220;
+          const stageW = Math.max(minStageW, Math.min(maxWByWidth, Math.max(minStageW, maxWByHeight)));
+
+          if (!prevHeroVisible && !heroBootPlayed) {
+            heroBootPlayed = true;
+            heroStage.setAttribute('data-hero-boot', '1');
+            heroBootTimer = clearTimer(heroBootTimer, false);
+            heroBootTimer = window.setTimeout(() => {
+              heroBootTimer = null;
+              if (heroStage && heroStage.getAttribute('data-hero-boot') === '1') {
+                heroStage.setAttribute('data-hero-boot', 'done');
+              }
+            }, 520);
+          }
+
+          applyHiddenDiff('heroStage', heroStage, false);
+          applyRectDiff('heroStage', heroStage, stageBox);
+          applyCssVarDiff('heroStageW', heroStage, '--orb-hero-stage-w', `${stageW}px`);
+
+          updateWelcomeAndTerminal(now);
+        } else {
+          stageDensity = 'normal';
+          syncHeroDensityAttrs('normal');
+          applyHiddenDiff('heroStage', heroStage, true);
+          stopWelcomeFrame();
+          clearWelcomeGlitch();
+          welcomePlaying = false;
+          terminalSince = undefined;
+          terminalFrame = undefined;
+          terminalClosingSince = undefined;
+          terminalPrevious = undefined;
+          terminalTransition = undefined;
+          terminalPowerState = 'off';
+          if (heroStage.getAttribute('data-hero-mode') !== 'persona') {
+            heroStage.setAttribute('data-hero-mode', 'persona');
+          }
+          const rt = heroStage.querySelector('.orb-root-terminal');
+          if (rt && rt.getAttribute('data-power') !== 'off') {
+            rt.setAttribute('data-power', 'off');
+          }
+          // Wave 20 + Wave 21 P0 #1: Whenever Hero is hidden (any loaded/non-empty conversation), ALWAYS lock top-left avatar synchronously to default
+          if (brandCard && (brandCard.getAttribute('data-mood') !== 'default' || brandLoadedUri === null)) {
+            syncBrandAvatar('default');
+          }
+        }
+      } else if (!showHero && brandCard && (brandCard.getAttribute('data-mood') !== 'default' || brandLoadedUri === null)) {
+        syncBrandAvatar('default');
+      }
+
+      // Wave 20 + Wave 21 P0 #6: Suspend 125ms Hero heartbeat & narrow MutationObserver scope when in loaded conversation
+      syncHeartbeatLifecycle();
+      syncMoodObserverScope();
+
+      lastPolledSidebarRef = sidebar || null;
+      lastPolledComposerRef = composer || null;
+      scheduleTrackLastSession();
+      const toggleExpanded = getSidebarToggleExpandedState();
+      const hasInputStatsSig = document.getElementById('agy-input-stats-bar') ? 1 : 0;
+      lastPollSignature = `${winW}x${winH}|${probe.hasComposer ? 1 : 0}|${probe.hasMessages ? 1 : 0}|${holeHidden ? 1 : 0}|${effectiveFullAccess ? 1 : 0}|${s.showStatusBar === false ? 0 : 1}|${s.showHero === false ? 0 : 1}|${toggleExpanded}|${hasInputStatsSig}|${locKey}|${selRowKey}`;
+
+      if (accessChanged) {
+        syncChromeMood();
+      }
+    };
+
+    const applyEffectiveMood = (nextMood) => {
+      if (currentMood === nextMood) return;
+      currentMood = nextMood;
+      syncVisuals();
+    };
+
+    const evaluateEmptyScreen = () => {
+      if (!mounted) return;
+      const now = Date.now();
+      if (now - lastEmptyEvalAt < EMPTY_THROTTLE_MS) {
+        if (!emptyThrottleTimer) {
+          emptyThrottleTimer = window.setTimeout(() => {
+            emptyThrottleTimer = null;
+            evaluateEmptyScreen();
+          }, EMPTY_THROTTLE_MS);
+        }
+        return;
+      }
+      lastEmptyEvalAt = now;
+      const probe = probeScreenState();
+      const nextFull = resolveEffectiveFullAccess();
+      if (probe.isEmptyScreen !== isEmptyScreen || nextFull !== effectiveFullAccess) {
+        layoutAll();
+        syncChromeMood();
+      }
+    };
+
+    const evaluatePassiveMood = () => {
+      if (!mounted || moodMode !== 'auto') return;
+      if (welcomePlaying && lastHeroVisible && !effectiveFullAccess) return;
+
+      const now = Date.now();
+      if (now - lastEvalAt < MOOD_THROTTLE_MS) {
+        if (!throttleTimer) {
+          throttleTimer = window.setTimeout(() => {
+            throttleTimer = null;
+            evaluatePassiveMood();
+          }, MOOD_THROTTLE_MS);
+        }
+        return;
+      }
+      lastEvalAt = now;
+
+      const hostPageKind = detectHostPageKind();
+      currentHostPageKind = hostPageKind;
+      if (hostPageKind === 'module' || settingsOpen) {
+        wasBusy = false;
+        consecutiveErrorCount = 0;
+        clearErrorPersona();
+        if (currentMood !== 'default') {
+          applyEffectiveMood('default');
+        } else {
+          updateStatusBarTelemetry(now);
+        }
+        return;
+      }
+
+      const prevWasBusy = wasBusy;
+      const busyNode = findExternalBusyNode();
+      const isBusy = Boolean(busyNode);
+
+      let hasError = false;
+      if (!isBusy) {
+        const errNode = findExternalErrorNode();
+        if (errNode) {
+          hasError = true;
+        }
+      }
+
+      if (isBusy) {
+        consecutiveErrorCount = 0;
+        clearErrorPersona();
+        wasBusy = true;
+        cheerfulTimer = clearTimer(cheerfulTimer, false);
+        applyEffectiveMood('serious');
+        if (!prevWasBusy) updateStatusBarTelemetry(now);
+        return;
+      }
+
+      if (wasBusy) {
+        wasBusy = false;
+        consecutiveErrorCount = 0;
+        clearErrorPersona();
+        cheerfulTimer = clearTimer(cheerfulTimer, false);
+        applyEffectiveMood('cheerful');
+        updateStatusBarTelemetry(now);
+        cheerfulTimer = window.setTimeout(() => {
+          cheerfulTimer = null;
+          if (mounted && moodMode === 'auto' && currentMood === 'cheerful' && !welcomePlaying) {
+            applyEffectiveMood('default');
+          }
+        }, CHEERFUL_HOLD_MS);
+        return;
+      }
+
+      if (hasError) {
+        consecutiveErrorCount += 1;
+        cheerfulTimer = clearTimer(cheerfulTimer, false);
+        if (currentMood !== 'error') {
+          currentMood = 'error';
+          enterErrorPersona(now);
+          syncVisuals();
+        } else {
+          paintErrorPersona(now);
+        }
+        updateStatusBarTelemetry(now);
+        return;
+      }
+
+      consecutiveErrorCount = 0;
+      const wasErr = currentMood === 'error';
+      if (wasErr) {
+        clearErrorPersona();
+        applyEffectiveMood('default');
+        updateStatusBarTelemetry(now);
+      } else if (!cheerfulTimer && currentMood !== 'default') {
+        applyEffectiveMood('default');
+      }
+    };
+
+    const tick = () => {
+      if (!mounted || !skinActive || document.hidden) return;
+      perfHeartbeatTickCount += 1;
+      const now = Date.now();
+      if (layoutDirty) {
+        layoutAll();
+      }
+      if (historyLoadingActive) {
+        const stillLoading = refreshHistoryLoadingState(now);
+        if (!stillLoading) {
+          markLayoutDirty(false);
+          layoutAll();
+          syncChromeMood();
+        }
+        return;
+      }
+      if (!lastHeroVisible) return;
+      updateWelcomeAndTerminal(now);
+    };
+
+    const MOOD_OBS_ATTRS = [
+      'aria-label',
+      'aria-expanded',
+      'data-testid',
+      'disabled',
+      'data-state',
+      'data-quotable',
+      'data-agy-has-hole',
+      'data-browser-hole',
+      'data-permission-mode',
+      'data-access-mode',
+      'data-sidebar-collapsed',
+    ];
+
+    const syncMoodObserverScope = () => {
+      if (!moodObs || !document.body) return;
+      const loadedConversation = Boolean(
+        skinActive && !isEmptyScreen && lastProbeHasMessages && !historyLoadingActive,
+      );
+      const sidebarToggle = document.querySelector('[data-testid="sidebar-toggle"]');
+      const sidebarNode = findSidebar();
+      const mainNode = document.querySelector('main');
+      const composerWatchNode = observedInputBox || observedComposer || findComposer();
+
+      if (!skinActive) {
+        // Wave 21 P0 #6: In STANDBY, disconnect document.body observer completely; only watch sidebar-toggle/sidebar/main attrs
+        const standbyKey = `standby|${sidebarToggle ? 1 : 0}|${sidebarNode ? 1 : 0}|${mainNode ? 1 : 0}`;
+        if (moodObsScope === 'standby' && moodObsTargetsKey === standbyKey) return;
+        try { moodObs.disconnect(); } catch {}
+        if (sidebarToggle) {
+          moodObs.observe(sidebarToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
+        }
+        if (sidebarNode) {
+          moodObs.observe(sidebarNode, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
+        }
+        if (mainNode) {
+          moodObs.observe(mainNode, { attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
+        }
+        moodObsScope = 'standby';
+        moodObsTargetsKey = standbyKey;
+        return;
+      }
+
+      if (loadedConversation && composerWatchNode) {
+        // Wave 21 P0 #6: In a loaded conversation, observe ONLY Composer controls + sidebar/main structural attrs
+        // so streaming markdown tokens, hover-actions, and plugin text churn trigger 0 MutationObserver callbacks!
+        const loadedKey = `loaded|${composerWatchNode === observedInputBox ? 'ib' : 'c'}|${sidebarToggle ? 1 : 0}|${sidebarNode ? 1 : 0}|${mainNode ? 1 : 0}`;
+        if (moodObsScope === 'loaded' && moodObsTargetsKey === loadedKey) return;
+        try { moodObs.disconnect(); } catch {}
+        moodObs.observe(composerWatchNode, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['disabled', 'data-testid', 'aria-label', 'data-state', 'data-permission-mode', 'data-access-mode'],
+        });
+        if (sidebarToggle) {
+          moodObs.observe(sidebarToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
+        }
+        if (sidebarNode) {
+          moodObs.observe(sidebarNode, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
+        }
+        if (mainNode) {
+          moodObs.observe(mainNode, { attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
+        }
+        moodObsScope = 'loaded';
+        moodObsTargetsKey = loadedKey;
+        return;
+      }
+
+      if (moodObsScope === 'body') return;
+      try { moodObs.disconnect(); } catch {}
+      moodObs.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: MOOD_OBS_ATTRS,
+      });
+      moodObsScope = 'body';
+      moodObsTargetsKey = 'body';
+    };
+
+    const bindDomObservers = () => {
+      if (typeof MutationObserver !== 'function') return;
+      if (!moodObs && document.body) {
+        moodObs = new MutationObserver((records) => {
+          try {
+            perfObserverCallbackCount += 1;
+            const list = Array.isArray(records) ? records : [];
+            let hasExternal = list.length === 0;
+            let needsLayout = list.length === 0;
+            let needsSidebarAnchor = false;
+            let needsImmediateLayout = false;
+            let needsEmptyCheck = list.length === 0;
+            let needsMoodCheck = list.length === 0;
+
+            const loadedConversation = !isEmptyScreen && lastProbeHasMessages && !historyLoadingActive;
+
+            // Wave 20 + Wave 21 P0 #6: In STANDBY mode, ignore all mutations except sidebar collapse / browser-hole attrs
+            if (!skinActive) {
+              for (let i = 0; i < list.length; i += 1) {
+                const rec = list[i];
+                const attr = rec && rec.type === 'attributes' ? rec.attributeName : '';
+                if (
+                  attr === 'aria-expanded' ||
+                  attr === 'data-sidebar-collapsed' ||
+                  attr === 'data-browser-hole' ||
+                  attr === 'data-agy-has-hole'
+                ) {
+                  markLayoutDirty(attr === 'aria-expanded' || attr === 'data-sidebar-collapsed');
+                  scheduleLayout(false);
+                  break;
+                }
+              }
+              return;
+            }
+
+            for (let i = 0; i < list.length; i += 1) {
+              const rec = list[i];
+              const tgt = rec && rec.target;
+              if (isOrbitalOwnedNode(tgt) || isPluginOverlayNode(tgt)) continue;
+              if (
+                rec &&
+                rec.type === 'attributes' &&
+                (tgt === document.body || tgt === document.documentElement) &&
+                typeof rec.attributeName === 'string' &&
+                (rec.attributeName.startsWith('data-orb-') || rec.attributeName.startsWith('data-agy-'))
+              ) {
+                continue;
+              }
+              // Wave 21 P0 #6: Ignore Lexical editor typing churn inside contenteditable so high-speed typing triggers 0 work
+              if (
+                loadedConversation &&
+                tgt &&
+                tgt.nodeType === 1 &&
+                matchClosest(tgt, '[data-lexical-editor], [contenteditable="true"], [aria-label="Message input"]')
+              ) {
+                continue;
+              }
+              hasExternal = true;
+              const attr = rec && rec.type === 'attributes' ? rec.attributeName : '';
+              if (
+                attr === 'aria-expanded' ||
+                attr === 'data-sidebar-collapsed' ||
+                attr === 'data-browser-hole' ||
+                attr === 'data-agy-has-hole'
+              ) {
+                needsLayout = true;
+                needsImmediateLayout = true;
+                needsSidebarAnchor = attr === 'aria-expanded' || attr === 'data-sidebar-collapsed';
+                needsEmptyCheck = true;
+                continue;
+              }
+
+              // Wave 20 + Wave 21 P0 #6: In a loaded conversation, ONLY structural Composer-column / sidebar changes may dirty layout!
+              if (loadedConversation) {
+                if (tgt && tgt.nodeType === 1) {
+                  const isComposerCol = Boolean(
+                    tgt === observedComposerColumn ||
+                      tgt === observedInputBox ||
+                      matchClosest(tgt, '[data-testid="agent-input-box"]'),
+                  );
+                  if (isComposerCol) {
+                    if (rec.type === 'childList' && (tgt === observedComposerColumn || tgt === observedInputBox)) {
+                      needsLayout = true;
+                      needsImmediateLayout = true;
+                    }
+                    needsMoodCheck = true;
+                    continue;
+                  }
+                  if (isInsideSidebarNav(tgt)) {
+                    if (rec.type === 'childList' && tgt === lastPolledSidebarRef) {
+                      needsLayout = true;
+                      needsSidebarAnchor = true;
+                    }
+                    continue;
+                  }
+                  if (rec.type === 'childList' || attr === 'data-state' || attr === 'disabled') {
+                    needsMoodCheck = true;
+                  }
+                }
+                continue;
+              }
+
+              // Non-loaded (empty screen / history loading) or structural root change
+              needsLayout = true;
+              needsEmptyCheck = true;
+              needsMoodCheck = true;
+              if (isEmptyScreen) {
+                needsImmediateLayout = true;
+              }
+              if (tgt && isInsideSidebarNav(tgt)) {
+                needsSidebarAnchor = true;
+              }
+            }
+
+            if (!hasExternal) return;
+            if (needsLayout) {
+              markLayoutDirty(needsSidebarAnchor);
+              if (needsImmediateLayout) {
+                scheduleLayout(needsSidebarAnchor);
+              }
+            }
+            if (needsEmptyCheck) {
+              evaluateEmptyScreen();
+            }
+            if (needsMoodCheck) {
+              evaluatePassiveMood();
+            }
+          } catch (err) {
+            stageOrbCatch('moodObs.callback', err);
+          }
+        });
+        syncMoodObserverScope();
+      }
+      if (!holeObs && document.documentElement) {
+        holeObs = new MutationObserver(() => {
+          try {
+            markLayoutDirty(false);
+            evaluateEmptyScreen();
+            layoutAll();
+          } catch (err) {
+            stageOrbCatch('holeObs.callback', err);
+          }
+        });
+        holeObs.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['data-agy-browser-hole'],
+        });
+      }
+    };
+
+    // ==================== PUBLIC / DEVTOOLS HELPERS ====================
+    const triggerGlitch = (mode = 'slice') => {
+      if (!mounted || isReducedMotion() || !heroStage) return false;
+      const key = Object.prototype.hasOwnProperty.call(glitches, mode) ? mode : 'slice';
+      const now = Date.now();
+      if (key === 'slice' || key === 'chroma' || key === 'sync') {
+        hydrateGlitchPortraitCopies(key);
+      }
+      heroStage.setAttribute(`data-glitch-${key}`, 'on');
+      glitches[key].until = now + 600;
+      glitches[key].next = now + 20000;
+      if (key === 'data') {
+        glitchSeed = Math.floor(Math.random() * 100);
+        paintGlitchText();
+      }
+      return true;
+    };
+
+    const setMood = (mood) => {
+      const norm = typeof mood === 'string' ? mood.trim().toLowerCase() : 'auto';
+      if (!VALID_MOODS.has(norm)) return getMood();
+      cheerfulTimer = clearTimer(cheerfulTimer, false);
+      if (norm === 'auto') {
+        clearErrorPersona();
+        moodMode = 'auto';
+        currentMood = 'default';
+        wasBusy = false;
+        portraitEntry = null;
+        syncVisuals();
+        evaluatePassiveMood();
+      } else {
+        moodMode = norm;
+        currentMood = norm;
+        portraitEntry = null;
+        if (norm === 'error') {
+          enterErrorPersona(Date.now());
+        } else {
+          clearErrorPersona();
+        }
+        syncVisuals();
+      }
+      return getMood();
+    };
+
+    const getMood = () => ({ mode: moodMode, active: currentMood });
+
+    const setAccessMode = (mode) => {
+      accessMode = normalizeAccessMode(mode);
+      const bridge = getInternalBridge();
+      if (bridge && typeof bridge.updateSettings === 'function') {
+        bridge.updateSettings({ accessMode });
+      } else {
+        safeSet(ACCESS_MODE_STORE, accessMode);
+        layoutAll();
+        syncChromeMood();
+      }
+      return accessMode;
+    };
+
+    const getAccessMode = () => accessMode;
+
+    const toggleAccessMode = () => {
+      setAccessMode(effectiveFullAccess ? 'standard' : 'full');
+    };
+
+    const openSettings = () => {
+      if (!mounted) return false;
+      ensureSettingsView();
+      settingsOpen = true;
+      if (settingsView) {
+        settingsView.setAttribute('data-open', '1');
+        settingsView.setAttribute('aria-hidden', 'false');
+        const holeNow = Boolean(document.documentElement && document.documentElement.getAttribute('data-agy-browser-hole') === '1');
+        if (lastRightBoxRect) {
+          syncSettingsViewRect(lastRightBoxRect, holeNow);
+        } else {
+          layoutAll();
+        }
+        const scrollEl = settingsView.querySelector('.orb-sv-scroll');
+        if (scrollEl) {
+          scrollEl.scrollTop = 0;
+          if (settingsScrollRaf && typeof window.cancelAnimationFrame === 'function') {
+            try { window.cancelAnimationFrame(settingsScrollRaf); } catch (err) { stageOrbCatch('openSettings.cancelScrollRaf', err); }
+            settingsScrollRaf = 0;
+          }
+          if (typeof window.requestAnimationFrame === 'function') {
+            settingsScrollRaf = window.requestAnimationFrame(() => {
+              settingsScrollRaf = 0;
+              if (settingsOpen && scrollEl) scrollEl.scrollTop = 0;
+            });
+          }
+        }
+      }
+      syncChromeMood();
+      return true;
+    };
+
+    const closeSettings = () => {
+      settingsOpen = false;
+      if (settingsScrollRaf && typeof window.cancelAnimationFrame === 'function') {
+        try { window.cancelAnimationFrame(settingsScrollRaf); } catch (err) { stageOrbCatch('closeSettings.cancelScrollRaf', err); }
+      }
+      settingsScrollRaf = 0;
+      if (settingsView) {
+        settingsView.removeAttribute('data-open');
+        settingsView.setAttribute('aria-hidden', 'true');
+        applyHiddenDiff('settingsView', settingsView, true);
+      }
+      if (skinActive && !lastHeroVisible && brandCard && brandCard.getAttribute('data-mood') !== 'default') {
+        syncBrandAvatar('default');
+      }
+      syncChromeMood();
+      return true;
+    };
+
+    const toggleSettings = () => (settingsOpen ? closeSettings() : openSettings());
+
+    const onSettingsChange = (nextSettings, changedKeys = []) => {
+      if (!nextSettings) return;
+      accessMode = normalizeAccessMode(nextSettings.accessMode);
+      const changedSet = new Set(Array.isArray(changedKeys) ? changedKeys : []);
+      if (changedSet.has('guestNetwork')) {
+        if (nextSettings.guestNetwork === false) {
+          safeRemove(GUEST_STATE_STORE);
+          resetGuestStoryProgress();
+        }
+        shuffleWelcome();
+        portraitEntry = null;
+      }
+      if (changedSet.has('motion') && nextSettings.motion === false) {
+        stopWelcomeFrame();
+        stopTransitionRaf();
+        clearWelcomeGlitch();
+        welcomePlaying = false;
+      }
+      if (mounted) {
+        markLayoutDirty(false);
+        layoutAll();
+        syncVisuals();
+      }
+    };
+
+    const getIsEmptyScreen = () => isEmptyScreen;
+
+    const getDiagnostics = () => {
+      const probe = probeScreenState();
+      const bridge = getInternalBridge();
+      const catchCounts =
+        bridge && typeof bridge.getCatchCounts === 'function'
+          ? bridge.getCatchCounts()
+          : { layout: 0, mount: 0, observer: 0, storage: 0, inject: 0, other: 0 };
+      const lastError =
+        bridge && typeof bridge.getLastError === 'function' ? bridge.getLastError() : null;
+      return {
+        version: ORB_STAGE_VERSION,
+        mode: skinActive ? 'ONLINE' : 'STANDBY',
+        topToolbarBottom: lastTopToolbarBottom,
+        rightBoxRect: lastRightBoxRect ? { ...lastRightBoxRect } : null,
+        composerFound: probe.hasComposer,
+        hasMessages: probe.hasMessages,
+        heroVisible: Boolean(mounted && lastHeroVisible && heroStage && heroStage.getAttribute('data-hidden') !== '1'),
+        sidebarVisible: Boolean(mounted && lastSidebarVisible),
+        brandCardVisible: Boolean(mounted && lastBrandCardVisible && brandCard && brandCard.getAttribute('data-hidden') !== '1'),
+        sidebarEntryVisible: Boolean(
+          mounted &&
+            lastSidebarEntryMounted &&
+            sidebarEntry &&
+            sidebarEntry.isConnected &&
+            sidebarEntry.getAttribute('data-hidden') !== '1',
+        ),
+        sidebarSettingsEntryMounted: Boolean(
+          mounted &&
+            lastSidebarEntryMounted &&
+            sidebarEntry &&
+            sidebarEntry.isConnected &&
+            sidebarEntry.getAttribute('data-hidden') !== '1',
+        ),
+        contextMeterGuardActive: Boolean(mounted && contextMeterGuardActive),
+        historyLoading: Boolean(historyLoadingActive),
+        settingsOpen: Boolean(settingsOpen),
+        diagPanelOpen: Boolean(diagPanelOpen),
+        accessMode,
+        fullAccessActive: effectiveFullAccess,
+        nativePermissionDetected: { ...lastNativePermission },
+        layoutWriteCount,
+        avatarsCount: Object.keys(AVATARS).length,
+        guestsCount: Object.keys(GUESTS).length,
+        guestsLoaded: getAvailableGuests(),
+        welcomePhase,
+        terminalPowerState,
+        statusBarState,
+        stageDensity,
+        composerBannerCount: lastComposerBannerNodes.length,
+        listeners: {
+          diagKeydown: Boolean(diagKeydownHandler),
+          submitCapture: Boolean(submitKeydownHandler && submitClickHandler),
+          clickCapture: Boolean(clickCaptureHandler),
+          keydown: Boolean(keydownHandler),
+        },
+        errorFollowupActive,
+        storyState: getStoryStateSnapshot(),
+        catchCounts,
+        lastError,
+        canary: {
+          checked: canaryState.checked,
+          missing: canaryState.missing.slice(),
+          present: canaryState.present.slice(),
+        },
+        perf: {
+          heartbeatMs: HEARTBEAT_MS,
+          rectReadCount: perfRectReadCount,
+          layoutCallCount: perfLayoutCallCount,
+          pollSkipCount: perfPollSkipCount,
+          asciiSkipCount: perfAsciiSkipCount,
+          heartbeatTickCount: perfHeartbeatTickCount,
+          observerCallbackCount: perfObserverCallbackCount,
+        },
+      };
+    };
+
+    const renderDiagPanel = () => {
+      if (!diagPanel) return;
+      const d = getDiagnostics();
+      const cc = d.catchCounts || {};
+      const catchText = `layout:${cc.layout || 0} mount:${cc.mount || 0} obs:${cc.observer || 0} store:${cc.storage || 0} inj:${cc.inject || 0} other:${cc.other || 0}`;
+      const lastErrText = d.lastError ? `[${d.lastError.category}] ${d.lastError.scope}: ${d.lastError.message}` : 'none';
+      const missingText = d.canary && d.canary.missing && d.canary.missing.length ? d.canary.missing.join(', ') : 'none';
+      const perfText = `hb=${d.perf.heartbeatMs}ms rects=${d.perf.rectReadCount} skip=${d.perf.pollSkipCount} asciiSkip=${d.perf.asciiSkipCount}`;
+      const storyText = `act=${d.storyState.act}/5 sessions=${d.storyState.sessionCount} seen=${d.storyState.seen.length} guests(cc:${d.storyState.guestProgress.claudeCode},cx:${d.storyState.guestProgress.codex})`;
+      const guestsText = d.guestsLoaded && d.guestsLoaded.length ? d.guestsLoaded.join(', ') : 'none (0)';
+      const rows = [
+        ['version', d.version],
+        ['mode', d.mode],
+        ['statusBar', d.statusBarState],
+        ['catchCounts', catchText],
+        ['lastError', lastErrText],
+        ['canary.missing', missingText],
+        ['perf', perfText],
+        ['storyState', storyText],
+        ['guestsLoaded', guestsText],
+      ];
+      const grid = diagPanel.querySelector('.orb-diag-grid');
+      if (grid) {
+        grid.innerHTML = rows
+          .map(([k, v]) => `<span class="orb-diag-k">${escapeHtml(k)}</span><span class="orb-diag-v" data-diag-field="${escapeHtml(k)}">${escapeHtml(v)}</span>`)
+          .join('');
+      }
+    };
+
+    const closeDiagnostics = () => {
+      diagPanelOpen = false;
+      removeNodeById(diagPanel, DIAG_PANEL_ID);
+      diagPanel = null;
+      return true;
+    };
+
+    const openDiagnostics = () => {
+      if (!mounted || !skinActive || !document.body) return false;
+      let panel = document.getElementById(DIAG_PANEL_ID);
+      if (!panel) {
+        panel = document.createElement('aside');
+        panel.id = DIAG_PANEL_ID;
+        panel.className = 'notranslate';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', String(STATUSBAR_COPY.diagTitle || 'Hakimi Orbit Diagnostics'));
+        panel.innerHTML =
+          '<div class="orb-diag-head">' +
+            `<span class="orb-diag-title">${escapeHtml(STATUSBAR_COPY.diagTitle || 'Hakimi Orbit Diagnostics')}</span>` +
+            `<button type="button" class="orb-diag-close" data-diag-close="1">${escapeHtml(STATUSBAR_COPY.diagClose || 'Close')}</button>` +
+          '</div>' +
+          '<div class="orb-diag-grid"></div>';
+        const closeBtn = panel.querySelector('[data-diag-close="1"]');
+        if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeDiagnostics(); });
+        document.body.appendChild(panel);
+      }
+      diagPanel = panel;
+      diagPanelOpen = true;
+      diagPanel.setAttribute('data-open', '1');
+      renderDiagPanel();
+      return true;
+    };
+
+    const toggleDiagnostics = () => (diagPanelOpen ? closeDiagnostics() : openDiagnostics());
+
+    const attachDiagKeydown = () => {
+      if (diagKeydownHandler || !mounted || !skinActive) return;
+      diagKeydownHandler = (event) => {
+        try {
+          if (!event || !mounted || !skinActive) return;
+          if (event.key === 'F8') {
+            if (typeof event.preventDefault === 'function') event.preventDefault();
+            toggleDiagnostics();
+          } else if (diagPanelOpen && (event.key === 'Escape' || event.key === 'Esc')) {
+            closeDiagnostics();
+          }
+        } catch (err) {
+          stageOrbCatch('diag.keydown', err);
+        }
+      };
+      document.addEventListener('keydown', diagKeydownHandler, true);
+    };
+
+    const detachDiagKeydown = () => {
+      if (!diagKeydownHandler) return;
+      try {
+        document.removeEventListener('keydown', diagKeydownHandler, true);
+      } catch (err) {
+        stageOrbCatch('diag.detachKeydown', err);
+      }
+      diagKeydownHandler = null;
+    };
+
+    const handleNewSessionTransition = (now = Date.now()) => {
+      markColdResumeDone();
+      exitHistoryLoading();
+      clearErrorPersona();
+      statusCtx = coreResetStatusContextForNewSession(getLocationKey());
+      statusBarState = 'idle';
+      explicitNewSessionUntil = now + 1200;
+      lastEmptyEvalAt = 0;
+      heroBootPlayed = false;
+      recordEmptySessionStoryProgress(now);
+      shuffleWelcome();
+      portraitEntry = null;
+      markLayoutDirty(false);
+      layoutAll();
+      syncChromeMood();
+      updateStatusBarTelemetry(now);
+      newSessionSettleTimer1 = clearTimer(newSessionSettleTimer1, false);
+      newSessionSettleTimer2 = clearTimer(newSessionSettleTimer2, false);
+      newSessionSettleTimer1 = window.setTimeout(() => {
+        newSessionSettleTimer1 = null;
+        if (!mounted) return;
+        markLayoutDirty(false);
+        layoutAll();
+      }, 140);
+      newSessionSettleTimer2 = window.setTimeout(() => {
+        newSessionSettleTimer2 = null;
+        if (!mounted) return;
+        markLayoutDirty(false);
+        layoutAll();
+      }, 450);
+    };
+
+    const triggerNewSessionFromAvatar = (now = Date.now()) => {
+      if (!mounted || !skinActive) return false;
+      if (now - lastAvatarClickAt < AVATAR_NEW_SESSION_DEBOUNCE_MS) return false;
+      lastAvatarClickAt = now;
+      if (settingsOpen) closeSettings();
+      let newConvBtn = null;
+      try {
+        const candidates = typeof document.querySelectorAll === 'function' ? document.querySelectorAll(NEW_CONV_SELECTOR) : [];
+        for (let i = 0; i < candidates.length; i += 1) {
+          if (candidates[i] && !isOrbitalOwnedNode(candidates[i])) {
+            newConvBtn = candidates[i];
+            break;
+          }
+        }
+        if (!newConvBtn) {
+          const single = document.querySelector(NEW_CONV_SELECTOR);
+          if (single && !isOrbitalOwnedNode(single)) newConvBtn = single;
+        }
+      } catch (err) {
+        stageOrbCatch('avatar.findNewConv', err);
+      }
+
+      handleNewSessionTransition(now);
+      if (newConvBtn && typeof newConvBtn.click === 'function') {
+        avatarNewSessionDispatching = true;
+        try {
+          newConvBtn.click();
+        } catch (err) {
+          stageOrbCatch('avatar.clickNewConv', err);
+        } finally {
+          avatarNewSessionDispatching = false;
+        }
+      }
+      return true;
+    };
+
+    const listSprites = () => ({
+      count: Object.keys(SPRITES).length,
+      slots: Object.keys(SPRITES),
+      avatarsCount: Object.keys(AVATARS).length,
+      avatarSlots: Object.keys(AVATARS),
+      guestsCount: Object.keys(GUESTS).length,
+      guestSlots: Object.keys(GUESTS),
+      mode: Object.keys(SPRITES).length > 0 ? 'inline_sprites' : 'hologram_placeholder',
+      missingCore: PACKED.meta && Array.isArray(PACKED.meta.missingCore) ? [...PACKED.meta.missingCore] : [],
+    });
+
+    // ==================== BODY-MOUNTED HOST DOM CREATION ====================
+    const ensureCrtLayer = () => {
+      let layer = document.getElementById(CRT_LAYER_ID);
+      if (!layer && document.body) {
+        layer = document.createElement('div');
+        layer.id = CRT_LAYER_ID;
+        layer.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(layer);
+      }
+      crtLayer = layer;
+    };
+
+    const ensureFrameOverlay = () => {
+      let ov = document.getElementById(FRAME_OVERLAY_ID);
+      if (!ov && document.body) {
+        ov = document.createElement('div');
+        ov.id = FRAME_OVERLAY_ID;
+        ov.className = 'notranslate';
+        ov.setAttribute('aria-hidden', 'true');
+        ov.innerHTML =
+          '<div class="orb-frame-box orb-frame-left" data-hidden="1">' +
+            '<span class="orb-frame-label">/ hakimi.nav</span>' +
+          '</div>' +
+          '<div class="orb-frame-box orb-frame-right" data-hidden="1">' +
+            '<span class="orb-frame-label">/ orbital.core : await input</span>' +
+          '</div>';
+        document.body.appendChild(ov);
+      }
+      frameOverlay = ov;
+    };
+
+    const ensureBrandCard = () => {
+      let card = document.getElementById(BRAND_CARD_ID);
+      if (!card && document.body) {
+        card = document.createElement('div');
+        card.id = BRAND_CARD_ID;
+        card.className = 'notranslate';
+        card.setAttribute('data-hidden', '1');
+        card.setAttribute('data-mood', currentMood);
+        card.setAttribute('data-has-sprite', '0');
+        card.setAttribute('data-avatar-mode', 'avatar');
+        const avatarAlt = escapeHtml(BRAND_COPY.avatarAlt || 'HAKIMI');
+        const avatarTitle = escapeHtml(BRAND_COPY.avatarTitle || 'New Blank Session');
+        const brandName = escapeHtml(BRAND_COPY.name || 'HAKIMI');
+        const brandSub = escapeHtml(BRAND_COPY.sub || 'ORBITAL / ANTIGRAVITY');
+        card.innerHTML =
+          `<div class="orb-brand-avatar-wrap" role="button" tabindex="0" title="${avatarTitle}" aria-label="${avatarTitle}">` +
+            '<div class="orb-brand-layer orb-brand-back" aria-hidden="true"><img class="orb-brand-avatar" alt="" draggable="false"/></div>' +
+            `<div class="orb-brand-layer orb-brand-front"><img class="orb-brand-avatar" alt="${avatarAlt}" draggable="false"/></div>` +
+            '<div class="orb-brand-fallback" aria-hidden="true">Ne</div>' +
+          '</div>' +
+          '<div class="orb-brand-meta">' +
+            '<div class="orb-brand-row">' +
+              `<span class="orb-brand-name">${brandName}</span>` +
+              '<i class="orb-brand-led" aria-hidden="true"></i>' +
+            '</div>' +
+            `<div class="orb-brand-sub">${brandSub}</div>` +
+          '</div>';
+        const avatarWrap = card.querySelector('.orb-brand-avatar-wrap');
+        if (avatarWrap) {
+          avatarWrap.addEventListener('keydown', (e) => {
+            if (e && (e.key === 'Enter' || e.key === ' ')) {
+              if (typeof e.preventDefault === 'function') e.preventDefault();
+              triggerNewSessionFromAvatar(Date.now());
+            }
+          });
+        }
+        document.body.appendChild(card);
+      }
+      brandCard = card;
+    };
+
+    const ensureSidebarEntry = () => {
+      let btn = document.getElementById(SIDEBAR_ENTRY_ID);
+      if (!btn && document.body) {
+        btn = document.createElement('button');
+        btn.id = SIDEBAR_ENTRY_ID;
+        btn.type = 'button';
+        btn.className = 'notranslate';
+        btn.setAttribute('data-hidden', '1');
+        btn.setAttribute('data-active', '0');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.title = String(SETTINGS_COPY.entryTitle || 'Open Hakimi Orbit Settings');
+        btn.innerHTML =
+          '<svg class="orb-se-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<circle cx="12" cy="12" r="3.2"/>' +
+            '<ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-28 12 12)"/>' +
+            '<circle cx="18.2" cy="8.2" r="1.15" fill="currentColor" stroke="none"/>' +
+          '</svg>' +
+          `<span class="orb-se-label">${escapeHtml(SETTINGS_COPY.entryLabel || 'Hakimi Orbit')}</span>`;
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleSettings();
+        });
+        document.body.appendChild(btn);
+      }
+      sidebarEntry = btn;
+    };
+
+    const ensureHeroStage = () => {
+      let hero = document.getElementById(HERO_STAGE_ID);
+      if (!hero && document.body) {
+        const initScript = HERO_SCRIPTS[0] || ['antigravity.boot()', 'HAKIMI ONLINE', 'Hakimi Orbit', 'Standing by.', 'Start', 'Explore'];
+        const initAlt = escapeHtml(PORTRAIT_ALTS.default || BRAND_COPY.fallbackPortraitAlt || 'Hakimi Portrait');
+        const termAria = escapeHtml(TERMINAL_COPY.ariaLabel || 'Full access terminal visual simulation');
+        const termWait = escapeHtml(TERMINAL_COPY.footerWait || 'AWAIT INPUT');
+        hero = document.createElement('div');
+        hero.id = HERO_STAGE_ID;
+        hero.className = 'notranslate';
+        hero.setAttribute('data-hidden', '1');
+        hero.setAttribute('data-mood', currentMood);
+        hero.setAttribute('data-has-sprite', '0');
+        hero.setAttribute('data-hero-mode', 'persona');
+        hero.setAttribute('data-orb-motif', 'signal');
+        hero.setAttribute('data-welcome-phase', 'hold');
+        hero.innerHTML =
+          '<div class="orb-hero-inner">' +
+            `<div class="orb-hero-head">/ ${escapeHtml(initScript[0])}</div>` +
+            '<div class="orb-hero-viewport">' +
+              `<div class="orb-portrait-front">${buildRollTrackMarkup(initAlt)}</div>` +
+              `<div class="orb-portrait-back" aria-hidden="true">${buildRollTrackMarkup('')}</div>` +
+              `<div class="orb-signal-glitch orb-glitch-slice" aria-hidden="true">${buildRollTrackMarkup('')}</div>` +
+              `<div class="orb-signal-glitch orb-glitch-chroma" aria-hidden="true">${buildRollTrackMarkup('')}</div>` +
+              `<div class="orb-signal-glitch orb-glitch-sync" aria-hidden="true">${buildRollTrackMarkup('')}</div>` +
+              `<div class="orb-holo-wrap">${buildHoloSvgMarkup()}</div>` +
+              '<div class="orb-stage-grid" aria-hidden="true"></div>' +
+              '<div class="orb-stage-vignette" aria-hidden="true"></div>' +
+              '<div class="orb-mood-led" aria-hidden="true"></div>' +
+              `<span class="orb-hero-prompt"><b class="orb-hero-prompt-text">${escapeHtml(initScript[1])}</b><span class="orb-hero-caret" aria-hidden="true">▍</span></span>` +
+            '</div>' +
+            `<p class="orb-hero-title">${escapeHtml(initScript[2])}</p>` +
+            `<small class="orb-hero-sub">${escapeHtml(initScript[3])}</small>` +
+            `<div class="orb-start-hints"><span>${escapeHtml(initScript[4])}</span><span>${escapeHtml(initScript[5])}</span></div>` +
+          '</div>' +
+          `<section class="orb-root-terminal" data-power="off" data-fault="none" data-display-fault="none" aria-label="${termAria}">` +
+            '<div class="orb-root-screen">' +
+              '<header class="orb-root-header"><span>ORBITAL / FULL ACCESS</span><small>VISUAL SIMULATION</small></header>' +
+              '<div class="orb-root-grid">' +
+                '<div><div class="orb-root-scene">01 / HAKIMI STAR-CAT</div><pre class="orb-root-art" aria-hidden="true"></pre></div>' +
+                '<pre class="orb-root-status" aria-hidden="true"></pre>' +
+              '</div>' +
+              '<pre class="orb-root-log" aria-hidden="true">' +
+                '<span class="orb-root-line" data-line="0"></span>' +
+                '<span class="orb-root-line" data-line="1"></span>' +
+                '<span class="orb-root-line" data-line="2"></span>' +
+                '<span class="orb-root-line" data-line="3"></span>' +
+                '<span class="orb-root-line" data-line="4"></span>' +
+                '<span class="orb-root-line" data-line="5"></span>' +
+              '</pre>' +
+              '<p class="orb-root-caption"></p>' +
+              `<footer class="orb-root-footer"><span>hakimi@antigravity:~</span><span>${termWait}</span></footer>` +
+            '</div>' +
+          '</section>';
+        document.body.appendChild(hero);
+      }
+      heroStage = hero;
+      welcomeNodes = hero
+        ? [
+            hero.querySelector('.orb-hero-head'),
+            hero.querySelector('.orb-hero-prompt-text'),
+            hero.querySelector('.orb-hero-title'),
+            hero.querySelector('.orb-hero-sub'),
+            hero.querySelector('.orb-start-hints > span:first-child'),
+            hero.querySelector('.orb-start-hints > span:last-child'),
+          ]
+        : [];
+    };
+
+    const ensureLoadingHint = () => {
+      let hint = document.getElementById(LOADING_HINT_ID);
+      if (!hint && document.body) {
+        hint = document.createElement('div');
+        hint.id = LOADING_HINT_ID;
+        hint.className = 'notranslate';
+        hint.setAttribute('data-hidden', '1');
+        hint.setAttribute('aria-hidden', 'true');
+        hint.innerHTML =
+          '<div class="orb-loading-pill">' +
+            '<span class="orb-loading-prefix">&gt;</span>' +
+            `<span>${escapeHtml(STATUSBAR_COPY.loadingHint || 'Loading history...')}</span>` +
+            '<span class="orb-loading-caret">▍</span>' +
+          '</div>';
+        document.body.appendChild(hint);
+      }
+      loadingHint = hint;
+    };
+
+    const ensureStatusBar = () => {
+      let bar = document.getElementById(STATUSBAR_ID);
+      if (!bar && document.body) {
+        bar = document.createElement('div');
+        bar.id = STATUSBAR_ID;
+        bar.className = 'notranslate';
+        bar.setAttribute('data-mood', currentMood);
+        bar.setAttribute('data-sb-state', statusBarState);
+        bar.innerHTML =
+          '<div class="orb-sb-left">' +
+            `<span class="orb-sb-cmd">${escapeHtml(STATUSBAR_STATES.idle || '/ await input')}</span>` +
+            '<span class="orb-sb-cursor" aria-hidden="true">▍</span>' +
+          '</div>' +
+          '<div class="orb-sb-right">' +
+            '<span class="orb-sb-telemetry">' +
+              '<span class="orb-sb-metric orb-sb-turn" data-metric="turn">TURN 000</span>' +
+              '<span class="orb-sb-metric orb-sb-clock" data-metric="clock"><span class="orb-sb-date"></span><span class="orb-sb-time">00:00:00</span></span>' +
+            '</span>' +
+            '<span class="orb-sb-sep" aria-hidden="true"></span>' +
+            '<span class="orb-sb-state"><i class="orb-sb-led" aria-hidden="true"></i><span class="orb-sb-state-text">ONLINE</span></span>' +
+            '<span class="orb-sb-sep" aria-hidden="true"></span>' +
+            '<span class="orb-sb-perm">STD</span>' +
+            '<span class="orb-sb-sep" aria-hidden="true"></span>' +
+            `<button type="button" class="orb-sb-btn" data-sb-btn="settings">${escapeHtml(STATUSBAR_COPY.settingsButton || 'Settings')}</button>` +
+          '</div>';
+
+        const settingsBtn = bar.querySelector('[data-sb-btn="settings"]');
+        if (settingsBtn) settingsBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
+
+        document.body.appendChild(bar);
+      }
+      statusBar = bar;
+    };
+
+    const ensureSettingsFab = () => {
+      let fab = document.getElementById(SETTINGS_FAB_ID);
+      if (!fab && document.body) {
+        fab = document.createElement('button');
+        fab.id = SETTINGS_FAB_ID;
+        fab.type = 'button';
+        fab.className = 'notranslate';
+        fab.setAttribute('data-hidden', '1');
+        fab.title = String(STATUSBAR_COPY.fabTitle || 'Open Hakimi Orbit Settings');
+        fab.textContent = String(STATUSBAR_COPY.fabText || 'Orbit');
+        fab.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSettings();
+        });
+        document.body.appendChild(fab);
+      }
+      settingsFab = fab;
+    };
+
+    const ensureSettingsView = () => {
+      let view = document.getElementById(SETTINGS_VIEW_ID);
+      if (!view && document.body) {
+        const sc = SETTINGS_COPY;
+        const pal = sc.palettes && typeof sc.palettes === 'object' ? sc.palettes : {};
+        view = document.createElement('section');
+        view.id = SETTINGS_VIEW_ID;
+        view.className = 'notranslate';
+        view.setAttribute('role', 'region');
+        view.setAttribute('aria-label', String(sc.ariaLabel || 'Hakimi Orbit Settings'));
+        view.setAttribute('aria-hidden', 'true');
+        view.setAttribute('data-hidden', '1');
+        view.innerHTML =
+          '<header class="orb-sv-header">' +
+            '<div class="orb-sv-title-group">' +
+              '<span class="orb-sv-logo" aria-hidden="true">' +
+                '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +
+                  '<circle cx="12" cy="12" r="3.2"/>' +
+                  '<ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-28 12 12)"/>' +
+                  '<circle cx="18.2" cy="8.2" r="1.15" fill="currentColor" stroke="none"/>' +
+                '</svg>' +
+              '</span>' +
+              '<div class="orb-sv-title-meta">' +
+                '<div class="orb-sv-title-row">' +
+                  `<h1 class="orb-sv-title">${escapeHtml(sc.title || 'Hakimi Universe')}</h1>` +
+                  `<span class="orb-sv-badge">v${escapeHtml(String(window.__HAKIMI_UNIVERSE_VERSION__ || '1.0.0'))}</span>` +
+                '</div>' +
+                `<p class="orb-sv-sub">${escapeHtml(sc.sub || 'Hakimi Universe control center')}</p>` +
+              '</div>' +
+            '</div>' +
+            '<div class="orb-sv-actions">' +
+              `<button type="button" class="orb-sv-btn" data-settings-reset="1">${escapeHtml(sc.reset || 'Reset')}</button>` +
+              `<button type="button" class="orb-sv-btn orb-sv-btn-close" data-settings-close="1" aria-label="${escapeHtml(sc.closeAria || 'Close')}">${escapeHtml(sc.close || 'Close')}</button>` +
+            '</div>' +
+          '</header>' +
+          '<nav class="hu-sv-tabs" role="tablist" aria-label="Hakimi Universe 分区">' +
+            '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="skin" data-active="1" aria-selected="true">' +
+              `<span class="hu-tab-title">${escapeHtml(sc.tabSkin || '皮肤')}</span>` +
+              `<span class="hu-tab-sub">${escapeHtml(sc.tabSkinSub || 'Hakimi Orbit')}</span>` +
+            '</button>' +
+            '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="features" data-active="0" aria-selected="false">' +
+              `<span class="hu-tab-title">${escapeHtml(sc.tabFeatures || '功能')}</span>` +
+              `<span class="hu-tab-sub">${escapeHtml(sc.tabFeaturesSub || 'Hakimi Boost')}</span>` +
+              '<span class="hu-tab-count" data-hu-feat-count="1">5/5</span>' +
+            '</button>' +
+          '</nav>' +
+          '<div class="orb-sv-scroll">' +
+            '<div class="orb-sv-container">' +
+              '<div class="hu-sv-pane" data-hu-pane="skin" data-active="1">' +
+              '<section class="orb-sv-section orb-sv-master">' +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.masterSecTitle || 'Master Switch')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-master-state="1" data-online="1">ONLINE</span></div>` +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.masterName || 'Enable Orbital Skin')}</span><span class="orb-setting-hint">${escapeHtml(sc.masterHint || 'Standalone plugin channel')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="enabled" aria-checked="true" aria-label="${escapeHtml(sc.masterName || 'Enable Orbital Skin')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+              '</section>' +
+              '<section class="orb-sv-section">' +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.paletteSecTitle || 'Palette')}</h2><span class="orb-sv-sec-tag">01 / PALETTE</span></div>` +
+                '<div class="orb-element-grid">' +
+                  '<button type="button" class="orb-element-card" data-el="neon">' +
+                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#b084ff"></i><i class="orb-swatch-bar" style="background:#ffba52"></i></span>' +
+                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.neon && pal.neon.name) || '[Ne] Neon')}</span><span class="orb-element-desc">${escapeHtml((pal.neon && pal.neon.desc) || 'Violet Gold')}</span></span>` +
+                  '</button>' +
+                  '<button type="button" class="orb-element-card" data-el="argon">' +
+                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#6c8cff"></i><i class="orb-swatch-bar" style="background:#5ce1e6"></i></span>' +
+                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.argon && pal.argon.name) || '[Ar] Argon')}</span><span class="orb-element-desc">${escapeHtml((pal.argon && pal.argon.desc) || 'Ice Cyan')}</span></span>` +
+                  '</button>' +
+                  '<button type="button" class="orb-element-card" data-el="hydrogen">' +
+                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#d6ecff"></i><i class="orb-swatch-bar" style="background:#66e6ff"></i></span>' +
+                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.hydrogen && pal.hydrogen.name) || '[H] Hydrogen')}</span><span class="orb-element-desc">${escapeHtml((pal.hydrogen && pal.hydrogen.desc) || 'Starlight')}</span></span>` +
+                  '</button>' +
+                  '<button type="button" class="orb-element-card" data-el="carbon">' +
+                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#f0b85b"></i><i class="orb-swatch-bar" style="background:#ff7a45"></i></span>' +
+                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.carbon && pal.carbon.name) || '[C] Carbon')}</span><span class="orb-element-desc">${escapeHtml((pal.carbon && pal.carbon.desc) || 'Amber Gold')}</span></span>` +
+                  '</button>' +
+                '</div>' +
+              '</section>' +
+              '<section class="orb-sv-section">' +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.stageSecTitle || 'Stage')}</h2><span class="orb-sv-sec-tag">02 / STAGE</span></div>` +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.showHeroName || 'Hero Stage')}</span><span class="orb-setting-hint">${escapeHtml(sc.showHeroHint || 'Show mascot stage on empty sessions')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="showHero" aria-checked="true" aria-label="${escapeHtml(sc.showHeroName || 'Hero Stage')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.guestNetworkName || 'Guest Network')}</span><span class="orb-setting-hint" data-guest-hint="1">${escapeHtml(sc.guestNetworkDefaultHint || 'Claude Code / Codex guest visits')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="guestNetwork" aria-checked="true" aria-label="${escapeHtml(sc.guestNetworkName || 'Guest Network')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.showStatusBarName || 'Status Bar')}</span><span class="orb-setting-hint">${escapeHtml(sc.showStatusBarHint || 'Show bottom TUI status bar')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="showStatusBar" aria-checked="true" aria-label="${escapeHtml(sc.showStatusBarName || 'Status Bar')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.motionName || 'Motion')}</span><span class="orb-setting-hint">${escapeHtml(sc.motionHint || 'CRT reveal and animations')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="motion" aria-checked="true" aria-label="${escapeHtml(sc.motionName || 'Motion')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}</span><span class="orb-setting-hint">${escapeHtml(sc.resumeLastSessionHint || 'Auto-resume last conversation on cold start')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="resumeLastSession" aria-checked="true" aria-label="${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+                '<div class="orb-setting-row orb-setting-row-wrap">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.accessModeName || 'Access Mode')}</span><span class="orb-setting-hint" data-perm-hint="1">${escapeHtml(sc.accessModeDefaultHint || 'Sync with native permission')}</span></div>` +
+                  '<div class="orb-seg-group">' +
+                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="auto">${escapeHtml(sc.accessAuto || 'Auto')}</button>` +
+                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="standard">${escapeHtml(sc.accessStd || 'Standard')}</button>` +
+                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="full">${escapeHtml(sc.accessFull || 'Full')}</button>` +
+                  '</div>' +
+                '</div>' +
+              '</section>' +
+              '<section class="orb-sv-section">' +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.crtSecTitle || 'CRT FX')}</h2><span class="orb-sv-sec-tag">03 / CRT FX</span></div>` +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtScanlinesName || 'Scanlines')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtScanlinesHint || 'Subtle CRT scanlines')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtScanlines" aria-checked="true" aria-label="${escapeHtml(sc.crtScanlinesName || 'Scanlines')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtEnhancedName || 'Enhanced Glow')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtEnhancedHint || 'CRT border glow')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtEnhanced" aria-checked="false" aria-label="${escapeHtml(sc.crtEnhancedName || 'Enhanced Glow')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
+              '</section>' +
+              '<section class="orb-sv-section">' +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2><span class="orb-sv-sec-tag">04 / ASSETS</span></div>` +
+                '<div class="orb-sv-assets-grid">' +
+                  '<div class="orb-sv-stat-card">' +
+                    `<span class="orb-sv-stat-label">${escapeHtml(sc.statSprites || 'Sprites')}</span>` +
+                    `<span class="orb-sv-stat-val" data-asset-stat="sprites">${Object.keys(SPRITES).length}</span>` +
+                    '<span class="orb-sv-stat-path">assets/sprites/</span>' +
+                  '</div>' +
+                  '<div class="orb-sv-stat-card">' +
+                    `<span class="orb-sv-stat-label">${escapeHtml(sc.statAvatars || 'Avatars')}</span>` +
+                    `<span class="orb-sv-stat-val" data-asset-stat="avatars">${Object.keys(AVATARS).length}</span>` +
+                    '<span class="orb-sv-stat-path">assets/avatars/</span>' +
+                  '</div>' +
+                  '<div class="orb-sv-stat-card">' +
+                    `<span class="orb-sv-stat-label">${escapeHtml(sc.statGuests || 'Guests')}</span>` +
+                    `<span class="orb-sv-stat-val" data-asset-stat="guests">${Object.keys(GUESTS).length}</span>` +
+                    '<span class="orb-sv-stat-path">assets/guests/</span>' +
+                  '</div>' +
+                '</div>' +
+                `<p class="orb-sv-assets-note">${escapeHtml(sc.assetsNotePrefix || 'Hot-swap assets in ')}<code>assets/sprites/</code>${escapeHtml(sc.assetsNoteMid1 || ', ')}<code>assets/avatars/</code>${escapeHtml(sc.assetsNoteMid2 || ' or ')}<code>assets/guests/</code>${escapeHtml(sc.assetsNoteMid3 || ' then run ')}<code>node scripts/build-and-install.mjs</code>${escapeHtml(sc.assetsNoteSuffix || '.')}</p>` +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.diagRowName || 'Diagnostics')}</span><span class="orb-setting-hint">${escapeHtml(sc.diagRowHint || 'Toggle diagnostics overlay (F8)')}</span></div>` +
+                  `<button type="button" class="orb-sv-btn" data-settings-diag="1">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
+                '</div>' +
+              '</section>' +
+              '</div>' +
+              '<div class="hu-sv-pane" data-hu-pane="features" data-active="0">' +
+                '<section class="orb-sv-section">' +
+                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1">5 / 5 ACTIVE</span></div>` +
+                  '<div class="orb-setting-row">' +
+                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}</span><span class="orb-setting-hint">${escapeHtml(sc.featModelPickerHint || 'Gemini / 其他模型双分类 + 药丸思考滑条与编排器三级联动')}</span></div>` +
+                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featModelPicker" aria-checked="true" aria-label="${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                  '<div class="orb-setting-row">' +
+                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featCodexQuoteName || 'Codex 划词多条批注')}</span><span class="orb-setting-hint">${escapeHtml(sc.featCodexQuoteHint || '划词添加可选评论，归入输入框上方胶囊与悬浮多行卡片，不与正文并列')}</span></div>` +
+                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCodexQuote" aria-checked="true" aria-label="${escapeHtml(sc.featCodexQuoteName || 'Codex 划词多条批注')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                  '<div class="orb-setting-row">' +
+                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featMediaModalFixName || '图片预览关闭按钮避让')}</span><span class="orb-setting-hint">${escapeHtml(sc.featMediaModalFixHint || '将图片预览右上角操作条下移避开 Windows 标题栏并放大点击热区')}</span></div>` +
+                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featMediaModalFix" aria-checked="true" aria-label="${escapeHtml(sc.featMediaModalFixName || '图片预览关闭按钮避让')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                  '<div class="orb-setting-row">' +
+                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}</span><span class="orb-setting-hint">${escapeHtml(sc.featFileCtxHint || '右键交付文件链接或卡片直达文件夹 / 用默认程序打开 / 选择打开方式')}</span></div>` +
+                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featFileCtx" aria-checked="true" aria-label="${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                '</section>' +
+                '<section class="orb-sv-section">' +
+                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featTelemetrySecTitle || '状态与上下文监测')}</h2><span class="orb-sv-sec-tag">02 / TELEMETRY</span></div>` +
+                  '<div class="orb-setting-row">' +
+                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}</span><span class="orb-setting-hint">${escapeHtml(sc.featStatsBarHint || '输入框下方紧凑显示轮次、速度、总 Token、缓存命中率与上下文占用')}</span></div>` +
+                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featStatsBar" aria-checked="true" aria-label="${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                '</section>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        const switchUniverseTab = (tabId) => {
+          const targetTab = tabId === 'features' ? 'features' : 'skin';
+          view.setAttribute('data-hu-active-tab', targetTab);
+          const tabBtns = view.querySelectorAll('.hu-sv-tab[data-hu-tab]');
+          for (let i = 0; i < tabBtns.length; i += 1) {
+            const on = tabBtns[i].getAttribute('data-hu-tab') === targetTab;
+            tabBtns[i].setAttribute('data-active', on ? '1' : '0');
+            tabBtns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+          }
+          const panes = view.querySelectorAll('.hu-sv-pane[data-hu-pane]');
+          for (let i = 0; i < panes.length; i += 1) {
+            const on = panes[i].getAttribute('data-hu-pane') === targetTab;
+            panes[i].setAttribute('data-active', on ? '1' : '0');
+          }
+          const scrollEl = view.querySelector('.orb-sv-scroll');
+          if (scrollEl) scrollEl.scrollTop = 0;
+        };
+        view.setAttribute('data-hu-active-tab', 'skin');
+        const tabBtns = view.querySelectorAll('.hu-sv-tab[data-hu-tab]');
+        for (let i = 0; i < tabBtns.length; i += 1) {
+          tabBtns[i].addEventListener('click', (e) => {
+            e.stopPropagation();
+            switchUniverseTab(tabBtns[i].getAttribute('data-hu-tab'));
+          });
+        }
+
+        const closeBtn = view.querySelector('[data-settings-close="1"]');
+        if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeSettings(); });
+
+        const diagBtn = view.querySelector('[data-settings-diag="1"]');
+        if (diagBtn) diagBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleDiagnostics(); });
+
+        const elCards = view.querySelectorAll('.orb-element-card');
+        for (let i = 0; i < elCards.length; i += 1) {
+          elCards[i].addEventListener('click', (e) => {
+            e.stopPropagation();
+            const val = elCards[i].getAttribute('data-el');
+            const bridge = getInternalBridge();
+            if (bridge && typeof bridge.updateSettings === 'function') {
+              bridge.updateSettings({ element: val });
+            }
+          });
+        }
+
+        const toggles = view.querySelectorAll('.orb-toggle-switch[data-setting]');
+        for (let i = 0; i < toggles.length; i += 1) {
+          toggles[i].addEventListener('click', (e) => {
+            e.stopPropagation();
+            const key = toggles[i].getAttribute('data-setting');
+            const cur = getSettings();
+            const bridge = getInternalBridge();
+            if (bridge && typeof bridge.updateSettings === 'function') {
+              bridge.updateSettings({ [key]: !cur[key] });
+            }
+          });
+        }
+
+        const segBtns = view.querySelectorAll('.orb-seg-btn[data-setting="accessMode"]');
+        for (let i = 0; i < segBtns.length; i += 1) {
+          segBtns[i].addEventListener('click', (e) => {
+            e.stopPropagation();
+            const val = segBtns[i].getAttribute('data-val');
+            const bridge = getInternalBridge();
+            if (bridge && typeof bridge.updateSettings === 'function') {
+              bridge.updateSettings({ accessMode: val });
+            }
+          });
+        }
+
+        const resetBtn = view.querySelector('[data-settings-reset="1"]');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const bridge = getInternalBridge();
+            const activeTab = view.getAttribute('data-hu-active-tab') || 'skin';
+            if (activeTab === 'features' && bridge && typeof bridge.resetFeatureSettings === 'function') {
+              bridge.resetFeatureSettings();
+            } else if (bridge && typeof bridge.resetSkinSettings === 'function') {
+              bridge.resetSkinSettings();
+            } else if (bridge && typeof bridge.resetSettings === 'function') {
+              bridge.resetSettings();
+            }
+          });
+        }
+
+        document.body.appendChild(view);
+      }
+      settingsView = view;
+      syncSettingsViewUi();
+    };
+
+    const removeNodeById = (ref, id) => {
+      const node = ref || document.getElementById(id);
+      if (node && node.parentNode) {
+        node.parentNode.removeChild(node);
+      }
+    };
+
+    const teardownSkinOverlayNodes = () => {
+      stopWelcomeFrame();
+      stopTransitionRaf();
+      stopHeartbeatTimer();
+      stopClockTimer();
+      detachDiagKeydown();
+      detachSubmitListeners();
+      closeDiagnostics();
+      clearErrorPersona();
+      clearWelcomeGlitch();
+      welcomePlaying = false;
+      lastHeroVisible = false;
+      lastBrandCardVisible = false;
+      effectiveFullAccess = false;
+      terminalSince = undefined;
+      terminalFrame = undefined;
+      terminalClosingSince = undefined;
+      terminalPrevious = undefined;
+      terminalTransition = undefined;
+      lastAsciiSnapshot = null;
+      terminalPowerState = 'off';
+      stopChromeDecodes(true);
+      statusCtx = coreResetStatusContextForNewSession('');
+      statusBarState = 'idle';
+      statusBlockedKind = 'none';
+      stageDensity = 'normal';
+      lastComposerBannerNodes = [];
+      if (heroStage) {
+        heroStage.removeAttribute('data-stage-compact');
+        heroStage.removeAttribute('data-stage-tight');
+      }
+      setBrandGap(0);
+      setConvTopInset(0);
+      setHtmlEmptyAttr(false);
+      setAccessDomAttr(false);
+      setWaitDomAttr('');
+      try {
+        if (document.documentElement) document.documentElement.removeAttribute('data-orb-browser-hole');
+      } catch (err) {
+        stageOrbCatch('clearBrowserHoleAttr', err);
+      }
+      clearContextMeterGuard();
+      removeNodeById(frameOverlay, FRAME_OVERLAY_ID);
+      frameOverlay = null;
+      removeNodeById(null, CRT_LAYER_ID);
+      removeNodeById(brandCard, BRAND_CARD_ID);
+      brandCard = null;
+      brandLoadedUri = null;
+      brandScan = false;
+      removeNodeById(heroStage, HERO_STAGE_ID);
+      heroStage = null;
+      portraitKey = null;
+      portraitEntry = null;
+      portraitScan = false;
+      lastPortraitResolved = null;
+      glitchHydratedKey = '';
+      welcomeNodes = [];
+      removeNodeById(loadingHint, LOADING_HINT_ID);
+      loadingHint = null;
+      removeNodeById(statusBar, STATUSBAR_ID);
+      statusBar = null;
+      removeNodeById(settingsFab, SETTINGS_FAB_ID);
+      settingsFab = null;
+      geomCache.delete('leftBox');
+      geomCache.delete('rightBox');
+      geomCache.delete('brandCard');
+      geomCache.delete('heroStage');
+      geomCache.delete('loadingHint');
+    };
+
+    const mount = (opts) => {
+      if (!document.body) return;
+      const wantSkin = !(opts && opts.skinActive === false);
+      if (mounted) {
+        if (wantSkin === skinActive) return;
+        skinActive = wantSkin;
+        if (!skinActive) {
+          teardownSkinOverlayNodes();
+          markLayoutDirty(false);
+          layoutAll();
+          syncSettingsViewUi();
+          syncChromeMood();
+        } else {
+          storyState = loadStoryState();
+          shuffleWelcome();
+          ensureFrameOverlay();
+          ensureCrtLayer();
+          ensureBrandCard();
+          ensureHeroStage();
+          ensureLoadingHint();
+          ensureStatusBar();
+          ensureSettingsFab();
+          attachDiagKeydown();
+          attachSubmitListeners();
+          startClockTimer();
+          markLayoutDirty(false);
+          layoutAll();
+          syncHeartbeatLifecycle();
+          syncVisuals();
+          syncChromeMood();
+        }
+        return;
+      }
+      mounted = true;
+      skinActive = wantSkin;
+      storyState = loadStoryState();
+      portraitKey = null;
+      portraitEntry = null;
+      portraitScan = false;
+      lastPortraitResolved = null;
+      glitchHydratedKey = '';
+      brandLoadedUri = null;
+      brandScan = false;
+      welcomePlaying = false;
+      welcomePhase = 'hold';
+      historyLoadingActive = false;
+      historyLoadingStartedAt = 0;
+      historyLoadingUntil = 0;
+      explicitNewSessionUntil = 0;
+      lastProbeHasMessages = false;
+      lastLocationKey = getLocationKey();
+      lastSelectedRowKey = getSelectedHistoryRowKey();
+      settingsOpen = false;
+      diagPanelOpen = false;
+      geomCache.clear();
+      cssVarCache.clear();
+      layoutWriteCount = 0;
+      layoutDirty = true;
+      sidebarAnchorDirty = true;
+      cachedAnchorSidebar = null;
+      cachedAnchorResult = { anchor: null, sectionHeader: null, topNavContainer: null };
+      syncedSidebarMetricsAnchor = null;
+      syncedSidebarMetricsKey = '';
+      lastPollSignature = '';
+      lastPolledSidebarRef = null;
+      lastPolledComposerRef = null;
+      perfRectReadCount = 0;
+      perfLayoutCallCount = 0;
+      perfPollSkipCount = 0;
+      perfAsciiSkipCount = 0;
+      perfHeartbeatTickCount = 0;
+      perfObserverCallbackCount = 0;
+      lastHeroDisplayMood = 'default';
+      warnedCanaries.clear();
+      canaryState = { checked: false, missing: [], present: [] };
+      heroBootPlayed = false;
+      accessMode = normalizeAccessMode(getSettings().accessMode);
+      terminalSince = undefined;
+      terminalFrame = undefined;
+      terminalClosingSince = undefined;
+      terminalPrevious = undefined;
+      terminalTransition = undefined;
+      lastAsciiSnapshot = null;
+      terminalPowerState = 'off';
+      lastAvatarClickAt = 0;
+      statusCtx = coreResetStatusContextForNewSession(getLocationKey());
+      statusBarState = 'idle';
+      stageDensity = 'normal';
+      lastComposerBannerNodes = [];
+      consecutiveErrorCount = 0;
+      clearErrorPersona();
+
+      // Clean any stale or hot-reloaded Orbital host nodes so hot-reload NEVER leaves orphans or unwired buttons
+      const allHostIds = [
+        FRAME_OVERLAY_ID,
+        CRT_LAYER_ID,
+        BRAND_CARD_ID,
+        SIDEBAR_ENTRY_ID,
+        HERO_STAGE_ID,
+        LOADING_HINT_ID,
+        STATUSBAR_ID,
+        SETTINGS_FAB_ID,
+        SETTINGS_VIEW_ID,
+        DIAG_PANEL_ID,
+        LEGACY_SETTINGS_DRAWER_ID,
+        'agy-orbital-stage-host',
+        'agy-orbital-settings-backdrop',
+      ];
+      for (let i = 0; i < allHostIds.length; i += 1) {
+        removeNodeById(null, allHostIds[i]);
+      }
+      try {
+        document.documentElement.style.removeProperty('--orb-stage-reserve-h');
+        document.documentElement.style.removeProperty('--orb-sidebar-top-offset');
+        document.documentElement.style.removeProperty('--orb-conv-top-inset');
+        document.documentElement.style.removeProperty('--orb-projects-pad-top');
+        document.documentElement.style.removeProperty('--orb-projects-pull');
+      } catch (err) {
+        stageOrbCatch('mount.clearLegacyVars', err);
+      }
+
+      ensureSidebarEntry();
+      ensureSettingsView();
+      if (skinActive) {
+        if (probeScreenState().isEmptyScreen) {
+          recordEmptySessionStoryProgress(Date.now());
+        }
+        shuffleWelcome();
+        ensureFrameOverlay();
+        ensureCrtLayer();
+        ensureBrandCard();
+        ensureHeroStage();
+        ensureLoadingHint();
+        ensureStatusBar();
+        ensureSettingsFab();
+      }
+
+      if (typeof ResizeObserver === 'function') {
+        resizeObs = new ResizeObserver(() => {
+          try { scheduleLayout(true); } catch (err) { stageOrbCatch('resizeObs.callback', err); }
+        });
+        if (document.documentElement) {
+          try { resizeObs.observe(document.documentElement); } catch (err) { stageOrbCatch('resizeObs.observeRoot', err); }
+        }
+      }
+
+      resizeHandler = () => {
+        try { scheduleLayout(true); } catch (err) { stageOrbCatch('window.resize', err); }
+      };
+      window.addEventListener('resize', resizeHandler);
+
+      visibilityHandler = () => {
+        try {
+          clearWelcomeGlitch();
+          stopWelcomeFrame();
+          stopChromeDecodes(false);
+          welcomePlaying = false;
+          if (!document.hidden) {
+            tick();
+            updateStatusBarTelemetry(Date.now());
+          }
+        } catch (err) {
+          stageOrbCatch('document.visibilitychange', err);
+        }
+      };
+      document.addEventListener('visibilitychange', visibilityHandler);
+
+      // Read-only capture-phase click delegate: click-outside settings/diag + A1 avatar new session + history/new-conv + native permission menu selection
+      clickCaptureHandler = (event) => {
+        try {
+          const target = event && event.target;
+          if (!target) return;
+
+          if (diagPanelOpen) {
+            const inDiag = Boolean(diagPanel && matchClosest(target, `#${DIAG_PANEL_ID}`));
+            const onDiagTrigger = Boolean(matchClosest(target, '[data-settings-diag="1"]'));
+            if (!inDiag && !onDiagTrigger) {
+              closeDiagnostics();
+            }
+          }
+
+          // Auto-dismiss first-class Settings View when clicking any sidebar item (new chat, automation, customize, Powertools, history row) or outside trigger
+          if (settingsOpen) {
+            const inView = Boolean(settingsView && matchClosest(target, `#${SETTINGS_VIEW_ID}`));
+            const onTrigger = Boolean(
+              matchClosest(target, '[data-sb-btn="settings"]') ||
+                matchClosest(target, `#${SETTINGS_FAB_ID}`) ||
+                matchClosest(target, `#${SIDEBAR_ENTRY_ID}`),
+            );
+            if (!inView && !onTrigger) {
+              closeSettings();
+            }
+          }
+
+          // A1: Never intercept sidebar collapse toggle button
+          const sidebarToggleHit = matchClosest(target, COLLAPSE_SELECTOR);
+          if (sidebarToggleHit && !isOrbitalOwnedNode(sidebarToggleHit)) {
+            markLayoutDirty(true);
+            scheduleLayout(true);
+            sidebarToggleTimer1 = clearTimer(sidebarToggleTimer1, false);
+            sidebarToggleTimer2 = clearTimer(sidebarToggleTimer2, false);
+            sidebarToggleTimer1 = window.setTimeout(() => {
+              sidebarToggleTimer1 = null;
+              if (!mounted) return;
+              markLayoutDirty(true);
+              layoutAll();
+            }, 80);
+            sidebarToggleTimer2 = window.setTimeout(() => {
+              sidebarToggleTimer2 = null;
+              if (!mounted) return;
+              markLayoutDirty(true);
+              layoutAll();
+            }, 480);
+            return;
+          }
+
+          // A1: Click top-left Hakimi avatar -> create blank new session in current workspace (300ms debounce)
+          const avatarHit = matchClosest(target, `#${BRAND_CARD_ID} .orb-brand-avatar-wrap`);
+          if (avatarHit && skinActive) {
+            if (typeof event.preventDefault === 'function') event.preventDefault();
+            if (typeof event.stopPropagation === 'function') event.stopPropagation();
+            triggerNewSessionFromAvatar(Date.now());
+            return;
+          }
+
+          if (isOrbitalOwnedNode(target)) return;
+
+          // Native Radix permission menu item click: re-evaluate native permission shortly after React commits
+          const menuHit = matchClosest(target, '[role="menuitem"], [role="option"], [role="menuitemradio"]');
+          if (menuHit) {
+            permRecheckTimer = clearTimer(permRecheckTimer, false);
+            permRecheckTimer = window.setTimeout(() => {
+              permRecheckTimer = null;
+              if (!mounted) return;
+              const nextFull = resolveEffectiveFullAccess();
+              if (nextFull !== effectiveFullAccess) {
+                markLayoutDirty(false);
+                layoutAll();
+                syncChromeMood();
+              }
+            }, 60);
+          }
+
+          const newConvHit = matchClosest(target, NEW_CONV_SELECTOR);
+          if (newConvHit) {
+            if (avatarNewSessionDispatching) return;
+            handleNewSessionTransition(Date.now());
+            return;
+          }
+          const historyRowHit = matchClosest(
+            target,
+            'div[data-testid="conversation-row-sidebar"], [data-testid="conversation-row-sidebar"], div[role="navigation"] a[href*="conversation"]',
+          );
+          if (historyRowHit) {
+            enterHistoryLoading(Date.now(), HISTORY_LOADING_GUARD_MS);
+            markLayoutDirty(false);
+            layoutAll();
+            syncChromeMood();
+          }
+        } catch (err) {
+          stageOrbCatch('clickCaptureHandler', err);
+        }
+      };
+      document.addEventListener('click', clickCaptureHandler, true);
+
+      keydownHandler = (event) => {
+        try {
+          if (settingsOpen && event && (event.key === 'Escape' || event.key === 'Esc')) {
+            closeSettings();
+          }
+        } catch (err) {
+          stageOrbCatch('keydownHandler', err);
+        }
+      };
+      document.addEventListener('keydown', keydownHandler, true);
+      if (skinActive) {
+        attachDiagKeydown();
+        attachSubmitListeners();
+      }
+
+      // Wave 14: Catch CSS transition completion on sidebar collapse/expand & composer top toolbar reveal with zero idle polling cost
+      transitionEndHandler = (event) => {
+        try {
+          if (!mounted) return;
+          const target = event && event.target;
+          if (!target || target.nodeType !== 1 || isOrbitalOwnedNode(target) || isPluginOverlayNode(target)) return;
+          if (
+            matchClosest(
+              target,
+              '[data-testid="sidebar-split"] > div:first-child, div[role="navigation"], [data-testid="agent-input-box"], .surface-composer',
+            )
+          ) {
+            markLayoutDirty(false);
+            scheduleLayout(false);
+          }
+        } catch (err) {
+          stageOrbCatch('transitionEndHandler', err);
+        }
+      };
+      document.addEventListener('transitionend', transitionEndHandler, true);
+
+      if (typeof window.matchMedia === 'function') {
+        try {
+          motionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+          motionHandler = () => { try { tick(); } catch (err) { stageOrbCatch('motionMql.change', err); } };
+          if (motionMql && typeof motionMql.addEventListener === 'function') {
+            motionMql.addEventListener('change', motionHandler);
+          }
+        } catch (err) {
+          stageOrbCatch('matchMedia.init', err);
+        }
+      }
+
+      bindDomObservers();
+      layoutAll();
+      syncVisuals();
+      evaluatePassiveMood();
+      coldResumeCancelled = false;
+      attemptColdResume(0);
+
+      if (skinActive) {
+        syncHeartbeatLifecycle();
+        startClockTimer();
+      }
+      pollTimer = window.setInterval(() => {
+        try {
+          if (!mounted || document.hidden) return;
+          bindDomObservers();
+          const s = getSettings();
+          const winW = window.innerWidth || 1280;
+          const winH = window.innerHeight || 800;
+          const sidebar = findSidebar();
+          const probe = probeScreenState();
+          const nextFull = resolveEffectiveFullAccess();
+          const locKey = getLocationKey();
+          const selRowKey = getSelectedHistoryRowKey();
+          const toggleExpanded = getSidebarToggleExpandedState();
+          const hostThemeSig = document.documentElement ? (document.documentElement.getAttribute('data-agy-theme') || '') : '';
+          const hasInputStatsSig = document.getElementById('agy-input-stats-bar') ? 1 : 0;
+          const sig = skinActive
+            ? `${winW}x${winH}|${probe.hasComposer ? 1 : 0}|${probe.hasMessages ? 1 : 0}|${probe.isHole ? 1 : 0}|${nextFull ? 1 : 0}|${s.showStatusBar === false ? 0 : 1}|${s.showHero === false ? 0 : 1}|${toggleExpanded}|${hasInputStatsSig}|${locKey}|${selRowKey}`
+            : `standby|${winW}x${winH}|${probe.isHole ? 1 : 0}|${toggleExpanded}|${hostThemeSig}|${locKey}|${selRowKey}`;
+          const refsChanged = sidebar !== lastPolledSidebarRef || probe.composer !== lastPolledComposerRef;
+          if (layoutDirty || refsChanged || sig !== lastPollSignature) {
+            if (refsChanged) sidebarAnchorDirty = true;
+            layoutAll();
+          } else {
+            perfPollSkipCount += 1;
+          }
+          if (skinActive && (isEmptyScreen || !lastProbeHasMessages)) {
+            evaluatePassiveMood();
+          }
+        } catch (err) {
+          stageOrbCatch('pollTimer', err);
+        }
+      }, 1200);
+    };
+
+    const unmount = () => {
+      mounted = false;
+      isEmptyScreen = false;
+      effectiveFullAccess = false;
+      lastRightBoxRect = null;
+      lastHeroVisible = false;
+      lastSidebarVisible = false;
+      lastBrandCardVisible = false;
+      lastSidebarEntryMounted = false;
+      contextMeterGuardActive = false;
+      portraitKey = null;
+      portraitEntry = null;
+      brandLoadedUri = null;
+      welcomePlaying = false;
+      welcomePhase = 'hold';
+      historyLoadingActive = false;
+      historyLoadingStartedAt = 0;
+      historyLoadingUntil = 0;
+      explicitNewSessionUntil = 0;
+      lastProbeHasMessages = false;
+      lastLocationKey = '';
+      lastSelectedRowKey = '';
+      settingsOpen = false;
+      heroBootPlayed = false;
+      geomCache.clear();
+      cssVarCache.clear();
+      layoutWriteCount = 0;
+      layoutDirty = true;
+      sidebarAnchorDirty = true;
+      cachedAnchorSidebar = null;
+      cachedAnchorResult = { anchor: null, sectionHeader: null, topNavContainer: null };
+      syncedSidebarMetricsAnchor = null;
+      syncedSidebarMetricsKey = '';
+      lastPollSignature = '';
+      lastPolledSidebarRef = null;
+      lastPolledComposerRef = null;
+      warnedCanaries.clear();
+      canaryState = { checked: false, missing: [], present: [] };
+      lastNativePermission = { detected: false, tier: 'unknown', label: '', source: 'none' };
+      terminalSince = undefined;
+      terminalFrame = undefined;
+      terminalClosingSince = undefined;
+      terminalPrevious = undefined;
+      terminalTransition = undefined;
+      terminalPowerState = 'off';
+
+      if (layoutRaf && typeof window.cancelAnimationFrame === 'function') {
+        try { window.cancelAnimationFrame(layoutRaf); } catch (err) { stageOrbCatch('unmount.cancelLayoutRaf', err); }
+      }
+      layoutRaf = 0;
+      if (settingsScrollRaf && typeof window.cancelAnimationFrame === 'function') {
+        try { window.cancelAnimationFrame(settingsScrollRaf); } catch (err) { stageOrbCatch('unmount.cancelSettingsScrollRaf', err); }
+      }
+      settingsScrollRaf = 0;
+
+      stopWelcomeFrame();
+      stopTransitionRaf();
+      clearErrorPersona();
+      clearWelcomeGlitch();
+      stopHeartbeatTimer();
+      stopClockTimer();
+      detachDiagKeydown();
+      detachSubmitListeners();
+      closeDiagnostics();
+      statusCtx = coreResetStatusContextForNewSession('');
+      statusBarState = 'idle';
+      stageDensity = 'normal';
+      lastComposerBannerNodes = [];
+      pollTimer = clearTimer(pollTimer, true);
+      cheerfulTimer = clearTimer(cheerfulTimer, false);
+      throttleTimer = clearTimer(throttleTimer, false);
+      emptyThrottleTimer = clearTimer(emptyThrottleTimer, false);
+      historyGuardTimer = clearTimer(historyGuardTimer, false);
+      heroBootTimer = clearTimer(heroBootTimer, false);
+      permRecheckTimer = clearTimer(permRecheckTimer, false);
+      sidebarToggleTimer1 = clearTimer(sidebarToggleTimer1, false);
+      sidebarToggleTimer2 = clearTimer(sidebarToggleTimer2, false);
+      newSessionSettleTimer1 = clearTimer(newSessionSettleTimer1, false);
+      newSessionSettleTimer2 = clearTimer(newSessionSettleTimer2, false);
+      lastSessionSaveTimer = clearTimer(lastSessionSaveTimer, false);
+      coldResumeTimer = clearTimer(coldResumeTimer, false);
+      coldResumeCancelled = false;
+
+      if (resizeObs) {
+        try { resizeObs.disconnect(); } catch (err) { stageOrbCatch('unmount.resizeObs', err); }
+        resizeObs = null;
+      }
+      observedSidebar = null;
+      observedSidebarSplitPane = null;
+      observedSidebarEntryAnchor = null;
+      observedComposer = null;
+      observedInputBox = null;
+      observedComposerToolbar = null;
+      observedComposerColumn = null;
+
+      bindSidebarScrollListener(null);
+      clearSidebarEntrySpacer();
+      clearContextMeterGuard();
+
+      if (composerPermObs) {
+        try { composerPermObs.disconnect(); } catch (err) { stageOrbCatch('unmount.composerPermObs', err); }
+        composerPermObs = null;
+      }
+      permObservedComposer = null;
+
+      if (moodObs) {
+        try { moodObs.disconnect(); } catch (err) { stageOrbCatch('unmount.moodObs', err); }
+        moodObs = null;
+      }
+      moodObsScope = 'none';
+      moodObsTargetsKey = '';
+      if (topNavObs) {
+        try { topNavObs.disconnect(); } catch (err) { stageOrbCatch('unmount.topNavObs', err); }
+        topNavObs = null;
+      }
+      observedTopNavContainer = null;
+      if (holeObs) {
+        try { holeObs.disconnect(); } catch (err) { stageOrbCatch('unmount.holeObs', err); }
+        holeObs = null;
+      }
+
+      if (resizeHandler) {
+        try { window.removeEventListener('resize', resizeHandler); } catch (err) { stageOrbCatch('unmount.resizeHandler', err); }
+        resizeHandler = null;
+      }
+      if (visibilityHandler) {
+        try { document.removeEventListener('visibilitychange', visibilityHandler); } catch (err) { stageOrbCatch('unmount.visibilityHandler', err); }
+        visibilityHandler = null;
+      }
+      if (clickCaptureHandler) {
+        try { document.removeEventListener('click', clickCaptureHandler, true); } catch (err) { stageOrbCatch('unmount.clickCaptureHandler', err); }
+        clickCaptureHandler = null;
+      }
+      if (keydownHandler) {
+        try { document.removeEventListener('keydown', keydownHandler, true); } catch (err) { stageOrbCatch('unmount.keydownHandler', err); }
+        keydownHandler = null;
+      }
+      if (transitionEndHandler) {
+        try { document.removeEventListener('transitionend', transitionEndHandler, true); } catch (err) { stageOrbCatch('unmount.transitionEndHandler', err); }
+        transitionEndHandler = null;
+      }
+      if (motionMql && motionHandler && typeof motionMql.removeEventListener === 'function') {
+        try { motionMql.removeEventListener('change', motionHandler); } catch (err) { stageOrbCatch('unmount.motionMql', err); }
+      }
+      motionMql = null;
+      motionHandler = null;
+
+      stopChromeDecodes(true);
+      statusBlockedKind = 'none';
+      lastPortraitResolved = null;
+      glitchHydratedKey = '';
+      setBrandGap(0);
+      setConvTopInset(0);
+      setHtmlEmptyAttr(false);
+      setAccessDomAttr(false);
+      setWaitDomAttr('');
+      try {
+        if (document.documentElement) document.documentElement.removeAttribute('data-orb-browser-hole');
+      } catch (err) {
+        stageOrbCatch('clearBrowserHoleAttr', err);
+      }
+      try {
+        document.documentElement.style.removeProperty('--orb-stage-reserve-h');
+        document.documentElement.style.removeProperty('--orb-sidebar-top-offset');
+        document.documentElement.style.removeProperty('--orb-conv-top-inset');
+        document.documentElement.style.removeProperty('--orb-projects-pad-top');
+        document.documentElement.style.removeProperty('--orb-projects-pull');
+      } catch (err) {
+        stageOrbCatch('unmount.clearVars', err);
+      }
+
+      removeNodeById(frameOverlay, FRAME_OVERLAY_ID);
+      frameOverlay = null;
+      removeNodeById(brandCard, BRAND_CARD_ID);
+      brandCard = null;
+      removeNodeById(sidebarEntry, SIDEBAR_ENTRY_ID);
+      sidebarEntry = null;
+      removeNodeById(heroStage, HERO_STAGE_ID);
+      heroStage = null;
+      welcomeNodes = [];
+      removeNodeById(loadingHint, LOADING_HINT_ID);
+      loadingHint = null;
+      removeNodeById(statusBar, STATUSBAR_ID);
+      statusBar = null;
+      removeNodeById(settingsFab, SETTINGS_FAB_ID);
+      settingsFab = null;
+      removeNodeById(settingsView, SETTINGS_VIEW_ID);
+      settingsView = null;
+      removeNodeById(diagPanel, DIAG_PANEL_ID);
+      diagPanel = null;
+      removeNodeById(null, LEGACY_SETTINGS_DRAWER_ID);
+      removeNodeById(null, 'agy-orbital-settings-backdrop');
+      removeNodeById(crtLayer, CRT_LAYER_ID);
+      crtLayer = null;
+      removeNodeById(null, 'agy-orbital-stage-host');
+    };
+
+    const controller = {
+      mount,
+      unmount,
+      setMood,
+      getMood,
+      setAccessMode,
+      getAccessMode,
+      openSettings,
+      closeSettings,
+      openDiagnostics,
+      closeDiagnostics,
+      toggleDiagnostics,
+      onSettingsChange,
+      getIsEmptyScreen,
+      getDiagnostics,
+      getStoryState: getStoryStateSnapshot,
+      getStatusBarState() {
+        return statusBarState;
+      },
+      triggerGlitch,
+      listSprites,
+      layoutAll,
+      attemptColdResume,
+      onElementChange() {
+        syncChromeMood();
+      },
+      onCrtChange() {
+        syncChromeMood();
+      },
+      isMounted() {
+        return mounted;
+      },
+    };
+
+    if (
+      window.__AGY_ORBITAL_INTERNAL__ &&
+      typeof window.__AGY_ORBITAL_INTERNAL__.registerStage === 'function'
+    ) {
+      window.__AGY_ORBITAL_INTERNAL__.registerStage(controller);
+    }
+  } catch (err) {
+    stageOrbCatch('bootstrap', err);
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn('[orbital] stage bootstrap error:', err);
+    }
+  }
+})();

@@ -1,0 +1,277 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+const LS_ADDRESS = process.env.ANTIGRAVITY_LS_ADDRESS || '';
+const LS_CSRF = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
+
+const transcriptCache = new Map();
+const metaCache = new Map();
+const modelMapCache = { ts: 0, map: new Map() };
+
+function parseDurationMs(raw) {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const m = raw.trim().match(/^([\d.]+)s$/i);
+    if (m) return Math.round(parseFloat(m[1]) * 1000);
+  }
+  return 0;
+}
+
+export function parseTranscript(convId, brainDirOverride = null) {
+  const empty = {
+    exists: false,
+    rounds: 0,
+    steps: 0,
+    inputTokens: 0,
+    cacheReadTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    contextTokens: 0,
+    lastOutputTokens: 0,
+    compactions: 0,
+    cacheHitPct: null,
+    model: '',
+    mtimeMs: 0,
+    size: 0,
+  };
+  if (!convId || !/^[0-9a-f-]{16,64}$/i.test(convId)) return empty;
+  const baseDir = brainDirOverride || BRAIN_DIR;
+  const fp = path.join(baseDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
+  try {
+    if (!fs.existsSync(fp)) return empty;
+    const st = fs.statSync(fp);
+    const cacheKey = `${baseDir}::${convId}`;
+    const cached = transcriptCache.get(cacheKey);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return cached.data;
+    }
+    const out = { ...empty, exists: true, mtimeMs: st.mtimeMs, size: st.size };
+    const lines = fs.readFileSync(fp, 'utf8').split('\n');
+    for (const ln of lines) {
+      const s = ln.trim();
+      if (!s) continue;
+      try {
+        const obj = JSON.parse(s);
+        if (typeof obj.step_index === 'number' && obj.step_index + 1 > out.steps) {
+          out.steps = obj.step_index + 1;
+        }
+        const t = obj.type || '';
+        if (t === 'USER_INPUT') out.rounds += 1;
+        else if (t === 'CHECKPOINT') out.compactions += 1;
+        else if (t === 'PLANNER_RESPONSE') {
+          const i = Number(obj.input_tokens) || 0;
+          const c = Number(obj.cache_read_tokens) || 0;
+          const o = Number(obj.output_tokens) || 0;
+          out.inputTokens += i;
+          out.cacheReadTokens += c;
+          out.outputTokens += o;
+          if (i + c > 0) {
+            out.contextTokens = i + c;
+            out.lastOutputTokens = o;
+          }
+          if (obj.model) out.model = String(obj.model);
+        }
+      } catch {}
+    }
+    out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
+    const denom = out.inputTokens + out.cacheReadTokens;
+    out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
+    if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
+    transcriptCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, data: out });
+    if (transcriptCache.size > 60) {
+      const firstKey = transcriptCache.keys().next().value;
+      transcriptCache.delete(firstKey);
+    }
+    return out;
+  } catch {
+    return empty;
+  }
+}
+
+async function callLsRpc(method, bodyObj, timeoutMs = 2500) {
+  if (!LS_ADDRESS || !LS_CSRF) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`http://${LS_ADDRESS}/exa.language_server_pb.LanguageServerService/${method}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-codeium-csrf-token': LS_CSRF,
+      },
+      body: JSON.stringify(bodyObj || {}),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getModelLabelMap() {
+  const now = Date.now();
+  if (modelMapCache.map.size > 0 && now - modelMapCache.ts < 300000) {
+    return modelMapCache.map;
+  }
+  const res = await callLsRpc('GetCascadeModelConfigData', {});
+  const configs = Array.isArray(res?.clientModelConfigs) ? res.clientModelConfigs : [];
+  if (configs.length > 0) {
+    const next = new Map();
+    for (const c of configs) {
+      const label = c?.label || '';
+      const alias = c?.modelOrAlias?.model || c?.modelOrAlias?.alias || '';
+      if (alias && label) next.set(String(alias), String(label));
+      if (label) next.set(String(label).toLowerCase(), String(label));
+    }
+    modelMapCache.map = next;
+    modelMapCache.ts = now;
+  }
+  return modelMapCache.map;
+}
+
+async function getGeneratorMeta(convId, sig) {
+  const now = Date.now();
+  const cached = metaCache.get(convId);
+  if (cached && cached.sig === sig && now - cached.ts < 1500) {
+    return cached.data;
+  }
+  const empty = {
+    maxContextTokens: 0,
+    estimatedTokensUsed: 0,
+    lastOutputTokens: 0,
+    modelLabel: '',
+    ttftMs: 0,
+    tokPerSec: 0,
+    groups: [],
+  };
+  if (!LS_ADDRESS || !LS_CSRF || !convId) return empty;
+  const [gmRes, modelMap] = await Promise.all([
+    callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
+      cascadeId: convId,
+      generatorMetadataOffset: 0,
+      includeMessages: false,
+    }),
+    getModelLabelMap(),
+  ]);
+  const list = Array.isArray(gmRes?.generatorMetadata) ? gmRes.generatorMetadata : [];
+  let maxContextTokens = 0;
+  let estimatedTokensUsed = 0;
+  let lastOutputTokens = 0;
+  let modelLabel = '';
+  let ttftMs = 0;
+  let groups = [];
+  const speedSamples = [];
+  const fallbackSamples = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const item = list[i];
+    const cm = item?.chatModel;
+    if (!cm) continue;
+    if (!modelLabel) {
+      const mEnum =
+        item?.plannerConfig?.requestedModel?.model ||
+        item?.plannerConfig?.requestedModel?.alias ||
+        cm.model ||
+        '';
+      const rawLbl = cm.modelDisplayName || item?.plannerConfig?.modelName || cm.responseModel || '';
+      modelLabel =
+        (mEnum && modelMap.get(String(mEnum))) ||
+        (rawLbl && modelMap.get(String(rawLbl).toLowerCase())) ||
+        rawLbl ||
+        mEnum ||
+        '';
+    }
+    const cwm = cm.chatStartMetadata?.contextWindowMetadata;
+    if (cwm) {
+      if (!maxContextTokens && Number(cwm.maxContextTokens) > 0) {
+        maxContextTokens = Number(cwm.maxContextTokens);
+      }
+      if (!estimatedTokensUsed && Number(cwm.estimatedTokensUsed) > 0) {
+        estimatedTokensUsed = Number(cwm.estimatedTokensUsed);
+        const u0 = cm.usage || {};
+        lastOutputTokens =
+          Number(u0.outputTokens) ||
+          (Number(u0.responseOutputTokens) || 0) + (Number(u0.thinkingOutputTokens) || 0);
+      }
+      if (groups.length === 0 && Array.isArray(cwm.tokenBreakdown?.groups)) {
+        groups = cwm.tokenBreakdown.groups
+          .map((g) => ({
+            name: g.name || g.type || '',
+            numTokens: Number(g.numTokens) || 0,
+          }))
+          .filter((g) => g.numTokens > 0);
+      }
+    }
+    const sm = parseDurationMs(cm.streamingDuration);
+    const usage = cm.usage || {};
+    const respOut = Number(usage.responseOutputTokens) || 0;
+    const thinkOut = Number(usage.thinkingOutputTokens) || 0;
+    const ot = respOut > 0 ? respOut : thinkOut === 0 ? Number(usage.outputTokens) || 0 : 0;
+    if (sm > 0 && ot > 0) {
+      const spd = Math.round((ot / (sm / 1000)) * 10) / 10;
+      if (spd > 0 && spd <= 600) {
+        if (sm >= 800 && speedSamples.length < 5) speedSamples.push(spd);
+        else if (sm >= 450 && fallbackSamples.length < 3) fallbackSamples.push(spd);
+      }
+    }
+    if (!ttftMs) ttftMs = parseDurationMs(cm.timeToFirstToken);
+    if (maxContextTokens > 0 && speedSamples.length >= 5 && modelLabel) break;
+  }
+  const median = (arr) => {
+    if (!arr.length) return 0;
+    const s = [...arr].sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return Math.round((s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2) * 10) / 10;
+  };
+  const data = {
+    maxContextTokens,
+    estimatedTokensUsed,
+    lastOutputTokens,
+    modelLabel,
+    ttftMs,
+    tokPerSec: speedSamples.length ? median(speedSamples) : median(fallbackSamples),
+    groups,
+  };
+  metaCache.set(convId, { ts: now, sig, data });
+  if (metaCache.size > 60) metaCache.delete(metaCache.keys().next().value);
+  return data;
+}
+
+export async function getConversationStats(convId, brainDirOverride = null) {
+  if (!convId) return { ok: true, conv: null };
+  const parsed = parseTranscript(convId, brainDirOverride);
+  const sig = `${parsed.steps}:${parsed.mtimeMs}:${parsed.size}`;
+  const gm = await getGeneratorMeta(convId, sig);
+  if (!parsed.exists && !gm.estimatedTokensUsed) return { ok: true, conv: null };
+  const baseCtx = Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
+  const trailingOut = Math.max(parsed.lastOutputTokens || 0, gm.lastOutputTokens || 0);
+  const contextTokens = baseCtx > 0 ? baseCtx + trailingOut : 0;
+  const contextMaxTokens = gm.maxContextTokens || 512000;
+  const contextPct =
+    contextMaxTokens > 0 ? Math.min(100, Math.round((contextTokens / contextMaxTokens) * 1000) / 10) : null;
+  return {
+    ok: true,
+    conv: {
+      id: convId,
+      modelLabel: gm.modelLabel || parsed.model || '',
+      rounds: parsed.rounds,
+      steps: parsed.steps,
+      tokPerSec: gm.tokPerSec || 0,
+      ttftMs: gm.ttftMs || 0,
+      totalTokens: parsed.totalTokens,
+      inputTokens: parsed.inputTokens,
+      cacheReadTokens: parsed.cacheReadTokens,
+      outputTokens: parsed.outputTokens,
+      cacheHitPct: parsed.cacheHitPct,
+      contextTokens,
+      contextMaxTokens,
+      contextPct,
+      compactions: parsed.compactions,
+      groups: gm.groups || [],
+    },
+  };
+}

@@ -1,0 +1,810 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const MODEL_PICKER_PATH = path.resolve(__dirname, '..', 'src', 'features', 'model-picker.js');
+
+// Minimal DOM + Antigravity Base UI 3-level native menu simulator
+function createMockEnvironment(options = {}) {
+  const storage = new Map();
+  const observers = [];
+  let notifyScheduled = false;
+  let pendingRecords = [];
+
+  function notifyObservers(kind, target, attrName) {
+    pendingRecords.push({ kind, target, attrName });
+    if (notifyScheduled) return;
+    notifyScheduled = true;
+    queueMicrotask(() => {
+      const batch = pendingRecords;
+      pendingRecords = [];
+      notifyScheduled = false;
+      observers.slice().forEach((obs) => {
+        if (!obs.active) return;
+        const matched = batch.some((rec) => {
+          if (obs.target && rec.target) {
+            if (obs.opts && obs.opts.subtree) {
+              if (obs.target !== rec.target && !obs.target.contains(rec.target)) return false;
+            } else if (obs.target !== rec.target) {
+              return false;
+            }
+          }
+          if (rec.kind === 'child' && obs.opts && !obs.opts.childList) return false;
+          if (rec.kind === 'attr' && obs.opts && !obs.opts.attributes) return false;
+          if (rec.kind === 'attr' && obs.opts && obs.opts.attributeFilter && !obs.opts.attributeFilter.includes(rec.attrName)) return false;
+          return true;
+        });
+        if (matched) {
+          try { obs.cb(batch); } catch {}
+        }
+      });
+    });
+  }
+
+  class MockClassList {
+    constructor(el) {
+      this.el = el;
+      this.set = new Set();
+    }
+    syncFromAttr(val) {
+      this.set = new Set(String(val || '').trim().split(/\s+/).filter(Boolean));
+    }
+    syncToAttr() {
+      this.el.attrs.set('class', Array.from(this.set).join(' '));
+    }
+    add(...names) { names.forEach((n) => n && this.set.add(n)); this.syncToAttr(); }
+    remove(...names) { names.forEach((n) => this.set.delete(n)); this.syncToAttr(); }
+    toggle(name, force) {
+      if (force === undefined) {
+        if (this.set.has(name)) { this.set.delete(name); this.syncToAttr(); return false; }
+        this.set.add(name); this.syncToAttr(); return true;
+      }
+      if (force) this.set.add(name); else this.set.delete(name);
+      this.syncToAttr();
+      return Boolean(force);
+    }
+    contains(name) { return this.set.has(name); }
+  }
+
+  class MockStyle {
+    constructor() { this.map = new Map(); }
+    setProperty(k, v) { this.map.set(k, String(v)); this[k] = String(v); }
+    getPropertyValue(k) { return this.map.get(k) || ''; }
+    removeProperty(k) { this.map.delete(k); delete this[k]; }
+  }
+
+  class MockNode {
+    constructor(nodeType, nodeValue = '') {
+      this.nodeType = nodeType;
+      this.nodeValue = nodeValue;
+      this.parentNode = null;
+      this.childNodes = [];
+    }
+    get firstChild() { return this.childNodes[0] || null; }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 ? (this.parentNode.childNodes[idx + 1] || null) : null;
+    }
+    get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null; }
+    get isConnected() {
+      let cur = this;
+      while (cur) {
+        if (cur === doc.documentElement) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+  }
+
+  function matchSingleSelector(el, sel) {
+    if (!el || el.nodeType !== 1) return false;
+    const s = sel.trim();
+    if (!s || s === '*') return true;
+    const tagM = s.match(/^([a-zA-Z0-9_-]+)/);
+    if (tagM && el.tagName !== tagM[1].toUpperCase()) return false;
+    const idM = s.match(/#([a-zA-Z0-9_-]+)/g);
+    if (idM) {
+      for (const m of idM) {
+        if (el.id !== m.slice(1)) return false;
+      }
+    }
+    const clsM = s.match(/\.([a-zA-Z0-9_-]+)/g);
+    if (clsM) {
+      for (const m of clsM) {
+        if (!el.classList.contains(m.slice(1))) return false;
+      }
+    }
+    const attrRx = /\[([a-zA-Z0-9_-]+)(?:(\^=|=)"([^"]*)")?\]/g;
+    let am;
+    while ((am = attrRx.exec(s)) !== null) {
+      const [, name, op, val] = am;
+      if (!op) {
+        if (!el.hasAttribute(name)) return false;
+      } else if (op === '=') {
+        if (el.getAttribute(name) !== val) return false;
+      } else if (op === '^=') {
+        if (!String(el.getAttribute(name) || '').startsWith(val)) return false;
+      }
+    }
+    return true;
+  }
+
+  function matchesSelector(el, selector) {
+    return selector.split(',').some((part) => {
+      const tokens = part.trim().split(/\s+/).filter(Boolean);
+      if (!tokens.length) return false;
+      if (!matchSingleSelector(el, tokens[tokens.length - 1])) return false;
+      if (tokens.length === 1) return true;
+      let cur = el.parentElement;
+      for (let i = tokens.length - 2; i >= 0; i -= 1) {
+        if (tokens[i] === '>') {
+          i -= 1;
+          if (!cur || !matchSingleSelector(cur, tokens[i])) return false;
+          cur = cur.parentElement;
+        } else {
+          while (cur && !matchSingleSelector(cur, tokens[i])) cur = cur.parentElement;
+          if (!cur) return false;
+          cur = cur.parentElement;
+        }
+      }
+      return true;
+    });
+  }
+
+  function parseHtmlToNodes(html) {
+    const out = [];
+    const stack = [{ childNodes: out }];
+    const tokenRx = /(<\/?[a-zA-Z0-9_-]+(?:\s+[^<>]*?)?\s*\/?>|[^<]+)/g;
+    let m;
+    while ((m = tokenRx.exec(html)) !== null) {
+      const tok = m[1];
+      if (!tok) continue;
+      if (tok.startsWith('</')) {
+        if (stack.length > 1) stack.pop();
+        continue;
+      }
+      if (tok.startsWith('<')) {
+        const selfClose = tok.endsWith('/>') || /^<(input|br|hr|img)\b/i.test(tok);
+        const tagM = tok.match(/^<([a-zA-Z0-9_-]+)/);
+        const el = new MockElement(tagM[1]);
+        const attrRx = /([a-zA-Z0-9_:-]+)(?:\s*=\s*"([^"]*)")?/g;
+        const attrStr = tok.slice(tagM[0].length, tok.length - (selfClose && tok.endsWith('/>') ? 2 : 1));
+        let am;
+        while ((am = attrRx.exec(attrStr)) !== null) {
+          el.setAttribute(am[1], am[2] != null ? am[2] : '');
+        }
+        const parent = stack[stack.length - 1];
+        if (parent instanceof MockElement) parent.appendChild(el);
+        else parent.childNodes.push(el);
+        if (!selfClose) stack.push(el);
+      } else {
+        const txt = new MockNode(3, tok.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"));
+        const parent = stack[stack.length - 1];
+        if (parent instanceof MockElement) parent.appendChild(txt);
+        else parent.childNodes.push(txt);
+      }
+    }
+    return out;
+  }
+
+  class MockElement extends MockNode {
+    constructor(tag) {
+      super(1);
+      this.tagName = String(tag).toUpperCase();
+      this.attrs = new Map();
+      this.classList = new MockClassList(this);
+      this.style = new MockStyle();
+      this.listeners = new Map();
+      this.scrollTop = 0;
+      this.offsetWidth = 272;
+      this.offsetHeight = 104;
+      this.value = '';
+      this.disabled = false;
+      this._rect = { left: 20, top: 520, right: 200, bottom: 548, width: 180, height: 28 };
+    }
+    get id() { return this.attrs.get('id') || ''; }
+    set id(v) { this.attrs.set('id', String(v)); }
+    get className() { return this.attrs.get('class') || ''; }
+    set className(v) { this.classList.syncFromAttr(v); this.classList.syncToAttr(); }
+    get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+    get textContent() {
+      return this.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join('');
+    }
+    set textContent(v) {
+      this.childNodes = [];
+      if (v != null && v !== '') {
+        const t = new MockNode(3, String(v));
+        t.parentNode = this;
+        this.childNodes.push(t);
+      }
+      notifyObservers('child', this);
+    }
+    get innerText() { return this.textContent; }
+    set innerHTML(html) {
+      this.childNodes = [];
+      const nodes = parseHtmlToNodes(String(html || ''));
+      nodes.forEach((n) => this.appendChild(n));
+    }
+    setAttribute(k, v) {
+      const prev = this.attrs.get(k);
+      this.attrs.set(k, String(v));
+      if (k === 'class') this.classList.syncFromAttr(v);
+      if (k === 'disabled') this.disabled = true;
+      if (prev !== String(v)) notifyObservers('attr', this, k);
+    }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    hasAttribute(k) { return this.attrs.has(k); }
+    removeAttribute(k) {
+      if (!this.attrs.has(k)) return;
+      this.attrs.delete(k);
+      if (k === 'disabled') this.disabled = false;
+      notifyObservers('attr', this, k);
+    }
+    appendChild(child) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.childNodes.push(child);
+      notifyObservers('child', this);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) {
+        this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+        notifyObservers('child', this);
+      }
+      return child;
+    }
+    contains(node) {
+      let cur = node;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur && cur.nodeType === 1) {
+        if (matchesSelector(cur, sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const res = [];
+      const walk = (node) => {
+        for (const c of node.childNodes) {
+          if (c.nodeType === 1) {
+            if (matchesSelector(c, sel)) res.push(c);
+            walk(c);
+          }
+        }
+      };
+      walk(this);
+      return res;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    addEventListener(type, fn, capture = false) {
+      const key = `${type}:${Boolean(capture)}`;
+      if (!this.listeners.has(key)) this.listeners.set(key, []);
+      this.listeners.get(key).push(fn);
+    }
+    removeEventListener(type, fn, capture = false) {
+      const key = `${type}:${Boolean(capture)}`;
+      const arr = this.listeners.get(key);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    }
+    dispatchEvent(ev) {
+      ev.target = ev.target || this;
+      const chain = [];
+      let cur = this;
+      while (cur) { chain.push(cur); cur = cur.parentNode; }
+      chain.push(doc);
+      // Capture phase
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        const node = chain[i];
+        ev.currentTarget = node;
+        const arr = (node.listeners && node.listeners.get(`${ev.type}:true`)) || [];
+        for (const fn of arr.slice()) fn(ev);
+        if (ev._stopped) return !ev.defaultPrevented;
+      }
+      // Bubble phase
+      for (let i = 0; i < chain.length; i += 1) {
+        const node = chain[i];
+        ev.currentTarget = node;
+        const arr = (node.listeners && node.listeners.get(`${ev.type}:false`)) || [];
+        for (const fn of arr.slice()) fn(ev);
+        if (ev._stopped || !ev.bubbles) break;
+      }
+      return !ev.defaultPrevented;
+    }
+    click() {
+      this.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+    }
+    focus() {}
+    setPointerCapture() {}
+    releasePointerCapture() {}
+    getBoundingClientRect() { return { ...this._rect }; }
+  }
+
+  class MockEvent {
+    constructor(type, opts = {}) {
+      this.type = type;
+      this.bubbles = Boolean(opts.bubbles);
+      this.cancelable = Boolean(opts.cancelable);
+      this.button = opts.button ?? 0;
+      this.pointerId = opts.pointerId ?? 1;
+      this.pointerType = opts.pointerType || 'mouse';
+      this.clientX = opts.clientX ?? 0;
+      this.clientY = opts.clientY ?? 0;
+      this.key = opts.key || '';
+      this.isTrusted = opts.isTrusted !== false;
+      this.defaultPrevented = false;
+      this._stopped = false;
+    }
+    preventDefault() { this.defaultPrevented = true; }
+    stopPropagation() { this._stopped = true; }
+  }
+
+  const doc = {
+    documentElement: new MockElement('html'),
+    body: new MockElement('body'),
+    listeners: new Map(),
+    createElement: (tag) => new MockElement(tag),
+    getElementById: (id) => doc.documentElement.querySelector(`#${id}`),
+    querySelector: (sel) => doc.documentElement.querySelector(sel),
+    querySelectorAll: (sel) => doc.documentElement.querySelectorAll(sel),
+    contains: (node) => doc.documentElement.contains(node),
+    addEventListener(type, fn, capture = false) {
+      const key = `${type}:${Boolean(capture)}`;
+      if (!this.listeners.has(key)) this.listeners.set(key, []);
+      this.listeners.get(key).push(fn);
+    },
+    removeEventListener(type, fn, capture = false) {
+      const key = `${type}:${Boolean(capture)}`;
+      const arr = this.listeners.get(key);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    },
+    dispatchEvent(ev) {
+      ev.target = ev.target || doc;
+      for (const cap of [true, false]) {
+        const arr = this.listeners.get(`${ev.type}:${cap}`) || [];
+        for (const fn of arr.slice()) fn(ev);
+      }
+      return !ev.defaultPrevented;
+    },
+  };
+  doc.documentElement.appendChild(doc.body);
+  doc.documentElement.setAttribute('data-orb-active', '1');
+
+  // Simulated Antigravity native model selector (resets non-active models to Medium, parenthesized trigger, 3-level Orchestrator)
+  const nativeState = {
+    activeModel: 'Gemini 4 Neon',
+    activeEffort: 'High',
+    orchSub: 'Gemini 4 Neon',
+    orchEffort: 'High',
+    models: [
+      { name: 'Gemini 4 Neon', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
+      { name: 'Gemini 4 Carbon', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
+      { name: 'Gemini 4 Hydrogen', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
+      { name: 'Orchestrator', isOrch: true, isNew: true },
+      { name: 'Claude Opus 5.5', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
+      { name: 'Claude Sonnet 5.5', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
+    ],
+    orchSubModels: ['Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Claude Opus 5.5', 'Claude Sonnet 5.5'],
+    menuEl: null,
+    sub2El: null,
+    sub3El: null,
+    switchLog: [],
+  };
+
+  const composer = doc.createElement('div');
+  composer.className = 'surface-composer';
+  const triggerBtn = doc.createElement('button');
+  triggerBtn.setAttribute('data-testid', 'model-selector-trigger');
+  composer.appendChild(triggerBtn);
+  doc.body.appendChild(composer);
+
+  function syncTriggerText() {
+    if (nativeState.activeModel === 'Orchestrator') {
+      triggerBtn.textContent = `Orchestrator ${nativeState.orchSub} (${nativeState.orchEffort})`;
+    } else {
+      triggerBtn.textContent = `${nativeState.activeModel} (${nativeState.activeEffort})`;
+    }
+  }
+  syncTriggerText();
+
+  function closeNativeMenu() {
+    if (nativeState.sub3El && nativeState.sub3El.parentNode) nativeState.sub3El.parentNode.removeChild(nativeState.sub3El);
+    if (nativeState.sub2El && nativeState.sub2El.parentNode) nativeState.sub2El.parentNode.removeChild(nativeState.sub2El);
+    if (nativeState.menuEl && nativeState.menuEl.parentNode) nativeState.menuEl.parentNode.removeChild(nativeState.menuEl);
+    nativeState.sub3El = null;
+    nativeState.sub2El = null;
+    nativeState.menuEl = null;
+  }
+
+  function openNativeEffortSubmenu(parentMenu, modelDef, isOrchSub, subName) {
+    if (nativeState.sub3El && nativeState.sub3El.parentNode) nativeState.sub3El.parentNode.removeChild(nativeState.sub3El);
+    if (!isOrchSub && nativeState.sub2El && nativeState.sub2El.parentNode) nativeState.sub2El.parentNode.removeChild(nativeState.sub2El);
+
+    const sub = doc.createElement('div');
+    sub.setAttribute('role', 'menu');
+    sub.setAttribute('data-nested', '');
+    sub._rect = { left: 260, top: 300, right: 420, bottom: 460, width: 160, height: 160 };
+    const tiers = modelDef.tiers || ['Low', 'Medium', 'High', 'Extra High'];
+    tiers.forEach((tier) => {
+      const opt = doc.createElement('button');
+      opt.setAttribute('role', 'menuitemradio');
+      opt._rect = { left: 264, top: 310, right: 416, bottom: 342, width: 152, height: 32 };
+      opt.textContent = tier;
+      opt.addEventListener('click', () => {
+        if (isOrchSub) {
+          nativeState.activeModel = 'Orchestrator';
+          nativeState.orchSub = subName;
+          nativeState.orchEffort = tier;
+          nativeState.switchLog.push(`orch3:${subName}:${tier}`);
+        } else {
+          nativeState.activeModel = modelDef.name;
+          nativeState.activeEffort = tier;
+          nativeState.switchLog.push(`sub2:${modelDef.name}:${tier}`);
+        }
+        syncTriggerText();
+        closeNativeMenu();
+      });
+      sub.appendChild(opt);
+    });
+    parentMenu.appendChild(sub);
+    if (isOrchSub) nativeState.sub3El = sub;
+    else nativeState.sub2El = sub;
+  }
+
+  function openNativeOrchSubmenu(parentMenu) {
+    if (nativeState.sub2El && nativeState.sub2El.parentNode) nativeState.sub2El.parentNode.removeChild(nativeState.sub2El);
+    const sub2 = doc.createElement('div');
+    sub2.setAttribute('role', 'menu');
+    sub2.setAttribute('data-nested', '');
+    sub2._rect = { left: 250, top: 260, right: 460, bottom: 440, width: 210, height: 180 };
+
+    nativeState.orchSubModels.forEach((subName) => {
+      const row2 = doc.createElement('div');
+      row2.setAttribute('role', 'menuitem');
+      row2.setAttribute('aria-haspopup', 'menu');
+      row2.setAttribute('data-model-base', subName);
+      row2._rect = { left: 254, top: 270, right: 454, bottom: 302, width: 200, height: 32 };
+      const shownEff = nativeState.orchSub === subName ? nativeState.orchEffort : 'Medium';
+      row2.textContent = `${subName} ${shownEff}`;
+      // Base UI behavior: clicking a level-2 submenu trigger does NOT switch model; hovering/ArrowRight opens level-3!
+      const openL3 = () => {
+        const def = nativeState.models.find((m) => m.name === subName) || { name: subName, tiers: ['Low', 'Medium', 'High', 'Extra High'] };
+        openNativeEffortSubmenu(sub2, def, true, subName);
+      };
+      row2.addEventListener('pointerover', openL3);
+      row2.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') openL3(); });
+      sub2.appendChild(row2);
+    });
+
+    parentMenu.appendChild(sub2);
+    nativeState.sub2El = sub2;
+  }
+
+  function openNativeMenu() {
+    closeNativeMenu();
+    const menu = doc.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu._rect = { left: 20, top: 200, right: 300, bottom: 510, width: 280, height: 310 };
+
+    nativeState.models.forEach((m) => {
+      const row = doc.createElement('div');
+      row.setAttribute('role', 'menuitem');
+      row.setAttribute('aria-haspopup', 'menu');
+      row.setAttribute('data-model-base', m.name);
+      row._rect = { left: 24, top: 220, right: 296, bottom: 254, width: 272, height: 34 };
+      const isSel = nativeState.activeModel === m.name;
+      if (isSel) row.setAttribute('aria-checked', 'true');
+
+      if (m.isOrch) {
+        row.textContent = `Orchestrator ${nativeState.orchSub} ${nativeState.orchEffort} 新`;
+        const openSub = () => openNativeOrchSubmenu(menu);
+        row.addEventListener('pointerover', openSub);
+        row.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') openSub(); });
+      } else {
+        // Native Antigravity always shows defaultEffort (Medium) for unselected models!
+        const eff = isSel ? nativeState.activeEffort : m.defaultEffort;
+        row.textContent = `${m.name} ${eff}${m.isNew ? ' 新' : ''}`;
+        let subTimer = 0;
+        const openSub = () => {
+          const delay = Number(options.submenuDelayMs) || 0;
+          if (delay > 0) {
+            if (subTimer) return;
+            subTimer = setTimeout(() => {
+              subTimer = 0;
+              if (menu.isConnected) openNativeEffortSubmenu(menu, m, false, '');
+            }, delay);
+          } else {
+            openNativeEffortSubmenu(menu, m, false, '');
+          }
+        };
+        row.addEventListener('pointerover', openSub);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') openSub();
+          if (e.key === 'Enter') {
+            // Base UI Enter on a top-level model row selects it at default Medium!
+            nativeState.activeModel = m.name;
+            nativeState.activeEffort = m.defaultEffort;
+            nativeState.switchLog.push(`enter-model:${m.name}`);
+            syncTriggerText();
+            closeNativeMenu();
+          }
+        });
+        row.addEventListener('click', () => {
+          nativeState.activeModel = m.name;
+          nativeState.activeEffort = m.defaultEffort; // Official resets to Medium on top-level click!
+          nativeState.switchLog.push(`model:${m.name}`);
+          syncTriggerText();
+          closeNativeMenu();
+        });
+      }
+      menu.appendChild(row);
+    });
+
+    doc.body.appendChild(menu);
+    nativeState.menuEl = menu;
+  }
+
+  triggerBtn.addEventListener('click', () => {
+    setTimeout(() => openNativeMenu(), 25);
+  });
+
+  let registeredMod = null;
+  const win = {
+    document: doc,
+    innerWidth: 1280,
+    innerHeight: 800,
+    Element: MockElement,
+    PointerEvent: MockEvent,
+    MouseEvent: MockEvent,
+    KeyboardEvent: MockEvent,
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; this.active = false; this.target = null; this.opts = null; }
+      observe(target, opts) { this.active = true; this.target = target; this.opts = opts || {}; observers.push(this); }
+      disconnect() { this.active = false; }
+    },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    requestAnimationFrame: (fn) => setTimeout(fn, 10),
+    cancelAnimationFrame: (id) => clearTimeout(id),
+    addEventListener() {},
+    removeEventListener() {},
+    __AGY_ORBITAL_DISK_SETTINGS__: options.diskSettings ? JSON.parse(JSON.stringify(options.diskSettings)) : null,
+    __HAKIMI_UNIVERSE_HUB__: {
+      escHtml: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+      getApiBase: () => '',
+      getApiToken: () => '',
+      registerModule: (_name, mod) => { registeredMod = mod; },
+    },
+  };
+  win.window = win;
+
+  const src = fs.readFileSync(MODEL_PICKER_PATH, 'utf8');
+  vm.runInNewContext(src, win, { filename: 'model-picker.js' });
+  registeredMod.mount();
+
+  return { win, doc, triggerBtn, nativeState, storage, registeredMod };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('E2E 1: Per-model effort memory persists across switches, keeps untouched models at Medium, and locks Effort Pane height to 104px', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment();
+
+  // 1. Open picker on initial Gemini 4 Neon (High)
+  const pd = { type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} };
+  triggerBtn.dispatchEvent(pd);
+  triggerBtn.click();
+  await sleep(120);
+
+  const pop = doc.getElementById('hu-model-picker');
+  assert.ok(pop && pop.classList.contains('open'), 'Popover opened');
+  assert.equal(pop.getAttribute('data-pane'), 'effort', 'Opens on Effort Pane');
+  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true, 'Models pane display:none on Effort Pane');
+  assert.equal(pop.style.height || '', '', 'No stale inline fixed height on popover');
+  assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High', 'Shows Neon initial High');
+
+  // 2. Open Models Pane -> check initial badges
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  assert.equal(pop.getAttribute('data-pane'), 'models', 'Switched to Models Pane');
+  assert.equal(pop.querySelector('.hu-mp-effort-pane').classList.contains('hu-mp-pane-hidden'), true, 'Effort pane hidden on Models Pane');
+  const getRowBadge = (modelName) => {
+    const row = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
+    return row ? row.querySelector('.hu-mp-cnt').textContent : null;
+  };
+  assert.equal(getRowBadge('Gemini 4 Neon'), 'High', 'Neon shows High');
+  assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'Medium', 'Untouched Hydrogen shows Medium');
+  assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon shows Medium');
+  const geminiOrder = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow'))
+    .map((r) => r.getAttribute('data-model'))
+    .filter((name) => /^Gemini 4 /i.test(name));
+  assert.deepEqual(geminiOrder, ['Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Gemini 4 Carbon'], 'Orders Gemini models Hydrogen -> Neon -> Carbon (3-1-2 low-to-high)');
+
+  // 3. Switch to Gemini 4 Hydrogen -> Models pane immediately display:none (zero black void!)
+  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
+  hydroRow.click();
+  assert.equal(pop.getAttribute('data-pane'), 'effort', 'Returned to Effort Pane immediately');
+  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true, 'Models pane immediately removed from flow');
+  assert.equal(pop.style.height || '', '', 'Popover uses auto height with zero leftover list height');
+  await sleep(250);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen', 'Native switched to Hydrogen');
+
+  // 4. Move Hydrogen slider up to High via keyboard ArrowRight
+  const rail = pop.querySelector('[data-hu-rail="1"]');
+  rail.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
+  await sleep(320);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen');
+  assert.equal(nativeState.activeEffort, 'High', 'Native Hydrogen is now High');
+
+  // 5. Open Models Pane again -> Neon MUST still display High, Hydrogen displays High, Carbon stays Medium!
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  assert.equal(getRowBadge('Gemini 4 Neon'), 'High', 'Neon STILL displays remembered High');
+  assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'High', 'Hydrogen displays active High');
+  assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon STILL displays Medium');
+
+  // 6. Click Neon -> returns to Effort Pane at High AND native switches directly to Neon High (not reset to Medium!)
+  nativeState.switchLog.length = 0;
+  const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
+  neonRow.click();
+  assert.equal(pop.getAttribute('data-pane'), 'effort');
+  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true);
+  assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High', 'Immediately displays remembered High');
+  await sleep(360);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Neon');
+  assert.equal(nativeState.activeEffort, 'High', 'Native actually landed on Neon High!');
+  assert.deepEqual(nativeState.switchLog, ['sub2:Gemini 4 Neon:High'], 'Single atomic sub2 switch with zero false retries');
+
+  // 7. Reopen Models Pane -> Hydrogen STILL displays remembered High!
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'High', 'Hydrogen STILL displays remembered High after switching back to Neon');
+});
+
+test('E2E 2: Orchestrator 3-level sub-model switching actually changes native model & remembers per-submodel effort', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment();
+
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(120);
+
+  const pop = doc.getElementById('hu-model-picker');
+  pop.querySelector('[data-hu-open-models="1"]').click();
+
+  // Click Orchestrator -> slides to View 2 & probes sub-models
+  const orchRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Orchestrator');
+  orchRow.click();
+  await sleep(180);
+
+  const subBtns = Array.from(pop.querySelectorAll('.hu-mp-orch-list .hu-mp-mrow'));
+  assert.ok(subBtns.length >= 2, 'Orchestrator sub-model list populated');
+
+  // Click Claude Opus 5.5 -> must drill into level-3 effort menu (orch3) so native actually switches!
+  const opusBtn = subBtns.find((b) => b.getAttribute('data-sub-base') === 'Claude Opus 5.5');
+  assert.ok(opusBtn, 'Found Claude Opus 5.5 in Orchestrator sub-list');
+  opusBtn.click();
+  assert.equal(pop.getAttribute('data-pane'), 'effort');
+  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true);
+  await sleep(380);
+
+  assert.equal(nativeState.activeModel, 'Orchestrator', 'Native switched to Orchestrator');
+  assert.equal(nativeState.orchSub, 'Claude Opus 5.5', 'Native Orchestrator sub-model actually changed to Claude Opus 5.5!');
+  assert.equal(nativeState.orchEffort, 'Medium', 'Native Orchestrator landed on Medium');
+
+  // Bump Orchestrator · Claude Opus 5.5 to High
+  const rail = pop.querySelector('[data-hu-rail="1"]');
+  rail.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
+  await sleep(380);
+  assert.equal(nativeState.orchSub, 'Claude Opus 5.5');
+  assert.equal(nativeState.orchEffort, 'High', 'Native Orchestrator effort updated to High');
+
+  // Switch away to Gemini 4 Neon, then back to Orchestrator View 2 -> Claude Opus 5.5 still shows High!
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
+  neonRow.click();
+  await sleep(350);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Neon');
+
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  const orchRow2 = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Orchestrator');
+  orchRow2.click();
+  await sleep(100);
+  const opusBtn2 = Array.from(pop.querySelectorAll('.hu-mp-orch-list .hu-mp-mrow')).find((b) => b.getAttribute('data-sub-base') === 'Claude Opus 5.5');
+  assert.equal(opusBtn2.querySelector('.hu-mp-cnt').textContent, 'High', 'Orchestrator sub-model remembers High');
+
+  opusBtn2.click();
+  await sleep(380);
+  assert.equal(nativeState.activeModel, 'Orchestrator');
+  assert.equal(nativeState.orchSub, 'Claude Opus 5.5');
+  assert.equal(nativeState.orchEffort, 'High', 'Restored Orchestrator Claude Opus 5.5 at High!');
+});
+
+test('E2E 3: Restart simulation (empty localStorage) restores effort memory synchronously from daemon disk state', async () => {
+  const { doc, triggerBtn, nativeState, storage } = createMockEnvironment({
+    diskSettings: {
+      modelEffortMemory: {
+        'gemini 4 neon': 'High',
+        'gemini 4 hydrogen': 'Extra High',
+        'claude opus 5.5': 'High',
+      },
+    },
+  });
+  assert.equal(storage.size, 0, 'Fresh random-port origin starts with empty localStorage');
+
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(120);
+
+  const pop = doc.getElementById('hu-model-picker');
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  const getRowBadge = (modelName) => {
+    const row = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
+    return row ? row.querySelector('.hu-mp-cnt').textContent : null;
+  };
+  assert.equal(getRowBadge('Gemini 4 Neon'), 'High');
+  assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'Extra High', 'Hydrogen Extra High restored from disk despite empty localStorage');
+  assert.equal(getRowBadge('Claude Opus 5.5'), 'High', 'Opus High restored from disk despite empty localStorage');
+  assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon stays Medium');
+
+  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
+  hydroRow.click();
+  await sleep(320);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen');
+  assert.equal(nativeState.activeEffort, 'Extra High', 'Native switched directly to disk-remembered Extra High after restart');
+});
+
+test('E2E 4: Slow Base UI submenu (260ms) + stale submenu from previous model never resets to Medium or corrupts memory', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment({
+    submenuDelayMs: 260,
+    diskSettings: {
+      modelEffortMemory: {
+        'gemini 4 neon': 'High',
+        'gemini 4 hydrogen': 'High',
+      },
+    },
+  });
+
+  // Open picker on Gemini 4 Neon (High) — triggers background probe that opens Neon's submenu after 260ms
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(360);
+
+  const pop = doc.getElementById('hu-model-picker');
+  // Neon's stale submenu is still sitting open in the native menu!
+  assert.ok(nativeState.sub2El && nativeState.sub2El.isConnected, 'Stale Neon submenu is open before switching');
+
+  pop.querySelector('[data-hu-open-models="1"]').click();
+  nativeState.switchLog.length = 0;
+
+  // Switch to Gemini 4 Hydrogen (remembered High) while Neon's stale submenu is open AND Hydrogen's submenu takes 260ms
+  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
+  hydroRow.click();
+  await sleep(550);
+
+  assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen', 'Switched to Hydrogen instead of clicking stale Neon submenu');
+  assert.equal(nativeState.activeEffort, 'High', 'Landed directly on remembered High despite 260ms delay (no Enter -> Medium!)');
+  assert.deepEqual(nativeState.switchLog, ['sub2:Gemini 4 Hydrogen:High'], 'Zero fallback-to-model or Enter-to-Medium clicks');
+});

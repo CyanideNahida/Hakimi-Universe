@@ -1,0 +1,286 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  buildOrbitSkinCss,
+  buildStandbyCss,
+  buildFeaturesCss,
+  buildUniverseBundleJs,
+  buildAndInstallPlugin,
+  REPO_ROOT,
+} from '../scripts/build-and-install.mjs';
+import {
+  loadDiskState,
+  saveDiskState,
+  sanitizeDiskSettings,
+  startUnifiedBridgeServer,
+} from '../daemon/main.mjs';
+import { parseTranscript } from '../daemon/telemetry.mjs';
+import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-open.mjs';
+
+test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 5 features', () => {
+  const skinCss = buildOrbitSkinCss();
+  const standbyCss = buildStandbyCss();
+  const featCss = buildFeaturesCss();
+  const { js } = buildUniverseBundleJs();
+
+  assert.ok(skinCss.includes('.hu-sv-tabs'), 'Skin CSS includes dual-tab bar rules');
+  assert.ok(standbyCss.includes('.hu-sv-tabs'), 'Standby CSS includes dual-tab bar rules for Skin-OFF mode');
+  assert.ok(standbyCss.includes('#agy-orbital-settings-view'), 'Standby CSS includes settings view rules');
+
+  assert.ok(featCss.includes('html[data-hu-media-fix="1"]'), 'Features CSS has media modal fix');
+  assert.ok(featCss.includes('#hu-file-ctx-menu'), 'Features CSS has file context menu');
+  assert.ok(featCss.includes('#hu-model-picker'), 'Features CSS has model picker');
+  assert.ok(featCss.includes('#hu-cq-bar'), 'Features CSS has codex quote');
+  assert.ok(featCss.includes('#agy-input-stats-bar'), 'Features CSS has stats bar');
+
+  assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
+  assert.ok(js.includes('data-hu-tab="skin"') && js.includes('data-hu-tab="features"'), 'Dual tabs exist in JS bundle');
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar']) {
+    assert.ok(js.includes(key), `Bundle registers ${key}`);
+  }
+});
+
+test('2. Manifest & display names use spaces with zero hyphens', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));
+  assert.equal(manifest.name, 'hakimi-universe');
+  assert.equal(manifest.displayName, 'Hakimi Universe');
+  assert.ok(!manifest.displayName.includes('-'), 'Display name must not contain hyphen');
+
+  const sidecar = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'sidecar.json'), 'utf8'));
+  assert.equal(sidecar.command, 'node');
+  assert.equal(sidecar.display_name, 'Hakimi Universe Daemon');
+});
+
+test('3. Disk state sanitization and seamless migration from legacy Orbit state.json', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-state-test-'));
+  try {
+    const legacyPath = path.join(tmpDir, 'legacy-orbit.json');
+    const newPath = path.join(tmpDir, 'universe-state.json');
+
+    fs.writeFileSync(
+      legacyPath,
+      JSON.stringify({
+        enabled: true,
+        element: 'argon',
+        crtScanlines: false,
+        crtEnhanced: true,
+        _updatedAt: 1700000000000,
+      }),
+    );
+
+    const migrated = loadDiskState(newPath, legacyPath);
+    assert.ok(migrated, 'Migrated state loaded');
+    assert.equal(migrated.element, 'argon', 'Preserved Orbit element');
+    assert.equal(migrated.crtScanlines, false, 'Preserved Orbit crtScanlines');
+    assert.equal(migrated.crtEnhanced, true, 'Preserved Orbit crtEnhanced');
+    assert.equal(migrated.featModelPicker, true, 'Initialized featModelPicker');
+    assert.equal(migrated.featStatsBar, true, 'Initialized featStatsBar');
+    assert.ok(fs.existsSync(newPath), 'Migrated state persisted to new path');
+
+    const saved = saveDiskState(
+      { ...migrated, featCodexQuote: false, _updatedAt: 1700000005000 },
+      newPath,
+    );
+    assert.equal(saved, true);
+
+    const reloaded = loadDiskState(newPath, legacyPath);
+    assert.equal(reloaded.featCodexQuote, false, 'Updated feature toggle persisted');
+    assert.equal(sanitizeDiskSettings({ foo: 'bar' }), null, 'Rejects unknown-only payloads');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('4. Unified HTTP bridge server: /health, auth-gated /settings, /stats, and /api/local-open', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-http-test-'));
+  const convId = '11111111-2222-3333-4444-555555555555';
+  const brainDir = path.join(tmpDir, 'brain');
+  const logDir = path.join(brainDir, convId, '.system_generated', 'logs');
+  fs.mkdirSync(logDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(logDir, 'transcript.jsonl'),
+    [
+      JSON.stringify({ type: 'USER_INPUT', step_index: 0 }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        step_index: 1,
+        input_tokens: 1000,
+        cache_read_tokens: 9000,
+        output_tokens: 500,
+        model: 'gemini-4-neon',
+      }),
+    ].join('\n') + '\n',
+  );
+  const artifactFile = path.join(brainDir, convId, 'architecture_plan.md');
+  fs.writeFileSync(artifactFile, '# Architecture Plan\n');
+
+  const stateFile = path.join(tmpDir, 'state.json');
+  const bridge = await startUnifiedBridgeServer({ stateFile, brainDir });
+  assert.ok(bridge && bridge.port > 0, 'Bridge server started');
+
+  try {
+    // /health
+    const hRes = await fetch(`${bridge.baseUrl}/health`);
+    assert.equal(hRes.status, 200);
+    const hJson = await hRes.json();
+    assert.equal(hJson.ok, true);
+    assert.equal(hJson.plugin, 'hakimi-universe');
+
+    // /settings auth check
+    const unauth = await fetch(`${bridge.baseUrl}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal(unauth.status, 403);
+
+    const authSave = await fetch(`${bridge.baseUrl}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ enabled: false, featModelPicker: false, _updatedAt: Date.now() }),
+    });
+    assert.equal(authSave.status, 200);
+    const savedState = loadDiskState(stateFile);
+    assert.equal(savedState.enabled, false);
+    assert.equal(savedState.featModelPicker, false);
+
+    // /api/model-memory (disk persistence across Antigravity restarts)
+    const memUnauth = await fetch(`${bridge.baseUrl}/api/model-memory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memory: { 'gemini 4 neon': 'High' } }),
+    });
+    assert.equal(memUnauth.status, 403);
+
+    const memSave = await fetch(`${bridge.baseUrl}/api/model-memory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ memory: { 'Gemini 4 Neon': 'High', 'Gemini 4 Hydrogen': 'Extra High', bad: 'NotAnEffort' } }),
+    });
+    assert.equal(memSave.status, 200);
+    const memJson = await memSave.json();
+    assert.equal(memJson.ok, true);
+    assert.equal(memJson.memory['gemini 4 neon'], 'High');
+    assert.equal(memJson.memory['gemini 4 hydrogen'], 'Extra High');
+    assert.equal(memJson.memory.bad, undefined);
+
+    const memGet = await fetch(`${bridge.baseUrl}/api/model-memory`);
+    assert.equal(memGet.status, 200);
+    const memGetJson = await memGet.json();
+    assert.equal(memGetJson.memory['gemini 4 neon'], 'High');
+
+    // Subsequent /settings update must NOT erase disk modelEffortMemory
+    const resSettings2 = await fetch(`${bridge.baseUrl}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ enabled: true, _updatedAt: Date.now() + 100 }),
+    });
+    assert.equal(resSettings2.status, 200);
+    const afterSettingsState = loadDiskState(stateFile);
+    assert.equal(afterSettingsState.enabled, true);
+    assert.equal(afterSettingsState.modelEffortMemory['gemini 4 neon'], 'High', 'modelEffortMemory preserved across /settings writes');
+
+    // /stats
+    const stRes = await fetch(`${bridge.baseUrl}/stats?convId=${convId}`);
+    assert.equal(stRes.status, 200);
+    const stJson = await stRes.json();
+    assert.equal(stJson.ok, true);
+    assert.equal(stJson.conv.rounds, 1);
+    assert.equal(stJson.conv.steps, 2);
+    assert.equal(stJson.conv.totalTokens, 10500);
+    assert.equal(stJson.conv.cacheHitPct, 90);
+    assert.equal(stJson.conv.contextTokens, 10500);
+
+    // /api/local-open resolve (direct file + artifactTitle)
+    const openUnauth = await fetch(`${bridge.baseUrl}/api/local-open`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'resolve', path: artifactFile }),
+    });
+    assert.equal(openUnauth.status, 403);
+
+    const resolveDirect = await fetch(`${bridge.baseUrl}/api/local-open`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ action: 'resolve', path: `file:///${artifactFile.replace(/\\/g, '/')}#L1-L5` }),
+    });
+    const rdJson = await resolveDirect.json();
+    assert.equal(rdJson.ok, true);
+    assert.equal(rdJson.name, 'architecture_plan.md');
+
+    const resolveArtifact = await fetch(`${bridge.baseUrl}/api/local-open`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ action: 'resolve', artifactTitle: 'architecture_plan', convId }),
+    });
+    const raJson = await resolveArtifact.json();
+    assert.equal(raJson.ok, true);
+    assert.equal(path.resolve(raJson.path), path.resolve(artifactFile));
+  } finally {
+    bridge.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('5. Helper utilities: file URI normalization, artifact resolution, and install dry-run', () => {
+  const norm = normalizeLocalFilePath('file:///D:/GG%20Workspace/Gemini/test.md#L10-L20');
+  assert.ok(norm.endsWith('test.md'));
+  assert.ok(!norm.includes('#L10'));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-install-test-'));
+  try {
+    const out = buildAndInstallPlugin({ pluginDir: tmpDir, registerConfig: false });
+    assert.equal(out.meta.name, 'hakimi-universe');
+    assert.ok(fs.existsSync(path.join(tmpDir, 'plugin.json')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'orbit-skin.css')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'universe-features.css')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'universe-bundle.js')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'sidecars', 'universe-daemon', 'main.mjs')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'sidecars', 'universe-daemon', 'sidecar.json')));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('6. Transcript parser handles missing/invalid conversation IDs gracefully', () => {
+  const empty = parseTranscript('invalid-id');
+  assert.equal(empty.exists, false);
+  assert.equal(empty.rounds, 0);
+  assert.equal(resolveArtifactInBrain('', ''), '');
+});
+
+test('7. Codex two-pane model picker spec, zero prompt injection, and Orbit CSS isolation', () => {
+  const mpJs = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'model-picker.js'), 'utf8');
+  const featCss = buildFeaturesCss();
+  const skinCss = buildOrbitSkinCss();
+
+  // Pure model selector contract: never injects system prompts, English effort labels
+  assert.ok(!/systemPrompt|ULTRA_PROMPT/i.test(mpJs), 'Model picker must not inject system prompts');
+  assert.ok(mpJs.includes("return 'Medium'") && mpJs.includes("return 'Extra High'") && mpJs.includes("return 'Max'"), 'Uses English effort tier labels');
+
+  // Codex two-pane structure & document-owned drag (no clutter fast/reset buttons)
+  assert.ok(mpJs.includes('hu-mp-effort-pane') && mpJs.includes('hu-mp-models-pane'), 'Has two-pane structure');
+  assert.ok(!mpJs.includes('hu-mp-fast-tip') && !mpJs.includes('data-hu-fast') && !mpJs.includes('data-hu-reset'), 'Fast and reset buttons/tooltips are removed');
+  assert.ok(mpJs.includes("document.addEventListener('pointermove', drag.onMove, true)"), 'Owns slider drag at document capture phase');
+  assert.ok(mpJs.includes('fireArrivalBloom') && mpJs.includes('triggerPeakWarning'), 'Has arrival bloom and peak warning sweep');
+  assert.ok(mpJs.includes('MP_MEMORY_STORE') && mpJs.includes('rememberModelEffort'), 'Persists and restores per-model effort memory on model switch');
+  assert.ok(!mpJs.includes('fallbackToModel'), 'Never falls back to top-level model click that resets effort to Medium');
+  assert.ok(mpJs.includes('reconcileIntent') && mpJs.includes('readTriggerState') && mpJs.includes('settleIntentFromTruth'), 'Verifies switches against the native trigger and adopts native truth');
+  assert.ok(!mpJs.includes('if (mem) it.effortLabel = mem'), 'Never overrides native row efforts with remembered values');
+
+  // Exact Codex measured geometry & normal-flow auto height in CSS
+  assert.ok(featCss.includes('width: 272px;'), 'Popover width is 272px');
+  assert.ok(featCss.includes('height: auto !important;'), 'Popover height is auto-driven by active normal-flow pane');
+  assert.ok(featCss.includes('.hu-mp-pane.hu-mp-pane-hidden') && featCss.includes('display: none !important;'), 'Inactive pane takes 0px via display:none');
+  assert.ok(featCss.includes('height: 104px;'), 'Effort pane height is 104px');
+  assert.ok(featCss.includes('width: 30px;') && featCss.includes('height: 30px;'), 'Knob is 30x30px');
+  assert.ok(featCss.includes('calc((100% - 30px) * var(--hu-pos, 0) + 15px)'), 'Fill terminates at knob center');
+  assert.ok(featCss.includes('.hu-mp-warn-glow') && featCss.includes('.hu-mp-warn-text'), 'Warning uses dual-layer glow + clipped text');
+
+  // Orbit frame.css must isolate model picker dialog/menu from right-angle/opacity overrides
+  assert.ok(skinCss.includes(':not(#hu-model-picker)'), 'Orbit CSS excludes #hu-model-picker dialog');
+  assert.ok(skinCss.includes(':not(.hu-mp-mlist):not(.hu-mp-orch-list)'), 'Orbit CSS excludes internal model lists');
+});

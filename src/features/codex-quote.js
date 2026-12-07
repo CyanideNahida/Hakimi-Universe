@@ -1,0 +1,646 @@
+// Feature 4: Codex Multi-Annotation Quotes (featCodexQuote)
+(() => {
+  const hub = window.__HAKIMI_UNIVERSE_HUB__;
+  if (!hub) return;
+
+  const EXCLUDED_SEL_ROOT =
+    '.surface-composer, [contenteditable="true"], textarea, input, select, ' +
+    '[role="navigation"], [role="dialog"], [role="menu"], [role="listbox"], ' +
+    '#agy-orbital-settings-view, #hu-cq-bar, #hu-cq-sel-pop, #hu-cq-note-pop, #hu-cq-card, #hu-cq-sent-pop, #hu-model-picker, #hu-file-ctx-menu';
+
+  const ICO_BUBBLE =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>' +
+    '<line x1="8" y1="9" x2="16" y2="9"></line><line x1="8" y1="13" x2="13" y2="13"></line></svg>';
+  const ICO_X =
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">' +
+    '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+  const ICO_CHECK =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+    '<polyline points="20 6 9 17 4 12"></polyline></svg>';
+  const ICO_EDIT =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
+  const ICO_TRASH =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+    '<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>' +
+    '<path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>';
+
+  let mounted = false;
+  let activeSentPopPill = null;
+
+  const cqState = {
+    items: [],
+    nextId: 1,
+    cardOpen: false,
+    editingId: null,
+    pendingQuote: '',
+    pendingAnchorRect: null,
+    replaying: false,
+  };
+
+  function formatPrompt(items, hasUserText) {
+    if (!Array.isArray(items) || !items.length) return '';
+    const lines = ['[引用注释]'];
+    items.forEach((item, idx) => {
+      const q = String(item.quote || '').replace(/\r\n?/g, '\n').trim();
+      const n = String(item.note || '').replace(/\r\n?/g, '\n').trim();
+      lines.push(`${idx + 1}. 引用：“${q}”`);
+      if (n) lines.push(`   批注：${n}`);
+    });
+    return hasUserText ? `${lines.join('\n')}\n\n[补充说明]\n` : `${lines.join('\n')}\n`;
+  }
+
+  function clampPos(left, top, width, height) {
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    return {
+      left: Math.max(12, Math.min(vw - width - 12, Math.round(left))),
+      top: Math.max(48, Math.min(vh - height - 12, Math.round(top))),
+    };
+  }
+
+  function hideSelPop() {
+    const el = document.getElementById('hu-cq-sel-pop');
+    if (el) el.classList.remove('open');
+  }
+
+  function hideNotePop() {
+    const el = document.getElementById('hu-cq-note-pop');
+    if (el) el.classList.remove('open');
+    cqState.pendingQuote = '';
+    cqState.pendingAnchorRect = null;
+  }
+
+  function closeCard() {
+    cqState.cardOpen = false;
+    cqState.editingId = null;
+    const card = document.getElementById('hu-cq-card');
+    if (card) card.classList.remove('open');
+  }
+
+  function closeSentPop() {
+    activeSentPopPill = null;
+    const pop = document.getElementById('hu-cq-sent-pop');
+    if (pop) pop.classList.remove('open');
+  }
+
+  function positionCard() {
+    const card = document.getElementById('hu-cq-card');
+    const pill = document.getElementById('hu-cq-pill');
+    if (!card || !pill || !card.classList.contains('open')) return;
+    const rect = pill.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const cardW = Math.min(440, vw - 32);
+    const left = Math.max(12, Math.min(vw - cardW - 12, Math.round(rect.left)));
+    const bottom = Math.max(12, Math.round(vh - rect.top + 8));
+    card.style.left = `${left}px`;
+    card.style.bottom = `${bottom}px`;
+    card.style.top = 'auto';
+  }
+
+  function ensureElements() {
+    let selPop = document.getElementById('hu-cq-sel-pop');
+    if (!selPop) {
+      selPop = document.createElement('div');
+      selPop.id = 'hu-cq-sel-pop';
+      selPop.className = 'notranslate';
+      selPop.innerHTML =
+        '<button type="button" class="hu-cq-sel-btn" data-cq-act="quote">引用</button>' +
+        '<span class="hu-cq-sel-sep"></span>' +
+        '<button type="button" class="hu-cq-sel-btn" data-cq-act="side">侧边对话</button>';
+      selPop.addEventListener('mousedown', (e) => { e.preventDefault(); });
+      selPop.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button[data-cq-act]') : null;
+        if (!btn) return;
+        const act = btn.getAttribute('data-cq-act');
+        const quote = cqState.pendingQuote;
+        const rect = cqState.pendingAnchorRect;
+        hideSelPop();
+        if (!quote) return;
+        if (act === 'side') {
+          const nativeBtw = document.querySelector('button[data-testid="selection-btw-button"]');
+          if (nativeBtw) nativeBtw.click();
+          else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', ctrlKey: true, bubbles: true, cancelable: true }));
+        } else {
+          openNotePop(quote, rect);
+        }
+      });
+      document.body.appendChild(selPop);
+    }
+
+    let notePop = document.getElementById('hu-cq-note-pop');
+    if (!notePop) {
+      notePop = document.createElement('div');
+      notePop.id = 'hu-cq-note-pop';
+      notePop.className = 'notranslate';
+      notePop.innerHTML =
+        '<div class="hu-cq-note-preview" id="hu-cq-note-preview"></div>' +
+        '<div class="hu-cq-note-row">' +
+          '<input type="text" class="hu-cq-note-input" id="hu-cq-note-input" placeholder="添加可选评论..." autocomplete="off" />' +
+          `<button type="button" class="hu-cq-note-ok" id="hu-cq-note-ok" title="确认添加 (Enter)">${ICO_CHECK}</button>` +
+        '</div>';
+      const input = notePop.querySelector('#hu-cq-note-input');
+      const okBtn = notePop.querySelector('#hu-cq-note-ok');
+      const commit = () => {
+        const q = cqState.pendingQuote;
+        const n = input ? input.value.trim() : '';
+        hideNotePop();
+        if (q) addAnnotation(q, n);
+        try { window.getSelection() && window.getSelection().removeAllRanges(); } catch {}
+      };
+      if (okBtn) okBtn.addEventListener('click', commit);
+      if (input) {
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') { e.preventDefault(); hideNotePop(); return; }
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); commit(); }
+        });
+      }
+      document.body.appendChild(notePop);
+    }
+
+    let card = document.getElementById('hu-cq-card');
+    if (!card) {
+      card = document.createElement('div');
+      card.id = 'hu-cq-card';
+      card.className = 'notranslate';
+      card.innerHTML = '<div class="hu-cq-list" id="hu-cq-list"></div>';
+      card.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
+        if (!btn) return;
+        const act = btn.getAttribute('data-act');
+        const id = Number(btn.getAttribute('data-id'));
+        if (!id) return;
+        if (act === 'del') removeAnnotation(id);
+        else if (act === 'edit') { cqState.editingId = cqState.editingId === id ? null : id; renderCard(); }
+        else if (act === 'cancel-edit') { cqState.editingId = null; renderCard(); }
+        else if (act === 'save-edit') {
+          const ta = card.querySelector(`textarea[data-edit-id="${id}"]`);
+          updateAnnotation(id, { note: ta ? ta.value.trim() : '' });
+          cqState.editingId = null;
+          renderCard();
+        }
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          if (cqState.editingId !== null) { cqState.editingId = null; renderCard(); }
+          else closeCard();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && cqState.editingId !== null) {
+          const ta = card.querySelector(`textarea[data-edit-id="${cqState.editingId}"]`);
+          if (ta) {
+            e.preventDefault();
+            updateAnnotation(cqState.editingId, { note: ta.value.trim() });
+            cqState.editingId = null;
+            renderCard();
+          }
+        }
+      });
+      document.body.appendChild(card);
+    }
+    return { selPop, notePop, card };
+  }
+
+  function openNotePop(quote, anchorRect) {
+    const { notePop } = ensureElements();
+    cqState.pendingQuote = quote;
+    const preview = notePop.querySelector('#hu-cq-note-preview');
+    const input = notePop.querySelector('#hu-cq-note-input');
+    if (preview) preview.textContent = quote;
+    if (input) input.value = '';
+    notePop.classList.add('open');
+    const w = Math.min(380, (window.innerWidth || 1280) - 24);
+    const h = notePop.offsetHeight || 96;
+    const r = anchorRect || { left: (window.innerWidth - w) / 2, top: 180, width: 0, height: 24 };
+    let top = r.top - h - 10;
+    if (top < 52) top = (r.bottom || r.top + (r.height || 24)) + 10;
+    const pos = clampPos(r.left + (r.width || 0) / 2 - w / 2, top, w, h);
+    notePop.style.left = `${pos.left}px`;
+    notePop.style.top = `${pos.top}px`;
+    window.setTimeout(() => { if (input) input.focus(); }, 0);
+  }
+
+  function syncBarUI() {
+    const bar = document.getElementById('hu-cq-bar');
+    if (!bar) return;
+    const count = cqState.items.length;
+    const txt = bar.querySelector('#hu-cq-pill-txt');
+    if (txt) txt.textContent = `${count} 条注释`;
+    if (mounted && count > 0) bar.classList.add('has-items');
+    else { bar.classList.remove('has-items'); closeCard(); }
+    if (cqState.cardOpen) positionCard();
+  }
+
+  function mountBar() {
+    if (!mounted) return null;
+    const composer = document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
+    if (!composer || !composer.parentElement) return null;
+    let bar = document.getElementById('hu-cq-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'hu-cq-bar';
+      bar.className = 'notranslate';
+      bar.innerHTML =
+        '<div class="hu-cq-pill" id="hu-cq-pill" role="button" tabindex="0" title="点击展开或收起批注列表">' +
+          `<span class="hu-cq-pill-ico">${ICO_BUBBLE}</span>` +
+          '<span class="hu-cq-pill-txt" id="hu-cq-pill-txt">0 条注释</span>' +
+          `<button type="button" class="hu-cq-pill-clear" id="hu-cq-pill-clear" title="清空全部注释">${ICO_X}</button>` +
+        '</div>';
+      const pill = bar.querySelector('#hu-cq-pill');
+      const clearBtn = bar.querySelector('#hu-cq-pill-clear');
+      if (clearBtn) clearBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); clearAnnotations(); });
+      if (pill) {
+        pill.addEventListener('click', (e) => {
+          if (e.target && e.target.closest && e.target.closest('#hu-cq-pill-clear')) return;
+          if (cqState.cardOpen) closeCard(); else openCard();
+        });
+        pill.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (cqState.cardOpen) closeCard(); else openCard();
+          }
+        });
+      }
+    }
+    if (bar.parentElement !== composer.parentElement || bar.nextElementSibling !== composer) {
+      composer.parentElement.insertBefore(bar, composer);
+    }
+    syncBarUI();
+    return bar;
+  }
+
+  function renderCard() {
+    const { card } = ensureElements();
+    const list = card.querySelector('#hu-cq-list');
+    if (!list) return;
+    if (!cqState.items.length) { closeCard(); return; }
+    list.innerHTML = cqState.items.map((item, idx) => {
+      const editing = cqState.editingId === item.id;
+      const noteBlock = editing
+        ? '<div class="hu-cq-edit-box">' +
+            `<textarea class="hu-cq-edit-ta" data-edit-id="${item.id}" placeholder="输入这条引用的批注（留空则为纯引用）...">${hub.escHtml(item.note || '')}</textarea>` +
+            '<div class="hu-cq-edit-ops">' +
+              `<button type="button" class="hu-cq-mini-btn" data-act="cancel-edit" data-id="${item.id}">取消</button>` +
+              `<button type="button" class="hu-cq-mini-btn primary" data-act="save-edit" data-id="${item.id}">保存</button>` +
+            '</div>' +
+          '</div>'
+        : item.note ? `<div class="hu-cq-comment">批注：${hub.escHtml(item.note)}</div>` : '';
+      return (
+        '<div class="hu-cq-item">' +
+          `<div class="hu-cq-idx">${idx + 1}。</div>` +
+          '<div class="hu-cq-body">' +
+            '<div class="hu-cq-lbl">所选文本:</div>' +
+            `<div class="hu-cq-quote">${hub.escHtml(item.quote)}</div>` +
+            noteBlock +
+          '</div>' +
+          '<div class="hu-cq-actions">' +
+            `<button type="button" class="hu-cq-act-btn" data-act="edit" data-id="${item.id}" title="编辑批注">${ICO_EDIT}</button>` +
+            `<button type="button" class="hu-cq-act-btn" data-act="del" data-id="${item.id}" title="删除此条">${ICO_TRASH}</button>` +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+    positionCard();
+    if (cqState.editingId !== null) {
+      const ta = card.querySelector(`textarea[data-edit-id="${cqState.editingId}"]`);
+      if (ta) window.setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+    }
+  }
+
+  function openCard() {
+    if (!mounted || !cqState.items.length) return;
+    const { card } = ensureElements();
+    cqState.cardOpen = true;
+    card.classList.add('open');
+    renderCard();
+  }
+
+  function addAnnotation(quote, note) {
+    const cleanQuote = String(quote || '').trim();
+    if (!cleanQuote) return null;
+    const item = { id: cqState.nextId++, quote: cleanQuote, note: String(note || '').trim(), timestamp: Date.now() };
+    cqState.items.push(item);
+    mountBar();
+    syncBarUI();
+    if (cqState.cardOpen) renderCard();
+    return item;
+  }
+
+  function updateAnnotation(id, patch) {
+    const target = cqState.items.find((x) => x.id === id);
+    if (!target || !patch) return false;
+    if (typeof patch.quote === 'string' && patch.quote.trim()) target.quote = patch.quote.trim();
+    if (typeof patch.note === 'string') target.note = patch.note.trim();
+    syncBarUI();
+    if (cqState.cardOpen) renderCard();
+    return true;
+  }
+
+  function removeAnnotation(id) {
+    cqState.items = cqState.items.filter((x) => x.id !== id);
+    if (cqState.editingId === id) cqState.editingId = null;
+    syncBarUI();
+    if (cqState.cardOpen) renderCard();
+  }
+
+  function clearAnnotations() {
+    cqState.items = [];
+    cqState.editingId = null;
+    closeCard();
+    syncBarUI();
+  }
+
+  function findEditor() {
+    const composer = document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
+    if (!composer) return null;
+    return composer.querySelector('[data-lexical-editor="true"], [contenteditable="true"], textarea');
+  }
+
+  function findSendButton() {
+    const composer = document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
+    if (!composer) return null;
+    const direct = composer.querySelector('button[data-testid="input-send-button"]');
+    if (direct && !direct.disabled) return direct;
+    const btns = Array.from(composer.querySelectorAll('button'));
+    for (let i = btns.length - 1; i >= 0; i -= 1) {
+      const b = btns[i];
+      if (b.disabled) continue;
+      const label = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''} ${b.getAttribute('data-testid') || ''}`.toLowerCase();
+      if (/stop|cancel|voice|mic|record|attach|upload|model|permission|停止|语音|上传/.test(label)) continue;
+      if (/send|submit|发送|提交/.test(label) || b.type === 'submit') return b;
+    }
+    return null;
+  }
+
+  function injectEditorText(editor, fullText) {
+    if (!editor || !fullText) return false;
+    try {
+      if (editor.tagName === 'TEXTAREA') {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+        if (setter) setter.call(editor, fullText);
+        else editor.value = fullText;
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      }
+      editor.focus();
+      if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', fullText);
+        editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+        return true;
+      }
+      if (typeof document.execCommand === 'function') return document.execCommand('insertText', false, fullText);
+      return false;
+    } catch { return false; }
+  }
+
+  function flushAndSubmit(triggerType, originTarget) {
+    if (!mounted || !cqState.items.length || cqState.replaying) return false;
+    const editor = findEditor();
+    if (!editor) return false;
+    const existing = (editor.tagName === 'TEXTAREA' ? editor.value : editor.innerText || editor.textContent || '').trim();
+    const block = formatPrompt(cqState.items, false).trimEnd();
+    if (!block) return false;
+    const payload = editor.tagName === 'TEXTAREA'
+      ? (existing.length > 0 ? `${block}\n\n[补充说明]\n${existing}` : block)
+      : (existing.length > 0 ? `\n${block}` : block);
+    if (!injectEditorText(editor, payload)) return false;
+
+    clearAnnotations();
+    cqState.replaying = true;
+    window.setTimeout(() => {
+      try {
+        const sendBtn = triggerType === 'click' && originTarget && originTarget.isConnected && !originTarget.disabled
+          ? originTarget
+          : findSendButton();
+        if (sendBtn) sendBtn.click();
+        else {
+          editor.focus();
+          editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        }
+      } finally {
+        window.setTimeout(() => { cqState.replaying = false; }, 260);
+      }
+    }, 40);
+    return true;
+  }
+
+  function isQuotableNode(node) {
+    const el = node && (node.nodeType === 1 ? node : node.parentElement);
+    if (!el || !el.closest) return false;
+    if (el.closest(EXCLUDED_SEL_ROOT)) return false;
+    return Boolean(el.closest('[data-quotable], [data-testid="planner-response-text"], .markdown-body, .prose, [class*="markdown"], main'));
+  }
+
+  function handleSelectionRelease() {
+    if (!mounted) return;
+    const notePop = document.getElementById('hu-cq-note-pop');
+    if (notePop && notePop.classList.contains('open')) return;
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideSelPop(); return; }
+    const text = sel.toString().trim();
+    if (text.length < 2) { hideSelPop(); return; }
+    if (!isQuotableNode(sel.anchorNode) || !isQuotableNode(sel.focusNode)) { hideSelPop(); return; }
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) { hideSelPop(); return; }
+    const { selPop } = ensureElements();
+    cqState.pendingQuote = text;
+    cqState.pendingAnchorRect = { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+    selPop.classList.add('open');
+    const w = selPop.offsetWidth || 186;
+    const h = selPop.offsetHeight || 36;
+    let top = rect.top - h - 10;
+    if (top < 52) top = rect.bottom + 10;
+    const pos = clampPos(rect.left + rect.width / 2 - w / 2, top, w, h);
+    selPop.style.left = `${pos.left}px`;
+    selPop.style.top = `${pos.top}px`;
+  }
+
+  function parseSentQuoteText(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const text = raw.replace(/\r\n?/g, '\n');
+    const startIdx = text.indexOf('[引用注释]');
+    if (startIdx === -1) return null;
+    const before = text.slice(0, startIdx).trim();
+    const afterMarker = text.slice(startIdx + '[引用注释]'.length);
+    const suppIdx = afterMarker.indexOf('[补充说明]');
+    const bodyPart = (suppIdx !== -1 ? afterMarker.slice(0, suppIdx) : afterMarker).trim();
+    const afterPart = suppIdx !== -1 ? afterMarker.slice(suppIdx + '[补充说明]'.length).trim() : '';
+
+    const items = [];
+    const rx = /(?:^|\n)\s*(\d+)\.\s*引用：[“"]([\s\S]*?)[”"](?:\s*(?:\n\s*|\s+)批注：([\s\S]*?))?(?=(?:\n\s*\d+\.\s*引用：)|$)/g;
+    let m;
+    while ((m = rx.exec(bodyPart)) !== null) {
+      const q = (m[2] || '').trim();
+      const n = (m[3] || '').trim();
+      if (q) items.push({ quote: q, note: n });
+    }
+    if (!items.length) return null;
+    const mainText = [before, afterPart].filter(Boolean).join('\n').trim();
+    return { items, mainText };
+  }
+
+  function toggleSentPop(pillEl, items) {
+    let pop = document.getElementById('hu-cq-sent-pop');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'hu-cq-sent-pop';
+      pop.className = 'notranslate';
+      pop.innerHTML = '<div class="hu-cq-list"></div>';
+      document.body.appendChild(pop);
+    }
+    if (activeSentPopPill === pillEl && pop.classList.contains('open')) { closeSentPop(); return; }
+    activeSentPopPill = pillEl;
+    const list = pop.querySelector('.hu-cq-list');
+    if (list) {
+      list.innerHTML = items.map((item, idx) =>
+        '<div class="hu-cq-item">' +
+          `<div class="hu-cq-idx">${idx + 1}。</div>` +
+          '<div class="hu-cq-body">' +
+            '<div class="hu-cq-lbl">所选文本:</div>' +
+            `<div class="hu-cq-quote">${hub.escHtml(item.quote)}</div>` +
+            (item.note ? `<div class="hu-cq-comment">批注：${hub.escHtml(item.note)}</div>` : '') +
+          '</div>' +
+        '</div>',
+      ).join('');
+    }
+    pop.classList.add('open');
+    const rect = pillEl.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const w = Math.min(440, vw - 32);
+    const h = pop.offsetHeight || 180;
+    const left = Math.max(12, Math.min(vw - w - 12, Math.round(rect.right - w)));
+    let top = rect.top - h - 8;
+    if (top < 52) top = Math.min(vh - h - 12, Math.round(rect.bottom + 8));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${Math.max(48, Math.round(top))}px`;
+  }
+
+  function enhanceSentBubbles() {
+    if (!mounted) return;
+    const bubbles = document.querySelectorAll('[data-testid="user-message-bubble"]');
+    for (let i = 0; i < bubbles.length; i += 1) {
+      const bubble = bubbles[i];
+      if (!bubble || bubble.getAttribute('data-hu-cq-sent') === '1' || bubble.getAttribute('data-agy-cq-sent') === '1') continue;
+      const raw = (bubble.innerText || bubble.textContent || '').trim();
+      if (!raw.includes('[引用注释]')) continue;
+      const parsed = parseSentQuoteText(raw);
+      if (!parsed) continue;
+
+      bubble.setAttribute('data-hu-cq-sent', '1');
+      Array.from(bubble.children).forEach((ch) => {
+        if (ch.classList && (ch.classList.contains('hu-cq-sent-main') || ch.classList.contains('hu-cq-sent-row'))) return;
+        if ((ch.innerText || ch.textContent || '').includes('[引用注释]')) ch.classList.add('hu-cq-raw-hidden');
+      });
+
+      const frame = bubble.closest('.agy-user-bubble-frame') || bubble;
+      const hostParent = frame.parentElement;
+      const row = document.createElement('div');
+      row.className = 'hu-cq-sent-row notranslate';
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'hu-cq-sent-pill';
+      pill.title = '点击查看已发送的引用与批注';
+      pill.innerHTML = `<span class="hu-cq-pill-ico">${ICO_BUBBLE}</span><span>${parsed.items.length} 条注释</span>`;
+      pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleSentPop(pill, parsed.items); });
+      row.appendChild(pill);
+
+      if (hostParent) { hostParent.classList.add('hu-cq-sent-host'); hostParent.insertBefore(row, frame); }
+      else bubble.insertBefore(row, bubble.firstChild);
+
+      if (parsed.mainText) {
+        const mainDiv = document.createElement('div');
+        mainDiv.className = 'hu-cq-sent-main';
+        mainDiv.textContent = parsed.mainText;
+        bubble.appendChild(mainDiv);
+      } else {
+        frame.classList.add('hu-cq-sent-empty-bubble');
+      }
+    }
+  }
+
+  const onMouseUp = (e) => {
+    if (!mounted) return;
+    if (e.target && e.target.closest && e.target.closest('#hu-cq-sel-pop, #hu-cq-note-pop, #hu-cq-card, #hu-cq-bar')) return;
+    window.setTimeout(handleSelectionRelease, 16);
+  };
+  const onMouseDown = (e) => {
+    const t = e.target;
+    if (t && t.closest) {
+      if (!t.closest('#hu-cq-sel-pop')) hideSelPop();
+      if (!t.closest('#hu-cq-note-pop, #hu-cq-sel-pop')) {
+        const np = document.getElementById('hu-cq-note-pop');
+        if (np && np.classList.contains('open')) hideNotePop();
+      }
+      if (!t.closest('#hu-cq-card, #hu-cq-bar') && cqState.cardOpen) closeCard();
+      if (!t.closest('#hu-cq-sent-pop, .hu-cq-sent-pill')) closeSentPop();
+    }
+  };
+  const onKeyDown = (e) => {
+    if (!mounted || !cqState.items.length || cqState.replaying) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const editor = t.closest('[data-lexical-editor="true"], .surface-composer [contenteditable="true"], .surface-composer textarea, [data-testid="agent-input-box"] [contenteditable="true"]');
+    if (!editor) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    flushAndSubmit('enter', null);
+  };
+  const onClick = (e) => {
+    if (!mounted || !cqState.items.length || cqState.replaying) return;
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const btn = t.closest('.surface-composer button, [data-testid="agent-input-box"] button');
+    if (!btn || btn.disabled) return;
+    const sendBtn = findSendButton();
+    if (!sendBtn || (btn !== sendBtn && !sendBtn.contains(btn))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    flushAndSubmit('click', sendBtn);
+  };
+  const onResize = () => { if (cqState.cardOpen) positionCard(); };
+
+  hub.registerModule('codexQuote', {
+    key: 'featCodexQuote',
+    mount() {
+      if (mounted) return;
+      mounted = true;
+      if (document.documentElement) document.documentElement.setAttribute('data-hu-codex-quote', '1');
+      ensureElements();
+      mountBar();
+      enhanceSentBubbles();
+      document.addEventListener('mouseup', onMouseUp, true);
+      document.addEventListener('mousedown', onMouseDown, true);
+      document.addEventListener('keydown', onKeyDown, true);
+      document.addEventListener('click', onClick, true);
+      window.addEventListener('resize', onResize);
+    },
+    onDomMutation() {
+      mountBar();
+      enhanceSentBubbles();
+    },
+    unmount() {
+      mounted = false;
+      if (document.documentElement) document.documentElement.removeAttribute('data-hu-codex-quote');
+      document.removeEventListener('mouseup', onMouseUp, true);
+      document.removeEventListener('mousedown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('resize', onResize);
+      closeCard();
+      closeSentPop();
+      hideSelPop();
+      hideNotePop();
+      for (const id of ['hu-cq-bar', 'hu-cq-sel-pop', 'hu-cq-note-pop', 'hu-cq-card', 'hu-cq-sent-pop']) {
+        const el = document.getElementById(id);
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      }
+    },
+  });
+})();
