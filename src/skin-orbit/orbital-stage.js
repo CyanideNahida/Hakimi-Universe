@@ -6114,11 +6114,12 @@
         btn.title = String(SETTINGS_COPY.entryTitle || 'Open Hakimi Orbit Settings');
         btn.innerHTML =
           '<svg class="orb-se-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-            '<circle cx="12" cy="12" r="3.2"/>' +
-            '<ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-28 12 12)"/>' +
-            '<circle cx="18.2" cy="8.2" r="1.15" fill="currentColor" stroke="none"/>' +
+            '<path d="M6.4 12.2 C6.4 9.6 6.8 6.8 7.6 4.7 L10.2 7.1 C11.4 6.7 12.6 6.7 13.8 7.1 L16.4 4.7 C17.2 6.8 17.6 9.6 17.6 12.2 C17.6 15.6 15.2 18.2 12 18.2 C8.8 18.2 6.4 15.6 6.4 12.2 Z"/>' +
+            '<path d="M2.4 14.5 C2.2 16.4 6.4 16.9 12.4 14.7 C18.4 12.5 22 9.7 21.4 7.9"/>' +
+            '<circle cx="9.7" cy="11.6" r="1.05" fill="currentColor" stroke="none"/>' +
+            '<circle cx="14.3" cy="11.6" r="1.05" fill="currentColor" stroke="none"/>' +
           '</svg>' +
-          `<span class="orb-se-label">${escapeHtml(SETTINGS_COPY.entryLabel || 'Hakimi Orbit')}</span>`;
+          `<span class="orb-se-label">${escapeHtml(SETTINGS_COPY.entryLabel || 'Hakimi Universe')}</span>`;
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -6286,10 +6287,11 @@
           '<header class="orb-sv-header">' +
             '<div class="orb-sv-title-group">' +
               '<span class="orb-sv-logo" aria-hidden="true">' +
-                '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +
-                  '<circle cx="12" cy="12" r="3.2"/>' +
-                  '<ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-28 12 12)"/>' +
-                  '<circle cx="18.2" cy="8.2" r="1.15" fill="currentColor" stroke="none"/>' +
+                '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+                  '<path d="M6.4 12.2 C6.4 9.6 6.8 6.8 7.6 4.7 L10.2 7.1 C11.4 6.7 12.6 6.7 13.8 7.1 L16.4 4.7 C17.2 6.8 17.6 9.6 17.6 12.2 C17.6 15.6 15.2 18.2 12 18.2 C8.8 18.2 6.4 15.6 6.4 12.2 Z"/>' +
+                  '<path d="M2.4 14.5 C2.2 16.4 6.4 16.9 12.4 14.7 C18.4 12.5 22 9.7 21.4 7.9" stroke="#ffba52"/>' +
+                  '<circle cx="9.7" cy="11.6" r="1.15" fill="#c084fc" stroke="none"/>' +
+                  '<circle cx="14.3" cy="11.6" r="1.15" fill="#ffba52" stroke="none"/>' +
                 '</svg>' +
               '</span>' +
               '<div class="orb-sv-title-meta">' +

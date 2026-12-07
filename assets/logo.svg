@@ -1,22 +1,93 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="huBg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#171232"/>
-      <stop offset="100%" stop-color="#090816"/>
+    <linearGradient id="huCardBg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e163d"/>
+      <stop offset="55%" stop-color="#110d24"/>
+      <stop offset="100%" stop-color="#080712"/>
     </linearGradient>
-    <linearGradient id="huRing" x1="10" y1="42" x2="54" y2="22" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#b084ff"/>
-      <stop offset="55%" stop-color="#e3a8ff"/>
-      <stop offset="100%" stop-color="#ffba52"/>
+    <linearGradient id="huCardBorder" x1="14" y1="10" x2="114" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#4c3a85" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#ffba52" stop-opacity="0.85"/>
     </linearGradient>
-    <linearGradient id="huStar" x1="22" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffdd8c"/>
-      <stop offset="100%" stop-color="#ffba52"/>
+    <radialGradient id="huAura" cx="64" cy="64" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#080712" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="huCatFill" x1="36" y1="26" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2c2059"/>
+      <stop offset="55%" stop-color="#181233"/>
+      <stop offset="100%" stop-color="#0e0a1f"/>
+    </linearGradient>
+    <linearGradient id="huCatStroke" x1="34" y1="28" x2="94" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c4b5fd"/>
+      <stop offset="52%" stop-color="#e9b8ff"/>
+      <stop offset="100%" stop-color="#ffca6b"/>
+    </linearGradient>
+    <linearGradient id="huRingBack" x1="18" y1="74" x2="110" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#a78bfa" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="huRingFront" x1="14" y1="84" x2="114" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a855f7"/>
+      <stop offset="45%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#ffbe55"/>
+    </linearGradient>
+    <linearGradient id="huEyeViolet" x1="45" y1="53" x2="57" y2="69" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f3e8ff"/>
+      <stop offset="55%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#9333ea"/>
+    </linearGradient>
+    <linearGradient id="huEyeGold" x1="71" y1="53" x2="83" y2="69" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="55%" stop-color="#ffca63"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#huBg)" stroke="#3e306d" stroke-width="2"/>
-  <ellipse cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-26 32 32)" stroke="url(#huRing)" stroke-width="2.8"/>
-  <path d="M32 16 L35.2 26.8 L46 30 L35.2 33.2 L32 44 L28.8 33.2 L18 30 L28.8 26.8 Z" fill="url(#huStar)"/>
-  <circle cx="48.5" cy="21" r="2.8" fill="#b084ff"/>
-  <circle cx="17" cy="43.5" r="2" fill="#ffba52"/>
+
+  <!-- Squircle Base -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#huCardBg)" stroke="url(#huCardBorder)" stroke-width="2.4"/>
+  <circle cx="64" cy="64" r="46" fill="url(#huAura)"/>
+
+  <!-- Back Orbital Ring Arc (behind silhouette) -->
+  <g transform="rotate(-21 64 72)">
+    <path d="M 13 72 A 51 17 0 0 1 115 72" stroke="url(#huRingBack)" stroke-width="3.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Celestial Cat-Ear Emblem Core (wider, cuter silhouette with clean chin clearance) -->
+  <path d="M 32 61
+           C 32 50, 34 38, 37.2 28.4
+           C 38.1 25.4, 41.3 24.5, 43.8 26.5
+           L 54.4 35.2
+           C 60.5 33.4, 67.5 33.4, 73.6 35.2
+           L 84.2 26.5
+           C 86.7 24.5, 89.9 25.4, 90.8 28.4
+           C 94 38, 96 50, 96 61
+           C 96 77.2, 82.2 87.5, 64 87.5
+           C 45.8 87.5, 32 77.2, 32 61 Z"
+        fill="url(#huCatFill)" stroke="url(#huCatStroke)" stroke-width="2.6" stroke-linejoin="round"/>
+
+  <!-- Inner Ear Accents -->
+  <path d="M 40.8 33.8 L 48.2 39.8 L 39.6 45 Z" fill="#b084ff" opacity="0.38"/>
+  <path d="M 87.2 33.8 L 79.8 39.8 L 88.4 45 Z" fill="#ffba52" opacity="0.38"/>
+
+  <!-- Twin Heterochromia 4-Point Stars (Violet & Molten Gold) -->
+  <circle cx="50" cy="58.5" r="9.5" fill="#a855f7" opacity="0.18"/>
+  <path d="M 50 50.5 L 52.2 56.3 L 58 58.5 L 52.2 60.7 L 50 66.5 L 47.8 60.7 L 42 58.5 L 47.8 56.3 Z" fill="url(#huEyeViolet)"/>
+
+  <circle cx="78" cy="58.5" r="9.5" fill="#f59e0b" opacity="0.18"/>
+  <path d="M 78 50.5 L 80.2 56.3 L 86 58.5 L 80.2 60.7 L 78 66.5 L 75.8 60.7 L 70 58.5 L 75.8 56.3 Z" fill="url(#huEyeGold)"/>
+
+  <!-- Front Orbital Ring Arc (wraps cleanly below chin with breathing room) -->
+  <g transform="rotate(-21 64 72)">
+    <path d="M 115 72 A 51 17 0 0 1 13 72" stroke="url(#huRingFront)" stroke-width="4.4" stroke-linecap="round"/>
+  </g>
+
+  <!-- Orbiting Satellites & Ambient Star -->
+  <circle cx="110.5" cy="53" r="4.2" fill="#ffca63"/>
+  <circle cx="110.5" cy="53" r="7.5" fill="#ffba52" opacity="0.22"/>
+  <circle cx="19.5" cy="90" r="3" fill="#c084fc"/>
+  <path d="M 101 23 L 102.3 26.7 L 106 28 L 102.3 29.3 L 101 33 L 99.7 29.3 L 96 28 L 99.7 26.7 Z" fill="#fde68a" opacity="0.9"/>
 </svg>
