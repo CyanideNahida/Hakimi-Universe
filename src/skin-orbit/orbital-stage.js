@@ -6113,11 +6113,11 @@
         btn.setAttribute('aria-expanded', 'false');
         btn.title = String(SETTINGS_COPY.entryTitle || 'Open Hakimi Orbit Settings');
         btn.innerHTML =
-          '<svg class="orb-se-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-            '<path d="M6.4 12.2 C6.4 9.6 6.8 6.8 7.6 4.7 L10.2 7.1 C11.4 6.7 12.6 6.7 13.8 7.1 L16.4 4.7 C17.2 6.8 17.6 9.6 17.6 12.2 C17.6 15.6 15.2 18.2 12 18.2 C8.8 18.2 6.4 15.6 6.4 12.2 Z"/>' +
-            '<path d="M2.4 14.5 C2.2 16.4 6.4 16.9 12.4 14.7 C18.4 12.5 22 9.7 21.4 7.9"/>' +
-            '<circle cx="9.7" cy="11.6" r="1.05" fill="currentColor" stroke="none"/>' +
-            '<circle cx="14.3" cy="11.6" r="1.05" fill="currentColor" stroke="none"/>' +
+          '<svg class="orb-se-icon" viewBox="0 0 64 64" width="16" height="16" fill="none" aria-hidden="true">' +
+            '<ellipse cx="32" cy="32" rx="23" ry="10" transform="rotate(-26 32 32)" stroke="currentColor" stroke-width="4.2"/>' +
+            '<path d="M32 14 L35.6 26.4 L48 30 L35.6 33.6 L32 46 L28.4 33.6 L16 30 L28.4 26.4 Z" fill="currentColor"/>' +
+            '<circle cx="49.5" cy="20.5" r="3.6" fill="currentColor"/>' +
+            '<circle cx="16.5" cy="44" r="2.6" fill="currentColor"/>' +
           '</svg>' +
           `<span class="orb-se-label">${escapeHtml(SETTINGS_COPY.entryLabel || 'Hakimi Universe')}</span>`;
         btn.addEventListener('click', (e) => {
@@ -6287,11 +6287,22 @@
           '<header class="orb-sv-header">' +
             '<div class="orb-sv-title-group">' +
               '<span class="orb-sv-logo" aria-hidden="true">' +
-                '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
-                  '<path d="M6.4 12.2 C6.4 9.6 6.8 6.8 7.6 4.7 L10.2 7.1 C11.4 6.7 12.6 6.7 13.8 7.1 L16.4 4.7 C17.2 6.8 17.6 9.6 17.6 12.2 C17.6 15.6 15.2 18.2 12 18.2 C8.8 18.2 6.4 15.6 6.4 12.2 Z"/>' +
-                  '<path d="M2.4 14.5 C2.2 16.4 6.4 16.9 12.4 14.7 C18.4 12.5 22 9.7 21.4 7.9" stroke="#ffba52"/>' +
-                  '<circle cx="9.7" cy="11.6" r="1.15" fill="#c084fc" stroke="none"/>' +
-                  '<circle cx="14.3" cy="11.6" r="1.15" fill="#ffba52" stroke="none"/>' +
+                '<svg viewBox="0 0 64 64" width="22" height="22" fill="none">' +
+                  '<defs>' +
+                    '<linearGradient id="huSvRing" x1="10" y1="42" x2="54" y2="22" gradientUnits="userSpaceOnUse">' +
+                      '<stop offset="0%" stop-color="#b084ff"/>' +
+                      '<stop offset="55%" stop-color="#e3a8ff"/>' +
+                      '<stop offset="100%" stop-color="#ffba52"/>' +
+                    '</linearGradient>' +
+                    '<linearGradient id="huSvStar" x1="22" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">' +
+                      '<stop offset="0%" stop-color="#ffdd8c"/>' +
+                      '<stop offset="100%" stop-color="#ffba52"/>' +
+                    '</linearGradient>' +
+                  '</defs>' +
+                  '<ellipse cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-26 32 32)" stroke="url(#huSvRing)" stroke-width="3.2"/>' +
+                  '<path d="M32 16 L35.2 26.8 L46 30 L35.2 33.2 L32 44 L28.8 33.2 L18 30 L28.8 26.8 Z" fill="url(#huSvStar)"/>' +
+                  '<circle cx="48.5" cy="21" r="3" fill="#b084ff"/>' +
+                  '<circle cx="17" cy="43.5" r="2.2" fill="#ffba52"/>' +
                 '</svg>' +
               '</span>' +
               '<div class="orb-sv-title-meta">' +
