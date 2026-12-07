@@ -155,6 +155,7 @@ export function buildUniverseBundleJs(options = {}) {
     'model-picker.js',
     'codex-quote.js',
     'stats-bar.js',
+    'liquid-glass.js',
     'bootstrap.js',
   ];
   const featureSources = featureFiles.map((f) => fs.readFileSync(path.join(FEATURES_SRC_DIR, f), 'utf8').trimEnd());

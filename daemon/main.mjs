@@ -32,6 +32,7 @@ export const VALID_SETTINGS_KEYS = [
   'accessMode',
   'crtScanlines',
   'crtEnhanced',
+  'liquidGlass',
   // Features: 5 independent modules
   'featModelPicker',
   'featCodexQuote',

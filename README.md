@@ -104,6 +104,7 @@
 2. **克制而锐利的视觉工程**
    - **零闪烁输入框框架**：彻底消除焦点切换时的双层描边与错位重影，语音按钮/发送/停止按钮统一 `26×26` 几何对齐。
    - **CRT 显像管质感（可选）**：支持独立开关「静态扫描线与暗角」与「增强 CRT 辉光」，严格保证聊天正文、代码块与弹窗文字 **0 像素模糊**。
+   - **液态玻璃交互实验（Beta，默认关闭）**：基于零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散），为模型滑块、浮层、统计卡片及设置页分页/开关提供透镜折射、速度拉伸、指针跟随焦散与切页光波，静止零开销，可随时在 `03 / CRT FX` 一键开关对比。
    - **Hero Stage 与待机舞台**：空白新对话展示星轨终端舞台与角色立绘；支持可选访客网络（`assets/guests/`）与底部实时状态栏（自动同步当前对话的真实 `TURN` 轮次）。
    - **无损总开关**：在设置页关闭 `启用 Hakimi Orbit 皮肤` 后，页面瞬间还原为官方原生主题，同时侧边栏 `Hakimi Universe` 设置入口与 `Hakimi Boost` 五大功能不受任何影响。
 
@@ -150,6 +151,7 @@
 ### `Hakimi Orbit` (Visual Skin)
 - **4 Element Palettes**: `[Ne]` Neon Purple, `[Ar]` Argon Cyan, `[H]` Hydrogen Ice, and `[C]` Carbon Amber-Gold — instant hot-switching with persistent storage.
 - **Zero-Flash Composer & Optional CRT FX**: Crisp composer border geometry (`26×26` uniform action buttons), optional CRT glow & subtle scanlines engineered to keep all text and code strictly blur-free.
+- **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), velocity-stretched effort lens, pointer-tracking specular caustics, gliding tab lens, and palette sweep wave — strictly 0-RAF at rest.
 - **Hero Stage, Standby Mode & Status Bar**: Displays character stage art on empty sessions, optional guest network cards, and a live bottom telemetry status bar synchronized with conversation turns.
 - **Non-Destructive Master Toggle**: Turn off the skin anytime to restore native Antigravity styling while keeping all `Hakimi Boost` utilities running.
 

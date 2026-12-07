@@ -1371,3 +1371,198 @@ html[data-orb-active="1"] #agy-input-stats-popover {
   font-variant-numeric: tabular-nums;
 }
 #agy-input-stats-popover .isb-muted { color: var(--muted-foreground, #94a3b8); }
+
+/* ==================== Liquid Glass Canary (html[data-hu-liquid="on"]) ==================== */
+/* True Chromium SVG Snell refraction (#hu-lg-panel / #hu-lg-lens) + RGB prism dispersion + pointer caustics + velocity spring */
+html[data-hu-liquid="on"] #hu-model-picker {
+  transform-origin: bottom left;
+  background: linear-gradient(155deg, rgba(32, 24, 58, 0.62) 0%, rgba(15, 11, 30, 0.76) 55%, rgba(9, 7, 20, 0.82) 100%) !important;
+  backdrop-filter: url(#hu-lg-panel) blur(16px) saturate(210%) brightness(1.10) !important;
+  -webkit-backdrop-filter: url(#hu-lg-panel) blur(16px) saturate(210%) brightness(1.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    inset 0 1.25px 0.5px rgba(255, 255, 255, 0.44),
+    inset 0 -1.25px 0.8px rgba(255, 186, 82, 0.34),
+    inset 1.2px 0 0.5px rgba(196, 160, 255, 0.24),
+    inset -1.2px 0 0.5px rgba(130, 220, 255, 0.16),
+    0 22px 54px rgba(3, 2, 12, 0.74),
+    0 0 32px rgba(176, 132, 255, 0.18) !important;
+  transition:
+    opacity 180ms ease,
+    transform 340ms cubic-bezier(0.22, 1.38, 0.36, 1),
+    height 280ms cubic-bezier(0.22, 1.28, 0.36, 1) !important;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(220px circle at var(--lg-mx, 30%) var(--lg-my, 15%), rgba(255, 255, 255, 0.18), rgba(255, 186, 82, 0.05) 45%, transparent 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 26%, transparent 50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* RangeSlider: crystal glass orb at rest -> swells into true SVG refractive wide prism lens while dragging */
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-rail {
+  box-shadow:
+    inset 0 1.5px 3.5px rgba(0, 0, 0, 0.48),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.18);
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-knob {
+  background: radial-gradient(120% 100% at 32% 20%, rgba(255, 255, 255, 0.96) 0%, rgba(238, 232, 255, 0.88) 65%, rgba(212, 200, 245, 0.82) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1.5px rgba(176, 132, 255, 0.36),
+    0 3px 10px rgba(4, 3, 14, 0.56);
+  transition:
+    left 220ms cubic-bezier(0.22, 1.30, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1.42, 0.36, 1),
+    height 200ms cubic-bezier(0.22, 1.42, 0.36, 1),
+    margin-left 200ms cubic-bezier(0.22, 1.42, 0.36, 1),
+    margin-top 200ms cubic-bezier(0.22, 1.42, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1.46, 0.36, 1),
+    background 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-rail:hover .hu-mp-knob {
+  transform: scale(1.10);
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-rail.dragging .hu-mp-knob {
+  width: 50px;
+  height: 34px;
+  margin-left: -10px;
+  margin-top: -2px;
+  border-radius: 999px;
+  transform: scaleX(var(--hu-lg-stretch, 1.06)) scaleY(1.04) rotate(var(--hu-lg-tilt, 0deg));
+  background: radial-gradient(130% 110% at 28% 16%, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(255, 255, 255, 0.24) 100%);
+  backdrop-filter: url(#hu-lg-lens) blur(0.8px) saturate(260%) brightness(1.28) contrast(1.08);
+  -webkit-backdrop-filter: url(#hu-lg-lens) blur(0.8px) saturate(260%) brightness(1.28) contrast(1.08);
+  border: 1.35px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(255, 186, 82, 0.52),
+    inset 2px 0 2px rgba(176, 132, 255, 0.36),
+    inset -2px 0 2px rgba(102, 230, 255, 0.30),
+    0 8px 22px rgba(4, 3, 14, 0.66),
+    0 0 20px rgba(255, 255, 255, 0.24);
+  transition:
+    width 150ms cubic-bezier(0.2, 1.3, 0.35, 1),
+    height 150ms cubic-bezier(0.2, 1.3, 0.35, 1),
+    margin-left 150ms cubic-bezier(0.2, 1.3, 0.35, 1),
+    margin-top 150ms cubic-bezier(0.2, 1.3, 0.35, 1),
+    transform 80ms linear,
+    background 120ms ease;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-row {
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 200ms cubic-bezier(0.22, 1.36, 0.36, 1), box-shadow 140ms ease;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-row:hover {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(176, 132, 255, 0.12)) !important;
+  border-color: rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 12px rgba(5, 3, 16, 0.28);
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-row:active {
+  transform: scale(0.975);
+}
+
+/* Composer GlassButton micro-swell & specular rim on hover/press */
+html[data-hu-liquid="on"] [data-testid="model-selector-trigger"],
+html[data-hu-liquid="on"] [data-testid="voice-start-button"],
+html[data-hu-liquid="on"] [data-testid="send-button"],
+html[data-hu-liquid="on"] [data-testid="input-send-button"],
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"] {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1.40, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease !important;
+}
+
+html[data-hu-liquid="on"] [data-testid="model-selector-trigger"]:hover,
+html[data-hu-liquid="on"] [data-testid="voice-start-button"]:hover,
+html[data-hu-liquid="on"] [data-testid="send-button"]:hover:not(:disabled),
+html[data-hu-liquid="on"] [data-testid="input-send-button"]:hover:not(:disabled),
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:hover {
+  transform: scale(1.045);
+  background: radial-gradient(120px circle at var(--lg-mx, 50%) var(--lg-my, 50%), rgba(255, 255, 255, 0.16), rgba(176, 132, 255, 0.08) 60%, rgba(255, 255, 255, 0.04) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0.5px rgba(255, 186, 82, 0.22),
+    0 4px 14px rgba(6, 4, 18, 0.34) !important;
+}
+
+html[data-hu-liquid="on"] [data-testid="model-selector-trigger"]:active,
+html[data-hu-liquid="on"] [data-testid="voice-start-button"]:active,
+html[data-hu-liquid="on"] [data-testid="send-button"]:active:not(:disabled),
+html[data-hu-liquid="on"] [data-testid="input-send-button"]:active:not(:disabled),
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:active {
+  transform: scale(0.94);
+}
+
+/* Unified Liquid Glass Popover on Stats Breakdown Card with SVG rim refraction */
+@keyframes hu-lg-pop-bloom {
+  0% { opacity: 0; transform: translateY(8px) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+html[data-hu-liquid="on"] #agy-input-stats-popover {
+  transform-origin: bottom center;
+  background: linear-gradient(155deg, rgba(32, 24, 58, 0.64) 0%, rgba(14, 10, 28, 0.80) 100%) !important;
+  backdrop-filter: url(#hu-lg-panel) blur(16px) saturate(205%) brightness(1.10) !important;
+  -webkit-backdrop-filter: url(#hu-lg-panel) blur(16px) saturate(205%) brightness(1.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    inset 0 1.25px 0.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1.25px 0.8px rgba(255, 186, 82, 0.30),
+    0 20px 48px rgba(3, 2, 12, 0.72) !important;
+  animation: hu-lg-pop-bloom 280ms cubic-bezier(0.22, 1.36, 0.36, 1) forwards;
+}
+
+html[data-hu-liquid="on"] #agy-input-stats-popover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(200px circle at var(--lg-mx, 50%) var(--lg-my, 10%), rgba(255, 255, 255, 0.14), transparent 68%);
+  pointer-events: none;
+}
+
+/* GlassToast: floating liquid glass droplet toast */
+html[data-hu-liquid="on"] #hu-toast {
+  background: linear-gradient(155deg, rgba(34, 26, 64, 0.70), rgba(14, 10, 30, 0.84)) !important;
+  backdrop-filter: url(#hu-lg-lens) blur(10px) saturate(210%) brightness(1.12) !important;
+  -webkit-backdrop-filter: url(#hu-lg-lens) blur(10px) saturate(210%) brightness(1.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.46),
+    inset 0 -1px 0.5px rgba(255, 186, 82, 0.32),
+    0 14px 36px rgba(3, 2, 14, 0.65) !important;
+  transition: opacity 180ms ease, transform 320ms cubic-bezier(0.22, 1.42, 0.36, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-hu-liquid="on"] #hu-model-picker,
+  html[data-hu-liquid="on"] #hu-model-picker .hu-mp-knob,
+  html[data-hu-liquid="on"] #agy-input-stats-popover {
+    transition: none !important;
+    animation: none !important;
+  }
+}

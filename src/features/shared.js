@@ -139,7 +139,7 @@
     const s = settingsSnapshot || getSettings();
     let anyActive = false;
     for (const [name, mod] of modules.entries()) {
-      const want = s[mod.key] !== false;
+      const want = mod.defaultOff ? s[mod.key] === true : s[mod.key] !== false;
       const cur = Boolean(activeState.get(name));
       if (want && !cur) {
         safeCall(`${name}.mount`, () => mod.mount());

@@ -643,6 +643,7 @@
         accessMode: 'auto',
         crtScanlines: true,
         crtEnhanced: false,
+        liquidGlass: false,
       };
     };
 
@@ -3305,6 +3306,25 @@
     };
 
     // ==================== CHROME, MAIN-PANE SETTINGS VIEW & ZERO-FLICKER LAYOUT SYNC ====================
+    const syncTabLens = (instant = false) => {
+      if (!settingsView) return;
+      const nav = settingsView.querySelector('.hu-sv-tabs');
+      const lens = nav && nav.querySelector('.hu-tab-lens');
+      const activeBtn = nav && nav.querySelector('.hu-sv-tab[data-active="1"]');
+      if (!nav || !lens || !activeBtn) return;
+      const x = activeBtn.offsetLeft;
+      const w = activeBtn.offsetWidth;
+      if (w <= 0) return;
+      if (instant) lens.classList.add('is-instant');
+      lens.style.setProperty('--hu-lens-x', `${x}px`);
+      lens.style.setProperty('--hu-lens-w', `${w}px`);
+      lens.setAttribute('data-ready', '1');
+      if (instant) {
+        void lens.offsetWidth;
+        lens.classList.remove('is-instant');
+      }
+    };
+
     const syncSettingsViewUi = () => {
       if (!settingsView) return;
       const s = getSettings();
@@ -5727,7 +5747,10 @@
             settingsScrollRaf = window.requestAnimationFrame(() => {
               settingsScrollRaf = 0;
               if (settingsOpen && scrollEl) scrollEl.scrollTop = 0;
+              syncTabLens(true);
             });
+          } else {
+            syncTabLens(true);
           }
         }
       }
@@ -6319,6 +6342,7 @@
             '</div>' +
           '</header>' +
           '<nav class="hu-sv-tabs" role="tablist" aria-label="Hakimi Universe 分区">' +
+            '<span class="hu-tab-lens" aria-hidden="true"></span>' +
             '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="skin" data-active="1" aria-selected="true">' +
               `<span class="hu-tab-title">${escapeHtml(sc.tabSkin || '皮肤')}</span>` +
               `<span class="hu-tab-sub">${escapeHtml(sc.tabSkinSub || 'Hakimi Orbit')}</span>` +
@@ -6401,6 +6425,10 @@
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtEnhancedName || 'Enhanced Glow')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtEnhancedHint || 'CRT border glow')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtEnhanced" aria-checked="false" aria-label="${escapeHtml(sc.crtEnhancedName || 'Enhanced Glow')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}</span><span class="orb-setting-hint">${escapeHtml(sc.liquidGlassHint || 'Optical lens slider, gliding tabs and spring switches')}</span></div>` +
+                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="liquidGlass" aria-checked="false" aria-label="${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                '</div>' +
               '</section>' +
               '<section class="orb-sv-section">' +
                 `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2><span class="orb-sv-sec-tag">04 / ASSETS</span></div>` +
@@ -6475,6 +6503,7 @@
           }
           const scrollEl = view.querySelector('.orb-sv-scroll');
           if (scrollEl) scrollEl.scrollTop = 0;
+          syncTabLens(false);
         };
         view.setAttribute('data-hu-active-tab', 'skin');
         const tabBtns = view.querySelectorAll('.hu-sv-tab[data-hu-tab]');
@@ -6507,11 +6536,19 @@
         for (let i = 0; i < toggles.length; i += 1) {
           toggles[i].addEventListener('click', (e) => {
             e.stopPropagation();
-            const key = toggles[i].getAttribute('data-setting');
+            const btn = toggles[i];
+            const key = btn.getAttribute('data-setting');
             const cur = getSettings();
             const bridge = getInternalBridge();
+            btn.classList.add('is-flipping');
+            if (btn._huFlipTimer) window.clearTimeout(btn._huFlipTimer);
+            btn._huFlipTimer = window.setTimeout(() => {
+              btn._huFlipTimer = 0;
+              btn.classList.remove('is-flipping');
+            }, 260);
             if (bridge && typeof bridge.updateSettings === 'function') {
               bridge.updateSettings({ [key]: !cur[key] });
+              if (key === 'liquidGlass') window.requestAnimationFrame(() => syncTabLens(true));
             }
           });
         }

@@ -86,6 +86,7 @@
       accessMode: 'auto',
       crtScanlines: true,
       crtEnhanced: false,
+      liquidGlass: false,
       featModelPicker: true,
       featCodexQuote: true,
       featMediaModalFix: true,
@@ -104,6 +105,7 @@
       accessMode: 'auto',
       crtScanlines: true,
       crtEnhanced: false,
+      liquidGlass: false,
     });
 
     const FEATURE_SETTINGS_DEFAULTS = Object.freeze({
@@ -176,6 +178,7 @@
       accessMode: normalizeAccess(obj.accessMode),
       crtScanlines: normalizeBool(obj.crtScanlines, DEFAULT_SETTINGS.crtScanlines),
       crtEnhanced: normalizeBool(obj.crtEnhanced, DEFAULT_SETTINGS.crtEnhanced),
+      liquidGlass: normalizeBool(obj.liquidGlass, DEFAULT_SETTINGS.liquidGlass),
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
       featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
@@ -750,6 +753,7 @@
           setOrCleanAttr(body, 'data-orbital-element', settings.element);
           setOrCleanAttr(body, 'data-agy-crt', settings.crtEnhanced ? 'on' : 'off');
           setOrCleanAttr(body, 'data-agy-crt-scanlines', settings.crtScanlines ? 'on' : 'off');
+          setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
           setOrCleanAttr(body, 'data-orb-motion', settings.motion ? 'on' : 'off');
           setOrCleanAttr(body, 'data-orb-statusbar', settings.showStatusBar ? 'on' : 'off');
           setOrCleanAttr(html, 'data-orb-motion', settings.motion ? 'on' : 'off');
@@ -765,6 +769,7 @@
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
+          setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
           setOrCleanAttr(body, 'data-orb-motion', null);
           setOrCleanAttr(body, 'data-orb-statusbar', null);
           setOrCleanAttr(body, 'data-orb-access', null);
@@ -832,6 +837,10 @@
       if (Object.prototype.hasOwnProperty.call(patch, 'crtEnhanced')) {
         const v = normalizeBool(patch.crtEnhanced, next.crtEnhanced);
         if (v !== next.crtEnhanced) { next.crtEnhanced = v; changed.push('crtEnhanced'); }
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'liquidGlass')) {
+        const v = normalizeBool(patch.liquidGlass, next.liquidGlass);
+        if (v !== next.liquidGlass) { next.liquidGlass = v; changed.push('liquidGlass'); }
       }
       for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
@@ -1076,6 +1085,7 @@
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
+          setOrCleanAttr(html, 'data-hu-liquid', null);
           setOrCleanAttr(body, 'data-orb-motion', null);
           setOrCleanAttr(body, 'data-orb-statusbar', null);
           setOrCleanAttr(body, 'data-orb-access', null);
