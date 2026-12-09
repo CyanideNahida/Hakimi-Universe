@@ -327,15 +327,15 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
-- **v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09)**
+- **v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09 22:10)**
   - **修复**：`measureTopToolbarBottom()` 尊重隐藏顶部菜单栏/紧凑模式下的实测工具栏高度（`>= 32px`），不再强行顶回 `74px`，彻底消除 `/ hakimi.nav` 上方多余的 34px 黑边空隙。
   - **修复**：`--orb-brand-gap` 改为按名片底边与「新建会话」容器顶边动态计算（稳留 `+10px` 呼吸间距），任何窗口模式都不再遮挡 `+ 新建会话`。
   - **测试与工程**：新增 `Compact/Frameless Topbar Guard` 红线回归测试（共 25 项测试）。
-- **v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09)**
+- **v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09 22:02)**
   - **修复**：彻底消除共享 `MutationObserver` 里的每帧强制同步重排（`codex-quote` 改用零开销 `textContent` + `WeakMap` 缓存预检、`stats-bar` 已挂载 O(1) 快路径免 `getBoundingClientRect`、`model-picker` 仅在值变更时写入 CSS 变量、`shared.js` 过滤插件自身浮层无关变动）。
   - **优化**：将 `#agy-orbital-frame-overlay` 提升至独立 GPU 合成层（`translateZ(0)` + `will-change: transform`），并剥离 `crtEnhanced` 叠在滚动侧边栏与 `<main>` 上的重复大面积 `box-shadow` 过绘。
   - **测试与工程**：新增 `Scroll & Streaming Reflow Guard` 性能防回退红线测试（共 24 项测试）。
-- **v1.0.1 — Topbar Layering Hotfix (2026-12-09)**
+- **v1.0.1 — Topbar Layering Hotfix (2026-12-09 21:18)**
   - **修复**：解除 `[data-testid="title-menu-bar"]` 的 `z-index: 30` 层叠上下文限制（改为 `z-index: auto`），彻底修复 `Antigravity` / `工作区` / `视图` / `窗口` 顶部下拉菜单被左侧工具栏（`z-50`）与 `/ hakimi.nav` 外框（`z-65`）遮挡穿模的问题。
   - **测试与规范**：新增 `Topbar Dropdown Stacking Guard` 红线回归测试（共 22 项测试），建立独立 [CHANGELOG.md](CHANGELOG.md) 补丁日志规范。
 

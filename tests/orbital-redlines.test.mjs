@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
-import { bumpSemver, suggestBumpFromDiff, formatChangelogEntry } from '../scripts/release.mjs';
+import { bumpSemver, suggestBumpFromDiff, formatChangelogEntry, localTimestamp24h } from '../scripts/release.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -668,13 +668,15 @@ test('Release Automation Policy: SemVer bump & diff classifier follow AGENTS.md 
     'major',
   );
 
+  const ts = localTimestamp24h(new Date(2026, 11, 9, 22, 18));
+  assert.equal(ts, '2026-12-09 22:18', 'Release timestamp must use 24-hour YYYY-MM-DD HH:mm format');
   const note = formatChangelogEntry({
     version: '1.0.2',
     title: 'Sample Patch',
-    date: '2026-12-09',
+    date: ts,
     fixed: ['Fixed sample layout bug'],
   });
-  assert.match(note, /^## v1\.0\.2 — Sample Patch \(2026-12-09\)/);
+  assert.match(note, /^## v1\.0\.2 — Sample Patch \(2026-12-09 22:18\)/);
   assert.match(note, /### Fixed \/ 问题修复/);
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'AGENTS.md')), 'Root AGENTS.md release handbook must exist');
 });

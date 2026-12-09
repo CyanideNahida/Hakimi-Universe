@@ -234,12 +234,13 @@ function collectGitDelta(cwd = REPO_ROOT) {
   };
 }
 
-function localDateIso() {
-  const now = new Date();
+export function localTimestamp24h(now = new Date()) {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}`;
 }
 
 function parseCliArgs(argv) {
@@ -249,7 +250,7 @@ function parseCliArgs(argv) {
     bump: null,
     version: null,
     title: '',
-    date: localDateIso(),
+    date: localTimestamp24h(),
     tests: null,
     added: [],
     fixed: [],
@@ -296,7 +297,7 @@ export function applyRelease(opts, repoRoot = REPO_ROOT) {
     : bumpSemver(currentVersion, opts.bump || 'patch');
 
   const title = (opts.title || '').trim() || (opts.bump === 'minor' ? 'Feature Update' : 'Maintenance Hotfix');
-  const date = opts.date || localDateIso();
+  const date = opts.date || localTimestamp24h();
   const entry = formatChangelogEntry({
     version: nextVersion,
     title,
@@ -368,7 +369,7 @@ function main() {
       '',
       'Flags: --suggest | --bump <patch|minor|major> | --version <X.Y.Z> | --title <str>',
       '       --added <str> | --fixed <str> | --improved <str> | --engineering <str>',
-      '       --tests <count> | --date <YYYY-MM-DD> | --apply (default is dry-run preview)',
+      '       --tests <count> | --date <YYYY-MM-DD HH:mm> | --apply (default is dry-run preview)',
     ].join('\n'));
     return;
   }

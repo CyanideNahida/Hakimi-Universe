@@ -8,7 +8,7 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
-## v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09)
+## v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09 22:10)
 
 ### Fixed / 问题修复
 - Honored measured compact/frameless toolbar heights (>= 32px) in measureTopToolbarBottom() instead of forcing a 74px floor when Antigravity's top menu bar is hidden, eliminating the 34px void above / hakimi.nav.
@@ -19,7 +19,7 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
-## v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09)
+## v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09 22:02)
 
 ### Fixed / 问题修复
 - Eliminated per-frame forced synchronous reflow storm in shared MutationObserver (cached textContent pre-check in codex-quote, O(1) connected fast-path in stats-bar, guarded CSS variable writes in model-picker, and transient self-mutation filtering in shared.js).
@@ -32,7 +32,7 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
-## v1.0.1 — Topbar Layering Hotfix (2026-12-09)
+## v1.0.1 — Topbar Layering Hotfix (2026-12-09 21:18)
 
 ### Fixed / 问题修复
 - **Topbar Dropdown Overlap (`Antigravity` / `工作区` / `视图` / `窗口`)**: Removed the low `z-index: 30` stacking-context trap on `[data-testid="title-menu-bar"]` in `src/skin-orbit/frame.css` (`z-index: auto`), allowing native `z-[8000]` topbar dropdown menus to render cleanly above both the `z-50` navigation toolbar (`← → 🔍`) and the `z-65` `/ hakimi.nav` Orbital frame overlay.
@@ -43,7 +43,7 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
-## v1.0.0 — Initial Public Release & Audit Hardening (2026-12-09)
+## v1.0.0 — Initial Public Release & Audit Hardening (2026-12-09 20:35)
 
 ### Added / 新增功能
 - **Hakimi Orbit Skin**: Zero-ASAR orbital TUI theme with four elemental palettes (Pyro / Hydro / Electro / Dendro), adaptive hero stage, frame overlays, status bar, and optional CRT FX.
