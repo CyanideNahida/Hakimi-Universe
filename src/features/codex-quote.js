@@ -223,14 +223,22 @@
     window.setTimeout(() => { if (input) input.focus(); }, 0);
   }
 
+  const scannedBubbleLen = new WeakMap();
+
   function syncBarUI() {
     const bar = document.getElementById('hu-cq-bar');
     if (!bar) return;
     const count = cqState.items.length;
+    const label = `${count} 条注释`;
     const txt = bar.querySelector('#hu-cq-pill-txt');
-    if (txt) txt.textContent = `${count} 条注释`;
-    if (mounted && count > 0) bar.classList.add('has-items');
-    else { bar.classList.remove('has-items'); closeCard(); }
+    if (txt && txt.textContent !== label) txt.textContent = label;
+    const wantHas = mounted && count > 0;
+    if (wantHas) {
+      if (!bar.classList.contains('has-items')) bar.classList.add('has-items');
+    } else {
+      if (bar.classList.contains('has-items')) bar.classList.remove('has-items');
+      if (cqState.cardOpen) closeCard();
+    }
     if (cqState.cardOpen) positionCard();
   }
 
@@ -526,10 +534,19 @@
     for (let i = 0; i < bubbles.length; i += 1) {
       const bubble = bubbles[i];
       if (!bubble || bubble.getAttribute('data-hu-cq-sent') === '1' || bubble.getAttribute('data-agy-cq-sent') === '1') continue;
-      const raw = (bubble.innerText || bubble.textContent || '').trim();
-      if (!raw.includes('[引用注释]')) continue;
+      // Zero-reflow pre-check via textContent + WeakMap cache before touching layout-forcing innerText
+      const tc = bubble.textContent || '';
+      if (scannedBubbleLen.get(bubble) === tc.length) continue;
+      if (!tc.includes('[引用注释]')) {
+        scannedBubbleLen.set(bubble, tc.length);
+        continue;
+      }
+      const raw = (bubble.innerText || tc).trim();
       const parsed = parseSentQuoteText(raw);
-      if (!parsed) continue;
+      if (!parsed) {
+        scannedBubbleLen.set(bubble, tc.length);
+        continue;
+      }
 
       bubble.setAttribute('data-hu-cq-sent', '1');
       Array.from(bubble.children).forEach((ch) => {

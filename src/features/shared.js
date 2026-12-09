@@ -118,10 +118,31 @@
     }, durationMs);
   }
 
+  function isOwnTransientMutationTarget(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement ? node.parentElement : null;
+    while (cur && cur !== document.body) {
+      const id = cur.id || '';
+      if (id === 'agy-orbital-statusbar' || id === 'agy-input-stats-bar' || id === 'hu-toast' || id === 'agy-orbital-diag-panel') {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
   function ensureSharedObserver() {
     if (sharedObs || !document.body || typeof MutationObserver !== 'function') return;
-    sharedObs = new MutationObserver(() => {
+    sharedObs = new MutationObserver((mutations) => {
       if (rafScheduled) return;
+      let relevant = false;
+      for (let i = 0; i < mutations.length; i += 1) {
+        const m = mutations[i];
+        if (!isOwnTransientMutationTarget(m.target)) {
+          relevant = true;
+          break;
+        }
+      }
+      if (!relevant) return;
       rafScheduled = true;
       requestAnimationFrame(() => {
         rafScheduled = false;

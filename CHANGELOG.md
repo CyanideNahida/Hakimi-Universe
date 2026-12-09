@@ -8,6 +8,19 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09)
+
+### Fixed / 问题修复
+- Eliminated per-frame forced synchronous reflow storm in shared MutationObserver (cached textContent pre-check in codex-quote, O(1) connected fast-path in stats-bar, guarded CSS variable writes in model-picker, and transient self-mutation filtering in shared.js).
+
+### Improved / 优化与加固
+- Promoted #agy-orbital-frame-overlay to an isolated GPU compositor layer (translateZ(0)) and removed duplicate large CRT box-shadow overdraw from scrolling sidebar and main containers.
+
+### Engineering & Tests / 测试加固
+- Added Scroll & Streaming Reflow Guard regression test in tests/orbital-redlines.test.mjs (24/24 tests passing).
+
+---
+
 ## v1.0.1 — Topbar Layering Hotfix (2026-12-09)
 
 ### Fixed / 问题修复

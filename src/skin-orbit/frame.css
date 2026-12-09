@@ -260,6 +260,8 @@ html[data-agy-theme="orbital"] #agy-orbital-frame-overlay {
   pointer-events: none !important;
   user-select: none !important;
   contain: strict !important;
+  transform: translateZ(0) !important;
+  will-change: transform;
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-box {
@@ -1775,11 +1777,7 @@ html[data-agy-theme="orbital"] [role="listbox"]:is(.agy-native-model-stealth, .h
 }
 
 /* ==================== 8. OPTIONAL CRT CHROME BOOST HOOK (WAVE 3 READY) ==================== */
-
-html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] div[role="navigation"].bg-sidebar,
-html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] main:not([data-agy-has-hole="1"]) {
-  box-shadow: var(--orb-crt-box-glow) !important;
-}
+/* Keep CRT neon bloom on static frame overlay & composer controls — avoid giant box-shadow overdraw on scrolling sidebar/main */
 
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {

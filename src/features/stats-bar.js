@@ -28,6 +28,7 @@
   };
   const findInputBox = () => {
     const all = document.querySelectorAll('[data-testid="agent-input-box"]');
+    if (all.length === 1) return all[0];
     for (const el of all) {
       const r = el.getBoundingClientRect();
       if (r.width > 80 && r.height > 20) return el;
@@ -133,9 +134,19 @@
 
   function ensureBar() {
     if (!mounted) return false;
+    const existing = document.getElementById(BAR_ID);
+    if (
+      existing &&
+      existing.isConnected &&
+      existing.previousElementSibling &&
+      existing.previousElementSibling.getAttribute &&
+      existing.previousElementSibling.getAttribute('data-testid') === 'agent-input-box'
+    ) {
+      return true;
+    }
     const inputBox = findInputBox();
     if (!inputBox || !inputBox.parentElement) return false;
-    let bar = document.getElementById(BAR_ID);
+    let bar = existing;
     if (!bar) {
       bar = document.createElement('div');
       bar.id = BAR_ID;

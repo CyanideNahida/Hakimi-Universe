@@ -678,3 +678,16 @@ test('Release Automation Policy: SemVer bump & diff classifier follow AGENTS.md 
   assert.match(note, /### Fixed \/ 问题修复/);
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'AGENTS.md')), 'Root AGENTS.md release handbook must exist');
 });
+
+test('Scroll & Streaming Reflow Guard: zero forced-sync innerText/rect thrashing & isolated frame GPU layer', () => {
+  const quoteSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'codex-quote.js'), 'utf8');
+  const statsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'stats-bar.js'), 'utf8');
+  const pickerSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'model-picker.js'), 'utf8');
+  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
+
+  assert.match(quoteSrc, /scannedBubbleLen\.get\(bubble\)/, 'codex-quote must cache scanned non-quote bubbles before touching innerText');
+  assert.match(statsSrc, /existing\.isConnected/, 'stats-bar ensureBar() must fast-path mounted bar without getBoundingClientRect()');
+  assert.match(pickerSrc, /getPropertyValue\('--hu-mp-trigger-ink'\)\s*!==\s*pal\.ink/, 'model-picker must guard --hu-mp-trigger-ink style writes');
+  assert.match(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*translateZ\(0\)/, 'frame overlay must stay isolated on its own GPU compositor layer');
+  assert.ok(!/main:not\(\[data-agy-has-hole="1"\]\)\s*\{\s*box-shadow:\s*var\(--orb-crt-box-glow\)/.test(frameCss), 'CRT glow box-shadow must not be applied directly onto scrolling <main>');
+});

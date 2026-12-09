@@ -2468,10 +2468,12 @@
     if (eff) {
       const pal = paletteFor(eff);
       if (btn.getAttribute('data-hu-effort') !== pal.bucket) btn.setAttribute('data-hu-effort', pal.bucket);
-      btn.style.setProperty('--hu-mp-trigger-ink', pal.ink);
+      if (btn.style.getPropertyValue('--hu-mp-trigger-ink') !== pal.ink) {
+        btn.style.setProperty('--hu-mp-trigger-ink', pal.ink);
+      }
     } else {
-      btn.removeAttribute('data-hu-effort');
-      btn.style.removeProperty('--hu-mp-trigger-ink');
+      if (btn.hasAttribute('data-hu-effort')) btn.removeAttribute('data-hu-effort');
+      if (btn.style.getPropertyValue('--hu-mp-trigger-ink')) btn.style.removeProperty('--hu-mp-trigger-ink');
     }
 
     if (boundTriggerBtn !== btn) {
