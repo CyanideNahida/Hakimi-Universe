@@ -185,7 +185,7 @@ export function updateReadmeContent(existing, { version, testCount, summaryBulle
       .map((s) => s.trimEnd())
       .filter(Boolean);
     const merged = [summaryBullet, ...existingBlocks].slice(0, maxEntries).join('\n');
-    out = out.replace(sectionRe, `$1${merged}$3`);
+    out = out.replace(sectionRe, `$1${merged}\n$3`);
   }
   return out;
 }

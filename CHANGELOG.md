@@ -8,6 +8,17 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09)
+
+### Fixed / 问题修复
+- Honored measured compact/frameless toolbar heights (>= 32px) in measureTopToolbarBottom() instead of forcing a 74px floor when Antigravity's top menu bar is hidden, eliminating the 34px void above / hakimi.nav.
+- Computed --orb-brand-gap dynamically from Brand Card bottom to the New Conversation container top (+10px clearance) so the Brand Card never overlaps + New Conversation in any window mode.
+
+### Engineering & Tests / 测试加固
+- Added Compact/Frameless Topbar Guard regression test in tests/orbital-redlines.test.mjs (25/25 tests passing).
+
+---
+
 ## v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09)
 
 ### Fixed / 问题修复

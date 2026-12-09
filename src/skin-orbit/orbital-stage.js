@@ -2532,7 +2532,7 @@
       const ctxMeter = document.getElementById('ag-context-meter');
       const r = readRect(ctxMeter);
       // Guard against expanded dropdown height; only measure compact topbar strip (height <= 48)
-      if (r && r.height > 0 && r.height <= 48 && r.bottom > 44 && r.bottom < 120) {
+      if (r && r.height > 0 && r.height <= 48 && r.bottom >= 32 && r.bottom < 120) {
         maxBottom = Math.max(maxBottom, Math.round(r.bottom));
       }
       const titleBar = document.querySelector('[data-testid="title-menu-bar"]');
@@ -2546,7 +2546,7 @@
           (sidebar.children && sidebar.children[0]) ||
           null;
         const fr = readRect(firstRow);
-        if (fr && fr.height > 0 && fr.height <= 64 && fr.bottom > 44 && fr.bottom < 110) {
+        if (fr && fr.height > 0 && fr.height <= 64 && fr.bottom >= 32 && fr.bottom < 110) {
           maxBottom = Math.max(maxBottom, Math.round(fr.bottom));
         }
         const sr = readRect(sidebar);
@@ -2554,7 +2554,14 @@
           maxBottom = Math.max(maxBottom, Math.round(sr.top));
         }
       }
-      return Math.max(TOP_TOOLBAR_SAFE_FLOOR, maxBottom);
+      if (maxBottom < 32) {
+        const logoBtn = document.querySelector('[data-testid="app-logo-menu-trigger"]');
+        const lr = readRect(logoBtn && logoBtn.parentElement ? logoBtn.parentElement : logoBtn);
+        if (lr && lr.height > 0 && lr.height <= 64 && lr.bottom >= 32 && lr.bottom < 110) {
+          maxBottom = Math.max(maxBottom, Math.round(lr.bottom));
+        }
+      }
+      return maxBottom >= 32 ? maxBottom : TOP_TOOLBAR_SAFE_FLOOR;
     };
 
     // ==================== BRAND CARD 160x160 AVATAR STEPPED REVEAL ====================
@@ -5118,7 +5125,16 @@
           const bW = Math.max(120, leftBoxMetrics.width - 16);
           applyHiddenDiff('brandCard', brandCard, false);
           applyRectDiff('brandCard', brandCard, { left: bLeft, top: bTop, width: bW });
-          setBrandGap(BRAND_CARD_HEIGHT + 24);
+          // Dynamically clear Brand Card bottom in both standard (titlebar+toolbar) and compact/frameless (toolbar-only) window modes
+          const brandBottom = bTop + BRAND_CARD_HEIGHT;
+          const newConvBtn = sidebar && typeof sidebar.querySelector === 'function'
+            ? sidebar.querySelector('a[data-testid="new-conversation-button"]')
+            : null;
+          const newConvParentRect = newConvBtn && newConvBtn.parentElement ? readRect(newConvBtn.parentElement) : null;
+          const requiredGap = newConvParentRect && newConvParentRect.height > 0
+            ? Math.max(BRAND_CARD_HEIGHT + 16, Math.ceil(brandBottom - newConvParentRect.top + 10))
+            : BRAND_CARD_HEIGHT + 24;
+          setBrandGap(requiredGap);
         } else {
           applyHiddenDiff('brandCard', brandCard, true);
           setBrandGap(0);

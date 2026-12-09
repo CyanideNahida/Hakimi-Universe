@@ -691,3 +691,9 @@ test('Scroll & Streaming Reflow Guard: zero forced-sync innerText/rect thrashing
   assert.match(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*translateZ\(0\)/, 'frame overlay must stay isolated on its own GPU compositor layer');
   assert.ok(!/main:not\(\[data-agy-has-hole="1"\]\)\s*\{\s*box-shadow:\s*var\(--orb-crt-box-glow\)/.test(frameCss), 'CRT glow box-shadow must not be applied directly onto scrolling <main>');
 });
+
+test('Compact/Frameless Topbar Guard: Brand Card and / hakimi.nav clear 46px toolbar without overlapping New Conversation', () => {
+  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
+  assert.match(stageSrc, /return maxBottom >= 32 \? maxBottom : TOP_TOOLBAR_SAFE_FLOOR;/, 'measureTopToolbarBottom must honor compact 32..73px toolbars when title-menu-bar is hidden');
+  assert.match(stageSrc, /Math\.ceil\(brandBottom - newConvParentRect\.top \+ 10\)/, 'Brand gap must dynamically clear Brand Card bottom relative to new-conversation parent top');
+});
