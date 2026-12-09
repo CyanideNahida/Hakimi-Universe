@@ -1,8 +1,22 @@
-# Why `!important` Is Retained in `antigravity-orbital-terminal`
+# Why `!important` Is Retained in `Hakimi Universe` (`Hakimi Orbit` & `Hakimi Boost`)
 
 ## 1. CSS Cascade Architecture (`@layer` Governance)
 
-As of **Wave 23 (`v0.23.0`)**, `antigravity-orbital-terminal` runs as a standalone Antigravity plugin injected via CDP into an Author-origin `<style id="agy-orbital-css">` pinned at the tail of `document.head` (disabled automatically in `STANDBY` in favor of a lightweight standby-only sheet).
+As of **Hakimi Universe `v1.0.0`**, the plugin runs as a standalone zero-ASAR Antigravity sidecar injected via CDP into an Author-origin `<style id="agy-orbital-css">` (Orbit skin) and `<style id="hakimi-universe-features-css">` (Boost features) pinned at the tail of `document.head` (skin CSS automatically swaps to a lightweight standby-only sheet when `enabled: false`).
+
+### Quantitative Audit Breakdown (Host Overrides vs. Self-Owned Invariants)
+
+| Module | Total `!important` | Host UI Overrides | Self-Owned Overlay / Invariants |
+| :--- | :---: | :---: | :---: |
+| `src/skin-orbit/frame.css` | 692 | 407 | 280 |
+| `src/features/universe-features.css` | 106 | 63 | 43 |
+| `src/skin-orbit/standalone.css` | 65 | 21 | 44 |
+| `src/skin-orbit/tokens.css` | 49 | 42 | 7 |
+| `src/skin-orbit/stage.css` | 35 | 7 | 28 |
+| `src/skin-orbit/crt.css` | 11 | 8 | 3 |
+| **Total** | **958** | **548** | **405** |
+
+*(Counts audited directly against `v1.0.0` CSS rules: host-override rules defeat unlayered Electron/Tailwind host rules and inline styles; self-owned `!important` entries are strictly restricted to BUG-001 browser-hole hide guards, top-level z-index layering, Blink UA button resets, and reduced-motion/high-contrast a11y kill switches.)*
 
 The bundle declares a deterministic layer order at the top of `src/tokens.css`:
 

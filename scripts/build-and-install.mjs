@@ -16,14 +16,13 @@ import {
   packSprites,
 } from './pack-assets.mjs';
 
-export const UNIVERSE_VERSION = '1.0.0';
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '..');
 const ORBIT_SRC_DIR = path.join(REPO_ROOT, 'src', 'skin-orbit');
 const FEATURES_SRC_DIR = path.join(REPO_ROOT, 'src', 'features');
 export const PLUGIN_ID = 'hakimi-universe';
+export const UNIVERSE_VERSION = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version || '1.0.0';
 
 export function resolvePluginInstallDir(overrideDir = null) {
   if (overrideDir) return path.resolve(overrideDir);
@@ -162,6 +161,7 @@ export function buildUniverseBundleJs(options = {}) {
 
   const js = [
     `// Hakimi Universe Unified JS Bundle (v${UNIVERSE_VERSION})`,
+    `if (typeof window !== 'undefined') window.__HAKIMI_UNIVERSE_VERSION__ = ${JSON.stringify(UNIVERSE_VERSION)};`,
     assetsSnippet.trimEnd(),
     '',
     copySnippet.trimEnd(),

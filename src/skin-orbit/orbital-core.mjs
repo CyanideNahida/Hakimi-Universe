@@ -1,4 +1,4 @@
-// Orbital Terminal (antigravity-orbital-terminal / agy--orbital) — Pure Core Logic (v0.23.0)
+// Hakimi Orbit Pure Core Logic (bundled in Hakimi Universe)
 // Zero DOM / zero external dependencies. Imported directly by Node tests and inlined into orbital-bundle.js.
 
 export const STAGE_DENSITY_THRESHOLDS = {

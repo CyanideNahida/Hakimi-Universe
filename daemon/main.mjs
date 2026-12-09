@@ -227,6 +227,14 @@ function readJsonBody(req, maxBytes = 65536) {
   });
 }
 
+function isValidApiToken(reqToken, expectedToken) {
+  if (typeof reqToken !== 'string' || typeof expectedToken !== 'string') return false;
+  const a = Buffer.from(reqToken, 'utf8');
+  const b = Buffer.from(expectedToken, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function startUnifiedBridgeServer(options = {}) {
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
@@ -267,7 +275,7 @@ export function startUnifiedBridgeServer(options = {}) {
 
       if (req.method === 'POST' && u.pathname === '/api/local-open') {
         const reqToken = req.headers['x-universe-token'] || req.headers['x-orbital-token'];
-        if (reqToken !== token) {
+        if (!isValidApiToken(reqToken, token)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
           return;
@@ -288,7 +296,7 @@ export function startUnifiedBridgeServer(options = {}) {
 
       if (req.method === 'POST' && u.pathname === '/api/model-memory') {
         const reqToken = req.headers['x-universe-token'] || req.headers['x-orbital-token'];
-        if (reqToken !== token) {
+        if (!isValidApiToken(reqToken, token)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
           return;
@@ -303,7 +311,7 @@ export function startUnifiedBridgeServer(options = {}) {
 
       if (req.method === 'POST' && u.pathname === '/settings') {
         const reqToken = req.headers['x-universe-token'] || req.headers['x-orbital-token'];
-        if (reqToken !== token) {
+        if (!isValidApiToken(reqToken, token)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
           return;

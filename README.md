@@ -7,11 +7,11 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](LICENSE)
+[![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-11%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-21%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -229,9 +229,12 @@ Hakimi-Universe/
 ├── src/
 │   ├── skin-orbit/                     # Hakimi Orbit 皮肤源码（tokens, frame, crt, stage, standalone, copy, runtime）
 │   └── features/                       # Hakimi Boost 总线（shared, bootstrap）、五大功能模块与 liquid-glass.js 光学实验引擎
+├── LICENSE                             # PolyForm Noncommercial License 1.0.0
+├── NOTICE.md                           # 上游衍生与第三方美术署名声明
+├── .github/workflows/ci.yml            # GitHub Actions 自动化测试流水线
 ├── assets/
 │   ├── logo.svg                        # 插件图标
-│   ├── sprites/                        # 6 套情绪立绘（WebP / PNG）
+│   ├── sprites/                        # 6 套轻量 WebP 情绪立绘（母版 PNG 仅留本地）
 │   ├── avatars/                        # 6 套特写头像（WebP）
 │   └── guests/                         # 可选串门访客配置示例
 ├── docs/screenshots/                   # 产品预览截图
@@ -242,7 +245,8 @@ Hakimi-Universe/
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康检查
 └── tests/
     ├── regression.test.mjs             # 构建、配置 BOM 容错、状态迁移、HTTP 桥接与遥测回归测试
-    └── model-picker-behavior.test.mjs  # 模型选择器双面板与 Base UI 异步行为端到端测试
+    ├── model-picker-behavior.test.mjs  # 模型选择器双面板与 Base UI 异步行为集成测试（Node vm + 模拟 DOM）
+    └── orbital-redlines.test.mjs       # 6 条核心红线守卫（含 BUG-001 挖洞）、零重排性能基线、Canary 哨兵与许可/版本自检
 ```
 
 ---
@@ -277,7 +281,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\hakimi-universe\sidecars\universe-
 ## Development / 开发调试与自检
 
 ```powershell
-# 运行全部自动化测试（回归单测 + 模型选择器 E2E 行为测试，共 11 项）
+# 运行全部自动化测试（回归单测 + 模型选择器行为集成测试 + 6 条红线/性能/哨兵测试，共 21 项）
 npm test
 
 # 修改源码或素材后重新打包并同步到本机插件目录
@@ -304,6 +308,8 @@ npm run verify
   打开左侧 **`Hakimi Universe`** 设置页，在「皮肤 · Hakimi Orbit」分页关闭总开关即可无损恢复官方原界面，`Hakimi Boost` 的 5 个功能会继续独立工作。
 - **Q：如何查看或备份持久化配置？**  
   所有设置与分模型思考强度记忆均保存在 `~/.gemini/antigravity/hakimi-universe/state.json`。
+- **Q：之后如果用 nvm 切换了 Node 版本或挪动了 Node 安装路径，守护进程启动失败怎么办？**  
+  `npm run build` 在本机安装时会将当前 `node.exe` 路径写入已安装的 `sidecar.json`；若后续更换了 Node 路径，重新执行一次 `npm run build` 即可自动刷新。
 - **Q：如何彻底关闭或卸载？**  
   1. 在 `~/.gemini/config/config.json` 中将 `"hakimi-universe": { "enabled": false }`（或直接删除插件目录 `~/.gemini/config/plugins/hakimi-universe`）；
   2. 重启 Antigravity 即可恢复完全干净的原始状态，零残留文件改动。
@@ -312,14 +318,19 @@ npm run verify
 
 ## Changelog / 更新日志
 
+- **v1.0.0 — Audit Hardening & Engineering Polish**
+  - **许可证与署名统一**：`package.json`、`plugin.json`、`README.md` 与 `LICENSE` 全面统一为 **PolyForm Noncommercial License 1.0.0**，根目录补回完整 [NOTICE.md](NOTICE.md)。
+  - **补齐 6 条核心红线测试网（共 21 项测试）**：新增 `tests/orbital-redlines.test.mjs`，覆盖全节点挂载、零残留卸载、零定时器/rAF 泄漏、快速切换/热重载幂等、BUG-001 浏览器挖洞隐藏与恢复、稳态零重排性能基线、Canary 锚点哨兵与 `catchCounts` 可观测性；新增 `.github/workflows/ci.yml` 自动化 CI。
+  - **安全、版本与仓库瘦身**：全仓统一单一版本号 `1.0.0`（移除残余 `0.23.0`）；本地 HTTP 鉴权升级为 `crypto.timingSafeEqual`；`WHY-IMPORTANT.md` 补全宿主覆盖 vs 自有节点拆分账单；从 Git 跟踪移出 ~50 MB `.png` 母版仅保留轻量 WebP。
 - **v1.0.0 — Liquid Glass (Beta) & Public Polish**
   - **新增**：`液态玻璃交互实验 (Beta)` 可选开关（`src/features/liquid-glass.js`），基于零依赖 Chromium SVG `feDisplacementMap` + RGB 棱镜色散，覆盖模型选择器宽透镜滑块、统计浮层、输入框液态按钮、设置页滑行透镜分页、拉伸开关与色板扫屏光波（默认关闭、静止零开销）。
   - **统一品牌视觉**：客户端侧边栏入口与设置页左上角全面对齐原版紫金四芒星轨道 Logo。
   - **开箱体验加固**：安装脚本与守护进程自动兼容 Windows UTF-8 BOM 配置，并为首次使用用户自动初始化 `~/.gemini/config/config.json`。
-  - **基础大合体**：整合 `Hakimi Orbit` 四元素星轨皮肤与 `Hakimi Boost` 五大独立可熔断增强模块，通过 11 项全量回归与端到端行为测试。
+  - **基础大合体**：整合 `Hakimi Orbit` 四元素星轨皮肤与 `Hakimi Boost` 五大独立可熔断增强模块。
 
 ---
 
-## License
+## License & Notice
 
-[MIT](LICENSE)
+- Code License: [PolyForm Noncommercial License 1.0.0](LICENSE)（非商业使用、修改与分发）
+- Third-Party Attribution & Asset Credits: [NOTICE.md](NOTICE.md)

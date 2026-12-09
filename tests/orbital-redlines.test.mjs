@@ -1,0 +1,632 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+const EXPECTED_HOST_IDS = [
+  'agy-orbital-frame-overlay',
+  'agy-orbital-brand-card',
+  'agy-orbital-sidebar-entry',
+  'agy-orbital-hero-stage',
+  'agy-orbital-loading-hint',
+  'agy-orbital-statusbar',
+  'agy-orbital-settings-view',
+  'agy-orbital-diag-panel',
+  'agy-orbital-crt-layer',
+];
+
+function createOrbitalDomHarness() {
+  let seq = 1;
+  const activeIntervals = new Map();
+  const activeTimeouts = new Map();
+  const activeRafs = new Map();
+  const warnings = [];
+  const storage = new Map();
+  let nowMs = 10000;
+
+  function matchesSimple(el, part) {
+    if (!el || el.nodeType !== 1) return false;
+    let s = part.trim();
+    if (!s || s === '*') return true;
+    const negs = [];
+    s = s.replace(/:not\(([^)]+)\)/g, (_m, inner) => {
+      negs.push(inner.trim());
+      return '';
+    });
+    const tagMatch = s.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
+    if (tagMatch) {
+      if (el.tagName.toLowerCase() !== tagMatch[0].toLowerCase()) return false;
+      s = s.slice(tagMatch[0].length);
+    }
+    const idRe = /#([A-Za-z0-9_-]+)/g;
+    let im;
+    while ((im = idRe.exec(s)) !== null) {
+      if (el.id !== im[1]) return false;
+    }
+    s = s.replace(idRe, '');
+    const attrRe = /\[([^\]=^$*]+)(?:([*^$]?)=["']?([^"'\]]*)["']?)?\]/g;
+    let am;
+    while ((am = attrRe.exec(s)) !== null) {
+      const [, name, op, val] = am;
+      if (!el.hasAttribute(name)) return false;
+      const cur = el.getAttribute(name) || '';
+      if (op === undefined) continue;
+      if (op === '' && cur !== val) return false;
+      if (op === '^' && !cur.startsWith(val)) return false;
+      if (op === '$' && !cur.endsWith(val)) return false;
+      if (op === '*' && !cur.includes(val)) return false;
+    }
+    s = s.replace(attrRe, '');
+    const clsRe = /\.([A-Za-z0-9_-]+)/g;
+    let cm;
+    while ((cm = clsRe.exec(s)) !== null) {
+      if (!el.classList.contains(cm[1])) return false;
+    }
+    for (const neg of negs) {
+      if (matchesSimple(el, neg)) return false;
+    }
+    return true;
+  }
+
+  function matchesSelector(el, sel) {
+    if (!el || el.nodeType !== 1 || !sel) return false;
+    return String(sel)
+      .split(',')
+      .some((branch) => {
+        const tokens = branch.trim().split(/\s+/).filter(Boolean);
+        if (!tokens.length) return false;
+        let cur = el;
+        let ti = tokens.length - 1;
+        if (!matchesSimple(cur, tokens[ti])) return false;
+        ti -= 1;
+        while (ti >= 0) {
+          if (tokens[ti] === '>') {
+            ti -= 1;
+            cur = cur.parentNode;
+            if (!cur || !matchesSimple(cur, tokens[ti])) return false;
+            ti -= 1;
+          } else {
+            let p = cur.parentNode;
+            let hit = false;
+            while (p) {
+              if (matchesSimple(p, tokens[ti])) { cur = p; hit = true; break; }
+              p = p.parentNode;
+            }
+            if (!hit) return false;
+            ti -= 1;
+          }
+        }
+        return true;
+      });
+  }
+
+  class MiniElement {
+    constructor(tagName) {
+      this.nodeType = 1;
+      this.tagName = String(tagName || 'div').toUpperCase();
+      this.parentNode = null;
+      this.children = [];
+      this.childNodes = this.children;
+      this._attrs = new Map();
+      this._listeners = new Map();
+      this._rect = { left: 0, top: 0, width: 120, height: 40, right: 120, bottom: 40 };
+      this._text = '';
+      this._innerHTML = '';
+      this.style = {
+        _props: new Map(),
+        setProperty(k, v) { this._props.set(k, String(v)); },
+        removeProperty(k) { this._props.delete(k); },
+        getPropertyValue(k) { return this._props.get(k) || ''; },
+      };
+      this.dataset = {};
+      const self = this;
+      this.classList = {
+        _set() { return new Set((self._attrs.get('class') || '').split(/\s+/).filter(Boolean)); },
+        _save(set) { self._attrs.set('class', [...set].join(' ')); },
+        add(...cs) { const st = this._set(); cs.forEach((c) => c && st.add(c)); this._save(st); },
+        remove(...cs) { const st = this._set(); cs.forEach((c) => st.delete(c)); this._save(st); },
+        toggle(c, f) { const st = this._set(); const on = f === undefined ? !st.has(c) : Boolean(f); if (on) st.add(c); else st.delete(c); this._save(st); return on; },
+        contains(c) { return this._set().has(c); },
+      };
+    }
+    get offsetWidth() { return this._rect.width; }
+    get offsetHeight() { return this._rect.height; }
+    get offsetLeft() { return this._rect.left; }
+    get offsetTop() { return this._rect.top; }
+    get isConnected() {
+      let cur = this;
+      while (cur) {
+        if (cur === doc.documentElement) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+    get parentElement() { return this.parentNode; }
+    get firstChild() { return this.children[0] || null; }
+    get firstElementChild() { return this.children[0] || null; }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.children.indexOf(this);
+      return idx >= 0 ? this.parentNode.children[idx + 1] || null : null;
+    }
+    get previousElementSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.children.indexOf(this);
+      return idx > 0 ? this.parentNode.children[idx - 1] || null : null;
+    }
+    get id() { return this._attrs.get('id') || ''; }
+    set id(v) { this.setAttribute('id', String(v || '')); }
+    get className() { return this._attrs.get('class') || ''; }
+    set className(v) { this.setAttribute('class', String(v || '')); }
+    get textContent() {
+      if (this.children.length === 0) return this._text;
+      return this._text + this.children.map((c) => c.textContent).join('');
+    }
+    set textContent(v) { this._text = String(v == null ? '' : v); this.children.length = 0; }
+    get innerText() { return this.textContent; }
+    set innerText(v) { this.textContent = v; }
+    get innerHTML() { return this._innerHTML; }
+    set innerHTML(v) {
+      this._innerHTML = String(v == null ? '' : v);
+      this._text = '';
+      this.children.length = 0;
+      const stack = [this];
+      const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>|([^<]+)/g;
+      const voidTags = new Set(['img', 'br', 'hr', 'input', 'meta', 'link', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon']);
+      let m;
+      while ((m = tagRe.exec(this._innerHTML)) !== null) {
+        if (m[3]) {
+          const cur = stack[stack.length - 1];
+          if (cur) cur._text += m[3];
+        } else if (m[0].startsWith('</')) {
+          if (stack.length > 1) stack.pop();
+        } else {
+          const tag = m[1];
+          const attrsStr = m[2] || '';
+          const selfClose = attrsStr.trim().endsWith('/') || voidTags.has(tag.toLowerCase());
+          const node = new MiniElement(tag);
+          const aRe = /([a-zA-Z0-9_:-]+)(?:="([^"]*)")?/g;
+          let am;
+          while ((am = aRe.exec(attrsStr)) !== null) {
+            if (am[1] !== '/') node.setAttribute(am[1], am[2] !== undefined ? am[2] : '');
+          }
+          stack[stack.length - 1].appendChild(node);
+          if (!selfClose) stack.push(node);
+        }
+      }
+    }
+    setAttribute(k, v) { this._attrs.set(String(k), String(v)); }
+    getAttribute(k) { return this._attrs.has(String(k)) ? this._attrs.get(String(k)) : null; }
+    hasAttribute(k) { return this._attrs.has(String(k)); }
+    removeAttribute(k) { this._attrs.delete(String(k)); }
+    appendChild(child) {
+      if (!child) return child;
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) { this.children.splice(idx, 1); child.parentNode = null; }
+      return child;
+    }
+    remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+    insertAdjacentElement(pos, el) {
+      if (!this.parentNode || !el) return el;
+      if (pos === 'afterend') {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        const idx = this.parentNode.children.indexOf(this);
+        el.parentNode = this.parentNode;
+        this.parentNode.children.splice(idx + 1, 0, el);
+      } else {
+        this.appendChild(el);
+      }
+      return el;
+    }
+    contains(other) {
+      let cur = other;
+      while (cur) { if (cur === this) return true; cur = cur.parentNode; }
+      return false;
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) { if (matchesSelector(cur, sel)) return cur; cur = cur.parentNode; }
+      return null;
+    }
+    matches(sel) { return matchesSelector(this, sel); }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (matchesSelector(c, sel)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    getBoundingClientRect() { return { ...this._rect }; }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) {
+      const set = this._listeners.get(type);
+      if (set) set.delete(fn);
+    }
+    dispatchEvent(evt) {
+      const set = this._listeners.get(evt.type);
+      if (set) {
+        for (const fn of [...set]) fn.call(this, evt);
+      }
+      return true;
+    }
+    focus() {}
+    click() { this.dispatchEvent({ type: 'click', target: this, currentTarget: this, stopPropagation() {}, preventDefault() {} }); }
+  }
+
+  const html = new MiniElement('html');
+  const head = new MiniElement('head');
+  const body = new MiniElement('body');
+  html.appendChild(head);
+  html.appendChild(body);
+
+  // Build canonical Antigravity 2.38 host anchor tree (all 4 Canary anchors present!)
+  const titleBar = new MiniElement('div');
+  titleBar.setAttribute('data-testid', 'title-menu-bar');
+  titleBar._rect = { left: 0, top: 0, width: 1440, height: 36, right: 1440, bottom: 36 };
+  body.appendChild(titleBar);
+
+  const sidebar = new MiniElement('div');
+  sidebar.setAttribute('role', 'navigation');
+  sidebar.setAttribute('aria-label', 'Sidebar');
+  sidebar.className = 'bg-sidebar';
+  sidebar._rect = { left: 0, top: 36, width: 260, height: 864, right: 260, bottom: 900 };
+  body.appendChild(sidebar);
+
+  const rightPane = new MiniElement('div');
+  rightPane.className = 'relative z-0';
+  rightPane._rect = { left: 260, top: 36, width: 1180, height: 864, right: 1440, bottom: 900 };
+  body.appendChild(rightPane);
+
+  const composer = new MiniElement('div');
+  composer.className = 'surface-composer-card surface-composer';
+  composer.setAttribute('data-testid', 'agent-input-box');
+  composer._rect = { left: 360, top: 760, width: 780, height: 96, right: 1140, bottom: 856 };
+  rightPane.appendChild(composer);
+
+  const doc = {
+    documentElement: html,
+    head,
+    body,
+    hidden: false,
+    visibilityState: 'visible',
+    readyState: 'complete',
+    createElement: (tag) => new MiniElement(tag),
+    createElementNS: (_ns, tag) => new MiniElement(tag),
+    getElementById: (id) => {
+      let found = null;
+      const walk = (n) => {
+        if (found) return;
+        if (n.id === id) { found = n; return; }
+        for (const c of n.children) walk(c);
+      };
+      walk(html);
+      return found;
+    },
+    querySelectorAll: (sel) => html.querySelectorAll(sel),
+    querySelector: (sel) => html.querySelector(sel),
+    contains: (el) => html.contains(el),
+    addEventListener: (t, fn) => body.addEventListener(t, fn),
+    removeEventListener: (t, fn) => body.removeEventListener(t, fn),
+    dispatchEvent: (e) => body.dispatchEvent(e),
+  };
+
+  class FakeObserver {
+    constructor(cb) { this.cb = cb; this.connected = false; }
+    observe() { this.connected = true; }
+    disconnect() { this.connected = false; }
+  }
+
+  const win = {
+    document: doc,
+    innerWidth: 1440,
+    innerHeight: 900,
+    devicePixelRatio: 1,
+    location: { pathname: '/', hash: '', href: 'http://127.0.0.1:4000/' },
+    history: { pushState() {}, replaceState() {} },
+    navigator: { userAgent: 'Chrome/134' },
+    performance: { now: () => nowMs },
+    Element: MiniElement,
+    HTMLElement: MiniElement,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
+    MutationObserver: FakeObserver,
+    ResizeObserver: FakeObserver,
+    Event: class { constructor(type) { this.type = type; } preventDefault() {} stopPropagation() {} },
+    CustomEvent: class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } },
+    KeyboardEvent: class { constructor(type, opts) { this.type = type; Object.assign(this, opts); } preventDefault() {} stopPropagation() {} },
+    MouseEvent: class { constructor(type, opts) { this.type = type; Object.assign(this, opts); } preventDefault() {} stopPropagation() {} },
+    PointerEvent: class { constructor(type, opts) { this.type = type; Object.assign(this, opts); } preventDefault() {} stopPropagation() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', pointerEvents: 'auto', getPropertyValue: () => '' }),
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    setInterval: (fn, ms) => { const id = seq++; activeIntervals.set(id, { fn, ms }); return id; },
+    clearInterval: (id) => { activeIntervals.delete(id); },
+    setTimeout: (fn, ms) => { const id = seq++; activeTimeouts.set(id, { fn, ms }); return id; },
+    clearTimeout: (id) => { activeTimeouts.delete(id); },
+    requestAnimationFrame: (fn) => { const id = seq++; activeRafs.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => { activeRafs.delete(id); },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    __AGY_ORBITAL_STANDALONE__: true,
+    __AGY_ORBITAL_DISK_STATE__: {
+      enabled: true,
+      element: 'neon',
+      showHero: true,
+      guestNetwork: true,
+      showStatusBar: true,
+      motion: true,
+      resumeLastSession: false,
+      accessMode: 'auto',
+      crtScanlines: false,
+      crtEnhanced: false,
+      liquidGlass: false,
+      featModelPicker: false,
+      featCodexQuote: false,
+      featMediaModalFix: false,
+      featFileCtx: false,
+      featStatsBar: false,
+    },
+    console: {
+      log: () => {},
+      info: () => {},
+      warn: (...args) => warnings.push(args.join(' ')),
+      error: (...args) => warnings.push(args.join(' ')),
+    },
+  };
+  win.window = win;
+  win.globalThis = win;
+  win.self = win;
+
+  const ctx = vm.createContext(win);
+
+  const flushRafs = () => {
+    const entries = [...activeRafs.entries()];
+    activeRafs.clear();
+    for (const [, fn] of entries) fn(nowMs);
+  };
+  const tickIntervals = (count = 1) => {
+    for (let i = 0; i < count; i += 1) {
+      nowMs += 125;
+      for (const { fn } of [...activeIntervals.values()]) fn();
+      flushRafs();
+    }
+  };
+
+  return {
+    win,
+    doc,
+    html,
+    body,
+    sidebar,
+    rightPane,
+    composer,
+    titleBar,
+    ctx,
+    warnings,
+    activeIntervals,
+    activeTimeouts,
+    activeRafs,
+    flushRafs,
+    tickIntervals,
+  };
+}
+
+const { js: RAW_BUNDLE_JS } = buildUniverseBundleJs();
+const BUNDLE_JS = `(() => {\n${RAW_BUNDLE_JS}\n})();`;
+
+test('Red-Line #1: mount() creates all 9 Orbital host nodes and reports unified version 1.0.0', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.win.__AGY_ORBITAL__.openSettings();
+  h.win.__AGY_ORBITAL__.openDiagnostics();
+  h.flushRafs();
+
+  const status = h.win.__AGY_ORBITAL__.status();
+  assert.equal(status.version, UNIVERSE_VERSION, 'Runtime version must match package.json single source of truth');
+  assert.equal(status.stageMounted, true);
+
+  for (const id of EXPECTED_HOST_IDS) {
+    const el = h.doc.getElementById(id);
+    assert.ok(el && el.isConnected, `Expected mounted host node #${id}`);
+  }
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Red-Line #2: teardown() leaves ZERO [id^="agy-orbital"] residue and cleans html/body attrs', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.win.__AGY_ORBITAL__.openSettings();
+  h.win.__AGY_ORBITAL__.openDiagnostics();
+
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+  const leftover = h.doc.querySelectorAll('[id^="agy-orbital"]');
+  assert.equal(leftover.length, 0, `Unexpected leftover nodes: ${leftover.map((e) => e.id).join(', ')}`);
+  assert.equal(h.body.getAttribute('data-agy-orbital'), null);
+  assert.equal(h.body.getAttribute('data-orbital-element'), null);
+  assert.equal(h.html.getAttribute('data-hu-liquid'), null);
+});
+
+test('Red-Line #3: teardown() leaves ZERO active intervals, timers, or rAF handles leaked', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(2);
+
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+  assert.equal(h.activeIntervals.size, 0, `Leaked intervals after teardown: ${h.activeIntervals.size}`);
+  assert.equal(h.activeRafs.size, 0, `Leaked rAF handles after teardown: ${h.activeRafs.size}`);
+});
+
+test('Red-Line #4: 10 rapid skin enabled/disabled toggles keep exact single-copy nodes (zero duplicates)', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  for (let i = 0; i < 10; i += 1) {
+    h.win.__AGY_ORBITAL__.setEnabled(false);
+    h.win.__AGY_ORBITAL__.setEnabled(true);
+    h.flushRafs();
+  }
+  for (const id of ['agy-orbital-frame-overlay', 'agy-orbital-brand-card', 'agy-orbital-sidebar-entry', 'agy-orbital-hero-stage', 'agy-orbital-statusbar', 'agy-orbital-crt-layer']) {
+    const matches = h.doc.querySelectorAll(`#${id}`);
+    assert.equal(matches.length, 1, `Node #${id} duplicated after rapid toggles: count=${matches.length}`);
+  }
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Red-Line #5: second hot-reload executes cleanly with zero orphan nodes and active runtime', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+
+  const status = h.win.__AGY_ORBITAL__.status();
+  assert.equal(status.stageMounted, true);
+  assert.equal(status.version, UNIVERSE_VERSION);
+  for (const id of ['agy-orbital-frame-overlay', 'agy-orbital-brand-card', 'agy-orbital-sidebar-entry', 'agy-orbital-statusbar']) {
+    assert.equal(h.doc.querySelectorAll(`#${id}`).length, 1, `Duplicate #${id} after hot-reload`);
+  }
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Red-Line #6 (BUG-001): data-agy-browser-hole="1" hides Hero, Brand Card, and Sidebar Entry and restores on exit', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(2);
+
+  // Confirm Brand Card is genuinely visible BEFORE browser-hole activates (non-vacuous A -> B -> A guard)
+  assert.equal(h.win.__AGY_ORBITAL__.status().brandCardVisible, true, 'Brand card should be visible before browser-hole');
+  assert.notEqual(h.doc.getElementById('agy-orbital-brand-card').getAttribute('data-hidden'), '1');
+
+  h.html.setAttribute('data-agy-browser-hole', '1');
+  h.win.__AGY_ORBITAL__.relayout();
+  h.tickIntervals(2);
+
+  for (const id of ['agy-orbital-hero-stage', 'agy-orbital-brand-card', 'agy-orbital-sidebar-entry']) {
+    const el = h.doc.getElementById(id);
+    assert.ok(el, `Expected #${id} to exist`);
+    assert.equal(el.getAttribute('data-hidden'), '1', `BUG-001 violation: #${id} must be hidden when data-agy-browser-hole="1"`);
+  }
+  assert.equal(h.win.__AGY_ORBITAL__.status().brandCardVisible, false);
+  assert.equal(h.win.__AGY_ORBITAL__.status().heroVisible, false);
+
+  // Clearing the browser hole restores Brand Card cleanly
+  h.html.removeAttribute('data-agy-browser-hole');
+  h.win.__AGY_ORBITAL__.relayout();
+  h.tickIntervals(2);
+  const brand = h.doc.getElementById('agy-orbital-brand-card');
+  assert.notEqual(brand.getAttribute('data-hidden'), '1', 'Brand card should restore after browser-hole closes');
+  assert.equal(h.win.__AGY_ORBITAL__.status().brandCardVisible, true);
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Perf Baseline: zero getBoundingClientRect() reflows during steady-state idle ticks', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(4);
+
+  const before = h.win.__AGY_ORBITAL__.status().perf;
+  assert.ok(before && typeof before.rectReadCount === 'number', 'status().perf.rectReadCount must be exposed');
+
+  h.tickIntervals(8);
+  const after = h.win.__AGY_ORBITAL__.status().perf;
+  assert.equal(
+    after.rectReadCount,
+    before.rectReadCount,
+    `Idle ticks must not trigger extra rect reads (before=${before.rectReadCount}, after=${after.rectReadCount})`,
+  );
+  assert.ok(after.pollSkipCount > before.pollSkipCount, 'Steady-state idle pollSkipCount should increment');
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Canary Selector Probe: detects all 4 host anchors and warns cleanly when an anchor disappears', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(1);
+
+  const canaryOk = h.win.__AGY_ORBITAL__.status().canary;
+  assert.equal(canaryOk.checked, true);
+  assert.deepEqual([...canaryOk.missing], []);
+  assert.equal(canaryOk.present.length, 4);
+
+  // Remove titleMenuBar anchor and confirm canary warns cleanly
+  h.titleBar.remove();
+  h.win.__AGY_ORBITAL__.relayout();
+  h.tickIntervals(1);
+  const canaryMissing = h.win.__AGY_ORBITAL__.status().canary;
+  assert.ok([...canaryMissing.missing].includes('titleMenuBar'), 'Canary must report missing titleMenuBar');
+  assert.ok(h.warnings.some((w) => w.includes('anchor missing: titleMenuBar')), 'Canary must emit console.warn for missing anchor');
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('License, NOTICE, and Version single-source consistency across repository metadata', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));
+  const licenseTxt = fs.readFileSync(path.join(REPO_ROOT, 'LICENSE'), 'utf8');
+  const noticeTxt = fs.readFileSync(path.join(REPO_ROOT, 'NOTICE.md'), 'utf8');
+  const runtimeSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-runtime.js'), 'utf8');
+  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
+  const daemonSrc = fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'main.mjs'), 'utf8');
+
+  // Unified PolyForm Noncommercial 1.0.0 license + root NOTICE
+  assert.match(licenseTxt, /PolyForm Noncommercial License 1\.0\.0/);
+  assert.equal(pkg.license, 'PolyForm-Noncommercial-1.0.0');
+  assert.equal(manifest.license, 'PolyForm-Noncommercial-1.0.0');
+  assert.match(noticeTxt, /PolyForm Noncommercial License 1\.0\.0/);
+  assert.match(noticeTxt, /dsh-skin-deepsea-tui/);
+
+  // Single unified version across package.json, plugin.json, and build pipeline (zero stale 0.23.0)
+  assert.equal(pkg.version, UNIVERSE_VERSION);
+  assert.equal(manifest.version, UNIVERSE_VERSION);
+  assert.ok(!runtimeSrc.includes('0.23.0'), 'orbital-runtime.js must not contain stale 0.23.0 version');
+  assert.ok(!stageSrc.includes('0.23.0'), 'orbital-stage.js must not contain stale 0.23.0 version');
+
+  // Constant-time token verification in daemon
+  assert.ok(daemonSrc.includes('crypto.timingSafeEqual'), 'daemon/main.mjs must compare API tokens with crypto.timingSafeEqual');
+});
+
+test('Catch Observability & Heartbeat Contract: status() exposes zero-error catchCounts and 125ms heartbeat', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(2);
+
+  const st = h.win.__AGY_ORBITAL__.status();
+  assert.ok(st.catchCounts && typeof st.catchCounts === 'object', 'status().catchCounts must be exposed for F8 diagnostics');
+  const totalCatches = Object.values(st.catchCounts).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  assert.equal(totalCatches, 0, `Expected 0 catch counts during clean boot, got ${JSON.stringify(st.catchCounts)}`);
+
+  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
+  assert.match(stageSrc, /const HEARTBEAT_MS = 125;/, 'HEARTBEAT_MS must stay throttled to 125ms');
+  const intervals = [...h.activeIntervals.values()].map((x) => x.ms);
+  assert.ok(intervals.every((ms) => ms >= 125), `No sub-125ms hot polling interval allowed, got [${intervals.join(', ')}]`);
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});

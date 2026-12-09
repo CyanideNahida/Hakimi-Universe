@@ -1,4 +1,4 @@
-// Orbital Terminal (antigravity-orbital-terminal / agy--orbital) — Wave 23 Standalone Engine (v0.23.0)
+// Hakimi Orbit Standalone Stage Engine (bundled in Hakimi Universe)
 // Standalone Plugin + Avatar New-Session + 5-State StatusBar & Telemetry + Externalized Copy & Error Persona +
 // 5-Act Story & Claude Code/Codex Guest Shells + 125ms Perf Hardening + F8 Diagnostics Overlay
 // React-safe body-mounted architecture (ZERO <main> or React subtree mutation):
@@ -29,7 +29,7 @@
   };
 
   try {
-    const ORB_STAGE_VERSION = '0.23.0';
+    const ORB_STAGE_VERSION = (typeof window !== 'undefined' && typeof window.__HAKIMI_UNIVERSE_VERSION__ === 'string' && window.__HAKIMI_UNIVERSE_VERSION__) || '1.0.0';
     const FRAME_OVERLAY_ID = 'agy-orbital-frame-overlay';
     const BRAND_CARD_ID = 'agy-orbital-brand-card';
     const SIDEBAR_ENTRY_ID = 'agy-orbital-sidebar-entry';

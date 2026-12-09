@@ -6,8 +6,8 @@
   "description": "Hakimi Universe — Unified zero-ASAR Antigravity plugin (Hakimi Orbit skin + 5 interactive feature modules).",
   "scripts": {
     "build": "node scripts/build-and-install.mjs",
-    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs",
+    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs",
     "verify": "node scripts/verify-live.mjs"
   },
-  "license": "MIT"
+  "license": "PolyForm-Noncommercial-1.0.0"
 }

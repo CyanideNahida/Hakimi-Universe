@@ -1,4 +1,5 @@
-// Orbital Terminal (antigravity-orbital-terminal / agy--orbital) — Wave 23 Standalone Runtime (v0.23.0)
+// Hakimi Orbit Standalone Runtime (bundled in Hakimi Universe)
+// Strictly synchronized to window.__HAKIMI_UNIVERSE_VERSION__ (package.json single source of truth).
 // Standalone CDP Sidecar plugin runtime + categorized catch telemetry + diagnostics bridge + L3/L4 lifecycle API.
 (() => {
   const ORB_DEBUG_STORE = 'agy-orbital-debug:v1';
@@ -60,7 +61,7 @@
   };
 
   try {
-    const ORB_VERSION = '0.23.0';
+    const ORB_VERSION = (typeof window !== 'undefined' && typeof window.__HAKIMI_UNIVERSE_VERSION__ === 'string' && window.__HAKIMI_UNIVERSE_VERSION__) || '1.0.0';
     const ORB_ID = 'orbital';
     const COPY = typeof AGY_ORBITAL_COPY === 'object' && AGY_ORBITAL_COPY ? AGY_ORBITAL_COPY : {};
     const BRAND_COPY = COPY.brand && typeof COPY.brand === 'object' ? COPY.brand : {};
@@ -960,7 +961,7 @@
       window.__AGY_ORBITAL_THEME_OBSERVER__ = themeObserver;
     }
 
-    // 4. Console & Extension API (v0.23.0)
+    // 4. Console & Extension API
     window.__AGY_ORBITAL__ = {
       version: ORB_VERSION,
       openDiagnostics() {
