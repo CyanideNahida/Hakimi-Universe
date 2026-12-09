@@ -1,0 +1,37 @@
+# Changelog / 更新日志
+
+All notable changes to **Hakimi Universe** are documented in this file.  
+Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`
+- **PATCH (`1.0.x`)**: User-facing bug fixes, UI alignment/layering hotfixes, compatibility or security patches.
+- **MINOR (`1.x.0`)**: New feature modules, new model/element themes, or major UX upgrades.
+- **MAJOR (`x.0.0`)**: Breaking config/architecture changes or major Antigravity host generation rewrites.
+
+---
+
+## v1.0.1 — Topbar Layering Hotfix (2026-12-09)
+
+### Fixed / 问题修复
+- **Topbar Dropdown Overlap (`Antigravity` / `工作区` / `视图` / `窗口`)**: Removed the low `z-index: 30` stacking-context trap on `[data-testid="title-menu-bar"]` in `src/skin-orbit/frame.css` (`z-index: auto`), allowing native `z-[8000]` topbar dropdown menus to render cleanly above both the `z-50` navigation toolbar (`← → 🔍`) and the `z-65` `/ hakimi.nav` Orbital frame overlay.
+
+### Engineering & Tests / 测试加固
+- Added `Topbar Dropdown Stacking Guard` red-line regression test in `tests/orbital-redlines.test.mjs` (**22/22 tests passing**).
+- Established formal patch-note changelog (`CHANGELOG.md`) and SemVer release cadence.
+
+---
+
+## v1.0.0 — Initial Public Release & Audit Hardening (2026-12-09)
+
+### Added / 新增功能
+- **Hakimi Orbit Skin**: Zero-ASAR orbital TUI theme with four elemental palettes (Pyro / Hydro / Electro / Dendro), adaptive hero stage, frame overlays, status bar, and optional CRT FX.
+- **Liquid Glass (Beta)**: Opt-in zero-dependency Chromium SVG `feDisplacementMap` refraction and RGB chromatic dispersion across sliders, pills, tabs, switches, and palette transitions (default OFF, zero idle RAF overhead).
+- **Hakimi Boost (5 Toggleable Modules)**:
+  - Codex Two-Pane Model Picker with per-model effort memory and Orchestrator sub-model routing
+  - Inline Multi-Annotation Comments
+  - Image Lightbox Layout Avoidance
+  - Chat File Local Explorer Context Menu
+  - Composer Context & Quota Telemetry Bar
+
+### Improved & Hardened / 加固与优化
+- **License & Attribution**: Unified **PolyForm Noncommercial License 1.0.0** across `LICENSE`, `package.json`, `plugin.json`, `README.md`, and root `NOTICE.md`.
+- **Automated Quality Gate**: Added 6 Orbital Red-Line tests, steady-state zero-reflow performance baseline, Canary host-anchor probe, `catchCounts` observability checks, and GitHub Actions CI (`.github/workflows/ci.yml`).
+- **Security & Portability**: Upgraded local HTTP bridge token verification to `crypto.timingSafeEqual`; sanitized personal paths; added Windows UTF-8 BOM tolerance and fresh `config.json` auto-initialization; untracked ~50 MB master PNGs while keeping lightweight WebP sprites.

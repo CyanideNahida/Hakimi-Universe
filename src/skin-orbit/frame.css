@@ -14,9 +14,10 @@
 @layer orbital.frame {
 /* ==================== 1. BASE CHROME & SCROLLBARS ==================== */
 
+/* Keep z-index: auto so native z-[8000] topbar dropdown menus escape cleanly above z-50 toolbar & z-65 frame overlay */
 html[data-agy-theme="orbital"] [data-testid="title-menu-bar"] {
   position: relative;
-  z-index: 30 !important;
+  z-index: auto;
   overflow: visible !important;
   background-color: var(--orb-bg-sidebar) !important;
   border-bottom: 1px solid var(--orb-border-l2) !important;

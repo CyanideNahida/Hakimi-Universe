@@ -7,11 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
+[![Version](https://img.shields.io/badge/Version-v1.0.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-21%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-22%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -318,7 +319,12 @@ npm run verify
 
 ## Changelog / 更新日志
 
-- **v1.0.0 — Audit Hardening & Engineering Polish**
+完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
+
+- **v1.0.1 — Topbar Layering Hotfix (2026-12-09)**
+  - **修复**：解除 `[data-testid="title-menu-bar"]` 的 `z-index: 30` 层叠上下文限制（改为 `z-index: auto`），彻底修复 `Antigravity` / `工作区` / `视图` / `窗口` 顶部下拉菜单被左侧工具栏（`z-50`）与 `/ hakimi.nav` 外框（`z-65`）遮挡穿模的问题。
+  - **测试与规范**：新增 `Topbar Dropdown Stacking Guard` 红线回归测试（共 22 项测试），建立独立 [CHANGELOG.md](CHANGELOG.md) 补丁日志规范。
+- **v1.0.0 — Audit Hardening & Initial Public Release (2026-12-09)**
   - **许可证与署名统一**：`package.json`、`plugin.json`、`README.md` 与 `LICENSE` 全面统一为 **PolyForm Noncommercial License 1.0.0**，根目录补回完整 [NOTICE.md](NOTICE.md)。
   - **补齐 6 条核心红线测试网（共 21 项测试）**：新增 `tests/orbital-redlines.test.mjs`，覆盖全节点挂载、零残留卸载、零定时器/rAF 泄漏、快速切换/热重载幂等、BUG-001 浏览器挖洞隐藏与恢复、稳态零重排性能基线、Canary 锚点哨兵与 `catchCounts` 可观测性；新增 `.github/workflows/ci.yml` 自动化 CI。
   - **安全、版本与仓库瘦身**：全仓统一单一版本号 `1.0.0`（移除残余 `0.23.0`）；本地 HTTP 鉴权升级为 `crypto.timingSafeEqual`；`WHY-IMPORTANT.md` 补全宿主覆盖 vs 自有节点拆分账单；从 Git 跟踪移出 ~50 MB `.png` 母版仅保留轻量 WebP。

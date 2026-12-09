@@ -438,7 +438,7 @@ function createOrbitalDomHarness() {
 const { js: RAW_BUNDLE_JS } = buildUniverseBundleJs();
 const BUNDLE_JS = `(() => {\n${RAW_BUNDLE_JS}\n})();`;
 
-test('Red-Line #1: mount() creates all 9 Orbital host nodes and reports unified version 1.0.0', () => {
+test('Red-Line #1: mount() creates all 9 Orbital host nodes and reports unified package version', () => {
   const h = createOrbitalDomHarness();
   vm.runInContext(BUNDLE_JS, h.ctx);
   h.flushRafs();
@@ -629,4 +629,18 @@ test('Catch Observability & Heartbeat Contract: status() exposes zero-error catc
   const intervals = [...h.activeIntervals.values()].map((x) => x.ms);
   assert.ok(intervals.every((ms) => ms >= 125), `No sub-125ms hot polling interval allowed, got [${intervals.join(', ')}]`);
   h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Topbar Dropdown Stacking Guard: [data-testid="title-menu-bar"] must not trap z-[8000] menus', () => {
+  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
+  const m = frameCss.match(/\[data-testid="title-menu-bar"\]\s*\{([^}]*)\}/);
+  assert.ok(m, 'title-menu-bar rule must exist in src/skin-orbit/frame.css');
+  const zMatch = m[1].match(/z-index\s*:\s*([^;]+);/i);
+  if (zMatch) {
+    const val = zMatch[1].replace(/!important/i, '').trim();
+    assert.ok(
+      val === 'auto' || Number(val) >= 8000,
+      `title-menu-bar z-index must be auto or >= 8000 so native z-[8000] dropdowns clear z-50/z-65 overlays, got: ${zMatch[1]}`,
+    );
+  }
 });
