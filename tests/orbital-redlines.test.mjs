@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
+import { bumpSemver, suggestBumpFromDiff, formatChangelogEntry } from '../scripts/release.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -643,4 +644,37 @@ test('Topbar Dropdown Stacking Guard: [data-testid="title-menu-bar"] must not tr
       `title-menu-bar z-index must be auto or >= 8000 so native z-[8000] dropdowns clear z-50/z-65 overlays, got: ${zMatch[1]}`,
     );
   }
+});
+
+test('Release Automation Policy: SemVer bump & diff classifier follow AGENTS.md rules', () => {
+  assert.equal(bumpSemver('1.0.1', 'patch'), '1.0.2');
+  assert.equal(bumpSemver('1.0.1', 'minor'), '1.1.0');
+  assert.equal(bumpSemver('1.0.1', 'major'), '2.0.0');
+
+  assert.equal(
+    suggestBumpFromDiff({ files: ['README.md', 'AGENTS.md', 'scripts/release.mjs', 'tests/orbital-redlines.test.mjs'] }).recommended,
+    'none',
+  );
+  assert.equal(
+    suggestBumpFromDiff({ files: ['src/skin-orbit/frame.css'], commits: ['fix: topbar menu overlap'] }).recommended,
+    'patch',
+  );
+  assert.equal(
+    suggestBumpFromDiff({ files: ['src/features/new-module.js'], addedFiles: ['src/features/new-module.js'] }).recommended,
+    'minor',
+  );
+  assert.equal(
+    suggestBumpFromDiff({ files: ['daemon/main.mjs'], commits: ['feat!: state schema v2'] }).recommended,
+    'major',
+  );
+
+  const note = formatChangelogEntry({
+    version: '1.0.2',
+    title: 'Sample Patch',
+    date: '2026-12-09',
+    fixed: ['Fixed sample layout bug'],
+  });
+  assert.match(note, /^## v1\.0\.2 — Sample Patch \(2026-12-09\)/);
+  assert.match(note, /### Fixed \/ 问题修复/);
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, 'AGENTS.md')), 'Root AGENTS.md release handbook must exist');
 });

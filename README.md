@@ -12,7 +12,7 @@
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-22%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-23%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -282,7 +282,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\hakimi-universe\sidecars\universe-
 ## Development / 开发调试与自检
 
 ```powershell
-# 运行全部自动化测试（回归单测 + 模型选择器行为集成测试 + 6 条红线/性能/哨兵测试，共 21 项）
+# 运行全部自动化测试（回归单测 + 模型选择器行为集成测试 + 红线/性能/哨兵/发版规则测试，共 23 项）
 npm test
 
 # 修改源码或素材后重新打包并同步到本机插件目录
@@ -290,6 +290,12 @@ npm run build
 
 # 通过 CDP 实时巡检当前 Antigravity 窗口的注入状态与健康度
 npm run verify
+
+# 自动评估当前改动是否需要跳版本号（none / patch / minor / major，详见 AGENTS.md）
+npm run release:suggest
+
+# 预览并一键同步更新版本号、CHANGELOG.md 与 README.md（加 --apply 正式落盘）
+npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --apply
 ```
 
 ### 自定义立绘、头像与访客 / Hot-Swapping Visual Assets
