@@ -699,3 +699,18 @@ test('Compact/Frameless Topbar Guard: Brand Card and / hakimi.nav clear 46px too
   assert.match(stageSrc, /return maxBottom >= 32 \? maxBottom : TOP_TOOLBAR_SAFE_FLOOR;/, 'measureTopToolbarBottom must honor compact 32..73px toolbars when title-menu-bar is hidden');
   assert.match(stageSrc, /Math\.ceil\(brandBottom - newConvParentRect\.top \+ 10\)/, 'Brand gap must dynamically clear Brand Card bottom relative to new-conversation parent top');
 });
+
+test('Boot Ignition Intro (Scheme A): plays cleanly, supports preview & leaves zero residue on teardown', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+
+  assert.equal(h.win.__AGY_ORBITAL__.playBootIntro(true), true);
+  const intro = h.doc.getElementById('agy-orbital-boot-intro');
+  assert.ok(intro && intro.isConnected, 'playBootIntro(true) must mount #agy-orbital-boot-intro');
+  assert.match(intro.innerHTML, /HAKIMI UNIVERSE/);
+  assert.match(intro.innerHTML, /orb-boot-beam/);
+
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+  assert.equal(h.doc.getElementById('agy-orbital-boot-intro'), null, 'teardown must destroy #agy-orbital-boot-intro with zero residue');
+});

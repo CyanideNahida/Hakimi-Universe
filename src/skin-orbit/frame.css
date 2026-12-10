@@ -90,6 +90,11 @@ html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"] {
   box-shadow: none !important;
 }
 
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] div[role="navigation"].bg-sidebar,
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] div[role="navigation"][aria-label="Sidebar"] {
+  padding-bottom: 8px !important;
+}
+
 html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar::before,
 html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar::after,
 html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"]::before,
@@ -385,38 +390,9 @@ html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-statusbar 
   display: none !important;
 }
 
-/* Micro settings entry pill shown ONLY when bottom statusbar is hidden (bottom-left, clear of neko pet & top-right meter) */
-html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-settings-fab:not([data-hidden="1"]) {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 4px !important;
-  position: fixed !important;
-  left: 10px !important;
-  bottom: 6px !important;
-  z-index: 80 !important;
-  height: 20px !important;
-  padding: 0 7px !important;
-  margin: 0 !important;
-  background: var(--orb-bg-sidebar) !important;
-  color: var(--orb-text-secondary) !important;
-  border: 1px solid var(--orb-stroke) !important;
-  border-radius: 0 !important;
-  box-shadow: 2px 2px 0 rgba(4, 3, 10, 0.85) !important;
-  font: 600 10px/1 var(--orb-font-mono) !important;
-  letter-spacing: 0.05em !important;
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  cursor: pointer !important;
-  pointer-events: auto !important;
-  -webkit-app-region: no-drag !important;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease !important;
-}
-
-html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-settings-fab:hover {
-  background: var(--orb-bg-layer-2) !important;
-  border-color: var(--orb-corner-a) !important;
-  color: var(--orb-text-primary) !important;
+/* Sidebar hosts the dedicated Hakimi Universe entry; never show a bottom-left floating pill when status bar is off */
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] #agy-orbital-settings-fab {
+  display: none !important;
 }
 
 /* Wave 14/15 P0 Fix: Higher specificity (0,5,2) guarantees --orb-sidebar-entry-gap beats group/section-header margin-top: 8px !important (0,4,2) */

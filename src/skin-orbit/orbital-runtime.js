@@ -88,6 +88,7 @@
       crtScanlines: true,
       crtEnhanced: false,
       liquidGlass: false,
+      bootIntro: true,
       featModelPicker: true,
       featCodexQuote: true,
       featMediaModalFix: true,
@@ -107,6 +108,7 @@
       crtScanlines: true,
       crtEnhanced: false,
       liquidGlass: false,
+      bootIntro: true,
     });
 
     const FEATURE_SETTINGS_DEFAULTS = Object.freeze({
@@ -180,6 +182,7 @@
       crtScanlines: normalizeBool(obj.crtScanlines, DEFAULT_SETTINGS.crtScanlines),
       crtEnhanced: normalizeBool(obj.crtEnhanced, DEFAULT_SETTINGS.crtEnhanced),
       liquidGlass: normalizeBool(obj.liquidGlass, DEFAULT_SETTINGS.liquidGlass),
+      bootIntro: normalizeBool(obj.bootIntro, DEFAULT_SETTINGS.bootIntro),
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
       featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
@@ -843,6 +846,10 @@
         const v = normalizeBool(patch.liquidGlass, next.liquidGlass);
         if (v !== next.liquidGlass) { next.liquidGlass = v; changed.push('liquidGlass'); }
       }
+      if (Object.prototype.hasOwnProperty.call(patch, 'bootIntro')) {
+        const v = normalizeBool(patch.bootIntro, next.bootIntro);
+        if (v !== next.bootIntro) { next.bootIntro = v; changed.push('bootIntro'); }
+      }
       for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
           const v = normalizeBool(patch[fk], next[fk]);
@@ -1260,6 +1267,16 @@
           }
         } catch (err) {
           orbCatch('api.relayout', err);
+        }
+        return false;
+      },
+      playBootIntro(force = true) {
+        try {
+          if (stageController && typeof stageController.playBootIntro === 'function') {
+            return stageController.playBootIntro(Boolean(force));
+          }
+        } catch (err) {
+          orbCatch('api.playBootIntro', err);
         }
         return false;
       },

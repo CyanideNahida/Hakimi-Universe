@@ -16,6 +16,8 @@ const __dirname = path.dirname(__filename);
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
 const PLUGIN_ID = 'hakimi-universe';
 const LOG_PREFIX = '[hakimi-universe-daemon]';
+const COLD_POLL_INTERVAL_MS = 350;
+const COLD_BURST_WINDOW_MS = 15000;
 const POLL_INTERVAL_MS = 2500;
 const STEADY_POLL_INTERVAL_MS = 12000;
 const STATE_BINDING_NAME = '__agyOrbitalPersistState';
@@ -33,6 +35,7 @@ export const VALID_SETTINGS_KEYS = [
   'crtScanlines',
   'crtEnhanced',
   'liquidGlass',
+  'bootIntro',
   // Features: 5 independent modules
   'featModelPicker',
   'featCodexQuote',
@@ -886,6 +889,7 @@ async function main() {
 
   console.log(`${LOG_PREFIX} Started v${bundle.version} (hash=${bundle.hash}, pid=${process.pid}, port=${bridge ? bridge.port : 0}).`);
 
+  const daemonStartedAt = Date.now();
   let inFlight = false;
   let pollTimer = null;
 
@@ -901,7 +905,8 @@ async function main() {
   const tick = async () => {
     if (stopped || inFlight) return;
     inFlight = true;
-    let nextDelay = POLL_INTERVAL_MS;
+    const inColdBurst = Date.now() - daemonStartedAt < COLD_BURST_WINDOW_MS;
+    let nextDelay = inColdBurst ? COLD_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     try {
       if (!isPluginEnabledInHostConfig()) {
         await runCycle(bundle, 'teardown', bridge);

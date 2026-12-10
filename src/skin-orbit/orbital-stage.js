@@ -41,6 +41,8 @@
     const DIAG_PANEL_ID = 'agy-orbital-diag-panel';
     const LEGACY_SETTINGS_DRAWER_ID = 'agy-orbital-settings-drawer';
     const CRT_LAYER_ID = 'agy-orbital-crt-layer';
+    const BOOT_INTRO_ID = 'agy-orbital-boot-intro';
+    const BOOT_INTRO_SESSION_KEY = 'hu-boot-intro-played:v1';
 
     const ACCESS_MODE_STORE = 'agy-orbital-access-mode:v1';
     const LAST_NATIVE_PERM_STORE = 'agy-orbital-last-native-perm:v1';
@@ -644,6 +646,7 @@
         crtScanlines: true,
         crtEnhanced: false,
         liquidGlass: false,
+        bootIntro: true,
       };
     };
 
@@ -4130,7 +4133,8 @@
       }
 
       if (settingsFab) {
-        applyHiddenDiff('settingsFab', settingsFab, s.showStatusBar !== false);
+        // Sidebar already hosts the first-class Hakimi Universe entry; keep bottom-left FAB permanently hidden
+        applyHiddenDiff('settingsFab', settingsFab, true);
       }
 
       syncSettingsViewUi();
@@ -4877,7 +4881,7 @@
       const s = getSettings();
       const winW = window.innerWidth || 1280;
       const winH = window.innerHeight || 800;
-      const bottomMargin = s.showStatusBar === false ? 10 : 32;
+      const bottomMargin = s.showStatusBar === false ? 8 : 32;
       const statusClearBottom = winH - bottomMargin;
 
       runCanaryProbe();
@@ -6445,6 +6449,13 @@
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}</span><span class="orb-setting-hint">${escapeHtml(sc.liquidGlassHint || 'Optical lens slider, gliding tabs and spring switches')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="liquidGlass" aria-checked="false" aria-label="${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
+                '<div class="orb-setting-row">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}</span><span class="orb-setting-hint">${escapeHtml(sc.bootIntroHint || '1.1s pure-GPU CRT beam + orbital star intro on cold start (click or Esc to skip)')}</span></div>` +
+                  '<div class="orb-setting-inline-controls">' +
+                    `<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-orb-preview-boot="1">${escapeHtml(sc.bootIntroPreview || 'Preview')}</button>` +
+                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="bootIntro" aria-checked="true" aria-label="${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                '</div>' +
               '</section>' +
               '<section class="orb-sv-section">' +
                 `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2><span class="orb-sv-sec-tag">04 / ASSETS</span></div>` +
@@ -6581,6 +6592,14 @@
           });
         }
 
+        const previewBootBtn = view.querySelector('[data-orb-preview-boot="1"]');
+        if (previewBootBtn) {
+          previewBootBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            playBootIntro(true);
+          });
+        }
+
         const resetBtn = view.querySelector('[data-settings-reset="1"]');
         if (resetBtn) {
           resetBtn.addEventListener('click', (e) => {
@@ -6673,11 +6692,189 @@
       statusBar = null;
       removeNodeById(settingsFab, SETTINGS_FAB_ID);
       settingsFab = null;
+      stopBootIntro(true);
       geomCache.delete('leftBox');
       geomCache.delete('rightBox');
       geomCache.delete('brandCard');
       geomCache.delete('heroStage');
       geomCache.delete('loadingHint');
+    };
+
+    let bootIntroNode = null;
+    let bootIntroExitTimer = null;
+    let bootIntroRemoveTimer = null;
+    let bootIntroReadyTimer = null;
+
+    const stopBootIntro = (immediate = false) => {
+      if (bootIntroExitTimer) {
+        try { window.clearTimeout(bootIntroExitTimer); } catch {}
+        bootIntroExitTimer = null;
+      }
+      if (bootIntroReadyTimer) {
+        try { window.clearTimeout(bootIntroReadyTimer); } catch {}
+        bootIntroReadyTimer = null;
+      }
+      if (bootIntroRemoveTimer) {
+        try { window.clearTimeout(bootIntroRemoveTimer); } catch {}
+        bootIntroRemoveTimer = null;
+      }
+      const node = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
+      if (!node) {
+        bootIntroNode = null;
+        return;
+      }
+      if (immediate) {
+        try { if (node.parentNode) node.parentNode.removeChild(node); } catch {}
+        bootIntroNode = null;
+        return;
+      }
+      if (node.getAttribute('data-phase') !== 'exit') {
+        node.setAttribute('data-phase', 'exit');
+      }
+      bootIntroRemoveTimer = window.setTimeout(() => {
+        bootIntroRemoveTimer = null;
+        const cur = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
+        if (cur && cur.parentNode) {
+          try { cur.parentNode.removeChild(cur); } catch {}
+        }
+        bootIntroNode = null;
+      }, 340);
+    };
+
+    const isHostWorkspaceHydrated = () => {
+      const hasSidebar = Boolean(document.querySelector('div[role="navigation"], [data-testid="new-conversation-button"]'));
+      const hasMainOrComposer = Boolean(document.querySelector('.surface-composer, [data-testid="agent-input-box"], main'));
+      return hasSidebar && hasMainOrComposer;
+    };
+
+    const playBootIntro = (force = false) => {
+      if (!mounted || !document.body) return false;
+      const s = getSettings();
+      if (!force) {
+        if (!skinActive || s.bootIntro === false || s.motion === false) return false;
+        if (isReducedMotion() || document.hidden || hasActiveBrowserHole()) return false;
+        try {
+          if (window.__HU_BOOT_INTRO_DONE__ === true) return false;
+          if (typeof window.sessionStorage !== 'undefined' && window.sessionStorage.getItem(BOOT_INTRO_SESSION_KEY) === '1') {
+            return false;
+          }
+        } catch {}
+      }
+
+      stopBootIntro(true);
+      try {
+        window.__HU_BOOT_INTRO_DONE__ = true;
+        if (typeof window.sessionStorage !== 'undefined') {
+          window.sessionStorage.setItem(BOOT_INTRO_SESSION_KEY, '1');
+        }
+      } catch {}
+
+      const elemMap = {
+        neon: 'NEON // ELECTRO',
+        argon: 'ARGON // HYDRO',
+        hydrogen: 'HYDROGEN // DENDRO',
+        carbon: 'CARBON // PYRO',
+      };
+      const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
+      const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar'];
+      const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
+      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.0.3');
+
+      const overlay = document.createElement('div');
+      overlay.id = BOOT_INTRO_ID;
+      overlay.className = 'notranslate';
+      overlay.setAttribute('role', 'status');
+      overlay.setAttribute('aria-label', 'Hakimi Universe Boot Sequence');
+      overlay.setAttribute('data-phase', 'ignite');
+      overlay.innerHTML =
+        '<div class="orb-boot-grid-wrap" aria-hidden="true"><div class="orb-boot-grid"></div></div>' +
+        '<div class="orb-boot-scan" aria-hidden="true"></div>' +
+        '<div class="orb-boot-beam" aria-hidden="true"></div>' +
+        '<div class="orb-boot-iris" aria-hidden="true"></div>' +
+        '<div class="orb-boot-core">' +
+          '<div class="orb-boot-laser-sweep" aria-hidden="true"></div>' +
+          '<div class="orb-boot-hud-top" aria-hidden="true">' +
+            '<span>SYS // ORBITAL_OS</span>' +
+            '<span>144HZ GPU PIPELINE</span>' +
+          '</div>' +
+          '<div class="orb-boot-emblem" aria-hidden="true">' +
+            '<div class="orb-boot-ring-wave orb-boot-ring-wave-1"></div>' +
+            '<div class="orb-boot-ring-wave orb-boot-ring-wave-2"></div>' +
+            '<svg class="orb-boot-gyro-outer" viewBox="0 0 164 164" width="164" height="164" fill="none">' +
+              '<circle cx="82" cy="82" r="76" stroke="currentColor" stroke-width="1" stroke-dasharray="3 7" opacity="0.42"/>' +
+              '<path d="M82 6 A76 76 0 0 1 136 28" stroke="var(--orb-corner-a, #b084ff)" stroke-width="1.8" stroke-linecap="round"/>' +
+              '<path d="M82 158 A76 76 0 0 1 28 136" stroke="var(--orb-corner-b, #ffba52)" stroke-width="1.8" stroke-linecap="round"/>' +
+            '</svg>' +
+            '<svg class="orb-boot-gyro-inner" viewBox="0 0 124 124" width="124" height="124" fill="none">' +
+              '<circle cx="62" cy="62" r="56" stroke="currentColor" stroke-width="1" stroke-dasharray="18 10 4 10" opacity="0.5"/>' +
+              '<circle cx="62" cy="6" r="2.2" fill="var(--orb-corner-b, #ffba52)"/>' +
+              '<circle cx="62" cy="118" r="2.2" fill="var(--orb-corner-a, #b084ff)"/>' +
+            '</svg>' +
+            '<svg class="orb-boot-svg" viewBox="0 0 64 64" width="84" height="84" fill="none">' +
+              '<defs>' +
+                '<linearGradient id="huBootRing" x1="10" y1="42" x2="54" y2="22" gradientUnits="userSpaceOnUse">' +
+                  '<stop offset="0%" stop-color="#b084ff"/>' +
+                  '<stop offset="55%" stop-color="#e3a8ff"/>' +
+                  '<stop offset="100%" stop-color="#ffba52"/>' +
+                '</linearGradient>' +
+                '<linearGradient id="huBootStar" x1="22" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">' +
+                  '<stop offset="0%" stop-color="#fff4cf"/>' +
+                  '<stop offset="50%" stop-color="#ffd27d"/>' +
+                  '<stop offset="100%" stop-color="#ffba52"/>' +
+                '</linearGradient>' +
+              '</defs>' +
+              '<ellipse class="orb-boot-ellipse-draw" cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-26 32 32)" stroke="url(#huBootRing)" stroke-width="3"/>' +
+              '<path class="orb-boot-star-core" d="M32 14 L35.6 26.4 L48 30 L35.6 33.6 L32 46 L28.4 33.6 L16 30 L28.4 26.4 Z" fill="url(#huBootStar)"/>' +
+              '<circle cx="48.5" cy="21" r="3.1" fill="#b084ff"/>' +
+              '<circle cx="17" cy="43.5" r="2.4" fill="#ffba52"/>' +
+            '</svg>' +
+          '</div>' +
+          '<div class="orb-boot-title-row">' +
+            '<span class="orb-boot-title" data-text="HAKIMI UNIVERSE">HAKIMI UNIVERSE</span>' +
+            `<span class="orb-boot-ver">v${escapeHtml(ver)}</span>` +
+          '</div>' +
+          '<div class="orb-boot-lines">' +
+            '<div class="orb-boot-line orb-boot-line-1"><span class="orb-boot-ok">[01]</span> ZERO-ASAR CDP BRIDGE ........ LINKED</div>' +
+            `<div class="orb-boot-line orb-boot-line-2"><span class="orb-boot-ok">[02]</span> ORBITAL PALETTE // ${escapeHtml(elemTag)}</div>` +
+            `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/5 BOOST MODULES ........ ARMED</div>` +
+          '</div>' +
+          '<div class="orb-boot-progress-track" aria-hidden="true"><div class="orb-boot-progress-fill"></div></div>' +
+          '<div class="orb-boot-skip">CLICK OR ESC TO SKIP</div>' +
+        '</div>';
+
+      overlay.addEventListener('click', (e) => {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        stopBootIntro(false);
+      });
+
+      document.body.appendChild(overlay);
+      bootIntroNode = overlay;
+
+      const startedAt = Date.now();
+      const MIN_SHOW_MS = 1950;
+      const MAX_COLD_WAIT_MS = 3600;
+
+      const checkReadyAndExit = () => {
+        bootIntroReadyTimer = null;
+        if (!bootIntroNode || bootIntroNode !== overlay) return;
+        const elapsed = Date.now() - startedAt;
+        if (force || isHostWorkspaceHydrated() || elapsed >= MAX_COLD_WAIT_MS) {
+          stopBootIntro(false);
+          return;
+        }
+        const readyLine = overlay.querySelector('[data-boot-ready-line="1"]');
+        if (readyLine && !readyLine.getAttribute('data-waiting')) {
+          readyLine.setAttribute('data-waiting', '1');
+          readyLine.innerHTML = '<span class="orb-boot-wait">[..]</span> SYNCING ANTIGRAVITY WORKSPACE...';
+        }
+        bootIntroReadyTimer = window.setTimeout(checkReadyAndExit, 140);
+      };
+
+      bootIntroExitTimer = window.setTimeout(() => {
+        bootIntroExitTimer = null;
+        checkReadyAndExit();
+      }, MIN_SHOW_MS);
+      return true;
     };
 
     const mount = (opts) => {
@@ -6947,6 +7144,12 @@
 
       keydownHandler = (event) => {
         try {
+          if (bootIntroNode && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
+            if (typeof event.preventDefault === 'function') event.preventDefault();
+            if (typeof event.stopPropagation === 'function') event.stopPropagation();
+            stopBootIntro(false);
+            return;
+          }
           if (settingsOpen && event && (event.key === 'Escape' || event.key === 'Esc')) {
             closeSettings();
           }
@@ -7003,6 +7206,7 @@
       if (skinActive) {
         syncHeartbeatLifecycle();
         startClockTimer();
+        playBootIntro(false);
       }
       pollTimer = window.setInterval(() => {
         try {
@@ -7095,6 +7299,7 @@
 
       stopWelcomeFrame();
       stopTransitionRaf();
+      stopBootIntro(true);
       clearErrorPersona();
       clearWelcomeGlitch();
       stopHeartbeatTimer();
@@ -7232,12 +7437,16 @@
       removeNodeById(null, 'agy-orbital-settings-backdrop');
       removeNodeById(crtLayer, CRT_LAYER_ID);
       crtLayer = null;
+      removeNodeById(bootIntroNode, BOOT_INTRO_ID);
+      bootIntroNode = null;
       removeNodeById(null, 'agy-orbital-stage-host');
     };
 
     const controller = {
       mount,
       unmount,
+      playBootIntro,
+      stopBootIntro,
       setMood,
       getMood,
       setAccessMode,

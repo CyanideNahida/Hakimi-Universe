@@ -8,6 +8,20 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.1.0 — CRT Orbital Boot Intro & Clean Bottom Edge (2026-12-10 23:43)
+
+### Added / 新增功能
+- Pure-GPU ~2.1s CRT Orbital Boot Intro (Scheme A) on cold start with 3D perspective starfield grid, counter-rotating gyroscopic telemetry rings, self-drawing purple-gold four-point star emblem, chromatic title micro-glitch, laser sweep, terminal self-check lines, progress rail, instant click/Esc skip, and Settings toggle + Live Preview button.
+
+### Improved / 优化与加固
+- Added 350ms cold-start burst polling (15s window) in universe-daemon for up to 7x faster initial injection, paired with a smart workspace-hydration gate (max 3.6s cap) to smoothly mask Antigravity's native startup skeleton.
+- Turning off the bottom Status Bar now completely hides the entire bottom strip and removes the redundant bottom-left floating FAB (reclaiming bottom sidebar padding down to 8px), since the left sidebar already provides the dedicated Hakimi Universe entry.
+
+### Engineering & Tests / 测试加固
+- Added Boot Ignition Intro mount/preview/zero-residue teardown red-line test in tests/orbital-redlines.test.mjs (26/26 tests passing).
+
+---
+
 ## v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09 22:10)
 
 ### Fixed / 问题修复
