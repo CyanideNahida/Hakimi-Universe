@@ -57,6 +57,7 @@ git push origin main --follow-tags
 ```
 
 ### Patch-Note Style Guidelines (`CHANGELOG.md` & `README.md`)
+- Always write release titles and bullet descriptions in **Simplified Chinese** (optionally with a concise English title suffix), NEVER English-only — this applies to both `README.md` and `CHANGELOG.md` when invoking `scripts/release.mjs`.
 - Always include a **24-hour local timestamp** (`YYYY-MM-DD HH:mm`, e.g., `2026-12-09 22:10`) in every version heading so multiple same-day patches remain clearly ordered (`scripts/release.mjs` generates this automatically via `localTimestamp24h()`).
 - Write concise, player/user-readable patch notes grouped by `### Added / 新增功能`, `### Fixed / 问题修复`, `### Improved / 优化与加固`, and `### Engineering & Tests / 测试加固`.
 - `CHANGELOG.md` holds the full reverse-chronological patch history.

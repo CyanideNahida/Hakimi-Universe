@@ -330,12 +330,12 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
-- **v1.2.0 — Single-Screen Model Picker, Layering Hardening & 4.2s 5-Act Boot Intro (2026-12-11 20:35)**
-  - **新增**：Redesigned Codex Model Picker into a unified 316px single-screen dual-tab interface (Gemini / Other Models GPU tab glider, persistent bottom reasoning effort pill slider, quick Bolt/Reset buttons, WebAudio tactile tick, and inline Orchestrator sub-model pills without search box or usage clutter).
-  - **新增**：Upgraded Boot Ignition Intro to a 4.2s 5-act ceremonial GPU sequence (deep-space calibration reticle prelude, CRT beam ignition, gyroscopic orbital unfold, golden-violet lock-in supernova hold with ORBITAL READY status, expanding iris ring dissolve exit, and zero-dependency WebAudio orbital ignition chord).
-  - **修复**：Resolved Model Picker black-box coexistence conflict with antigravity-community-kit (removed data-agy-mp-capturing flag, switched model lists to role=radiogroup, added opacity shield) and fixed Orchestrator sub-model capture race on 0ms optimistic open.
-  - **修复**：Fixed secondary-page bleed-through by scoping transparent shell styling to div.agy-shell.bg-background so sticky headers and panels stay opaque, excluded Hero ASCII terminal panes from chat pre card styling, and guarded Hero/SettingsView so clicking the bottom-left Account Switcher or native modals floats cleanly above Hakimi Universe without dismissing it.
-  - **测试与工程**：Added Secondary Page Overlap Guard and updated Boot Ignition Intro & Single-Screen Model Picker behavioral tests across all 3 suites (27/27 tests passing).
+- **v1.2.0 — 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出 (2026-12-11 20:35)**
+  - **新增**：重构 **Codex 分类模型选择器** 为 `316px` 单屏双 Tab 一体化界面（`Gemini` / `其他模型` GPU 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电降档/重置快捷按钮 + 零依赖 WebAudio 触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，移除多余搜索框与用量按钮）。
+  - **新增**：升级 **开机星轨点火动画** 至约 **4.2s 五幕纯 GPU 仪式感演出**（深空准星校准序幕 → CRT 激光通电与双层逆向陀螺星轨展开 → 三行逐级终端自检与能量条蓄满 → 紫金超新星脉冲与 `ORBITAL READY` 锁死定格 → 扩环溶场退场，附带零依赖 WebAudio 轨道合成和弦，点击或按 `Esc` 秒跳）。
+  - **修复**：彻底解决模型选择器与 `antigravity-community-kit` 共存时的“大黑块”样式冲突（停止写入 `data-agy-mp-capturing` 标记、列表改用 `role="radiogroup"` 并添加不透明护盾），并修复 0ms 秒开场景下 `Orchestrator` 子模型探测竞态卡住的问题。
+  - **修复**：收紧透明壳层样式至 `div.agy-shell.bg-background`，保证插件/设置等二级页面的吸顶标题栏与堆叠面板维持实底不穿底；将 Hero ASCII 终端窗格排除出聊天 `<pre>` 卡片样式；加固 `Hakimi Universe` 设置页交互，点击左下角账号切换器或原生弹窗时稳稳悬浮在顶层而不再误退回主界面。
+  - **测试与工程**：新增 `Secondary Page Overlap Guard` 红线护栏并同步更新单屏模型选择器与五幕开机动画测试（全套共 27 项测试全部通过）。
 - **v1.1.0 — CRT Orbital Boot Intro & Clean Bottom Edge (2026-12-10 23:43)**
   - **新增**：纯 GPU 约 2.1s **CRT 陀螺星轨开机点火动画（方案 A）**，含 3D 透视星轨网格、双层逆向陀螺刻度环、矢量自绘紫金四芒星、标题微故障色散、卡片激光纵扫、终端逐行自检与流光进度条，支持冷启动单次播放、点击/Esc 秒跳、播完彻底销毁零开销，并在设置页提供独立开关与「立即预览」按钮。
   - **优化**：`universe-daemon` 新增冷启动前 15s `350ms` 极速轮询（提速 7 倍，稳态自动退回 `12000ms`），联动开机动画工作台水合门禁（最长兜底 3.6s）平滑衔接原生启动加载屏。

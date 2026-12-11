@@ -8,18 +8,18 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
-## v1.2.0 — Single-Screen Model Picker, Layering Hardening & 4.2s 5-Act Boot Intro (2026-12-11 20:35)
+## v1.2.0 — 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出 / Single-Screen Model Picker, Layering Hardening & 4.2s 5-Act Boot Intro (2026-12-11 20:35)
 
 ### Added / 新增功能
-- Redesigned Codex Model Picker into a unified 316px single-screen dual-tab interface (Gemini / Other Models GPU tab glider, persistent bottom reasoning effort pill slider, quick Bolt/Reset buttons, WebAudio tactile tick, and inline Orchestrator sub-model pills without search box or usage clutter).
-- Upgraded Boot Ignition Intro to a 4.2s 5-act ceremonial GPU sequence (deep-space calibration reticle prelude, CRT beam ignition, gyroscopic orbital unfold, golden-violet lock-in supernova hold with ORBITAL READY status, expanding iris ring dissolve exit, and zero-dependency WebAudio orbital ignition chord).
+- **单屏双 Tab 模型选择器**：重构 Codex 分类模型选择器为 `316px` 单屏双 Tab 一体化面板（`Gemini` / `其他模型` GPU 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电降档 / 重置快捷按钮 + 零依赖 WebAudio 触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，移除冗余搜索框与用量按钮）。
+- **4.2s 五幕星轨开机点火演出**：在保留原版锐利 CRT 激光与双层陀螺星轨骨架的基础上，升级为约 4.2s 五幕仪式感演出（深空准星校准序幕 → CRT 激光通电与陀螺展开 → 错峰自检与能量条蓄满 → 紫金超新星脉冲与 `ORBITAL READY` 锁死定格 → 扩环消散退场），附带零依赖 WebAudio 轨道合成器配乐，点击或按 `Esc` 立即平滑静音秒跳。
 
 ### Fixed / 问题修复
-- Resolved Model Picker black-box coexistence conflict with antigravity-community-kit (removed data-agy-mp-capturing flag, switched model lists to role=radiogroup, added opacity shield) and fixed Orchestrator sub-model capture race on 0ms optimistic open.
-- Fixed secondary-page bleed-through by scoping transparent shell styling to div.agy-shell.bg-background so sticky headers and panels stay opaque, excluded Hero ASCII terminal panes from chat pre card styling, and guarded Hero/SettingsView so clicking the bottom-left Account Switcher or native modals floats cleanly above Hakimi Universe without dismissing it.
+- **多插件共存黑块与子模型探测修复**：移除 `data-agy-mp-capturing` 标记、将模型列表角色改为 `role="radiogroup"` 并添加不透明护盾，彻底解决与 `antigravity-community-kit` 共存时的弹窗黑块冲突；同时修复 0ms 乐观秒开下 `Orchestrator` 子模型停留在同步中的竞态问题。
+- **二级页面穿底与账号切换器误退修复**：将透明背景样式精确收敛至 `div.agy-shell.bg-background`，确保插件/设置等二级页面的吸顶栏（`sticky top-0`）与堆叠面板保持实底不穿底；将 Hero ASCII 终端窗格排除出聊天 `<pre>` 卡片样式；收紧 `Hakimi Universe` 设置页关闭条件，点击左下角账号切换器、设置弹窗或顶栏菜单时直接悬浮在顶层而不再退出当前设置页。
 
 ### Engineering & Tests / 测试加固
-- Added Secondary Page Overlap Guard and updated Boot Ignition Intro & Single-Screen Model Picker behavioral tests across all 3 suites (27/27 tests passing).
+- 新增 `Secondary Page Overlap Guard` 红线护栏测试，并同步更新单屏模型选择器与五幕开机点火动画行为测试（全量 27 / 27 项测试通过）。
 
 ---
 
