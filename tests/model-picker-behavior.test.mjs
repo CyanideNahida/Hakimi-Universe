@@ -613,10 +613,10 @@ function createMockEnvironment(options = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('E2E 1: Per-model effort memory persists across switches, keeps untouched models at Medium, and locks Effort Pane height to 104px', async () => {
+test('E2E 1: Single-screen dual-tab UI persists per-model effort memory, supports Bolt/Reset, and orders Gemini models', async () => {
   const { doc, triggerBtn, nativeState } = createMockEnvironment();
 
-  // 1. Open picker on initial Gemini 4 Neon (High)
+  // 1. Open picker on initial Gemini 4 Neon (High) — single-screen with both list & effort slider visible
   const pd = { type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} };
   triggerBtn.dispatchEvent(pd);
   triggerBtn.click();
@@ -624,17 +624,14 @@ test('E2E 1: Per-model effort memory persists across switches, keeps untouched m
 
   const pop = doc.getElementById('hu-model-picker');
   assert.ok(pop && pop.classList.contains('open'), 'Popover opened');
-  assert.equal(pop.getAttribute('data-pane'), 'effort', 'Opens on Effort Pane');
-  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true, 'Models pane display:none on Effort Pane');
-  assert.equal(pop.style.height || '', '', 'No stale inline fixed height on popover');
-  assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High', 'Shows Neon initial High');
+  assert.equal(pop.querySelector('.hu-mp-tabs').getAttribute('data-tab'), 'gemini', 'Opens directly on Gemini tab');
+  assert.equal(pop.querySelector('.hu-mp-search-input'), null, 'No search box clutter');
+  assert.equal(pop.style.height || '', '', 'Auto-height driven by content');
+  assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High', 'Shows Neon initial High immediately');
 
-  // 2. Open Models Pane -> check initial badges
-  pop.querySelector('[data-hu-open-models="1"]').click();
-  assert.equal(pop.getAttribute('data-pane'), 'models', 'Switched to Models Pane');
-  assert.equal(pop.querySelector('.hu-mp-effort-pane').classList.contains('hu-mp-pane-hidden'), true, 'Effort pane hidden on Models Pane');
+  // 2. Check visible model list & badges directly (zero page jump!)
   const getRowBadge = (modelName) => {
-    const row = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
+    const row = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
     return row ? row.querySelector('.hu-mp-cnt').textContent : null;
   };
   assert.equal(getRowBadge('Gemini 4 Neon'), 'High', 'Neon shows High');
@@ -645,12 +642,10 @@ test('E2E 1: Per-model effort memory persists across switches, keeps untouched m
     .filter((name) => /^Gemini 4 /i.test(name));
   assert.deepEqual(geminiOrder, ['Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Gemini 4 Carbon'], 'Orders Gemini models Hydrogen -> Neon -> Carbon (3-1-2 low-to-high)');
 
-  // 3. Switch to Gemini 4 Hydrogen -> Models pane immediately display:none (zero black void!)
-  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
+  // 3. Click Gemini 4 Hydrogen directly in single-screen list
+  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
   hydroRow.click();
-  assert.equal(pop.getAttribute('data-pane'), 'effort', 'Returned to Effort Pane immediately');
-  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true, 'Models pane immediately removed from flow');
-  assert.equal(pop.style.height || '', '', 'Popover uses auto height with zero leftover list height');
+  assert.equal(pop.style.height || '', '', 'Popover keeps auto height with zero flicker');
   await sleep(250);
   assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen', 'Native switched to Hydrogen');
 
@@ -661,30 +656,39 @@ test('E2E 1: Per-model effort memory persists across switches, keeps untouched m
   assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen');
   assert.equal(nativeState.activeEffort, 'High', 'Native Hydrogen is now High');
 
-  // 5. Open Models Pane again -> Neon MUST still display High, Hydrogen displays High, Carbon stays Medium!
-  pop.querySelector('[data-hu-open-models="1"]').click();
+  // 5. Verify in-place row badges updated immediately without switching views
   assert.equal(getRowBadge('Gemini 4 Neon'), 'High', 'Neon STILL displays remembered High');
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'High', 'Hydrogen displays active High');
   assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon STILL displays Medium');
 
-  // 6. Click Neon -> returns to Effort Pane at High AND native switches directly to Neon High (not reset to Medium!)
+  // 6. Test quick Bolt (lowest -> Low) and Reset (balanced -> Medium) then switch back to Neon (remembered High)
+  pop.querySelector('[data-hu-fast="1"]').click();
+  await sleep(320);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen');
+  assert.equal(nativeState.activeEffort, 'Low', 'Bolt button switched Hydrogen to Low');
+
+  pop.querySelector('[data-hu-reset="1"]').click();
+  await sleep(320);
+  assert.equal(nativeState.activeEffort, 'Medium', 'Reset button restored Hydrogen to Medium');
+
+  // Raise Hydrogen back to High so we can verify cross-model memory persistence
+  pop.querySelector('[data-hu-rail="1"]').dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
+  await sleep(320);
+  assert.equal(nativeState.activeEffort, 'High');
+
+  // 7. Click Neon -> native switches directly to Neon High (never reset to Medium!)
   nativeState.switchLog.length = 0;
-  const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
+  const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
   neonRow.click();
-  assert.equal(pop.getAttribute('data-pane'), 'effort');
-  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true);
   assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High', 'Immediately displays remembered High');
   await sleep(360);
   assert.equal(nativeState.activeModel, 'Gemini 4 Neon');
   assert.equal(nativeState.activeEffort, 'High', 'Native actually landed on Neon High!');
   assert.deepEqual(nativeState.switchLog, ['sub2:Gemini 4 Neon:High'], 'Single atomic sub2 switch with zero false retries');
-
-  // 7. Reopen Models Pane -> Hydrogen STILL displays remembered High!
-  pop.querySelector('[data-hu-open-models="1"]').click();
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'High', 'Hydrogen STILL displays remembered High after switching back to Neon');
 });
 
-test('E2E 2: Orchestrator 3-level sub-model switching actually changes native model & remembers per-submodel effort', async () => {
+test('E2E 2: Inline Orchestrator sub-model pills switch 3-level native menu & remember per-submodel effort', async () => {
   const { doc, triggerBtn, nativeState } = createMockEnvironment();
 
   triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
@@ -692,44 +696,39 @@ test('E2E 2: Orchestrator 3-level sub-model switching actually changes native mo
   await sleep(120);
 
   const pop = doc.getElementById('hu-model-picker');
-  pop.querySelector('[data-hu-open-models="1"]').click();
 
-  // Click Orchestrator -> slides to View 2 & probes sub-models
-  const orchRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Orchestrator');
+  // Click Orchestrator directly in the visible list -> expands inline sub-model pills in bottom effort area
+  const orchRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Orchestrator');
   orchRow.click();
   await sleep(180);
 
   const subBtns = Array.from(pop.querySelectorAll('.hu-mp-orch-list .hu-mp-mrow'));
-  assert.ok(subBtns.length >= 2, 'Orchestrator sub-model list populated');
+  assert.ok(subBtns.length >= 2, 'Inline Orchestrator sub-model list populated');
 
-  // Click Claude Opus 5.5 -> must drill into level-3 effort menu (orch3) so native actually switches!
+  // Click Claude Opus 5.5 -> drills into level-3 effort menu (orch3) so native actually switches!
   const opusBtn = subBtns.find((b) => b.getAttribute('data-sub-base') === 'Claude Opus 5.5');
   assert.ok(opusBtn, 'Found Claude Opus 5.5 in Orchestrator sub-list');
   opusBtn.click();
-  assert.equal(pop.getAttribute('data-pane'), 'effort');
-  assert.equal(pop.querySelector('.hu-mp-models-pane').classList.contains('hu-mp-pane-hidden'), true);
   await sleep(380);
 
   assert.equal(nativeState.activeModel, 'Orchestrator', 'Native switched to Orchestrator');
   assert.equal(nativeState.orchSub, 'Claude Opus 5.5', 'Native Orchestrator sub-model actually changed to Claude Opus 5.5!');
   assert.equal(nativeState.orchEffort, 'Medium', 'Native Orchestrator landed on Medium');
 
-  // Bump Orchestrator · Claude Opus 5.5 to High
+  // Bump Orchestrator · Claude Opus 5.5 to High via slider directly below inline pills
   const rail = pop.querySelector('[data-hu-rail="1"]');
   rail.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
   await sleep(380);
   assert.equal(nativeState.orchSub, 'Claude Opus 5.5');
   assert.equal(nativeState.orchEffort, 'High', 'Native Orchestrator effort updated to High');
 
-  // Switch away to Gemini 4 Neon, then back to Orchestrator View 2 -> Claude Opus 5.5 still shows High!
-  pop.querySelector('[data-hu-open-models="1"]').click();
-  const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
+  // Switch away to Gemini 4 Neon, then click Orchestrator again -> Claude Opus 5.5 still shows High!
+  const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
   neonRow.click();
   await sleep(350);
   assert.equal(nativeState.activeModel, 'Gemini 4 Neon');
 
-  pop.querySelector('[data-hu-open-models="1"]').click();
-  const orchRow2 = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Orchestrator');
+  const orchRow2 = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Orchestrator');
   orchRow2.click();
   await sleep(100);
   const opusBtn2 = Array.from(pop.querySelectorAll('.hu-mp-orch-list .hu-mp-mrow')).find((b) => b.getAttribute('data-sub-base') === 'Claude Opus 5.5');
@@ -742,7 +741,7 @@ test('E2E 2: Orchestrator 3-level sub-model switching actually changes native mo
   assert.equal(nativeState.orchEffort, 'High', 'Restored Orchestrator Claude Opus 5.5 at High!');
 });
 
-test('E2E 3: Restart simulation (empty localStorage) restores effort memory synchronously from daemon disk state', async () => {
+test('E2E 3: Restart simulation (empty localStorage) restores effort memory across both Gemini & Other tabs', async () => {
   const { doc, triggerBtn, nativeState, storage } = createMockEnvironment({
     diskSettings: {
       modelEffortMemory: {
@@ -759,17 +758,22 @@ test('E2E 3: Restart simulation (empty localStorage) restores effort memory sync
   await sleep(120);
 
   const pop = doc.getElementById('hu-model-picker');
-  pop.querySelector('[data-hu-open-models="1"]').click();
   const getRowBadge = (modelName) => {
-    const row = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
+    const row = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
     return row ? row.querySelector('.hu-mp-cnt').textContent : null;
   };
   assert.equal(getRowBadge('Gemini 4 Neon'), 'High');
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'Extra High', 'Hydrogen Extra High restored from disk despite empty localStorage');
-  assert.equal(getRowBadge('Claude Opus 5.5'), 'High', 'Opus High restored from disk despite empty localStorage');
   assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon stays Medium');
 
-  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
+  // Switch to Other Models tab -> Claude Opus 5.5 restored from disk
+  pop.querySelector('[data-hu-tab="other"]').click();
+  assert.equal(pop.querySelector('.hu-mp-tabs').getAttribute('data-tab'), 'other', 'Switched to Other Models tab');
+  assert.equal(getRowBadge('Claude Opus 5.5'), 'High', 'Opus High restored from disk despite empty localStorage');
+
+  // Switch back to Gemini tab and click Hydrogen -> lands directly on Extra High
+  pop.querySelector('[data-hu-tab="gemini"]').click();
+  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
   hydroRow.click();
   await sleep(320);
   assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen');
@@ -796,11 +800,10 @@ test('E2E 4: Slow Base UI submenu (260ms) + stale submenu from previous model ne
   // Neon's stale submenu is still sitting open in the native menu!
   assert.ok(nativeState.sub2El && nativeState.sub2El.isConnected, 'Stale Neon submenu is open before switching');
 
-  pop.querySelector('[data-hu-open-models="1"]').click();
   nativeState.switchLog.length = 0;
 
-  // Switch to Gemini 4 Hydrogen (remembered High) while Neon's stale submenu is open AND Hydrogen's submenu takes 260ms
-  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
+  // Switch to Gemini 4 Hydrogen (remembered High) directly while Neon's stale submenu is open AND Hydrogen's submenu takes 260ms
+  const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
   hydroRow.click();
   await sleep(550);
 

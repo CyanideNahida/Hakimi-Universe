@@ -700,7 +700,7 @@ test('Compact/Frameless Topbar Guard: Brand Card and / hakimi.nav clear 46px too
   assert.match(stageSrc, /Math\.ceil\(brandBottom - newConvParentRect\.top \+ 10\)/, 'Brand gap must dynamically clear Brand Card bottom relative to new-conversation parent top');
 });
 
-test('Boot Ignition Intro (Scheme A): plays cleanly, supports preview & leaves zero residue on teardown', () => {
+test('Boot Ignition Intro (5-Act Ceremonial Edition): plays cleanly, supports preview & leaves zero residue on teardown', () => {
   const h = createOrbitalDomHarness();
   vm.runInContext(BUNDLE_JS, h.ctx);
   h.flushRafs();
@@ -709,8 +709,26 @@ test('Boot Ignition Intro (Scheme A): plays cleanly, supports preview & leaves z
   const intro = h.doc.getElementById('agy-orbital-boot-intro');
   assert.ok(intro && intro.isConnected, 'playBootIntro(true) must mount #agy-orbital-boot-intro');
   assert.match(intro.innerHTML, /HAKIMI UNIVERSE/);
+  assert.match(intro.innerHTML, /orb-boot-prelude/);
   assert.match(intro.innerHTML, /orb-boot-beam/);
+  assert.match(intro.innerHTML, /orb-boot-exit-ring/);
+  assert.match(intro.innerHTML, /ORBITAL READY \/\/ ALL SYSTEMS NOMINAL/);
 
   h.win.__AGY_ORBITAL__.teardownStandalone();
   assert.equal(h.doc.getElementById('agy-orbital-boot-intro'), null, 'teardown must destroy #agy-orbital-boot-intro with zero residue');
+});
+
+test('Secondary Page Overlap Guard: sticky bg-background stays opaque and Hero/SettingsView yield to modals & module routes', () => {
+  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
+  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
+
+  assert.ok(
+    !/div\.bg-background:not\(\[role="dialog"\]\)\s*\{\s*background-color:\s*transparent/i.test(frameCss),
+    'frame.css must never force generic div.bg-background transparent (breaks sticky headers & stacked secondary panels)',
+  );
+  assert.match(frameCss, /div\.agy-shell\.bg-background/, 'Only outer .agy-shell wrapper should be made transparent');
+  assert.match(stageSrc, /hasBlockingHostModal/, 'orbital-stage.js must detect blocking host modals');
+  assert.match(stageSrc, /hostPageKindNow !== 'module'/, 'Hero Stage must never render over module secondary routes');
+  assert.match(stageSrc, /isSettingsNavExitTarget/, 'Settings view must only exit on explicit nav targets (never kick out on Account switcher or floating popups)');
+  assert.match(frameCss, /pre:not\(\.orb-root-art\):not\(\.orb-root-status\):not\(\.orb-root-log\)/, 'Chat <pre> card style must never leak onto Hero ASCII terminal panes');
 });

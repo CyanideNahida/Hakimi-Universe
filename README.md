@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.1.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.2.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-26%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-27%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,8 +22,8 @@
 
 ## What's New / 最新更新
 
-> **New · v1.1.0 CRT 陀螺星轨开机点火动画 & 冷启极速抢注已上线**  
-> 冷启动自动播放约 2.1s 纯 GPU **CRT 显像管通电 + 3D 透视网格 + 双层逆向陀螺星环 + 矢量自绘紫金四芒星**点火演出，配合守护进程 `350ms` 冷启动极速捕获与工作台水合门禁平滑遮盖原生加载屏，播完即刻销毁零常驻开销；随时可在 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 一键开关或点击 **`立即预览`**，关闭 **`底部状态栏`** 亦已支持彻底清空整条底边。
+> **New · v1.2.0 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出**  
+> 模型选择器升级为 `316px` 单屏双 Tab 一体面板（`Gemini` / `其他模型` 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电/重置快捷按钮 + 零依赖触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，解决多插件共存黑块问题）；全面加固二级页面吸顶面板与账号切换器层级不再穿底或误退；开机点火动画升级为约 **4.2s 五幕纯 GPU 仪式感演出**（深空准星校准 → CRT 激光通电 → 陀螺星轨展开 → 满额锁死定格 → 扩环消散 + WebAudio 合成和弦，点击或按 `Esc` 秒跳）。
 
 > **Beta · Liquid Glass 液态玻璃交互实验（默认关闭，一键体验）**  
 > 在左侧 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 中开启 **`液态玻璃交互实验 (Beta)`**，即可解锁零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散）、拖动速度拉伸的透明宽透镜滑块、指针跟随焦散高光与色板切换扫屏光波；静止 0 RAF 零开销，随时一键开关对比。
@@ -330,6 +330,12 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.2.0 — Single-Screen Model Picker, Layering Hardening & 4.2s 5-Act Boot Intro (2026-12-11 20:35)**
+  - **新增**：Redesigned Codex Model Picker into a unified 316px single-screen dual-tab interface (Gemini / Other Models GPU tab glider, persistent bottom reasoning effort pill slider, quick Bolt/Reset buttons, WebAudio tactile tick, and inline Orchestrator sub-model pills without search box or usage clutter).
+  - **新增**：Upgraded Boot Ignition Intro to a 4.2s 5-act ceremonial GPU sequence (deep-space calibration reticle prelude, CRT beam ignition, gyroscopic orbital unfold, golden-violet lock-in supernova hold with ORBITAL READY status, expanding iris ring dissolve exit, and zero-dependency WebAudio orbital ignition chord).
+  - **修复**：Resolved Model Picker black-box coexistence conflict with antigravity-community-kit (removed data-agy-mp-capturing flag, switched model lists to role=radiogroup, added opacity shield) and fixed Orchestrator sub-model capture race on 0ms optimistic open.
+  - **修复**：Fixed secondary-page bleed-through by scoping transparent shell styling to div.agy-shell.bg-background so sticky headers and panels stay opaque, excluded Hero ASCII terminal panes from chat pre card styling, and guarded Hero/SettingsView so clicking the bottom-left Account Switcher or native modals floats cleanly above Hakimi Universe without dismissing it.
+  - **测试与工程**：Added Secondary Page Overlap Guard and updated Boot Ignition Intro & Single-Screen Model Picker behavioral tests across all 3 suites (27/27 tests passing).
 - **v1.1.0 — CRT Orbital Boot Intro & Clean Bottom Edge (2026-12-10 23:43)**
   - **新增**：纯 GPU 约 2.1s **CRT 陀螺星轨开机点火动画（方案 A）**，含 3D 透视星轨网格、双层逆向陀螺刻度环、矢量自绘紫金四芒星、标题微故障色散、卡片激光纵扫、终端逐行自检与流光进度条，支持冷启动单次播放、点击/Esc 秒跳、播完彻底销毁零开销，并在设置页提供独立开关与「立即预览」按钮。
   - **优化**：`universe-daemon` 新增冷启动前 15s `350ms` 极速轮询（提速 7 倍，稳态自动退回 `12000ms`），联动开机动画工作台水合门禁（最长兜底 3.6s）平滑衔接原生启动加载屏。
@@ -339,10 +345,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **修复**：`measureTopToolbarBottom()` 尊重隐藏顶部菜单栏/紧凑模式下的实测工具栏高度（`>= 32px`），不再强行顶回 `74px`，彻底消除 `/ hakimi.nav` 上方多余的 34px 黑边空隙。
   - **修复**：`--orb-brand-gap` 改为按名片底边与「新建会话」容器顶边动态计算（稳留 `+10px` 呼吸间距），任何窗口模式都不再遮挡 `+ 新建会话`。
   - **测试与工程**：新增 `Compact/Frameless Topbar Guard` 红线回归测试（共 25 项测试）。
-- **v1.0.2 — Scroll & Streaming Performance Hotfix (2026-12-09 22:02)**
-  - **修复**：彻底消除共享 `MutationObserver` 里的每帧强制同步重排（`codex-quote` 改用零开销 `textContent` + `WeakMap` 缓存预检、`stats-bar` 已挂载 O(1) 快路径免 `getBoundingClientRect`、`model-picker` 仅在值变更时写入 CSS 变量、`shared.js` 过滤插件自身浮层无关变动）。
-  - **优化**：将 `#agy-orbital-frame-overlay` 提升至独立 GPU 合成层（`translateZ(0)` + `will-change: transform`），并剥离 `crtEnhanced` 叠在滚动侧边栏与 `<main>` 上的重复大面积 `box-shadow` 过绘。
-  - **测试与工程**：新增 `Scroll & Streaming Reflow Guard` 性能防回退红线测试（共 24 项测试）。
 
 ---
 

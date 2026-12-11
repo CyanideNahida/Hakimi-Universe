@@ -8,6 +8,21 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.2.0 — Single-Screen Model Picker, Layering Hardening & 4.2s 5-Act Boot Intro (2026-12-11 20:35)
+
+### Added / 新增功能
+- Redesigned Codex Model Picker into a unified 316px single-screen dual-tab interface (Gemini / Other Models GPU tab glider, persistent bottom reasoning effort pill slider, quick Bolt/Reset buttons, WebAudio tactile tick, and inline Orchestrator sub-model pills without search box or usage clutter).
+- Upgraded Boot Ignition Intro to a 4.2s 5-act ceremonial GPU sequence (deep-space calibration reticle prelude, CRT beam ignition, gyroscopic orbital unfold, golden-violet lock-in supernova hold with ORBITAL READY status, expanding iris ring dissolve exit, and zero-dependency WebAudio orbital ignition chord).
+
+### Fixed / 问题修复
+- Resolved Model Picker black-box coexistence conflict with antigravity-community-kit (removed data-agy-mp-capturing flag, switched model lists to role=radiogroup, added opacity shield) and fixed Orchestrator sub-model capture race on 0ms optimistic open.
+- Fixed secondary-page bleed-through by scoping transparent shell styling to div.agy-shell.bg-background so sticky headers and panels stay opaque, excluded Hero ASCII terminal panes from chat pre card styling, and guarded Hero/SettingsView so clicking the bottom-left Account Switcher or native modals floats cleanly above Hakimi Universe without dismissing it.
+
+### Engineering & Tests / 测试加固
+- Added Secondary Page Overlap Guard and updated Boot Ignition Intro & Single-Screen Model Picker behavioral tests across all 3 suites (27/27 tests passing).
+
+---
+
 ## v1.1.0 — CRT Orbital Boot Intro & Clean Bottom Edge (2026-12-10 23:43)
 
 ### Added / 新增功能

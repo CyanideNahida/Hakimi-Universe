@@ -1,4 +1,4 @@
-// Feature 3: Codex Two-Pane Model & Effort Selector (featModelPicker)
+// Feature 3: Codex Single-Screen Dual-Tab Model & Effort Selector (featModelPicker)
 // Pure model & real reasoning-effort selector — zero prompt injection.
 (() => {
   const hub = window.__HAKIMI_UNIVERSE_HUB__;
@@ -80,11 +80,46 @@
   // Hand-drawn minimal SVG paths
   const ICO = {
     chevron: 'm9 18 6-6-6-6',
-    back: 'm15 18-6-6 6-6',
     check: 'm20 6-11 11-5-5',
-    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',
     menu: 'M4 7h16M4 12h16M4 17h16',
+    bolt: 'M13 2 3 14h9l-1 8 10-12h-9l1-8z',
+    reset: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   };
+
+  // Subtle zero-dependency WebAudio tactile click (respects motion-off / reduced-motion, safe in Node VM)
+  let tickAudioCtx = null;
+  function playTactileTick(kind) {
+    try {
+      const html = document.documentElement;
+      if (html && (html.getAttribute('data-orb-motion') === 'off' || html.getAttribute('data-agy-motion') === 'off')) return;
+      if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (typeof AudioCtor !== 'function') return;
+      if (!tickAudioCtx) tickAudioCtx = new AudioCtor();
+      if (tickAudioCtx.state === 'suspended') {
+        try { void tickAudioCtx.resume(); } catch {}
+      }
+      const now = tickAudioCtx.currentTime;
+      const osc = tickAudioCtx.createOscillator();
+      const gain = tickAudioCtx.createGain();
+      const isPeak = kind === 'peak';
+      const isSelect = kind === 'select';
+      osc.type = isPeak ? 'sine' : 'triangle';
+      const f0 = isPeak ? 1680 : isSelect ? 980 : 1320;
+      const f1 = isPeak ? 760 : isSelect ? 360 : 480;
+      const peakGain = isPeak ? 0.042 : isSelect ? 0.045 : 0.036;
+      const dur = isPeak ? 0.032 : 0.02;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peakGain, now + 0.0025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(tickAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.004);
+    } catch {}
+  }
 
   function svgIcon(name, cls, opts) {
     const o = opts || {};
@@ -257,24 +292,6 @@
     const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Low|Medium|High|Extra\s*High|Ex\s*High|X-?High|Max|Ultra)$/i);
     if (glued) return { base: glued[1].trim(), effort: glued[2].trim() };
     return { base: s, effort: '' };
-  }
-
-  function shortOrchSubLabel(subLabel) {
-    const sp = splitModelAndEffort(subLabel || '');
-    if (!sp.base) return '';
-    return sp.effort ? `${sp.base} · ${displayEffortWord(sp.effort)}` : sp.base;
-  }
-
-  function fuzzyMatchOrdered(text, query) {
-    const q = String(query || '').trim().toLowerCase();
-    if (!q) return true;
-    const s = String(text || '').toLowerCase();
-    if (s.includes(q)) return true;
-    let qi = 0;
-    for (let i = 0; i < s.length && qi < q.length; i += 1) {
-      if (s[i] === q[qi]) qi += 1;
-    }
-    return qi === q.length;
   }
 
   function isValidCachedEntry(key, arr) {
@@ -471,12 +488,15 @@
   // Active drag state owned by document capture listeners
   let activeDrag = null;
 
+  function tabForItem(it) {
+    if (!it) return 'gemini';
+    const fam = it.family || detectModelFamily(it.baseName);
+    return fam === 'gemini' || fam === 'orch' ? 'gemini' : 'other';
+  }
+
   const state = {
     open: false,
-    pane: 'effort', // 'effort' | 'models'
-    modelView: 1, // 1 = full grouped model list, 2 = Orchestrator sub-model drill-down
-    query: '',
-    highlightIdx: 0,
+    tab: 'gemini', // 'gemini' | 'other'
     items: [],
     hasUsage: false,
     usageEl: null,
@@ -534,10 +554,8 @@
     if (!html) return;
     if (flag) {
       if (html.getAttribute('data-hu-mp-capturing') !== '1') html.setAttribute('data-hu-mp-capturing', '1');
-      if (html.getAttribute('data-agy-mp-capturing') !== '1') html.setAttribute('data-agy-mp-capturing', '1');
     } else {
       html.removeAttribute('data-hu-mp-capturing');
-      html.removeAttribute('data-agy-mp-capturing');
     }
   }
 
@@ -1026,11 +1044,17 @@
     return hoverElementForSubmenu(row.el, [mainRoot], isOrch ? 'orch' : 'effort');
   }
 
-  async function probeModelOptionsLive(modelBaseName) {
-    if (!mounted || !modelBaseName || state.busySwitching || state.captureObs || state.probingModel === modelBaseName) return;
+  async function probeModelOptionsLive(modelBaseName, forceUserRequest) {
+    if (!mounted || !modelBaseName || state.busySwitching || state.probingModel === modelBaseName) return;
+    if (state.captureObs && !forceUserRequest) return;
     const item = state.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
     if (!item || !item.hasSubmenu) return;
     if (state.effortCache[modelBaseName] && state.effortCache[modelBaseName].length >= 2) return;
+    if (forceUserRequest && state.captureObs) {
+      // Wait briefly for in-flight native menu mount, then stop capture watch so we can probe cleanly
+      await waitForDomMatch(() => findNativeModelRoot(), 260);
+      stopCaptureWatch();
+    }
     const seqAtStart = state.userActionSeq;
     state.probingModel = modelBaseName;
     try {
@@ -1038,7 +1062,8 @@
       if (!mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
       const sub = await openSubmenuForModel(mainRoot, modelBaseName);
       if (!sub || sub.opts.length < 2 || state.userActionSeq !== seqAtStart) return;
-      state.effortCache[modelBaseName] = sortEffortOptions(
+      const prevCached = state.effortCache[modelBaseName];
+      const nextOpts = sortEffortOptions(
         sub.opts.map((o) => ({
           label: o.label,
           base: o.base || o.label,
@@ -1048,9 +1073,24 @@
           isEffort: o.isEffort,
         })),
       );
+      state.effortCache[modelBaseName] = nextOpts;
       saveEffortCache(state.effortCache);
       if (state.open && !state.sliderDragging) {
-        renderAll();
+        const pop = document.getElementById(POP_ID);
+        if (pop) {
+          syncModelRowsInPlace(pop);
+          const isOrchModel = /^Orchestrator\b/i.test(modelBaseName);
+          const isFocused = (state.focusedName || '').toLowerCase() === modelBaseName.toLowerCase();
+          const defaultSame =
+            !isOrchModel &&
+            !prevCached &&
+            nextOpts.length === DEFAULT_EFFORT_TIERS.length &&
+            nextOpts.every((o, i) => o.label.toLowerCase() === DEFAULT_EFFORT_TIERS[i].label.toLowerCase());
+          if (isFocused && (isOrchModel || !defaultSame)) {
+            renderEffortPane(pop);
+            positionModelPicker();
+          }
+        }
       }
     } finally {
       if (state.probingModel === modelBaseName) state.probingModel = '';
@@ -1080,7 +1120,14 @@
         );
         saveEffortCache(state.effortCache);
         if (state.open && !state.sliderDragging) {
-          renderAll();
+          const pop = document.getElementById(POP_ID);
+          if (pop) {
+            syncModelRowsInPlace(pop);
+            if ((state.focusedName || '').toLowerCase() === orchName.toLowerCase()) {
+              renderEffortPane(pop);
+              positionModelPicker();
+            }
+          }
         }
       }
     } finally {
@@ -1106,6 +1153,8 @@
     if (found) {
       state.catalogCache = { items: state.items.map((x) => ({ ...x, el: null })), hasUsage: state.hasUsage };
       saveCatalogCache(state.items, state.hasUsage);
+      const pop = document.getElementById(POP_ID);
+      if (pop && state.open) syncModelRowsInPlace(pop);
     }
     enhanceModelTriggerButton(isOrchSub ? splitModelAndEffort(nextEffortOrSub || '').effort : nextEffortOrSub);
   }
@@ -1171,7 +1220,10 @@
               rememberModelEffort(action.modelBaseName, match.label);
             }
             applyOptimisticSelection(action.modelBaseName, match.label, isOrch);
-            if (state.open && !state.sliderDragging) renderAll();
+            if (state.open && !state.sliderDragging) {
+              const pop = document.getElementById(POP_ID);
+              if (pop) syncModelRowsInPlace(pop);
+            }
             window.setTimeout(() => enhanceModelTriggerButton(), 70);
             if (state.pendingSwitch) await waitMs(90);
             return;
@@ -1209,7 +1261,10 @@
             state.lastSubTrigger = null;
             rememberModelEffort(cacheKey, match3.label);
             applyOptimisticSelection(action.orchName, `${action.subBase} ${match3.label}`, true);
-            if (state.open && !state.sliderDragging) renderAll();
+            if (state.open && !state.sliderDragging) {
+              const pop = document.getElementById(POP_ID);
+              if (pop) syncModelRowsInPlace(pop);
+            }
             window.setTimeout(() => enhanceModelTriggerButton(), 70);
             if (state.pendingSwitch) await waitMs(90);
             return;
@@ -1289,7 +1344,14 @@
     } else {
       applyOptimisticSelection(cur.model, '', false);
     }
-    if (state.open && !state.sliderDragging) renderAll();
+    if (state.open && !state.sliderDragging) {
+      const pop = document.getElementById(POP_ID);
+      if (matched && pop) {
+        syncModelRowsInPlace(pop);
+      } else {
+        renderAll();
+      }
+    }
   }
 
   async function reconcileIntent() {
@@ -1431,23 +1493,24 @@
 
   function chooseModelFromList(item) {
     if (!item) return;
+    playTactileTick('select');
+    state.userActionSeq += 1;
     state.userInteractedSinceOpen = true;
     state.focusedName = item.baseName;
     if (item.family === 'orch') {
-      state.modelView = 2;
-      state.query = '';
-      state.highlightIdx = 0;
-      renderAll();
+      clearPeakWarning();
+      state.seenSliderIdx = null;
+      const pop = ensurePickerPop();
+      syncModelRowsInPlace(pop);
+      renderEffortPane(pop);
+      positionModelPicker();
       if (!state.effortCache[item.baseName] || state.effortCache[item.baseName].length < 2) {
-        void probeModelOptionsLive(item.baseName);
+        void probeModelOptionsLive(item.baseName, true);
       }
       return;
     }
     clearPeakWarning();
     state.seenSliderIdx = null;
-    state.pane = 'effort';
-    state.modelView = 1;
-    state.query = '';
 
     const remembered = getRememberedEffort(item.baseName);
     const desiredEffort = remembered || item.effortLabel || '';
@@ -1455,7 +1518,10 @@
 
     setIntent(item.baseName, '', hasTiers && remembered ? remembered : '');
     applyOptimisticSelection(item.baseName, desiredEffort, false);
-    renderAll();
+    const pop = ensurePickerPop();
+    syncModelRowsInPlace(pop);
+    renderEffortPane(pop);
+    positionModelPicker();
 
     const action =
       hasTiers && remembered
@@ -1476,14 +1542,12 @@
 
   function chooseOrchSubModel(orchItem, rawLabel, subBase) {
     if (!orchItem || !subBase) return;
+    playTactileTick('select');
     state.userInteractedSinceOpen = true;
     state.focusedName = orchItem.baseName;
     state.orchSubBase = subBase;
     clearPeakWarning();
     state.seenSliderIdx = null;
-    state.pane = 'effort';
-    state.modelView = 1;
-    state.query = '';
 
     const sp = splitModelAndEffort(rawLabel);
     const cacheKey = `${orchItem.baseName}::${subBase}`;
@@ -1492,7 +1556,10 @@
     const optimisticLabel = `${subBase} ${targetEffort}`;
     setIntent(orchItem.baseName, subBase, targetEffort);
     applyOptimisticSelection(orchItem.baseName, optimisticLabel, true);
-    renderAll();
+    const pop = ensurePickerPop();
+    syncModelRowsInPlace(pop);
+    renderEffortPane(pop);
+    positionModelPicker();
 
     // Orchestrator level-2 sub-model rows are submenu triggers in Base UI; always drill into level-3 leaf effort item
     const action = {
@@ -1596,31 +1663,32 @@
     else drag.onRollback();
   }
 
-  // ---------- Popover Positioning (Normal-Flow Height Auto — Zero Empty Void) ----------
+  // ---------- Popover Positioning (Single-Screen Unified Layout) ----------
   function positionModelPicker(anchorBtn) {
     const pop = document.getElementById(POP_ID);
     if (!pop) return;
     const btn = anchorBtn || findModelTriggerInComposer() || boundTriggerBtn;
     if (!btn || !btn.isConnected) return;
     const r = btn.getBoundingClientRect();
-    const width = Math.min(272, window.innerWidth - 24);
-    const left = Math.max(12, Math.min((r.left + r.right - width) * 0.5, window.innerWidth - width - 12));
+    const width = Math.min(316, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12));
     const bottom = Math.max(12, window.innerHeight - r.top + 8);
-    const maxH = Math.max(120, Math.min(440, window.innerHeight - bottom - 16));
+    const maxH = Math.max(180, Math.min(540, window.innerHeight - bottom - 16));
 
     pop.style.setProperty('--hu-mp-left', `${Math.round(left)}px`);
     pop.style.setProperty('--hu-mp-bottom', `${Math.round(bottom)}px`);
     pop.style.setProperty('--hu-mp-max-h', `${Math.round(maxH)}px`);
   }
 
-  // ---------- Effort Pane Rendering & Live Paint ----------
-  function applyEffortVisuals(pop, rail, ctx, tiers, idx, continuousPos) {
+  // ---------- Effort Area Rendering & Live 144Hz Paint ----------
+  function applyEffortVisuals(pop, rail, ctx, tiers, idx, continuousPos, playSound) {
     const n = tiers.length;
     const safeIdx = Math.max(0, Math.min(n - 1, idx));
     const opt = tiers[safeIdx] || { label: ctx.currentEffort || 'Medium' };
     const frac = continuousPos != null ? continuousPos : (n > 1 ? safeIdx / (n - 1) : 1);
     const pal = paletteFor(opt.label);
     const peak = isPeakEffort(opt.label, safeIdx, n);
+    const stepChanged = state.seenSliderIdx !== null && state.seenSliderIdx !== safeIdx;
 
     pop.classList.toggle('hu-mp-peak', peak);
     pop.style.setProperty('--hu-ink', pal.ink);
@@ -1639,6 +1707,10 @@
       rail.querySelectorAll('.hu-mp-dot').forEach((d, i) => {
         d.classList.toggle('passed', i <= safeIdx);
       });
+    }
+
+    if (playSound && stepChanged) {
+      playTactileTick(peak ? 'peak' : 'step');
     }
 
     // Peak warning transition (only on non-peak -> peak)
@@ -1681,6 +1753,41 @@
     pop.style.setProperty('--hu-ink', pal.ink);
     pop.style.setProperty('--hu-fill', pal.fill);
 
+    // Inline Orchestrator sub-model pills when Orchestrator is focused (single-screen, zero page jump!)
+    let orchSectionHtml = '';
+    const orchItem = ctx.isOrch ? ctx.item : null;
+    if (orchItem) {
+      const orchSubs = Array.isArray(state.effortCache[orchItem.baseName]) ? state.effortCache[orchItem.baseName] : [];
+      const curParsed = splitModelAndEffort(orchItem.subLabel || '');
+      const curSubBase = (state.orchSubBase || curParsed.base || '').toLowerCase();
+      const orderedSubs = sortModelsByDisplayOrder(orchSubs, (o) => splitModelAndEffort(o.label).base);
+      const pillsHtml = orderedSubs.length
+        ? orderedSubs
+            .map((o) => {
+              const sp = splitModelAndEffort(o.label);
+              const isCur = curSubBase && sp.base.toLowerCase() === curSubBase;
+              const memEff = getRememberedEffort(`${orchItem.baseName}::${sp.base}`);
+              const effToShow = isCur ? (curParsed.effort || memEff || sp.effort) : (memEff || sp.effort);
+              const badge = effToShow ? displayEffortWord(effToShow) : '';
+              return (
+                `<button type="button" class="hu-mp-mrow hu-mp-sub-pill${isCur ? ' sel' : ''}" role="menuitemradio" aria-checked="${isCur}" data-sub-lbl="${hub.escHtml(o.label)}" data-sub-base="${hub.escHtml(sp.base)}">` +
+                  `<span class="hu-mp-mrow-l"><span class="hu-mp-mname">${hub.escHtml(sp.base)}</span></span>` +
+                  '<span class="hu-mp-mrow-r">' +
+                    (badge ? `<span class="hu-mp-cnt">${hub.escHtml(badge)}</span>` : '') +
+                    svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 }) +
+                  '</span>' +
+                '</button>'
+              );
+            })
+            .join('')
+        : '<div class="hu-mp-empty">正在同步子模型…</div>';
+      orchSectionHtml =
+        '<div class="hu-mp-orch-wrap">' +
+          '<div class="hu-mp-orch-head">Orchestrator 子模型</div>' +
+          `<div class="hu-mp-orch-list" role="radiogroup" aria-label="Orchestrator 子模型">${pillsHtml}</div>` +
+        '</div>';
+    }
+
     const dotsHtml = tiers
       .map((o, i) => {
         const tick = n > 1 ? i / (n - 1) : 0;
@@ -1703,45 +1810,73 @@
           '</div>'
         : '<div class="hu-mp-noeffort">此模型未提供推理强度</div>';
 
+    const quickDisabled = n < 2 ? ' disabled' : '';
     pane.innerHTML =
-      `<button type="button" class="hu-mp-model-link" data-hu-open-models="1" aria-label="切换模型" title="${hub.escHtml(ctx.displayModel)}">` +
-        '<span class="hu-mp-heading">' +
-          `<span data-hu-head-label="1">${hub.escHtml(currentOpt ? displayEffortWord(currentOpt.label) : '选择模型')}</span>` +
-          svgIcon('chevron', 'hu-mp-chev-sm', { strokeWidth: 2 }) +
-        '</span>' +
-        `<span class="hu-mp-model-name">${hub.escHtml(ctx.displayModel)}</span>` +
-      '</button>' +
-      '<div class="hu-mp-warning" aria-hidden="true">' +
-        '<span class="hu-mp-warn-stack">' +
-          '<span class="hu-mp-warn-glow" aria-hidden="true">更快消耗使用额度</span>' +
-          '<span class="hu-mp-warn-text">更快消耗使用额度</span>' +
-        '</span>' +
-      '</div>' +
-      railHtml;
+      orchSectionHtml +
+      '<div class="hu-mp-eff-stage">' +
+        '<div class="hu-mp-eff-top">' +
+          `<button type="button" class="hu-mp-icon-btn" data-hu-fast="1" title="一键切至最低档"${quickDisabled}>` +
+            svgIcon('bolt', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
+          '</button>' +
+          '<div class="hu-mp-eff-center">' +
+            `<span class="hu-mp-heading" data-hu-head-label="1">${hub.escHtml(currentOpt ? displayEffortWord(currentOpt.label) : '默认')}</span>` +
+            `<span class="hu-mp-model-name" title="${hub.escHtml(ctx.displayModel)}">${hub.escHtml(ctx.displayModel)}</span>` +
+          '</div>' +
+          `<button type="button" class="hu-mp-icon-btn" data-hu-reset="1" title="重置为均衡档 (Medium)"${quickDisabled}>` +
+            svgIcon('reset', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
+          '</button>' +
+        '</div>' +
+        '<div class="hu-mp-warning" aria-hidden="true">' +
+          '<span class="hu-mp-warn-stack">' +
+            '<span class="hu-mp-warn-glow" aria-hidden="true">更快消耗使用额度</span>' +
+            '<span class="hu-mp-warn-text">更快消耗使用额度</span>' +
+          '</span>' +
+        '</div>' +
+        railHtml +
+      '</div>';
 
-    // Bind center model link -> flip to Models Pane
-    const modelLink = pane.querySelector('[data-hu-open-models="1"]');
-    if (modelLink) {
-      modelLink.addEventListener('click', (e) => {
-        e.stopPropagation();
-        clearPeakWarning();
-        state.userInteractedSinceOpen = true;
-        state.pane = 'models';
-        state.modelView = 1;
-        state.query = '';
-        state.highlightIdx = 0;
-        renderAll();
-        const mlist = pop.querySelector('.hu-mp-mlist');
-        if (mlist) mlist.scrollTop = 0;
-        const input = pop.querySelector('.hu-mp-search-input');
-        if (input) window.setTimeout(() => { try { input.focus({ preventScroll: true }); } catch {} }, 40);
+    if (orchItem) {
+      pane.querySelectorAll('.hu-mp-orch-list .hu-mp-mrow').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const rawLbl = btn.getAttribute('data-sub-lbl') || '';
+          const subBase = btn.getAttribute('data-sub-base') || '';
+          chooseOrchSubModel(orchItem, rawLbl, subBase);
+        });
       });
     }
 
-    // Bind slider rail (document-owned drag + hover tick highlight + keyboard)
+    // Bind slider rail + Bolt (lowest) + Reset (Medium) quick buttons
     const rail = pane.querySelector('[data-hu-rail="1"]');
     if (rail && n >= 2) {
       let committedIdx = curIdx;
+      const snapAndCommit = (targetIdx, playClickSound) => {
+        const clamped = Math.max(0, Math.min(n - 1, targetIdx));
+        committedIdx = clamped;
+        const opt = tiers[clamped];
+        if (playClickSound) {
+          playTactileTick(opt && isPeakEffort(opt.label, clamped, n) ? 'peak' : 'select');
+        }
+        applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1), false);
+        if (opt) commitEffortChoice(ctx, opt.label);
+      };
+
+      const fastBtn = pane.querySelector('[data-hu-fast="1"]');
+      if (fastBtn) {
+        fastBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          snapAndCommit(0, true);
+        });
+      }
+      const resetBtn = pane.querySelector('[data-hu-reset="1"]');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const medIdx = tiers.findIndex((o) => /^Medium$/i.test(o.label));
+          snapAndCommit(medIdx >= 0 ? medIdx : Math.floor(n / 2), true);
+        });
+      }
+
       const fracFromX = (clientX, rect) => {
         const box = rect || rail.getBoundingClientRect();
         if (!box || box.width <= 30) return 0;
@@ -1783,7 +1918,7 @@
         let previewIdx = Math.round(fracFromX(e.clientX, cachedBox) * (n - 1));
         let pendingFrac = fracFromX(e.clientX, cachedBox);
 
-        applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac);
+        applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true);
 
         const drag = {
           rail,
@@ -1797,7 +1932,7 @@
               drag.rafId = window.requestAnimationFrame(() => {
                 drag.rafId = 0;
                 if (!activeDrag) return;
-                applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac);
+                applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true);
               });
             }
           },
@@ -1819,12 +1954,12 @@
             const clamped = Math.max(0, Math.min(n - 1, finalIdx));
             const snapFrac = clamped / (n - 1);
             committedIdx = clamped;
-            applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac);
+            applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac, true);
             if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
           },
           onRollback() {
             const snapFrac = committedIdx / (n - 1);
-            applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac);
+            applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac, false);
           },
         };
 
@@ -1844,10 +1979,7 @@
         else return;
         e.preventDefault();
         e.stopPropagation();
-        const clamped = Math.max(0, Math.min(n - 1, next));
-        committedIdx = clamped;
-        applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1));
-        if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
+        snapAndCommit(next, true);
       });
     }
 
@@ -1861,7 +1993,7 @@
     }
   }
 
-  // ---------- Models Pane Rendering (View 1: Grouped List + Search; View 2: Orchestrator Sub-models) ----------
+  // ---------- Dual-Tab Categorized Model List (Zero Search Clutter, Zero Page Jump) ----------
   function modelPriceOrderRank(name) {
     const s = String(name || '');
     if (/\bHydrogen\b/i.test(s)) return 10;
@@ -1878,250 +2010,111 @@
       .map((entry) => entry.item);
   }
 
-  function buildGroupedModels(query) {
-    const filtered = state.items.filter((it) => fuzzyMatchOrdered(it.baseName, query));
-    const groups = [
-      { id: 'gemini', title: 'Gemini', rows: sortModelsByDisplayOrder(filtered.filter((x) => x.family === 'gemini' && !x.isLeaving), (x) => x.baseName) },
-      { id: 'orch', title: 'Orchestrator', rows: filtered.filter((x) => x.family === 'orch') },
-      { id: 'claude', title: 'Claude', rows: filtered.filter((x) => x.family === 'claude') },
-      { id: 'other', title: 'GPT / 其他', rows: filtered.filter((x) => x.family === 'gpt' || (x.family !== 'gemini' && x.family !== 'orch' && x.family !== 'claude')) },
-      { id: 'leaving', title: '即将下线', rows: filtered.filter((x) => x.family === 'gemini' && x.isLeaving) },
-    ];
-    return groups.filter((g) => g.rows.length > 0);
+  function computeRowBadge(it) {
+    const isSel = Boolean(it.isSelected);
+    const cachedTiers = state.effortCache[it.baseName];
+    if (it.family === 'orch') {
+      const osp = splitModelAndEffort(it.subLabel || '');
+      const oSub = osp.base || '';
+      const oEff = isSel ? osp.effort : (oSub ? (getRememberedEffort(`${it.baseName}::${oSub}`) || osp.effort) : '');
+      return { text: oSub ? (oEff ? `${oSub} · ${displayEffortWord(oEff)}` : oSub) : '子模型', isNa: false };
+    }
+    const eff = isSel
+      ? (it.effortLabel || getRememberedEffort(it.baseName))
+      : (getRememberedEffort(it.baseName) || it.effortLabel);
+    if (eff) return { text: displayEffortWord(eff), isNa: false };
+    if (cachedTiers && cachedTiers.length >= 2) return { text: `${cachedTiers.length} 档`, isNa: false };
+    if (!it.hasSubmenu) return { text: '无档位', isNa: true };
+    return { text: '', isNa: false };
   }
 
-  function renderModelsPane(pop) {
-    const pane = pop.querySelector('.hu-mp-models-pane');
-    if (!pane) return { groups: [], orchSubs: [] };
-
-    const groups = buildGroupedModels(state.query);
-    const flatRows = [];
-    groups.forEach((g) => g.rows.forEach((r) => flatRows.push(r)));
-
-    const orchItem = state.items.find((x) => x.family === 'orch') || null;
-    const orchSubs = orchItem && Array.isArray(state.effortCache[orchItem.baseName]) ? state.effortCache[orchItem.baseName] : [];
-
-    if (state.highlightIdx >= flatRows.length) state.highlightIdx = 0;
-
-    let viewport = pane.querySelector('.hu-mp-viewport');
-    if (!viewport) {
-      pane.innerHTML =
-        '<div class="hu-mp-viewport">' +
-          '<div class="hu-mp-page hu-mp-slot1">' +
-            '<div class="hu-mp-mhead">' +
-              '<button type="button" class="hu-mp-back" data-hu-back-effort="1" aria-label="返回强度滑条" title="返回">' +
-                svgIcon('back', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
-              '</button>' +
-              '<span class="hu-mp-mtitle">切换模型</span>' +
-              '<div class="hu-mp-mtools">' +
-                '<button type="button" class="hu-mp-util-btn" data-hu-usage="1" title="查看模型用量" style="display:none">用量</button>' +
-                '<button type="button" class="hu-mp-util-btn hu-mp-util-ico" data-hu-raw="1" title="临时切回原生菜单">' +
-                  svgIcon('menu', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
-                '</button>' +
-              '</div>' +
-            '</div>' +
-            '<label class="hu-mp-search">' +
-              svgIcon('search', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
-              '<input type="text" class="hu-mp-search-input outline-none" placeholder="搜索模型…" aria-label="搜索模型" spellcheck="false">' +
-            '</label>' +
-            '<div class="hu-mp-mlist" role="menu" aria-label="模型列表"></div>' +
-          '</div>' +
-          '<div class="hu-mp-page hu-mp-slot2">' +
-            '<div class="hu-mp-mhead">' +
-              '<button type="button" class="hu-mp-back" data-hu-back-v1="1" aria-label="返回模型列表" title="返回">' +
-                svgIcon('back', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
-              '</button>' +
-              '<span class="hu-mp-mtitle">Orchestrator 子模型</span>' +
-            '</div>' +
-            '<div class="hu-mp-orch-list" role="menu" aria-label="Orchestrator 子模型"></div>' +
-          '</div>' +
-        '</div>';
-
-      viewport = pane.querySelector('.hu-mp-viewport');
-
-      const backEffort = pane.querySelector('[data-hu-back-effort="1"]');
-      if (backEffort) {
-        backEffort.addEventListener('click', (e) => {
-          e.stopPropagation();
-          state.pane = 'effort';
-          state.modelView = 1;
-          state.query = '';
-          renderAll();
-        });
-      }
-
-      const backV1 = pane.querySelector('[data-hu-back-v1="1"]');
-      if (backV1) {
-        backV1.addEventListener('click', (e) => {
-          e.stopPropagation();
-          state.modelView = 1;
-          renderAll();
-        });
-      }
-
-      const usageBtn = pane.querySelector('[data-hu-usage="1"]');
-      if (usageBtn) {
-        usageBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (state.usageEl && state.usageEl.isConnected) {
-            const el = state.usageEl;
-            closeModelPicker(false);
-            dispatchRadixClick(el);
-          } else {
-            void runOrQueueSwitch({ type: 'usage' });
-          }
-        });
-      }
-
-      const rawBtn = pane.querySelector('[data-hu-raw="1"]');
-      if (rawBtn) {
-        rawBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          state.rawBypassUntil = Date.now() + 2200;
-          const hadNative = Boolean(findNativeModelRoot());
-          closeModelPicker(false);
-          if (!hadNative) {
-            const trig = findModelTriggerInComposer();
-            if (trig) dispatchRadixClick(trig);
-          }
-        });
-      }
-
-      const searchInput = pane.querySelector('.hu-mp-search-input');
-      if (searchInput) {
-        searchInput.addEventListener('input', () => {
-          state.query = searchInput.value;
-          state.highlightIdx = 0;
-          updateModelsListContent(pop);
-        });
-        searchInput.addEventListener('keydown', (e) => {
-          const curGroups = buildGroupedModels(state.query);
-          const curFlat = [];
-          curGroups.forEach((g) => g.rows.forEach((r) => curFlat.push(r)));
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            if (!curFlat.length) return;
-            const delta = e.key === 'ArrowDown' ? 1 : -1;
-            state.highlightIdx = (state.highlightIdx + delta + curFlat.length) % curFlat.length;
-            updateModelsHighlight(pop);
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            const pick = curFlat[state.highlightIdx];
-            if (pick) chooseModelFromList(pick);
-          } else if (e.key === 'Home') {
-            e.preventDefault();
-            state.highlightIdx = 0;
-            updateModelsHighlight(pop);
-          } else if (e.key === 'End' && curFlat.length) {
-            e.preventDefault();
-            state.highlightIdx = curFlat.length - 1;
-            updateModelsHighlight(pop);
-          }
-        });
-      }
-    }
-
-    viewport.classList.toggle('view2', state.modelView === 2);
-    const slot2 = pane.querySelector('.hu-mp-slot2');
-    if (slot2) {
-      if (state.modelView !== 2) slot2.setAttribute('inert', '');
-      else slot2.removeAttribute('inert');
-    }
-
-    const usageBtn = pane.querySelector('[data-hu-usage="1"]');
-    if (usageBtn) usageBtn.style.display = state.hasUsage || state.usageEl ? 'inline-flex' : 'none';
-
-    const searchInput = pane.querySelector('.hu-mp-search-input');
-    if (searchInput && searchInput.value !== state.query) searchInput.value = state.query;
-
-    updateModelsListContent(pop);
-    updateOrchSubList(pop, orchItem, orchSubs);
-
-    return { groups, orchSubs };
-  }
-
-  function updateModelsHighlight(pop) {
-    const list = pop.querySelector('.hu-mp-mlist');
-    if (!list) return;
-    list.querySelectorAll('.hu-mp-mrow').forEach((btn, idx) => {
-      btn.classList.toggle('hovered', idx === state.highlightIdx);
-      if (idx === state.highlightIdx) {
-        try { btn.scrollIntoView({ block: 'nearest' }); } catch {}
-      }
+  // Fast in-place row badge & selection sync without tearing down the DOM mid-interaction
+  function syncModelRowsInPlace(pop) {
+    if (!pop) return;
+    const focusedLower = (state.focusedName || '').toLowerCase();
+    pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow').forEach((row) => {
+      const m = (row.getAttribute('data-model') || '').toLowerCase();
+      const it = state.items.find((x) => x.baseName.toLowerCase() === m);
+      if (!it) return;
+      const isSel = Boolean(it.isSelected);
+      const isFocused = m === focusedLower;
+      row.classList.toggle('sel', isSel);
+      row.classList.toggle('focused', isFocused);
+      row.setAttribute('aria-checked', String(isSel));
+      const badge = computeRowBadge(it);
+      const cnt = row.querySelector('.hu-mp-cnt');
+      if (cnt && cnt.textContent !== badge.text) cnt.textContent = badge.text;
     });
   }
 
-  function updateModelsListContent(pop) {
+  function buildTabSections(tabName) {
+    const shown = state.items.filter((x) => tabForItem(x) === tabName);
+    const sections = [];
+    if (tabName === 'gemini') {
+      const mainGem = sortModelsByDisplayOrder(shown.filter((x) => x.family === 'gemini' && !x.isLeaving), (x) => x.baseName);
+      const orch = shown.filter((x) => x.family === 'orch');
+      const leaving = shown.filter((x) => x.family === 'gemini' && x.isLeaving);
+      if (mainGem.length) sections.push(mainGem);
+      if (orch.length) sections.push(orch);
+      if (leaving.length) sections.push(leaving);
+    } else {
+      const claudes = shown.filter((x) => x.family === 'claude');
+      const others = shown.filter((x) => x.family !== 'claude');
+      if (claudes.length) sections.push(claudes);
+      if (others.length) sections.push(others);
+    }
+    return sections;
+  }
+
+  function renderModelsList(pop) {
+    const tabsEl = pop.querySelector('.hu-mp-tabs');
+    if (tabsEl) tabsEl.setAttribute('data-tab', state.tab);
+    pop.querySelectorAll('.hu-mp-tab').forEach((tb) => {
+      const active = tb.getAttribute('data-hu-tab') === state.tab;
+      tb.classList.toggle('active', active);
+      tb.setAttribute('aria-selected', String(active));
+    });
+
     const list = pop.querySelector('.hu-mp-mlist');
     if (!list) return;
-    const groups = buildGroupedModels(state.query);
-    if (!groups.length) {
-      list.innerHTML = `<div class="hu-mp-empty">${state.items.length ? '没有匹配的模型' : '正在同步模型列表…'}</div>`;
-      if (state.pane === 'models') positionModelPicker();
+
+    const sections = buildTabSections(state.tab);
+    if (!sections.length) {
+      list.innerHTML = `<div class="hu-mp-empty">${state.items.length ? '该分类暂无模型' : '正在同步模型列表…'}</div>`;
       return;
     }
 
-    let flatIdx = 0;
-    const html = groups
-      .map((g) => {
-        const rowsHtml = g.rows
+    const focusedLower = (state.focusedName || '').toLowerCase();
+    const html = sections
+      .map((rows) =>
+        rows
           .map((it) => {
-            const idx = flatIdx;
-            flatIdx += 1;
             const isSel = Boolean(it.isSelected);
-            const cachedTiers = state.effortCache[it.baseName];
-            let badgeText = '';
-            let isNa = false;
-            if (it.family === 'orch') {
-              const osp = splitModelAndEffort(it.subLabel || '');
-              const oSub = osp.base || '';
-              const oEff = isSel ? osp.effort : (oSub ? (getRememberedEffort(`${it.baseName}::${oSub}`) || osp.effort) : '');
-              badgeText = oSub ? (oEff ? `${oSub} · ${displayEffortWord(oEff)}` : oSub) : '子模型';
-            } else {
-              const eff = isSel
-                ? (it.effortLabel || getRememberedEffort(it.baseName))
-                : (getRememberedEffort(it.baseName) || it.effortLabel);
-              if (eff) {
-                badgeText = displayEffortWord(eff);
-              } else if (cachedTiers && cachedTiers.length >= 2) {
-                badgeText = `${cachedTiers.length} 档`;
-              } else if (!it.hasSubmenu) {
-                badgeText = '无档位';
-                isNa = true;
-              }
-            }
+            const isFocused = it.baseName.toLowerCase() === focusedLower;
+            const badge = computeRowBadge(it);
             const rightIcon =
               it.family === 'orch'
                 ? svgIcon('chevron', 'hu-mp-row-chev', { strokeWidth: 2 })
                 : svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 });
-
             return (
-              `<button type="button" class="hu-mp-mrow${isSel ? ' sel' : ''}${isNa ? ' na' : ''}${it.isLeaving ? ' leaving' : ''}${idx === state.highlightIdx ? ' hovered' : ''}" role="menuitemradio" aria-checked="${isSel}" data-model="${hub.escHtml(it.baseName)}" data-flat-idx="${idx}">` +
+              `<button type="button" class="hu-mp-mrow${isSel ? ' sel' : ''}${isFocused ? ' focused' : ''}${badge.isNa ? ' na' : ''}${it.isLeaving ? ' leaving' : ''}" role="menuitemradio" aria-checked="${isSel}" data-model="${hub.escHtml(it.baseName)}">` +
                 '<span class="hu-mp-mrow-l">' +
                   `<span class="hu-mp-mname">${hub.escHtml(it.baseName)}</span>` +
                   (it.isNew ? '<span class="hu-mp-badge-new">新</span>' : '') +
                 '</span>' +
                 '<span class="hu-mp-mrow-r">' +
-                  (badgeText ? `<span class="hu-mp-cnt">${hub.escHtml(badgeText)}</span>` : '') +
+                  `<span class="hu-mp-cnt">${hub.escHtml(badge.text)}</span>` +
                   rightIcon +
                 '</span>' +
               '</button>'
             );
           })
-          .join('');
-        return `<div class="hu-mp-sec">${hub.escHtml(g.title)}</div>${rowsHtml}`;
-      })
-      .join('');
+          .join(''),
+      )
+      .join('<div class="hu-mp-hairline"></div>');
 
     list.innerHTML = html;
     list.querySelectorAll('.hu-mp-mrow').forEach((btn) => {
-      btn.addEventListener('mouseenter', () => {
-        const i = Number(btn.getAttribute('data-flat-idx'));
-        if (Number.isFinite(i)) {
-          state.highlightIdx = i;
-          list.querySelectorAll('.hu-mp-mrow').forEach((b, k) => b.classList.toggle('hovered', k === i));
-        }
-      });
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const name = btn.getAttribute('data-model');
@@ -2129,51 +2122,9 @@
         if (target) chooseModelFromList(target);
       });
     });
-
-    if (state.pane === 'models') positionModelPicker();
   }
 
-  function updateOrchSubList(pop, orchItem, orchSubs) {
-    const list = pop.querySelector('.hu-mp-orch-list');
-    if (!list) return;
-    if (!orchItem || !orchSubs.length) {
-      list.innerHTML = '<div class="hu-mp-empty">正在同步子模型…</div>';
-      return;
-    }
-    const curParsed = splitModelAndEffort(orchItem.subLabel || '');
-    const curSubBase = (state.orchSubBase || curParsed.base || '').toLowerCase();
-
-    const orderedSubs = sortModelsByDisplayOrder(orchSubs, (o) => splitModelAndEffort(o.label).base);
-    list.innerHTML = orderedSubs
-      .map((o) => {
-        const sp = splitModelAndEffort(o.label);
-        const isCur = curSubBase && sp.base.toLowerCase() === curSubBase;
-        const memEff = getRememberedEffort(`${orchItem.baseName}::${sp.base}`);
-        const effToShow = isCur ? (curParsed.effort || memEff || sp.effort) : (memEff || sp.effort);
-        const badge = effToShow ? displayEffortWord(effToShow) : '';
-        return (
-          `<button type="button" class="hu-mp-mrow${isCur ? ' sel' : ''}" role="menuitemradio" aria-checked="${isCur}" data-sub-lbl="${hub.escHtml(o.label)}" data-sub-base="${hub.escHtml(sp.base)}">` +
-            `<span class="hu-mp-mrow-l"><span class="hu-mp-mname">${hub.escHtml(sp.base)}</span></span>` +
-            '<span class="hu-mp-mrow-r">' +
-              (badge ? `<span class="hu-mp-cnt">${hub.escHtml(badge)}</span>` : '') +
-              svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 }) +
-            '</span>' +
-          '</button>'
-        );
-      })
-      .join('');
-
-    list.querySelectorAll('.hu-mp-mrow').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const rawLbl = btn.getAttribute('data-sub-lbl') || '';
-        const subBase = btn.getAttribute('data-sub-base') || '';
-        chooseOrchSubModel(orchItem, rawLbl, subBase);
-      });
-    });
-  }
-
-  // ---------- Popover Shell & Unified Render ----------
+  // ---------- Popover Shell & Unified Single-Screen Render ----------
   function ensurePickerPop() {
     let pop = document.getElementById(POP_ID);
     if (pop) return pop;
@@ -2185,36 +2136,59 @@
     pop.setAttribute('aria-hidden', 'true');
     pop.setAttribute('inert', '');
     pop.innerHTML =
-      '<div class="hu-mp-pane hu-mp-models-pane hu-mp-pane-hidden" inert></div>' +
-      '<div class="hu-mp-pane hu-mp-effort-pane"></div>';
+      '<div class="hu-mp-head">' +
+        '<div class="hu-mp-tabs" role="tablist" data-tab="gemini">' +
+          '<div class="hu-mp-tab-glider" aria-hidden="true"></div>' +
+          '<button type="button" class="hu-mp-tab active" role="tab" aria-selected="true" data-hu-tab="gemini">Gemini</button>' +
+          '<button type="button" class="hu-mp-tab" role="tab" aria-selected="false" data-hu-tab="other">其他模型</button>' +
+        '</div>' +
+        '<div class="hu-mp-head-tools">' +
+          '<button type="button" class="hu-mp-util-btn hu-mp-util-ico" data-hu-raw="1" title="临时切回原生菜单">' +
+            svgIcon('menu', 'hu-mp-ico-sm', { strokeWidth: 2 }) +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="hu-mp-mlist" role="radiogroup" aria-label="模型列表"></div>' +
+      '<div class="hu-mp-effort-pane"></div>';
     document.body.appendChild(pop);
 
     pop.addEventListener('pointerdown', (e) => e.stopPropagation());
     pop.addEventListener('mousedown', (e) => e.stopPropagation());
+
+    pop.querySelectorAll('.hu-mp-tab').forEach((tb) => {
+      tb.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = tb.getAttribute('data-hu-tab');
+        if (next && next !== state.tab) {
+          playTactileTick('select');
+          state.tab = next;
+          renderModelsList(pop);
+          positionModelPicker();
+        }
+      });
+    });
+
+    const rawBtn = pop.querySelector('[data-hu-raw="1"]');
+    if (rawBtn) {
+      rawBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.rawBypassUntil = Date.now() + 2200;
+        const hadNative = Boolean(findNativeModelRoot());
+        closeModelPicker(false);
+        if (!hadNative) {
+          const trig = findModelTriggerInComposer();
+          if (trig) dispatchRadixClick(trig);
+        }
+      });
+    }
+
     return pop;
   }
 
   function renderAll(anchorBtn) {
     const pop = ensurePickerPop();
-    const effortPane = pop.querySelector('.hu-mp-effort-pane');
-    const modelsPane = pop.querySelector('.hu-mp-models-pane');
-
+    renderModelsList(pop);
     renderEffortPane(pop);
-    renderModelsPane(pop);
-
-    const onModels = state.pane === 'models';
-    pop.setAttribute('data-pane', onModels ? 'models' : 'effort');
-    if (effortPane) {
-      effortPane.classList.toggle('hu-mp-pane-hidden', onModels);
-      if (onModels) effortPane.setAttribute('inert', '');
-      else effortPane.removeAttribute('inert');
-    }
-    if (modelsPane) {
-      modelsPane.classList.toggle('hu-mp-pane-hidden', !onModels);
-      if (!onModels) modelsPane.setAttribute('inert', '');
-      else modelsPane.removeAttribute('inert');
-    }
-
     positionModelPicker(anchorBtn);
   }
 
@@ -2229,10 +2203,6 @@
     stopCaptureWatch();
     clearPeakWarning();
     state.open = false;
-    state.pane = 'effort';
-    state.modelView = 1;
-    state.query = '';
-    state.highlightIdx = 0;
     state.seenSliderIdx = null;
     state.wasPeak = false;
     state.lastSubTrigger = null;
@@ -2240,13 +2210,8 @@
     const pop = document.getElementById(POP_ID);
     if (pop) {
       pop.classList.remove('open');
-      pop.setAttribute('data-pane', 'effort');
       pop.setAttribute('aria-hidden', 'true');
       pop.setAttribute('inert', '');
-      const ep = pop.querySelector('.hu-mp-effort-pane');
-      const mp = pop.querySelector('.hu-mp-models-pane');
-      if (ep) ep.classList.remove('hu-mp-pane-hidden');
-      if (mp) mp.classList.add('hu-mp-pane-hidden');
     }
     if (boundTriggerBtn) boundTriggerBtn.setAttribute('aria-expanded', 'false');
     if (dismissNative) {
@@ -2281,11 +2246,13 @@
       state.hasUsage = state.catalogCache.hasUsage;
       const sel = cloned.find((x) => x.isSelected) || cloned[0];
       state.focusedName = sel.baseName;
+      state.tab = tabForItem(sel);
     } else if (trigParsed.base) {
+      const fam = detectModelFamily(trigParsed.base);
       state.items = [{
         el: null,
         baseName: trigParsed.base,
-        family: detectModelFamily(trigParsed.base),
+        family: fam,
         effortLabel: trigParsed.effort || '',
         subLabel: '',
         hasSubmenu: Boolean(trigParsed.effort),
@@ -2294,14 +2261,12 @@
         isSelected: true,
       }];
       state.focusedName = trigParsed.base;
+      state.tab = tabForItem(state.items[0]);
     } else {
       return false;
     }
 
     state.userInteractedSinceOpen = false;
-    state.pane = 'effort';
-    state.modelView = 1;
-    state.query = '';
     state.seenSliderIdx = null;
     state.open = true;
 
@@ -2355,6 +2320,9 @@
           state.items.push(fresh);
         }
       });
+      if (state.focusedName && (!state.effortCache[state.focusedName] || state.effortCache[state.focusedName].length < 2)) {
+        void probeModelOptionsLive(state.focusedName, false);
+      }
       return true;
     }
 
@@ -2364,8 +2332,7 @@
       state.userInteractedSinceOpen = false;
       const sel = parsed.items.find((x) => x.isSelected) || parsed.items[0];
       state.focusedName = sel.baseName;
-      state.pane = 'effort';
-      state.modelView = 1;
+      state.tab = tabForItem(sel);
       state.seenSliderIdx = null;
       state.open = true;
 
@@ -2382,6 +2349,7 @@
     if (!state.userInteractedSinceOpen) {
       const sel = parsed.items.find((x) => x.isSelected) || parsed.items[0];
       state.focusedName = sel.baseName;
+      state.tab = tabForItem(sel);
     }
     if (!state.sliderDragging) {
       renderAll(anchorBtn);
@@ -2494,18 +2462,6 @@
     if (!state.open || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    // Step-by-step Escape back-out: Orchestrator View 2 -> Model List View 1 -> Effort Pane -> Close
-    if (state.pane === 'models') {
-      if (state.modelView === 2) {
-        state.modelView = 1;
-        renderAll();
-      } else {
-        state.pane = 'effort';
-        state.query = '';
-        renderAll();
-      }
-      return;
-    }
     closeModelPicker(true);
   };
 

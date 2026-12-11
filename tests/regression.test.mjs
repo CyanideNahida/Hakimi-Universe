@@ -265,7 +265,7 @@ test('6. Transcript parser handles missing/invalid conversation IDs gracefully',
   assert.equal(resolveArtifactInBrain('', ''), '');
 });
 
-test('7. Codex two-pane model picker spec, zero prompt injection, and Orbit CSS isolation', () => {
+test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, and Orbit CSS isolation', () => {
   const mpJs = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'model-picker.js'), 'utf8');
   const featCss = buildFeaturesCss();
   const skinCss = buildOrbitSkinCss();
@@ -274,9 +274,13 @@ test('7. Codex two-pane model picker spec, zero prompt injection, and Orbit CSS 
   assert.ok(!/systemPrompt|ULTRA_PROMPT/i.test(mpJs), 'Model picker must not inject system prompts');
   assert.ok(mpJs.includes("return 'Medium'") && mpJs.includes("return 'Extra High'") && mpJs.includes("return 'Max'"), 'Uses English effort tier labels');
 
-  // Codex two-pane structure & document-owned drag (no clutter fast/reset buttons)
-  assert.ok(mpJs.includes('hu-mp-effort-pane') && mpJs.includes('hu-mp-models-pane'), 'Has two-pane structure');
-  assert.ok(!mpJs.includes('hu-mp-fast-tip') && !mpJs.includes('data-hu-fast') && !mpJs.includes('data-hu-reset'), 'Fast and reset buttons/tooltips are removed');
+  // Unified single-screen dual-tab structure (no search box, no two-pane page jump) + tactile sound + Bolt/Reset
+  assert.ok(mpJs.includes('hu-mp-tabs') && mpJs.includes('hu-mp-tab-glider') && mpJs.includes('hu-mp-effort-pane'), 'Has unified dual-tab + persistent effort structure');
+  assert.ok(!mpJs.includes('hu-mp-search') && !mpJs.includes('hu-mp-models-pane'), 'Search input and legacy two-pane flip are removed');
+  assert.ok(!mpJs.includes('data-hu-usage'), 'Useless Usage button is removed from model picker header');
+  assert.ok(!mpJs.includes('data-agy-mp-capturing'), 'Model picker must never set third-party data-agy-mp-capturing (prevents black-box blanking)');
+  assert.ok(mpJs.includes('data-hu-fast') && mpJs.includes('data-hu-reset'), 'Includes quick Bolt (lowest) and Reset (Medium) buttons');
+  assert.ok(mpJs.includes('playTactileTick') && mpJs.includes('syncModelRowsInPlace'), 'Includes WebAudio tactile tick and in-place row sync');
   assert.ok(mpJs.includes("document.addEventListener('pointermove', drag.onMove, true)"), 'Owns slider drag at document capture phase');
   assert.ok(mpJs.includes('fireArrivalBloom') && mpJs.includes('triggerPeakWarning'), 'Has arrival bloom and peak warning sweep');
   assert.ok(mpJs.includes('MP_MEMORY_STORE') && mpJs.includes('rememberModelEffort'), 'Persists and restores per-model effort memory on model switch');
@@ -284,11 +288,10 @@ test('7. Codex two-pane model picker spec, zero prompt injection, and Orbit CSS 
   assert.ok(mpJs.includes('reconcileIntent') && mpJs.includes('readTriggerState') && mpJs.includes('settleIntentFromTruth'), 'Verifies switches against the native trigger and adopts native truth');
   assert.ok(!mpJs.includes('if (mem) it.effortLabel = mem'), 'Never overrides native row efforts with remembered values');
 
-  // Exact Codex measured geometry & normal-flow auto height in CSS
-  assert.ok(featCss.includes('width: 272px;'), 'Popover width is 272px');
-  assert.ok(featCss.includes('height: auto !important;'), 'Popover height is auto-driven by active normal-flow pane');
-  assert.ok(featCss.includes('.hu-mp-pane.hu-mp-pane-hidden') && featCss.includes('display: none !important;'), 'Inactive pane takes 0px via display:none');
-  assert.ok(featCss.includes('height: 104px;'), 'Effort pane height is 104px');
+  // Single-screen unified geometry & GPU sliding tab glider in CSS
+  assert.ok(featCss.includes('width: 316px;'), 'Popover width is 316px');
+  assert.ok(featCss.includes('height: auto !important;'), 'Popover height is auto-driven by content');
+  assert.ok(featCss.includes('.hu-mp-tabs[data-tab="other"] .hu-mp-tab-glider') && featCss.includes('transform: translateX(100%);'), 'Tab glider uses GPU translateX');
   assert.ok(featCss.includes('width: 30px;') && featCss.includes('height: 30px;'), 'Knob is 30x30px');
   assert.ok(featCss.includes('calc((100% - 30px) * var(--hu-pos, 0) + 15px)'), 'Fill terminates at knob center');
   assert.ok(featCss.includes('.hu-mp-warn-glow') && featCss.includes('.hu-mp-warn-text'), 'Warning uses dual-layer glow + clipped text');

@@ -233,7 +233,8 @@ html[data-agy-theme="orbital"] main::after {
   content: none !important;
 }
 
-html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) div.bg-background:not([role="dialog"]) {
+/* Keep ONLY the outer .agy-shell wrapper transparent (never strip opaque backgrounds from sticky headers, drawers, or secondary panels!) */
+html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) div.agy-shell.bg-background {
   background-color: transparent !important;
 }
 
@@ -1433,8 +1434,8 @@ html[data-agy-theme="orbital"] a[href^="http"]:hover {
   color: var(--orb-neon-gold) !important;
 }
 
-/* Wave 21 P0 #5 + Micro-Craft: Calm prose code blocks & user bubbles with whisper-thin 1px wet-glass top edge (zero prose glow) */
-html[data-agy-theme="orbital"] pre {
+/* Wave 21 P0 #5 + Micro-Craft: Calm prose code blocks & user bubbles with whisper-thin 1px wet-glass top edge (exclude Hero ASCII terminal <pre>) */
+html[data-agy-theme="orbital"] pre:not(.orb-root-art):not(.orb-root-status):not(.orb-root-log) {
   background: var(--orb-bg-input) !important;
   border: 1px solid rgba(255, 255, 255, 0.09) !important;
   border-left: 2px solid rgba(255, 255, 255, 0.22) !important;
@@ -1447,7 +1448,7 @@ html[data-agy-theme="orbital"] [data-testid="user-input-step"] :is(.rounded-xl, 
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 
-html[data-agy-theme="orbital"][data-orb-access="full"] pre,
+html[data-agy-theme="orbital"][data-orb-access="full"] pre:not(.orb-root-art):not(.orb-root-status):not(.orb-root-log),
 html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="user-input-step"] :is(.rounded-xl, .rounded-2xl) {
   box-shadow: inset 0 1px rgba(231, 195, 132, 0.14) !important;
 }

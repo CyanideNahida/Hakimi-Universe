@@ -2447,69 +2447,114 @@
 
   @keyframes orb-boot-grid-drift {
     0% { transform: perspective(520px) rotateX(64deg) translateY(0px); opacity: 0; }
-    20% { opacity: 0.55; }
-    100% { transform: perspective(520px) rotateX(64deg) translateY(96px); opacity: 0.35; }
+    14% { opacity: 0.56; }
+    88% { opacity: 0.42; }
+    100% { transform: perspective(520px) rotateX(64deg) translateY(128px); opacity: 0.34; }
+  }
+
+  @keyframes orb-boot-prelude-fade {
+    0% { opacity: 0; }
+    18% { opacity: 1; }
+    78% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  @keyframes orb-boot-cross-h {
+    0% { transform: translateY(-50%) scaleX(0); opacity: 0; }
+    30% { transform: translateY(-50%) scaleX(1); opacity: 0.65; }
+    80% { transform: translateY(-50%) scaleX(1); opacity: 0.45; }
+    100% { transform: translateY(-50%) scaleX(1.12); opacity: 0; }
+  }
+
+  @keyframes orb-boot-cross-v {
+    0% { transform: translateX(-50%) scaleY(0); opacity: 0; }
+    35% { transform: translateX(-50%) scaleY(1); opacity: 0.55; }
+    80% { transform: translateX(-50%) scaleY(1); opacity: 0.35; }
+    100% { transform: translateX(-50%) scaleY(1.1); opacity: 0; }
+  }
+
+  @keyframes orb-boot-prelude-ring {
+    0% { transform: translate(-50%, -50%) scale(1.42) rotate(-28deg); opacity: 0; }
+    32% { opacity: 0.72; }
+    78% { transform: translate(-50%, -50%) scale(0.92) rotate(12deg); opacity: 0.85; }
+    100% { transform: translate(-50%, -50%) scale(0.68) rotate(24deg); opacity: 0; }
   }
 
   @keyframes orb-boot-beam-ignite {
     0% { transform: translateY(-50%) scaleX(0); opacity: 0; }
-    16% { opacity: 1; }
-    58% { transform: translateY(-50%) scaleX(1); opacity: 1; }
-    100% { transform: translateY(-50%) scaleX(1.06); opacity: 0; }
+    18% { opacity: 1; }
+    56% { transform: translateY(-50%) scaleX(1); opacity: 1; }
+    100% { transform: translateY(-50%) scaleX(1.08); opacity: 0; }
   }
 
   @keyframes orb-boot-iris-flash {
     0% { transform: translate(-50%, -50%) scale(0.05, 0.012); opacity: 0; }
-    24% { transform: translate(-50%, -50%) scale(1.0, 0.055); opacity: 0.95; }
-    58% { transform: translate(-50%, -50%) scale(1.18, 1.05); opacity: 0.38; }
-    100% { transform: translate(-50%, -50%) scale(1.32, 1.16); opacity: 0; }
+    24% { transform: translate(-50%, -50%) scale(1.02, 0.06); opacity: 0.96; }
+    56% { transform: translate(-50%, -50%) scale(1.22, 1.08); opacity: 0.42; }
+    100% { transform: translate(-50%, -50%) scale(1.38, 1.22); opacity: 0; }
   }
 
   @keyframes orb-boot-core-in {
-    0% { transform: scale(1.06) translateY(8px); opacity: 0; }
+    0% { transform: scale(1.045) translateY(10px); opacity: 0; }
     100% { transform: scale(1) translateY(0); opacity: 1; }
   }
 
   @keyframes orb-boot-laser-sweep {
     0% { transform: translateY(-120%); opacity: 0; }
-    15% { opacity: 0.9; }
-    85% { opacity: 0.7; }
-    100% { transform: translateY(340%); opacity: 0; }
+    14% { opacity: 0.92; }
+    86% { opacity: 0.72; }
+    100% { transform: translateY(360%); opacity: 0; }
   }
 
   @keyframes orb-boot-gyro-cw {
-    0% { transform: translate(-50%, -50%) scale(0.68) rotate(-52deg); opacity: 0; }
-    30% { opacity: 0.9; }
-    100% { transform: translate(-50%, -50%) scale(1) rotate(14deg); opacity: 0.82; }
+    0% { transform: translate(-50%, -50%) scale(0.64) rotate(-64deg); opacity: 0; }
+    26% { opacity: 0.92; }
+    100% { transform: translate(-50%, -50%) scale(1) rotate(12deg); opacity: 0.86; }
   }
 
   @keyframes orb-boot-gyro-ccw {
-    0% { transform: translate(-50%, -50%) scale(1.25) rotate(48deg); opacity: 0; }
-    35% { opacity: 0.85; }
-    100% { transform: translate(-50%, -50%) scale(1) rotate(-22deg); opacity: 0.72; }
+    0% { transform: translate(-50%, -50%) scale(1.28) rotate(58deg); opacity: 0; }
+    30% { opacity: 0.88; }
+    100% { transform: translate(-50%, -50%) scale(1) rotate(-18deg); opacity: 0.76; }
   }
 
   @keyframes orb-boot-ellipse-draw {
-    0% { stroke-dashoffset: 160; opacity: 0.2; }
+    0% { stroke-dashoffset: 160; opacity: 0.18; }
     100% { stroke-dashoffset: 0; opacity: 1; }
   }
 
   @keyframes orb-boot-star-lock {
-    0% { transform: scale(0.32) rotate(-48deg); opacity: 0; }
-    62% { transform: scale(1.08) rotate(5deg); opacity: 1; }
+    0% { transform: scale(0.28) rotate(-52deg); opacity: 0; }
+    62% { transform: scale(1.1) rotate(6deg); opacity: 1; }
     100% { transform: scale(1) rotate(0deg); opacity: 1; }
   }
 
+  @keyframes orb-boot-star-supernova {
+    0% { transform: scale(1); filter: brightness(1); }
+    38% { transform: scale(1.14); filter: brightness(1.48); }
+    100% { transform: scale(1.02); filter: brightness(1.12); }
+  }
+
   @keyframes orb-boot-ring-expand {
-    0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0.92; }
-    100% { transform: translate(-50%, -50%) scale(2.35); opacity: 0; }
+    0% { transform: translate(-50%, -50%) scale(0.38); opacity: 0.92; }
+    100% { transform: translate(-50%, -50%) scale(2.45); opacity: 0; }
+  }
+
+  @keyframes orb-boot-lock-wave {
+    0% { transform: translate(-50%, -50%) scale(0.45); opacity: 0.96; }
+    100% { transform: translate(-50%, -50%) scale(3.1); opacity: 0; }
+  }
+
+  @keyframes orb-boot-exit-iris {
+    0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.92; }
+    100% { transform: translate(-50%, -50%) scale(7.2); opacity: 0; }
   }
 
   @keyframes orb-boot-title-glitch {
-    0% { opacity: 0; transform: translateY(6px) skewX(-6deg); text-shadow: -3px 0 var(--orb-corner-a, #b084ff), 3px 0 var(--orb-corner-b, #ffba52); }
-    45% { opacity: 1; transform: translateY(0) skewX(3deg); text-shadow: 2px 0 var(--orb-corner-a, #b084ff), -2px 0 var(--orb-corner-b, #ffba52); }
+    0% { opacity: 0; transform: translateY(7px) skewX(-6deg); text-shadow: -3px 0 var(--orb-corner-a, #b084ff), 3px 0 var(--orb-corner-b, #ffba52); }
+    42% { opacity: 1; transform: translateY(0) skewX(3deg); text-shadow: 2px 0 var(--orb-corner-a, #b084ff), -2px 0 var(--orb-corner-b, #ffba52); }
     72% { transform: skewX(-1deg); text-shadow: -1px 0 var(--orb-corner-a, #b084ff), 1px 0 var(--orb-corner-b, #ffba52); }
-    100% { opacity: 1; transform: none; text-shadow: 0 0 14px color-mix(in srgb, var(--orb-corner-a, #b084ff) 48%, transparent); }
+    100% { opacity: 1; transform: none; text-shadow: 0 0 16px color-mix(in srgb, var(--orb-corner-a, #b084ff) 52%, transparent); }
   }
 
   @keyframes orb-boot-line-wipe {
@@ -2519,8 +2564,9 @@
 
   @keyframes orb-boot-progress-fill {
     0% { transform: scaleX(0); }
-    35% { transform: scaleX(0.42); }
-    72% { transform: scaleX(0.84); }
+    32% { transform: scaleX(0.36); }
+    68% { transform: scaleX(0.76); }
+    92% { transform: scaleX(0.95); }
     100% { transform: scaleX(1); }
   }
 
@@ -2534,19 +2580,19 @@
     background:
       radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--orb-corner-a, #b084ff) 19%, transparent) 0%, transparent 48%),
       radial-gradient(circle at 52% 56%, color-mix(in srgb, var(--orb-corner-b, #ffba52) 12%, transparent) 0%, transparent 58%),
-      rgba(5, 4, 12, 0.97);
+      rgba(5, 4, 12, 0.975);
     contain: strict;
     transform: translateZ(0);
     will-change: opacity, transform;
     cursor: pointer;
     user-select: none;
     overflow: hidden;
-    transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   #agy-orbital-boot-intro[data-phase="exit"] {
     opacity: 0;
-    transform: scale(1.035) translateZ(0);
+    transform: scale(1.045) translateZ(0);
     pointer-events: none;
   }
 
@@ -2569,7 +2615,7 @@
       linear-gradient(to right, color-mix(in srgb, var(--orb-corner-a, #b084ff) 22%, transparent) 1px, transparent 1px),
       linear-gradient(to bottom, color-mix(in srgb, var(--orb-corner-b, #ffba52) 18%, transparent) 1px, transparent 1px);
     background-size: 48px 48px;
-    animation: orb-boot-grid-drift 2200ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+    animation: orb-boot-grid-drift 4400ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-scan {
@@ -2584,6 +2630,59 @@
       transparent 4px
     );
     opacity: 0.72;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-prelude {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: orb-boot-prelude-fade 740ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-cross-h {
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    top: 50%;
+    height: 1px;
+    transform-origin: center center;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--orb-corner-a, #b084ff) 64%, #fff) 50%, transparent);
+    animation: orb-boot-cross-h 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-cross-v {
+    position: absolute;
+    top: 18%;
+    bottom: 18%;
+    left: 50%;
+    width: 1px;
+    transform-origin: center center;
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--orb-corner-b, #ffba52) 56%, #fff) 50%, transparent);
+    animation: orb-boot-cross-v 700ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-prelude-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    border: 1px dashed color-mix(in srgb, var(--orb-corner-a, #b084ff) 68%, var(--orb-corner-b, #ffba52));
+    animation: orb-boot-prelude-ring 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-prelude-tag {
+    position: absolute;
+    top: calc(50% + 76px);
+    font-family: var(--orb-font-mono, Consolas, monospace);
+    font-size: 10.5px;
+    letter-spacing: 0.24em;
+    color: color-mix(in srgb, var(--orb-corner-b, #ffba52) 82%, #fff);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--orb-corner-a, #b084ff) 55%, transparent);
   }
 
   #agy-orbital-boot-intro .orb-boot-beam {
@@ -2605,23 +2704,42 @@
     box-shadow:
       0 0 16px color-mix(in srgb, var(--orb-corner-a, #b084ff) 85%, transparent),
       0 0 34px color-mix(in srgb, var(--orb-corner-b, #ffba52) 62%, transparent);
-    animation: orb-boot-beam-ignite 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: orb-boot-beam-ignite 620ms cubic-bezier(0.16, 1, 0.3, 1) 640ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-iris {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: min(760px, 84vw);
-    height: 280px;
+    width: min(780px, 86vw);
+    height: 300px;
     pointer-events: none;
     background: radial-gradient(
       ellipse at center,
-      rgba(255, 255, 255, 0.36) 0%,
+      rgba(255, 255, 255, 0.38) 0%,
       color-mix(in srgb, var(--orb-corner-a, #b084ff) 32%, transparent) 38%,
       transparent 72%
     );
-    animation: orb-boot-iris-flash 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: orb-boot-iris-flash 720ms cubic-bezier(0.16, 1, 0.3, 1) 680ms both;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-exit-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 148px;
+    height: 148px;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--orb-corner-b, #ffba52) 82%, #ffffff);
+    box-shadow:
+      0 0 24px color-mix(in srgb, var(--orb-corner-a, #b084ff) 72%, transparent),
+      inset 0 0 18px color-mix(in srgb, var(--orb-corner-b, #ffba52) 48%, transparent);
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  #agy-orbital-boot-intro[data-phase="exit"] .orb-boot-exit-ring {
+    animation: orb-boot-exit-iris 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   #agy-orbital-boot-intro .orb-boot-core {
@@ -2629,13 +2747,26 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
-    padding: 20px 38px 22px;
-    min-width: min(420px, 88vw);
-    border: 1px solid color-mix(in srgb, var(--orb-corner-a, #b084ff) 34%, rgba(255, 255, 255, 0.1));
-    background: rgba(10, 8, 22, 0.82);
+    gap: 13px;
+    padding: 20px 38px 20px;
+    min-width: min(432px, 88vw);
+    border: 1px solid color-mix(in srgb, var(--orb-corner-a, #b084ff) 36%, rgba(255, 255, 255, 0.1));
+    background: rgba(10, 8, 22, 0.84);
     overflow: hidden;
-    animation: orb-boot-core-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+    transition: border-color 320ms ease, box-shadow 320ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease;
+    animation: orb-boot-core-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 780ms both;
+  }
+
+  #agy-orbital-boot-intro[data-phase="lock"] .orb-boot-core {
+    border-color: color-mix(in srgb, var(--orb-corner-b, #ffba52) 66%, var(--orb-corner-a, #b084ff));
+    box-shadow:
+      0 0 32px color-mix(in srgb, var(--orb-corner-a, #b084ff) 26%, transparent),
+      0 0 18px color-mix(in srgb, var(--orb-corner-b, #ffba52) 18%, transparent);
+  }
+
+  #agy-orbital-boot-intro[data-phase="exit"] .orb-boot-core {
+    transform: scale(1.035) translateY(-4px);
+    opacity: 0;
   }
 
   #agy-orbital-boot-intro .orb-boot-core::after {
@@ -2668,7 +2799,7 @@
       color-mix(in srgb, var(--orb-corner-b, #ffba52) 45%, rgba(255, 255, 255, 0.35)) 96%,
       transparent 100%
     );
-    animation: orb-boot-laser-sweep 1150ms cubic-bezier(0.25, 0.8, 0.3, 1) 280ms both;
+    animation: orb-boot-laser-sweep 1450ms cubic-bezier(0.25, 0.8, 0.3, 1) 1020ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-hud-top {
@@ -2682,6 +2813,11 @@
     color: rgba(196, 188, 224, 0.56);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     padding-bottom: 8px;
+  }
+
+  #agy-orbital-boot-intro[data-phase="lock"] .orb-boot-hud-status {
+    color: var(--orb-corner-b, #ffba52);
+    text-shadow: 0 0 10px color-mix(in srgb, var(--orb-corner-b, #ffba52) 55%, transparent);
   }
 
   #agy-orbital-boot-intro .orb-boot-emblem {
@@ -2703,11 +2839,11 @@
   }
 
   #agy-orbital-boot-intro .orb-boot-gyro-outer {
-    animation: orb-boot-gyro-cw 1650ms cubic-bezier(0.16, 1, 0.3, 1) 200ms both;
+    animation: orb-boot-gyro-cw 2400ms cubic-bezier(0.16, 1, 0.3, 1) 860ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-gyro-inner {
-    animation: orb-boot-gyro-ccw 1550ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+    animation: orb-boot-gyro-ccw 2250ms cubic-bezier(0.16, 1, 0.3, 1) 940ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-ring-wave {
@@ -2718,34 +2854,55 @@
     height: 78px;
     border-radius: 50%;
     pointer-events: none;
+    opacity: 0;
   }
 
   #agy-orbital-boot-intro .orb-boot-ring-wave-1 {
     border: 1.5px solid color-mix(in srgb, var(--orb-corner-a, #b084ff) 78%, #fff);
-    animation: orb-boot-ring-expand 920ms cubic-bezier(0.16, 1, 0.3, 1) 260ms forwards;
+    animation: orb-boot-ring-expand 1150ms cubic-bezier(0.16, 1, 0.3, 1) 920ms forwards;
   }
 
   #agy-orbital-boot-intro .orb-boot-ring-wave-2 {
     border: 1px solid color-mix(in srgb, var(--orb-corner-b, #ffba52) 72%, transparent);
-    animation: orb-boot-ring-expand 1050ms cubic-bezier(0.16, 1, 0.3, 1) 460ms forwards;
+    animation: orb-boot-ring-expand 1250ms cubic-bezier(0.16, 1, 0.3, 1) 1240ms forwards;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-ring-wave-3 {
+    border: 1.8px solid color-mix(in srgb, var(--orb-corner-b, #ffba52) 86%, #ffffff);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--orb-corner-b, #ffba52) 55%, transparent);
+  }
+
+  #agy-orbital-boot-intro[data-phase="lock"] .orb-boot-ring-wave-3 {
+    animation: orb-boot-lock-wave 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   #agy-orbital-boot-intro .orb-boot-svg {
     position: relative;
     display: block;
     filter: drop-shadow(0 0 16px color-mix(in srgb, var(--orb-corner-a, #b084ff) 60%, transparent));
+    transition: filter 320ms ease;
+  }
+
+  #agy-orbital-boot-intro[data-phase="lock"] .orb-boot-svg {
+    filter:
+      drop-shadow(0 0 22px color-mix(in srgb, var(--orb-corner-b, #ffba52) 78%, transparent))
+      drop-shadow(0 0 36px color-mix(in srgb, var(--orb-corner-a, #b084ff) 64%, transparent));
   }
 
   #agy-orbital-boot-intro .orb-boot-ellipse-draw {
     stroke-dasharray: 160;
     stroke-dashoffset: 160;
-    animation: orb-boot-ellipse-draw 720ms cubic-bezier(0.22, 1, 0.36, 1) 280ms forwards;
+    animation: orb-boot-ellipse-draw 1050ms cubic-bezier(0.22, 1, 0.36, 1) 960ms forwards;
   }
 
   #agy-orbital-boot-intro .orb-boot-star-core {
     transform-box: fill-box;
     transform-origin: center;
-    animation: orb-boot-star-lock 640ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+    animation: orb-boot-star-lock 860ms cubic-bezier(0.22, 1, 0.36, 1) 920ms both;
+  }
+
+  #agy-orbital-boot-intro[data-phase="lock"] .orb-boot-star-core {
+    animation: orb-boot-star-supernova 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   #agy-orbital-boot-intro .orb-boot-title-row {
@@ -2760,7 +2917,7 @@
     font-weight: 700;
     letter-spacing: 0.22em;
     color: #f6f3ff;
-    animation: orb-boot-title-glitch 460ms cubic-bezier(0.22, 1, 0.36, 1) 440ms both;
+    animation: orb-boot-title-glitch 560ms cubic-bezier(0.22, 1, 0.36, 1) 1160ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-ver {
@@ -2771,7 +2928,7 @@
     color: var(--orb-corner-b, #ffba52);
     border: 1px solid color-mix(in srgb, var(--orb-corner-b, #ffba52) 52%, transparent);
     background: color-mix(in srgb, var(--orb-corner-b, #ffba52) 12%, transparent);
-    animation: orb-boot-line-wipe 280ms ease-out 560ms both;
+    animation: orb-boot-line-wipe 340ms ease-out 1320ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-lines {
@@ -2788,15 +2945,15 @@
   }
 
   #agy-orbital-boot-intro .orb-boot-line-1 {
-    animation: orb-boot-line-wipe 360ms cubic-bezier(0.22, 1, 0.36, 1) 620ms both;
+    animation: orb-boot-line-wipe 420ms cubic-bezier(0.22, 1, 0.36, 1) 1480ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-line-2 {
-    animation: orb-boot-line-wipe 360ms cubic-bezier(0.22, 1, 0.36, 1) 860ms both;
+    animation: orb-boot-line-wipe 420ms cubic-bezier(0.22, 1, 0.36, 1) 1940ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-line-3 {
-    animation: orb-boot-line-wipe 360ms cubic-bezier(0.22, 1, 0.36, 1) 1100ms both;
+    animation: orb-boot-line-wipe 420ms cubic-bezier(0.22, 1, 0.36, 1) 2400ms both;
   }
 
   #agy-orbital-boot-intro .orb-boot-ok {
@@ -2825,15 +2982,34 @@
     transform-origin: left center;
     background: linear-gradient(90deg, var(--orb-corner-a, #b084ff), #ffffff 55%, var(--orb-corner-b, #ffba52));
     box-shadow: 0 0 10px color-mix(in srgb, var(--orb-corner-a, #b084ff) 75%, transparent);
-    animation: orb-boot-progress-fill 1580ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+    animation: orb-boot-progress-fill 2380ms cubic-bezier(0.22, 1, 0.36, 1) 960ms both;
+  }
+
+  #agy-orbital-boot-intro .orb-boot-ready-tag {
+    height: 16px;
+    line-height: 16px;
+    font-family: var(--orb-font-mono, Consolas, monospace);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    color: var(--orb-corner-b, #ffba52);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--orb-corner-b, #ffba52) 62%, transparent);
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #agy-orbital-boot-intro[data-phase="lock"] .orb-boot-ready-tag {
+    opacity: 1;
+    transform: translateY(0);
   }
 
   #agy-orbital-boot-intro .orb-boot-skip {
-    margin-top: 2px;
+    margin-top: 0;
     font-family: var(--orb-font-mono, Consolas, monospace);
     font-size: 10px;
     letter-spacing: 0.16em;
     color: rgba(188, 182, 214, 0.45);
-    animation: orb-boot-line-wipe 280ms ease-out 900ms both;
+    animation: orb-boot-line-wipe 320ms ease-out 1360ms both;
   }
 }

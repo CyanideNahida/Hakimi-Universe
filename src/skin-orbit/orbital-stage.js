@@ -1676,6 +1676,7 @@
     let resizeHandler = null;
     let visibilityHandler = null;
     let clickCaptureHandler = null;
+    let pointerDownCaptureHandler = null;
     let keydownHandler = null;
     let diagKeydownHandler = null;
     let submitKeydownHandler = null;
@@ -2464,6 +2465,21 @@
 
     const NON_CHAT_ROUTE_RX =
       /^\/(?:powertools|customizations|plugins|automations|sidecars|settings|skills|mcp|extensions|marketplace)(?:\/|$)/i;
+
+    const hasBlockingHostModal = () => {
+      try {
+        const nodes = document.querySelectorAll('[data-testid="modal-backdrop"], [aria-modal="true"], .settings-modal-container');
+        for (let i = 0; i < nodes.length; i += 1) {
+          const el = nodes[i];
+          if (!el || isOrbitalOwnedNode(el) || isPluginOverlayNode(el)) continue;
+          const r = readRect(el);
+          if (r && r.width > 120 && r.height > 80) return true;
+        }
+      } catch (err) {
+        stageOrbCatch('hasBlockingHostModal', err);
+      }
+      return false;
+    };
 
     const detectHostPageKind = (probeOpt) => {
       try {
@@ -4905,7 +4921,9 @@
       lastLocationKey = locKey;
       lastSelectedRowKey = selRowKey;
 
-      // Auto-dismiss first-class settings page if route or selected sidebar conversation changes
+      // Auto-dismiss first-class settings page ONLY when host route or selected sidebar conversation changes
+      // (floating Account menus & native Settings modals hover cleanly above Hakimi Universe without kicking the user out)
+      const hostModalOpen = hasBlockingHostModal();
       if (settingsOpen && (locChanged || selRowChanged)) {
         settingsOpen = false;
         if (settingsView) {
@@ -5225,6 +5243,9 @@
         mounted &&
           s.showHero !== false &&
           isEmptyScreen &&
+          hostPageKindNow !== 'module' &&
+          !settingsOpen &&
+          !hostModalOpen &&
           !isLoadingHistory &&
           !holeHidden &&
           canFitHero,
@@ -6450,7 +6471,7 @@
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="liquidGlass" aria-checked="false" aria-label="${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
                 '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}</span><span class="orb-setting-hint">${escapeHtml(sc.bootIntroHint || '1.1s pure-GPU CRT beam + orbital star intro on cold start (click or Esc to skip)')}</span></div>` +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}</span><span class="orb-setting-hint">${escapeHtml(sc.bootIntroHint || '~4.2s 5-act pure-GPU CRT ignition & orbital lock-in sequence with synth chord (click or Esc to skip)')}</span></div>` +
                   '<div class="orb-setting-inline-controls">' +
                     `<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-orb-preview-boot="1">${escapeHtml(sc.bootIntroPreview || 'Preview')}</button>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="bootIntro" aria-checked="true" aria-label="${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -6701,11 +6722,157 @@
     };
 
     let bootIntroNode = null;
+    let bootIntroLockTimer = null;
     let bootIntroExitTimer = null;
     let bootIntroRemoveTimer = null;
     let bootIntroReadyTimer = null;
+    let bootIntroAudioCtx = null;
+    let bootIntroAudioMaster = null;
+
+    const stopBootAudio = (immediate = false) => {
+      const ctx = bootIntroAudioCtx;
+      const master = bootIntroAudioMaster;
+      if (!ctx) {
+        bootIntroAudioMaster = null;
+        return;
+      }
+      if (immediate) {
+        bootIntroAudioCtx = null;
+        bootIntroAudioMaster = null;
+        try {
+          if (master && master.gain && typeof ctx.currentTime === 'number') {
+            master.gain.cancelScheduledValues(ctx.currentTime);
+            master.gain.setValueAtTime(0.0001, ctx.currentTime);
+          }
+        } catch {}
+        try {
+          const p = ctx.close();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch {}
+        return;
+      }
+      try {
+        if (master && master.gain && typeof ctx.currentTime === 'number') {
+          const now = ctx.currentTime;
+          master.gain.cancelScheduledValues(now);
+          const curVal = Math.max(0.0001, Number(master.gain.value) || 0.0001);
+          master.gain.setValueAtTime(curVal, now);
+          master.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        }
+      } catch {}
+    };
+
+    const playBootAudioChord = () => {
+      stopBootAudio(true);
+      try {
+        const AudioCtx = (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) || null;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (!ctx || typeof ctx.createGain !== 'function' || typeof ctx.createOscillator !== 'function') return;
+        bootIntroAudioCtx = ctx;
+
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.0001, ctx.currentTime);
+        master.connect(ctx.destination);
+        bootIntroAudioMaster = master;
+
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+          const p = ctx.resume();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+
+        const t0 = ctx.currentTime + 0.02;
+        master.gain.setValueAtTime(0.0001, t0);
+        master.gain.exponentialRampToValueAtTime(0.85, t0 + 0.55);
+        master.gain.setValueAtTime(0.85, t0 + 3.45);
+        master.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.32);
+
+        const subOsc = ctx.createOscillator();
+        const subFilter = ctx.createBiquadFilter();
+        const subGain = ctx.createGain();
+        subOsc.type = 'triangle';
+        subOsc.frequency.setValueAtTime(65.41, t0);
+        subOsc.frequency.exponentialRampToValueAtTime(98.0, t0 + 0.72);
+        subFilter.type = 'lowpass';
+        subFilter.frequency.setValueAtTime(160, t0);
+        subFilter.frequency.exponentialRampToValueAtTime(420, t0 + 0.78);
+        subFilter.frequency.exponentialRampToValueAtTime(180, t0 + 3.6);
+        subGain.gain.setValueAtTime(0.0001, t0);
+        subGain.gain.exponentialRampToValueAtTime(0.055, t0 + 0.58);
+        subGain.gain.setValueAtTime(0.05, t0 + 2.6);
+        subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.9);
+        subOsc.connect(subFilter);
+        subFilter.connect(subGain);
+        subGain.connect(master);
+        subOsc.start(t0);
+        subOsc.stop(t0 + 4.0);
+
+        const schedulePing = (offsetSec, freq, peak, dur) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0 + offsetSec);
+          gain.gain.setValueAtTime(0.0001, t0 + offsetSec);
+          gain.gain.exponentialRampToValueAtTime(peak, t0 + offsetSec + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offsetSec + dur);
+          osc.connect(gain);
+          gain.connect(master);
+          osc.start(t0 + offsetSec);
+          osc.stop(t0 + offsetSec + dur + 0.02);
+        };
+
+        schedulePing(0.14, 1318.51, 0.012, 0.14);
+        schedulePing(0.38, 1567.98, 0.014, 0.16);
+
+        const padFilter = ctx.createBiquadFilter();
+        padFilter.type = 'lowpass';
+        padFilter.frequency.setValueAtTime(280, t0 + 0.62);
+        padFilter.frequency.exponentialRampToValueAtTime(2100, t0 + 1.38);
+        padFilter.frequency.exponentialRampToValueAtTime(920, t0 + 3.35);
+        padFilter.Q.setValueAtTime(1.4, t0 + 0.62);
+        padFilter.connect(master);
+
+        const chordVoices = [
+          { freq: 146.83, detune: -3, peak: 0.024, type: 'sawtooth' },
+          { freq: 196.0, detune: 2.5, peak: 0.022, type: 'triangle' },
+          { freq: 246.94, detune: -2, peak: 0.02, type: 'sine' },
+          { freq: 293.66, detune: 3.5, peak: 0.018, type: 'triangle' },
+          { freq: 369.99, detune: -1.5, peak: 0.016, type: 'sine' },
+          { freq: 440.0, detune: 2, peak: 0.014, type: 'sine' },
+        ];
+        for (const v of chordVoices) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = v.type;
+          osc.frequency.setValueAtTime(v.freq, t0 + 0.64);
+          osc.detune.setValueAtTime(v.detune, t0 + 0.64);
+          gain.gain.setValueAtTime(0.0001, t0 + 0.64);
+          gain.gain.exponentialRampToValueAtTime(v.peak, t0 + 1.18);
+          gain.gain.setValueAtTime(v.peak * 0.82, t0 + 3.15);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.18);
+          osc.connect(gain);
+          gain.connect(padFilter);
+          osc.start(t0 + 0.64);
+          osc.stop(t0 + 4.25);
+        }
+
+        schedulePing(1.48, 587.33, 0.013, 0.11);
+        schedulePing(1.94, 739.99, 0.014, 0.11);
+        schedulePing(2.4, 880.0, 0.015, 0.13);
+
+        schedulePing(3.35, 587.33, 0.026, 0.78);
+        schedulePing(3.36, 880.0, 0.022, 0.82);
+        schedulePing(3.38, 1174.66, 0.018, 0.86);
+      } catch {
+        stopBootAudio(true);
+      }
+    };
 
     const stopBootIntro = (immediate = false) => {
+      if (bootIntroLockTimer) {
+        try { window.clearTimeout(bootIntroLockTimer); } catch {}
+        bootIntroLockTimer = null;
+      }
       if (bootIntroExitTimer) {
         try { window.clearTimeout(bootIntroExitTimer); } catch {}
         bootIntroExitTimer = null;
@@ -6718,9 +6885,11 @@
         try { window.clearTimeout(bootIntroRemoveTimer); } catch {}
         bootIntroRemoveTimer = null;
       }
+      stopBootAudio(immediate);
       const node = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
       if (!node) {
         bootIntroNode = null;
+        if (immediate) stopBootAudio(true);
         return;
       }
       if (immediate) {
@@ -6733,12 +6902,13 @@
       }
       bootIntroRemoveTimer = window.setTimeout(() => {
         bootIntroRemoveTimer = null;
+        stopBootAudio(true);
         const cur = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
         if (cur && cur.parentNode) {
           try { cur.parentNode.removeChild(cur); } catch {}
         }
         bootIntroNode = null;
-      }, 340);
+      }, 440);
     };
 
     const isHostWorkspaceHydrated = () => {
@@ -6778,7 +6948,7 @@
       const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
       const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar'];
       const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
-      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.0.3');
+      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.1.0');
 
       const overlay = document.createElement('div');
       overlay.id = BOOT_INTRO_ID;
@@ -6789,17 +6959,25 @@
       overlay.innerHTML =
         '<div class="orb-boot-grid-wrap" aria-hidden="true"><div class="orb-boot-grid"></div></div>' +
         '<div class="orb-boot-scan" aria-hidden="true"></div>' +
+        '<div class="orb-boot-prelude" aria-hidden="true">' +
+          '<div class="orb-boot-cross-h"></div>' +
+          '<div class="orb-boot-cross-v"></div>' +
+          '<div class="orb-boot-prelude-ring"></div>' +
+          '<div class="orb-boot-prelude-tag">ORBITAL LINK // CALIBRATING 00.00</div>' +
+        '</div>' +
         '<div class="orb-boot-beam" aria-hidden="true"></div>' +
         '<div class="orb-boot-iris" aria-hidden="true"></div>' +
+        '<div class="orb-boot-exit-ring" aria-hidden="true"></div>' +
         '<div class="orb-boot-core">' +
           '<div class="orb-boot-laser-sweep" aria-hidden="true"></div>' +
           '<div class="orb-boot-hud-top" aria-hidden="true">' +
             '<span>SYS // ORBITAL_OS</span>' +
-            '<span>144HZ GPU PIPELINE</span>' +
+            '<span class="orb-boot-hud-status" data-boot-hud-status="1">IGNITION SEQ // 144HZ</span>' +
           '</div>' +
           '<div class="orb-boot-emblem" aria-hidden="true">' +
             '<div class="orb-boot-ring-wave orb-boot-ring-wave-1"></div>' +
             '<div class="orb-boot-ring-wave orb-boot-ring-wave-2"></div>' +
+            '<div class="orb-boot-ring-wave orb-boot-ring-wave-3"></div>' +
             '<svg class="orb-boot-gyro-outer" viewBox="0 0 164 164" width="164" height="164" fill="none">' +
               '<circle cx="82" cy="82" r="76" stroke="currentColor" stroke-width="1" stroke-dasharray="3 7" opacity="0.42"/>' +
               '<path d="M82 6 A76 76 0 0 1 136 28" stroke="var(--orb-corner-a, #b084ff)" stroke-width="1.8" stroke-linecap="round"/>' +
@@ -6839,6 +7017,7 @@
             `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/5 BOOST MODULES ........ ARMED</div>` +
           '</div>' +
           '<div class="orb-boot-progress-track" aria-hidden="true"><div class="orb-boot-progress-fill"></div></div>' +
+          '<div class="orb-boot-ready-tag" aria-hidden="true">ORBITAL READY // ALL SYSTEMS NOMINAL</div>' +
           '<div class="orb-boot-skip">CLICK OR ESC TO SKIP</div>' +
         '</div>';
 
@@ -6850,9 +7029,24 @@
       document.body.appendChild(overlay);
       bootIntroNode = overlay;
 
+      if (s.motion !== false && !isReducedMotion()) {
+        playBootAudioChord();
+      }
+
       const startedAt = Date.now();
-      const MIN_SHOW_MS = 1950;
-      const MAX_COLD_WAIT_MS = 3600;
+      const LOCK_AT_MS = 3350;
+      const MIN_SHOW_MS = 4180;
+      const MAX_COLD_WAIT_MS = 5600;
+
+      bootIntroLockTimer = window.setTimeout(() => {
+        bootIntroLockTimer = null;
+        if (!bootIntroNode || bootIntroNode !== overlay) return;
+        if (overlay.getAttribute('data-phase') === 'ignite') {
+          overlay.setAttribute('data-phase', 'lock');
+          const hudStatus = overlay.querySelector('[data-boot-hud-status="1"]');
+          if (hudStatus) hudStatus.textContent = 'LOCKED // ALL NOMINAL';
+        }
+      }, LOCK_AT_MS);
 
       const checkReadyAndExit = () => {
         bootIntroReadyTimer = null;
@@ -7044,7 +7238,35 @@
       };
       document.addEventListener('visibilitychange', visibilityHandler);
 
-      // Read-only capture-phase click delegate: click-outside settings/diag + A1 avatar new session + history/new-conv + native permission menu selection
+      // First-class page navigation helper: ONLY dismiss #agy-orbital-settings-view when clicking an actual
+      // main-pane navigation destination (never on Account switcher, Settings modal, topbar menus, folder toggles, or statusbar!)
+      const isSettingsNavExitTarget = (target) => {
+        if (!target) return false;
+        if (
+          matchClosest(target, '[data-testid="agy-account-switcher-trigger"]') ||
+          matchClosest(target, '[data-testid="project-header"]') ||
+          matchClosest(target, COLLAPSE_SELECTOR)
+        ) {
+          return false;
+        }
+        if (
+          matchClosest(target, '[data-testid="new-conversation-button"]') ||
+          matchClosest(target, '[data-testid="automations-button"]') ||
+          matchClosest(target, '[data-testid="plugins-button"]') ||
+          matchClosest(target, '[data-testid="agy-management-trigger"]') ||
+          matchClosest(target, '[data-testid="conversation-row-sidebar"]')
+        ) {
+          return true;
+        }
+        const navLink = matchClosest(target, 'div[role="navigation"] a[href]');
+        if (navLink && !isOrbitalOwnedNode(navLink)) {
+          const href = String(navLink.getAttribute('href') || '');
+          if (href.startsWith('/')) return true;
+        }
+        return false;
+      };
+
+      // Read-only capture-phase click delegate: click-outside diag + explicit nav exit for settings + A1 avatar new session + history/new-conv
       clickCaptureHandler = (event) => {
         try {
           const target = event && event.target;
@@ -7058,17 +7280,8 @@
             }
           }
 
-          // Auto-dismiss first-class Settings View when clicking any sidebar item (new chat, automation, customize, Powertools, history row) or outside trigger
-          if (settingsOpen) {
-            const inView = Boolean(settingsView && matchClosest(target, `#${SETTINGS_VIEW_ID}`));
-            const onTrigger = Boolean(
-              matchClosest(target, '[data-sb-btn="settings"]') ||
-                matchClosest(target, `#${SETTINGS_FAB_ID}`) ||
-                matchClosest(target, `#${SIDEBAR_ENTRY_ID}`),
-            );
-            if (!inView && !onTrigger) {
-              closeSettings();
-            }
+          if (settingsOpen && isSettingsNavExitTarget(target)) {
+            closeSettings();
           }
 
           // A1: Never intercept sidebar collapse toggle button
@@ -7142,6 +7355,21 @@
       };
       document.addEventListener('click', clickCaptureHandler, true);
 
+      // Dismiss settings view immediately on capture pointerdown ONLY for explicit navigation destinations
+      // (allows Account popup, Settings modal, topbar menus, and folder toggles to float cleanly on top!)
+      pointerDownCaptureHandler = (event) => {
+        try {
+          if (!settingsOpen) return;
+          const target = event && event.target;
+          if (isSettingsNavExitTarget(target)) {
+            closeSettings();
+          }
+        } catch (err) {
+          stageOrbCatch('pointerDownCaptureHandler', err);
+        }
+      };
+      document.addEventListener('pointerdown', pointerDownCaptureHandler, true);
+
       keydownHandler = (event) => {
         try {
           if (bootIntroNode && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
@@ -7151,7 +7379,14 @@
             return;
           }
           if (settingsOpen && event && (event.key === 'Escape' || event.key === 'Esc')) {
-            closeSettings();
+            // Yield Escape to any native floating menu or modal above Hakimi Universe first
+            const hasTopPopup = Boolean(
+              hasBlockingHostModal() ||
+              document.querySelector('[role="menu"]:not(.hu-mp-mlist):not(.hu-mp-orch-list), [data-radix-menu-content]'),
+            );
+            if (!hasTopPopup) {
+              closeSettings();
+            }
           }
         } catch (err) {
           stageOrbCatch('keydownHandler', err);
@@ -7375,6 +7610,10 @@
       if (clickCaptureHandler) {
         try { document.removeEventListener('click', clickCaptureHandler, true); } catch (err) { stageOrbCatch('unmount.clickCaptureHandler', err); }
         clickCaptureHandler = null;
+      }
+      if (pointerDownCaptureHandler) {
+        try { document.removeEventListener('pointerdown', pointerDownCaptureHandler, true); } catch (err) { stageOrbCatch('unmount.pointerDownCaptureHandler', err); }
+        pointerDownCaptureHandler = null;
       }
       if (keydownHandler) {
         try { document.removeEventListener('keydown', keydownHandler, true); } catch (err) { stageOrbCatch('unmount.keydownHandler', err); }

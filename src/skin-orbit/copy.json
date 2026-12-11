@@ -454,7 +454,7 @@
     "liquidGlassName": "液态玻璃交互实验 (Beta)",
     "liquidGlassHint": "Chromium 光学折射滤镜 + RGB 色散透镜滑块 + 指针跟随焦散高光 + 色板切换光波 + 液态拉伸开关；静止零开销，随时可关",
     "bootIntroName": "开机星轨点火动画",
-    "bootIntroHint": "冷启动播放约 2.1s 纯 GPU CRT 激光通电 + 陀螺星轨点火动画，智能衔接原生启动加载屏，播完彻底销毁零开销（点击或按 Esc 秒跳）",
+    "bootIntroHint": "冷启动播放约 4.2s 五幕纯 GPU 星轨点火动画（深空校准 → CRT 激光通电 → 陀螺星轨展开 → 满额锁死定格 → 扩环消散，附带零依赖合成器音效），播完彻底销毁零开销（点击或按 Esc 秒跳）",
     "bootIntroPreview": "立即预览",
     "assetsSecTitle": "素材、诊断与热替换概览",
     "statSprites": "已载入角色立绘",
