@@ -383,6 +383,26 @@
     return null;
   }
 
+  function moveCaretToEditorEnd(editor) {
+    if (!editor) return;
+    try {
+      editor.focus();
+      if (editor.tagName === 'TEXTAREA') {
+        const end = editor.value.length;
+        editor.setSelectionRange(end, end);
+        return;
+      }
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (!sel) return;
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    } catch {}
+  }
+
   function injectEditorText(editor, fullText) {
     if (!editor || !fullText) return false;
     try {
@@ -393,7 +413,7 @@
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         return true;
       }
-      editor.focus();
+      moveCaretToEditorEnd(editor);
       if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
         const dt = new DataTransfer();
         dt.setData('text/plain', fullText);
@@ -413,26 +433,42 @@
     const block = formatPrompt(cqState.items, false).trimEnd();
     if (!block) return false;
     const payload = editor.tagName === 'TEXTAREA'
-      ? (existing.length > 0 ? `${block}\n\n[补充说明]\n${existing}` : block)
-      : (existing.length > 0 ? `\n${block}` : block);
-    if (!injectEditorText(editor, payload)) return false;
+      ? (existing.length > 0 ? `${existing}\n\n${block}` : block)
+      : (existing.length > 0 ? `\n\n${block}` : block);
 
-    clearAnnotations();
     cqState.replaying = true;
-    window.setTimeout(() => {
-      try {
-        const sendBtn = triggerType === 'click' && originTarget && originTarget.isConnected && !originTarget.disabled
-          ? originTarget
-          : findSendButton();
-        if (sendBtn) sendBtn.click();
-        else {
-          editor.focus();
-          editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-        }
-      } finally {
-        window.setTimeout(() => { cqState.replaying = false; }, 260);
+
+    const doPasteAndSend = () => {
+      const ok = injectEditorText(editor, payload);
+      if (!ok) {
+        cqState.replaying = false;
+        return;
       }
-    }, 40);
+      clearAnnotations();
+      // Wait for Lexical to flush pasted state before triggering native send
+      window.setTimeout(() => {
+        try {
+          const sendBtn = triggerType === 'click' && originTarget && originTarget.isConnected && !originTarget.disabled
+            ? originTarget
+            : findSendButton();
+          if (sendBtn) sendBtn.click();
+          else {
+            editor.focus();
+            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          }
+        } finally {
+          window.setTimeout(() => { cqState.replaying = false; }, 260);
+        }
+      }, 55);
+    };
+
+    if (editor.tagName === 'TEXTAREA') {
+      doPasteAndSend();
+    } else {
+      // Collapse DOM selection to absolute end first and yield 1 frame so Lexical syncs selectionchange
+      moveCaretToEditorEnd(editor);
+      window.setTimeout(doPasteAndSend, 18);
+    }
     return true;
   }
 
@@ -445,6 +481,11 @@
 
   function handleSelectionRelease() {
     if (!mounted) return;
+    const sv = document.getElementById('agy-orbital-settings-view');
+    if (sv && sv.getAttribute('data-open') === '1' && sv.getAttribute('data-hidden') !== '1') {
+      hideSelPop();
+      return;
+    }
     const notePop = document.getElementById('hu-cq-note-pop');
     if (notePop && notePop.classList.contains('open')) return;
     const sel = window.getSelection ? window.getSelection() : null;
@@ -478,16 +519,37 @@
     const bodyPart = (suppIdx !== -1 ? afterMarker.slice(0, suppIdx) : afterMarker).trim();
     const afterPart = suppIdx !== -1 ? afterMarker.slice(suppIdx + '[补充说明]'.length).trim() : '';
 
+    // Parse numbered entries safely even when quote text itself contains quotation marks or multiple lines
     const items = [];
-    const rx = /(?:^|\n)\s*(\d+)\.\s*引用：[“"]([\s\S]*?)[”"](?:\s*(?:\n\s*|\s+)批注：([\s\S]*?))?(?=(?:\n\s*\d+\.\s*引用：)|$)/g;
-    let m;
-    while ((m = rx.exec(bodyPart)) !== null) {
-      const q = (m[2] || '').trim();
-      const n = (m[3] || '').trim();
+    const entryStarts = [];
+    const startRx = /(?:^|\n)\s*(\d+)\.\s*引用：[“"]/g;
+    let sm;
+    while ((sm = startRx.exec(bodyPart)) !== null) {
+      entryStarts.push({ blockStart: sm.index, quoteStart: sm.index + sm[0].length });
+    }
+    for (let i = 0; i < entryStarts.length; i += 1) {
+      const segEnd = i + 1 < entryStarts.length ? entryStarts[i + 1].blockStart : bodyPart.length;
+      const seg = bodyPart.slice(entryStarts[i].quoteStart, segEnd);
+      const noteMatch = seg.match(/^([\s\S]*)[”"]\s*(?:\n[ \t]*|[ \t]+)批注：([\s\S]*)$/);
+      let q = '';
+      let n = '';
+      if (noteMatch) {
+        q = (noteMatch[1] || '').trim();
+        n = (noteMatch[2] || '').trim();
+      } else {
+        const endQuoteIdx = Math.max(seg.lastIndexOf('”'), seg.lastIndexOf('"'));
+        q = (endQuoteIdx >= 0 ? seg.slice(0, endQuoteIdx) : seg).trim();
+      }
       if (q) items.push({ quote: q, note: n });
     }
     if (!items.length) return null;
-    const mainText = [before, afterPart].filter(Boolean).join('\n').trim();
+
+    let cleanedAfter = afterPart;
+    if (cleanedAfter.startsWith('[引用注释]')) {
+      const lastSupp = cleanedAfter.lastIndexOf('[补充说明]');
+      cleanedAfter = lastSupp !== -1 ? cleanedAfter.slice(lastSupp + '[补充说明]'.length).trim() : '';
+    }
+    const mainText = [before, cleanedAfter].filter(Boolean).join('\n').trim();
     return { items, mainText };
   }
 

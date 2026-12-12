@@ -959,6 +959,15 @@ html[data-hu-codex-quote="1"] .agy-selection-pill {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-sel-pop,
+body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-note-pop,
+body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-card,
+body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-sent-pop,
+body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) .selection-quote-popup,
+body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) .agy-selection-pill {
+  display: none !important;
+  pointer-events: none !important;
+}
 #hu-cq-bar, #hu-cq-sel-pop, #hu-cq-note-pop, #hu-cq-card, #hu-cq-sent-pop, .hu-cq-sent-row {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   box-sizing: border-box;
@@ -1338,6 +1347,41 @@ html[data-orb-active="1"] #hu-cq-sent-pop .hu-cq-item { border-bottom-color: rgb
   background: rgba(245, 158, 11, 0.16);
   color: #f59e0b;
   font-weight: 600;
+}
+#agy-input-stats-bar .isb-cap-chip {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.10);
+  color: inherit;
+  font: 600 9.5px/1.25 var(--orb-font-mono, ui-monospace, Consolas, monospace);
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-left: 2px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+#agy-input-stats-bar .isb-cap-chip:hover {
+  border-color: var(--orb-corner-a, #818cf8);
+  background: rgba(129, 140, 248, 0.18);
+}
+#agy-input-stats-popover .isb-cap-seg {
+  display: inline-flex;
+  gap: 4px;
+}
+#agy-input-stats-popover .isb-cap-opt {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: transparent;
+  color: inherit;
+  font: 600 10px/1.2 inherit;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#agy-input-stats-popover .isb-cap-opt[data-active="1"] {
+  border-color: var(--orb-corner-a, #818cf8);
+  background: rgba(129, 140, 248, 0.22);
+  color: var(--orb-text-primary, #f0eeff);
 }
 #agy-input-stats-popover {
   position: fixed;

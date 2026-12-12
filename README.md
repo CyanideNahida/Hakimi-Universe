@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.3.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.3.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -349,6 +349,12 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.3.1 — 划词批注防穿透与错位修复、512K/1M 刻度切换及 2.37+ 外壳预适配 / Quote Hardening, 512K/1M Context Toggle & 2.37+ Inset Shell (2026-12-12 12:57)**
+  - **修复**：修复底层对话残留文本选区在设置页松开鼠标时将「引用 | 侧边对话」浮条叠在设置页顶层的问题（入口逻辑拦截 + 打开设置清场 + CSS :has() 三道防穿透锁）。
+  - **修复**：修复多段划词批注在 Lexical 光标不在末尾时插入错位，以及引文包含双引号或多行时解析截断的问题（粘贴前强制折叠光标至末尾并等待 Lexical 同步，重写编号锚点解析器）。
+  - **优化**：输入栏上下文统计条新增「512K 自动压缩线 ↔ 1M 物理上限」一键切换（默认 512K 更贴合实际自动压缩线，进度环旁刻度芯片与详情浮层均可原地切换并持久化）。
+  - **优化**：提前绑定 Antigravity 2.37+ 自绘外壳（.agy-inset-shell / .agy-sheet[data-sheet-inset]）画框令牌与顶部 1px 主题微光发丝线。
+  - **测试与工程**：补齐 2.37+ 外壳令牌、Lexical 末尾折叠与 512K 刻度红线断言（全量 28 / 28 项测试通过）。
 - **v1.3.0 — 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档 / 1-Bit Pixel Suite, Live Preview Stage & Argon Archival (2026-12-12 12:18)**
   - **新增**：新增 [Px] 像素墨纸色板：1-Bit 黑白高对比、4x4 Bayer 抖动、Mac System 7 条纹标题栏、阶跃反色悬停与零杂色纯黑白像素气象；在 [Ne]/[H]/[C]/[Ar] 色板下自动切换复古彩色像素气象。
   - **新增**：新增设置页「实时交互预览台」与 3D 点阵星体：无需退出设置即可实时切换色板与天幕，支持鼠标扰动雨雪风向/点亮星芒、点击天幕触发流星或闪电并附带 WebAudio 触感音、拖拽 3D 星体旋转并实时跳动经纬度坐标。
@@ -364,11 +370,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **修复**：彻底解决模型选择器与 `antigravity-community-kit` 共存时的“大黑块”样式冲突（停止写入 `data-agy-mp-capturing` 标记、列表改用 `role="radiogroup"` 并添加不透明护盾），并修复 0ms 秒开场景下 `Orchestrator` 子模型探测竞态卡住的问题。
   - **修复**：收紧透明壳层样式至 `div.agy-shell.bg-background`，保证插件/设置等二级页面的吸顶标题栏与堆叠面板维持实底不穿底；将 Hero ASCII 终端窗格排除出聊天 `<pre>` 卡片样式；加固 `Hakimi Universe` 设置页交互，点击左下角账号切换器或原生弹窗时稳稳悬浮在顶层而不再误退回主界面。
   - **测试与工程**：新增 `Secondary Page Overlap Guard` 红线护栏并同步更新单屏模型选择器与五幕开机动画测试（全套共 27 项测试全部通过）。
-- **v1.1.0 — CRT Orbital Boot Intro & Clean Bottom Edge (2026-12-10 23:43)**
-  - **新增**：纯 GPU 约 2.1s **CRT 陀螺星轨开机点火动画（方案 A）**，含 3D 透视星轨网格、双层逆向陀螺刻度环、矢量自绘紫金四芒星、标题微故障色散、卡片激光纵扫、终端逐行自检与流光进度条，支持冷启动单次播放、点击/Esc 秒跳、播完彻底销毁零开销，并在设置页提供独立开关与「立即预览」按钮。
-  - **优化**：`universe-daemon` 新增冷启动前 15s `350ms` 极速轮询（提速 7 倍，稳态自动退回 `12000ms`），联动开机动画工作台水合门禁（最长兜底 3.6s）平滑衔接原生启动加载屏。
-  - **优化**：关闭「底部状态栏」后彻底隐藏整条底边并移除冗余的左下角快捷浮标，回收侧边栏底部留白至 `8px`（设置入口统一收敛到左侧栏 `Hakimi Universe`）。
-  - **测试与工程**：新增 `Boot Ignition Intro (Scheme A)` 挂载、预览与零残留卸载红线测试（共 26 项测试）。
 
 ---
 

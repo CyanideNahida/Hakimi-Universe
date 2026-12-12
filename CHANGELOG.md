@@ -8,6 +8,21 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.3.1 — 划词批注防穿透与错位修复、512K/1M 刻度切换及 2.37+ 外壳预适配 / Quote Hardening, 512K/1M Context Toggle & 2.37+ Inset Shell (2026-12-12 12:57)
+
+### Fixed / 问题修复
+- 修复底层对话残留文本选区在设置页松开鼠标时将「引用 | 侧边对话」浮条叠在设置页顶层的问题（入口逻辑拦截 + 打开设置清场 + CSS :has() 三道防穿透锁）。
+- 修复多段划词批注在 Lexical 光标不在末尾时插入错位，以及引文包含双引号或多行时解析截断的问题（粘贴前强制折叠光标至末尾并等待 Lexical 同步，重写编号锚点解析器）。
+
+### Improved / 优化与加固
+- 输入栏上下文统计条新增「512K 自动压缩线 ↔ 1M 物理上限」一键切换（默认 512K 更贴合实际自动压缩线，进度环旁刻度芯片与详情浮层均可原地切换并持久化）。
+- 提前绑定 Antigravity 2.37+ 自绘外壳（.agy-inset-shell / .agy-sheet[data-sheet-inset]）画框令牌与顶部 1px 主题微光发丝线。
+
+### Engineering & Tests / 测试加固
+- 补齐 2.37+ 外壳令牌、Lexical 末尾折叠与 512K 刻度红线断言（全量 28 / 28 项测试通过）。
+
+---
+
 ## v1.3.0 — 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档 / 1-Bit Pixel Suite, Live Preview Stage & Argon Archival (2026-12-12 12:18)
 
 ### Added / 新增功能

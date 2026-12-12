@@ -731,6 +731,14 @@ test('Secondary Page Overlap Guard: sticky bg-background stays opaque and Hero/S
   assert.match(stageSrc, /hostPageKindNow !== 'module'/, 'Hero Stage must never render over module secondary routes');
   assert.match(stageSrc, /isSettingsNavExitTarget/, 'Settings view must only exit on explicit nav targets (never kick out on Account switcher or floating popups)');
   assert.match(frameCss, /pre:not\(\.orb-root-art\):not\(\.orb-root-status\):not\(\.orb-root-log\)/, 'Chat <pre> card style must never leak onto Hero ASCII terminal panes');
+  assert.match(frameCss, /\.agy-inset-shell/, 'frame.css must bind Antigravity 2.37+ adaptive .agy-inset-shell tokens');
+
+  const quoteSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'codex-quote.js'), 'utf8');
+  assert.match(quoteSrc, /moveCaretToEditorEnd/, 'codex-quote must collapse Lexical caret to end before pasting');
+  assert.match(quoteSrc, /agy-orbital-settings-view/, 'codex-quote must suppress selection popover while Settings is open');
+
+  const statsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'stats-bar.js'), 'utf8');
+  assert.match(statsSrc, /COMPACT_CEILING_TOKENS\s*=\s*524288/, 'stats-bar must support 512K auto-compaction ceiling toggle');
 });
 
 test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel Sky, clean Hero, Settings Live Preview Stage & Pixel Boot leave zero leaks', () => {

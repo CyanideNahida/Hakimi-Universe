@@ -5804,6 +5804,16 @@
       if (!mounted) return false;
       ensureSettingsView();
       settingsOpen = true;
+      // Dismiss any active chat text-selection / quote popups so they never float over Settings
+      try {
+        const popIds = ['hu-cq-sel-pop', 'hu-cq-note-pop', 'hu-cq-card', 'hu-cq-sent-pop'];
+        for (let i = 0; i < popIds.length; i += 1) {
+          const p = document.getElementById(popIds[i]);
+          if (p && p.classList) p.classList.remove('open');
+        }
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel && !sel.isCollapsed && typeof sel.removeAllRanges === 'function') sel.removeAllRanges();
+      } catch {}
       if (settingsView) {
         settingsView.setAttribute('data-open', '1');
         settingsView.setAttribute('data-entering', '1');
