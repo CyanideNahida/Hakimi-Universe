@@ -8,6 +8,20 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.3.2 — 天气停帧死锁修复、深度性能减负与底栏像素级对齐 / Weather Deadlock Fix, Deep Perf Pass & Status Bar Polish (2026-12-12 19:34)
+
+### Fixed / 问题修复
+- 修复窗口最小化/切屏触发 document.hidden 后像素天幕与 3D 点阵星体永久停帧卡死的死锁问题（setActive 强制恢复调度并内置 visibilitychange 自动休眠与唤醒）。
+
+### Improved / 优化与加固
+- 深度性能优化：shared.js 全页 MutationObserver 由 60Hz rAF 改为 240ms 尾部节流并过滤自有节点，model-picker 新增 O(1) 按钮快路径消除流式回流；工作区像素天幕从 CRT 辉光框抽离为独立 4px GPU 合成层并新增滚动/流式自动停帧；彻底移除全文档 body:has() 改用 html[data-orb-settings-open] 属性；放宽统计条与兜底轮询频率。
+- 底部状态栏右侧取消历史 152px 留白贴齐最右下角，将 SKY 按钮统一为无框仪表盘样式并补齐分割线与全分区等距对齐。
+
+### Engineering & Tests / 测试加固
+- 新增禁止 universe-features.css 使用全文档 body:has() 的性能红线护栏测试（全量 28 / 28 项测试通过）。
+
+---
+
 ## v1.3.1 — 划词批注防穿透与错位修复、512K/1M 刻度切换及 2.37+ 外壳预适配 / Quote Hardening, 512K/1M Context Toggle & 2.37+ Inset Shell (2026-12-12 12:57)
 
 ### Fixed / 问题修复

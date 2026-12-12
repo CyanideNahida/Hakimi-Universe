@@ -959,12 +959,12 @@ html[data-hu-codex-quote="1"] .agy-selection-pill {
   opacity: 0 !important;
   pointer-events: none !important;
 }
-body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-sel-pop,
-body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-note-pop,
-body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-card,
-body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) #hu-cq-sent-pop,
-body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) .selection-quote-popup,
-body:has(#agy-orbital-settings-view[data-open="1"]:not([data-hidden="1"])) .agy-selection-pill {
+html[data-orb-settings-open="1"] #hu-cq-sel-pop,
+html[data-orb-settings-open="1"] #hu-cq-note-pop,
+html[data-orb-settings-open="1"] #hu-cq-card,
+html[data-orb-settings-open="1"] #hu-cq-sent-pop,
+html[data-orb-settings-open="1"] .selection-quote-popup,
+html[data-orb-settings-open="1"] .agy-selection-pill {
   display: none !important;
   pointer-events: none !important;
 }

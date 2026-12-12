@@ -389,7 +389,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar {
   height: 22px !important;
   z-index: 80 !important;
   box-sizing: border-box !important;
-  padding: 0 152px 0 12px !important;
+  padding: 0 12px !important;
   background: var(--orb-bg-sidebar) !important;
   border: 1px solid var(--orb-stroke) !important;
   border-radius: 0 !important;
@@ -409,7 +409,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar {
 }
 
 html[data-agy-theme="orbital"][data-orb-neko-pet="1"] #agy-orbital-statusbar {
-  padding-right: 176px !important;
+  padding-right: 12px !important;
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-hidden="1"],
@@ -537,10 +537,11 @@ html[data-agy-theme="orbital"] #agy-orbital-sidebar-entry .orb-se-label {
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-perm {
   display: inline-flex;
   align-items: center;
+  height: 16px;
   font: 600 9.5px/1 var(--orb-font-mono);
   letter-spacing: 0.06em;
   color: var(--orb-sb-ink-mid, var(--orb-purple));
-  padding: 0 2px;
+  padding: 0 6px;
 }
 
 html[data-agy-theme="orbital"][data-orb-access="full"] #agy-orbital-statusbar .orb-sb-perm {
@@ -615,7 +616,8 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar[data-sb-state="signal_lost
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-telemetry {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  padding: 0 6px;
   flex: 0 0 auto;
   font: 600 9.5px/1 var(--orb-font-mono) !important;
   font-variant-numeric: tabular-nums !important;
@@ -635,13 +637,11 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-metric {
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-turn {
-  min-width: 60px !important;
   color: var(--orb-sb-ink-mid, var(--orb-purple));
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
-  gap: 7px;
-  min-width: 112px !important;
+  gap: 6px;
   color: var(--orb-sb-ink-bright, var(--orb-purple-bright));
 }
 
@@ -651,22 +651,21 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
   }
   html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
     gap: 0;
-    min-width: 58px !important;
   }
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   flex: 0 0 auto;
   -webkit-app-region: no-drag;
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sep {
   width: 1px;
-  height: 11px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 10px;
+  background: rgba(255, 255, 255, 0.16);
   margin: 0 2px;
   flex: 0 0 auto;
 }
@@ -674,7 +673,9 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sep {
 html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  height: 16px;
+  padding: 0 6px;
+  gap: 5px;
   color: var(--orb-success);
   font: 600 9.5px/1 var(--orb-font-mono) !important;
   letter-spacing: 0.06em !important;
@@ -793,6 +794,7 @@ html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-or
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-metric,
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-state,
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-perm,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="sky"],
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-statusbar .orb-sb-btn[data-sb-btn="settings"] {
   text-shadow:
     0 0 1px currentColor,

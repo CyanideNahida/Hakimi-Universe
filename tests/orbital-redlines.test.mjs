@@ -739,6 +739,9 @@ test('Secondary Page Overlap Guard: sticky bg-background stays opaque and Hero/S
 
   const statsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'stats-bar.js'), 'utf8');
   assert.match(statsSrc, /COMPACT_CEILING_TOKENS\s*=\s*524288/, 'stats-bar must support 512K auto-compaction ceiling toggle');
+
+  const featCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'universe-features.css'), 'utf8');
+  assert.ok(!/body:has\(/i.test(featCss), 'universe-features.css must never use document-wide body:has() selectors (perf redline)');
 });
 
 test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel Sky, clean Hero, Settings Live Preview Stage & Pixel Boot leave zero leaks', () => {

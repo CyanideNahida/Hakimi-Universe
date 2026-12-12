@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.3.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.3.2-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -349,6 +349,11 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.3.2 — 天气停帧死锁修复、深度性能减负与底栏像素级对齐 / Weather Deadlock Fix, Deep Perf Pass & Status Bar Polish (2026-12-12 19:34)**
+  - **修复**：修复窗口最小化/切屏触发 document.hidden 后像素天幕与 3D 点阵星体永久停帧卡死的死锁问题（setActive 强制恢复调度并内置 visibilitychange 自动休眠与唤醒）。
+  - **优化**：深度性能优化：shared.js 全页 MutationObserver 由 60Hz rAF 改为 240ms 尾部节流并过滤自有节点，model-picker 新增 O(1) 按钮快路径消除流式回流；工作区像素天幕从 CRT 辉光框抽离为独立 4px GPU 合成层并新增滚动/流式自动停帧；彻底移除全文档 body:has() 改用 html[data-orb-settings-open] 属性；放宽统计条与兜底轮询频率。
+  - **优化**：底部状态栏右侧取消历史 152px 留白贴齐最右下角，将 SKY 按钮统一为无框仪表盘样式并补齐分割线与全分区等距对齐。
+  - **测试与工程**：新增禁止 universe-features.css 使用全文档 body:has() 的性能红线护栏测试（全量 28 / 28 项测试通过）。
 - **v1.3.1 — 划词批注防穿透与错位修复、512K/1M 刻度切换及 2.37+ 外壳预适配 / Quote Hardening, 512K/1M Context Toggle & 2.37+ Inset Shell (2026-12-12 12:57)**
   - **修复**：修复底层对话残留文本选区在设置页松开鼠标时将「引用 | 侧边对话」浮条叠在设置页顶层的问题（入口逻辑拦截 + 打开设置清场 + CSS :has() 三道防穿透锁）。
   - **修复**：修复多段划词批注在 Lexical 光标不在末尾时插入错位，以及引文包含双引号或多行时解析截断的问题（粘贴前强制折叠光标至末尾并等待 Lexical 同步，重写编号锚点解析器）。
@@ -364,12 +369,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **优化**：按官方模型策略将 [Ar] 氩光青归档至色板末尾并标注「官方已下架」徽标（保留手动固定能力与旧配置兼容，模型选择器排序同步沉底）；移除首页悬浮 NOW 看板保持空白舞台清爽，并将天幕与开机风格精简合并进单行控制。
   - **优化**：像素引擎由 60Hz rAF 改为按需自适应低频定时器，工作区天幕采用 3px 栅格 + 独立 GPU 合成层并在 AI 流式输出期间自动暂停，3D 星体在 pixelated 画布下采用 dpr=1 降低 75% 光栅化开销。
   - **测试与工程**：新增 1-Bit 像素墨纸、实时预览台、Argon 末位归档、动效防闪屏与零泄漏红线测试（全量 28 / 28 项测试通过）。
-- **v1.2.0 — 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出 (2026-12-11 20:35)**
-  - **新增**：重构 **Codex 分类模型选择器** 为 `316px` 单屏双 Tab 一体化界面（`Gemini` / `其他模型` GPU 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电降档/重置快捷按钮 + 零依赖 WebAudio 触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，移除多余搜索框与用量按钮）。
-  - **新增**：升级 **开机星轨点火动画** 至约 **4.2s 五幕纯 GPU 仪式感演出**（深空准星校准序幕 → CRT 激光通电与双层逆向陀螺星轨展开 → 三行逐级终端自检与能量条蓄满 → 紫金超新星脉冲与 `ORBITAL READY` 锁死定格 → 扩环溶场退场，附带零依赖 WebAudio 轨道合成和弦，点击或按 `Esc` 秒跳）。
-  - **修复**：彻底解决模型选择器与 `antigravity-community-kit` 共存时的“大黑块”样式冲突（停止写入 `data-agy-mp-capturing` 标记、列表改用 `role="radiogroup"` 并添加不透明护盾），并修复 0ms 秒开场景下 `Orchestrator` 子模型探测竞态卡住的问题。
-  - **修复**：收紧透明壳层样式至 `div.agy-shell.bg-background`，保证插件/设置等二级页面的吸顶标题栏与堆叠面板维持实底不穿底；将 Hero ASCII 终端窗格排除出聊天 `<pre>` 卡片样式；加固 `Hakimi Universe` 设置页交互，点击左下角账号切换器或原生弹窗时稳稳悬浮在顶层而不再误退回主界面。
-  - **测试与工程**：新增 `Secondary Page Overlap Guard` 红线护栏并同步更新单屏模型选择器与五幕开机动画测试（全套共 27 项测试全部通过）。
 
 ---
 

@@ -504,10 +504,10 @@
     };
 
     const getStepDelayMs = () => {
-      if (isInteractive && (pointer.active || bursts.length > 0)) return 40;
-      if (effectiveMode === 'rain' || effectiveMode === 'snow' || effectiveMode === 'storm') return isInteractive ? 50 : 66;
-      if (meteors.length > 0) return 55;
-      return 110;
+      if (isInteractive && (pointer.active || bursts.length > 0)) return 42;
+      if (effectiveMode === 'rain' || effectiveMode === 'snow' || effectiveMode === 'storm') return isInteractive ? 54 : 80;
+      if (meteors.length > 0) return 60;
+      return isInteractive ? 110 : 130;
     };
 
     const scheduleNext = (delayMs) => {
@@ -538,10 +538,21 @@
     };
 
     const start = () => {
-      if (!active || timerId || typeof window.setTimeout !== 'function') return;
+      if (!active || timerId || document.hidden || typeof window.setTimeout !== 'function') return;
       readColors();
       scheduleNext(16);
     };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else if (active && !timerId) {
+        start();
+      }
+    };
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
 
     const setMode = (nextMode) => {
       readColors();
@@ -571,7 +582,10 @@
     return {
       setActive(on) {
         const want = Boolean(on);
-        if (want === active) return;
+        if (want === active) {
+          if (active && !timerId && !document.hidden) start();
+          return;
+        }
         active = want;
         if (active) start();
         else stop();
@@ -641,6 +655,9 @@
       destroy() {
         active = false;
         stop();
+        if (typeof document.removeEventListener === 'function') {
+          try { document.removeEventListener('visibilitychange', onVisibility); } catch {}
+        }
         try { canvas.width = 0; canvas.height = 0; } catch {}
         try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch {}
       },
@@ -887,10 +904,21 @@
     };
 
     const start = () => {
-      if (!active || timerId || typeof window.setTimeout !== 'function') return;
+      if (!active || timerId || document.hidden || typeof window.setTimeout !== 'function') return;
       readColors();
       scheduleGlobe(16);
     };
+
+    const onGlobeVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else if (active && !timerId) {
+        start();
+      }
+    };
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onGlobeVisibility);
+    }
 
     const onDown = (e) => {
       if (!interactive) return;
@@ -929,7 +957,10 @@
     return {
       setActive(on) {
         const want = Boolean(on);
-        if (want === active) return;
+        if (want === active) {
+          if (active && !timerId && !document.hidden) start();
+          return;
+        }
         active = want;
         if (active) start();
         else stop();
@@ -943,6 +974,9 @@
       destroy() {
         active = false;
         stop();
+        if (typeof document.removeEventListener === 'function') {
+          try { document.removeEventListener('visibilitychange', onGlobeVisibility); } catch {}
+        }
         if (interactive && typeof canvas.removeEventListener === 'function') {
           canvas.removeEventListener('pointerdown', onDown);
           canvas.removeEventListener('pointermove', onMove);

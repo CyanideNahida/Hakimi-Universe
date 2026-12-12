@@ -1247,6 +1247,9 @@
     let settingsEnterTimer = null;
     let windowFocusHandler = null;
     let lastWindowFocusAt = 0;
+    let scrollPauseHandler = null;
+    let scrollPauseTimer = null;
+    let workspaceScrolling = false;
 
     // Anti-flicker geometry diff cache & counters
     const geomCache = new Map();
@@ -5804,6 +5807,7 @@
       if (!mounted) return false;
       ensureSettingsView();
       settingsOpen = true;
+      try { if (document.documentElement) document.documentElement.setAttribute('data-orb-settings-open', '1'); } catch {}
       // Dismiss any active chat text-selection / quote popups so they never float over Settings
       try {
         const popIds = ['hu-cq-sel-pop', 'hu-cq-note-pop', 'hu-cq-card', 'hu-cq-sent-pop'];
@@ -5855,6 +5859,7 @@
 
     const closeSettings = () => {
       settingsOpen = false;
+      try { if (document.documentElement) document.documentElement.removeAttribute('data-orb-settings-open'); } catch {}
       settingsEnterTimer = clearTimer(settingsEnterTimer, false);
       if (settingsScrollRaf && typeof window.cancelAnimationFrame === 'function') {
         try { window.cancelAnimationFrame(settingsScrollRaf); } catch (err) { stageOrbCatch('closeSettings.cancelScrollRaf', err); }
@@ -6184,21 +6189,21 @@
         ov.className = 'notranslate';
         ov.setAttribute('aria-hidden', 'true');
         ov.innerHTML =
+          '<div class="orb-pixel-sky" data-hidden="1" aria-hidden="true"></div>' +
           '<div class="orb-frame-box orb-frame-left" data-hidden="1">' +
             '<span class="orb-frame-label">/ hakimi.nav</span>' +
           '</div>' +
           '<div class="orb-frame-box orb-frame-right" data-hidden="1">' +
-            '<div class="orb-pixel-sky" data-hidden="1" aria-hidden="true"></div>' +
             '<span class="orb-frame-label">/ orbital.core : await input</span>' +
           '</div>';
         document.body.appendChild(ov);
         const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-        const skyHost = ov.querySelector('.orb-frame-right .orb-pixel-sky');
+        const skyHost = ov.querySelector('.orb-pixel-sky');
         const curS = getSettings();
         if (engines && skyHost && typeof engines.createPixelSky === 'function') {
           heroPixelSky = engines.createPixelSky(skyHost, {
             mode: curS.pixelSkyMode || 'starfield',
-            pixelSize: 3,
+            pixelSize: 4,
             interactive: false,
             onLabelChange: () => {
               syncStatusBarSkyBtn();
@@ -6313,7 +6318,7 @@
       if (show) {
         const raw = heroPixelSky && typeof heroPixelSky.getLabel === 'function' ? heroPixelSky.getLabel() : String(s.pixelSkyMode || 'starfield').toUpperCase();
         const short = raw.replace('STARFIELD', 'STAR').replace('CLOUDY', 'CLOUD').slice(0, 12);
-        setText(btn, `SKY:${short}`);
+        setText(btn, `SKY · ${short}`);
       }
     };
 
@@ -6333,18 +6338,29 @@
       const s = getSettings();
       const motionOk = s.motion !== false && !isReducedMotion();
       const skyAllowed = Boolean(workspaceVisible && skinActive && s.pixelSky !== false && motionOk);
-      // Pause workspace sky animation while streaming AI tokens to keep scrolling & text rendering silky-smooth
-      const skyRunning = Boolean(skyAllowed && statusBarState !== 'streaming');
-      const skyHost = frameOverlay ? frameOverlay.querySelector('.orb-frame-right .orb-pixel-sky') : null;
+      // Pause workspace sky animation while streaming AI tokens or scrolling so text & scroll stay locked at 60fps
+      const skyRunning = Boolean(skyAllowed && statusBarState !== 'streaming' && !workspaceScrolling);
+      const skyHost = frameOverlay ? frameOverlay.querySelector('.orb-pixel-sky') : null;
       if (skyHost) {
         const wantHidden = skyAllowed ? '0' : '1';
         if (skyHost.getAttribute('data-hidden') !== wantHidden) skyHost.setAttribute('data-hidden', wantHidden);
       }
-      if (skyRunning && rightMetrics && heroPixelSky && typeof heroPixelSky.setSize === 'function') {
+      if (skyAllowed && rightMetrics) {
         const skyFrac = lastHeroVisible ? 0.6 : 0.44;
         const skyCap = lastHeroVisible ? 420 : 340;
-        const targetH = Math.min(skyCap, Math.round(rightMetrics.height * skyFrac));
-        heroPixelSky.setSize(Math.max(32, rightMetrics.width - 2), Math.max(32, targetH));
+        const targetW = Math.max(32, rightMetrics.width - 2);
+        const targetH = Math.min(skyCap, Math.max(32, Math.round(rightMetrics.height * skyFrac)));
+        if (skyHost) {
+          applyRectDiff('pixelSky', skyHost, {
+            left: rightMetrics.left + 1,
+            top: rightMetrics.top + 1,
+            width: targetW,
+            height: targetH,
+          });
+        }
+        if (skyRunning && heroPixelSky && typeof heroPixelSky.setSize === 'function') {
+          heroPixelSky.setSize(targetW, targetH);
+        }
       }
       if (heroPixelSky && typeof heroPixelSky.setActive === 'function') {
         heroPixelSky.setActive(skyRunning);
@@ -6510,7 +6526,8 @@
             '<span class="orb-sb-sep" aria-hidden="true"></span>' +
             '<span class="orb-sb-perm">STD</span>' +
             '<span class="orb-sb-sep" aria-hidden="true"></span>' +
-            '<button type="button" class="orb-sb-sky-btn" data-sb-btn="sky" title="点击切换像素天幕气象">SKY:STAR</button>' +
+            '<button type="button" class="orb-sb-btn orb-sb-sky-btn" data-sb-btn="sky" title="点击切换像素天幕气象">SKY · STAR</button>' +
+            '<span class="orb-sb-sep orb-sb-sky-sep" aria-hidden="true"></span>' +
             `<button type="button" class="orb-sb-btn" data-sb-btn="settings">${escapeHtml(STATUSBAR_COPY.settingsButton || 'Settings')}</button>` +
           '</div>';
 
@@ -7055,6 +7072,7 @@
       stopBootIntro(true);
       geomCache.delete('leftBox');
       geomCache.delete('rightBox');
+      geomCache.delete('pixelSky');
       geomCache.delete('brandCard');
       geomCache.delete('heroStage');
       geomCache.delete('loadingHint');
@@ -7796,6 +7814,22 @@
       };
       window.addEventListener('focus', windowFocusHandler);
 
+      scrollPauseHandler = () => {
+        if (!skinActive || settingsOpen || !heroPixelSky) return;
+        if (!workspaceScrolling) {
+          workspaceScrolling = true;
+          if (typeof heroPixelSky.setActive === 'function') heroPixelSky.setActive(false);
+        }
+        scrollPauseTimer = clearTimer(scrollPauseTimer, false);
+        scrollPauseTimer = window.setTimeout(() => {
+          scrollPauseTimer = null;
+          workspaceScrolling = false;
+          if (!mounted) return;
+          syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+        }, 280);
+      };
+      document.addEventListener('scroll', scrollPauseHandler, { capture: true, passive: true });
+
       keydownHandler = (event) => {
         try {
           if (bootIntroNode && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
@@ -7902,7 +7936,7 @@
         } catch (err) {
           stageOrbCatch('pollTimer', err);
         }
-      }, 1200);
+      }, 1800);
     };
 
     const unmount = () => {
@@ -7977,6 +8011,8 @@
       stageDensity = 'normal';
       lastComposerBannerNodes = [];
       settingsEnterTimer = clearTimer(settingsEnterTimer, false);
+      scrollPauseTimer = clearTimer(scrollPauseTimer, false);
+      workspaceScrolling = false;
       pollTimer = clearTimer(pollTimer, true);
       cheerfulTimer = clearTimer(cheerfulTimer, false);
       throttleTimer = clearTimer(throttleTimer, false);
@@ -8038,6 +8074,10 @@
         try { window.removeEventListener('focus', windowFocusHandler); } catch (err) { stageOrbCatch('unmount.windowFocusHandler', err); }
         windowFocusHandler = null;
       }
+      if (scrollPauseHandler) {
+        try { document.removeEventListener('scroll', scrollPauseHandler, true); } catch (err) { stageOrbCatch('unmount.scrollPauseHandler', err); }
+        scrollPauseHandler = null;
+      }
       if (visibilityHandler) {
         try { document.removeEventListener('visibilitychange', visibilityHandler); } catch (err) { stageOrbCatch('unmount.visibilityHandler', err); }
         visibilityHandler = null;
@@ -8074,7 +8114,10 @@
       setAccessDomAttr(false);
       setWaitDomAttr('');
       try {
-        if (document.documentElement) document.documentElement.removeAttribute('data-orb-browser-hole');
+        if (document.documentElement) {
+          document.documentElement.removeAttribute('data-orb-browser-hole');
+          document.documentElement.removeAttribute('data-orb-settings-open');
+        }
       } catch (err) {
         stageOrbCatch('clearBrowserHoleAttr', err);
       }

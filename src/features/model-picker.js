@@ -2450,6 +2450,7 @@
       btn.addEventListener('pointerdown', onTriggerPointerDown, true);
       btn.addEventListener('click', onTriggerClick, true);
     }
+    boundTriggerBtn._huLastTxt = rawTxt;
     return btn;
   }
 
@@ -2510,6 +2511,15 @@
       enhanceModelTriggerButton();
     },
     onDomMutation() {
+      // O(1) fast-path: skip full composer button scan when current trigger is still live and unchanged
+      if (
+        boundTriggerBtn &&
+        boundTriggerBtn.isConnected &&
+        boundTriggerBtn.classList.contains('hu-model-trigger') &&
+        (boundTriggerBtn.textContent || '') === boundTriggerBtn._huLastTxt
+      ) {
+        return;
+      }
       enhanceModelTriggerButton();
     },
     unmount() {

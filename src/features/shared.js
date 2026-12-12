@@ -8,7 +8,7 @@
   const activeState = new Map();
   const errorLog = [];
   let sharedObs = null;
-  let rafScheduled = false;
+  let mutFlushTimer = 0;
   let toastTimer = 0;
   let convStatsCache = { convId: '', rounds: null, steps: null, updatedAt: 0 };
 
@@ -122,7 +122,12 @@
     let cur = node && node.nodeType === 1 ? node : node && node.parentElement ? node.parentElement : null;
     while (cur && cur !== document.body) {
       const id = cur.id || '';
-      if (id === 'agy-orbital-statusbar' || id === 'agy-input-stats-bar' || id === 'hu-toast' || id === 'agy-orbital-diag-panel') {
+      if (
+        id.startsWith('agy-orbital-') ||
+        id.startsWith('hu-') ||
+        id === 'agy-input-stats-bar' ||
+        id === 'agy-input-stats-popover'
+      ) {
         return true;
       }
       cur = cur.parentElement;
@@ -133,7 +138,7 @@
   function ensureSharedObserver() {
     if (sharedObs || !document.body || typeof MutationObserver !== 'function') return;
     sharedObs = new MutationObserver((mutations) => {
-      if (rafScheduled) return;
+      if (mutFlushTimer) return;
       let relevant = false;
       for (let i = 0; i < mutations.length; i += 1) {
         const m = mutations[i];
@@ -143,15 +148,16 @@
         }
       }
       if (!relevant) return;
-      rafScheduled = true;
-      requestAnimationFrame(() => {
-        rafScheduled = false;
+      // 240ms trailing throttle cuts streaming DOM mutation scans by >93% vs 60Hz rAF
+      mutFlushTimer = window.setTimeout(() => {
+        mutFlushTimer = 0;
+        if (document.hidden) return;
         for (const [name, mod] of modules.entries()) {
           if (activeState.get(name) && typeof mod.onDomMutation === 'function') {
             safeCall(`${name}.onDomMutation`, () => mod.onDomMutation());
           }
         }
-      });
+      }, 240);
     });
     sharedObs.observe(document.body, { childList: true, subtree: true });
   }
@@ -178,6 +184,10 @@
     if (sharedObs) {
       try { sharedObs.disconnect(); } catch {}
       sharedObs = null;
+    }
+    if (mutFlushTimer) {
+      window.clearTimeout(mutFlushTimer);
+      mutFlushTimer = 0;
     }
     if (toastTimer) {
       window.clearTimeout(toastTimer);

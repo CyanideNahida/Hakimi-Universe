@@ -317,7 +317,7 @@
       document.addEventListener('keydown', onKeyDown);
       pollTimer = window.setInterval(() => {
         if (!document.hidden) void refresh(false);
-      }, 1000);
+      }, 2000);
       ensureBar();
       void refresh(true);
     },
