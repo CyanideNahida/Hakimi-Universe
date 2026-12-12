@@ -39,17 +39,28 @@
     }
   };
 
+  const PHYSICAL_DEFAULT_TOKENS = 1048576; // 1M physical window for Gemini 4 / Claude models
+
+  const fmtCap = (n) => {
+    if (n === COMPACT_CEILING_TOKENS || n === 512000) return '512K';
+    if (n === PHYSICAL_DEFAULT_TOKENS || n === 1000000) return '1M';
+    return fmtTok(n).toUpperCase();
+  };
+
   const resolveContextMetrics = (c) => {
-    if (!c) return { effectiveMax: COMPACT_CEILING_TOKENS, physicalMax: 1048576, pct: 0, capTag: '512K', canToggle: true };
-    const physicalMax = Number(c.contextMaxTokens) > 0 ? Number(c.contextMaxTokens) : 1048576;
-    const canToggle = physicalMax > COMPACT_CEILING_TOKENS;
+    if (!c) return { effectiveMax: COMPACT_CEILING_TOKENS, physicalMax: PHYSICAL_DEFAULT_TOKENS, pct: 0, capTag: '512K', physTag: '1M', canToggle: true };
+    const rawMax = Number(c.contextMaxTokens) || 0;
+    const isSmallModel = rawMax > 0 && rawMax <= 262144; // <= 256K models (e.g. 128K GPT-OSS) keep native ceiling
+    const physicalMax = isSmallModel ? rawMax : (rawMax > COMPACT_CEILING_TOKENS ? rawMax : PHYSICAL_DEFAULT_TOKENS);
+    const canToggle = !isSmallModel && physicalMax > COMPACT_CEILING_TOKENS;
     const effectiveMax = capMode === 'compact' && canToggle ? COMPACT_CEILING_TOKENS : physicalMax;
     const tokens = Number(c.contextTokens);
     const pct = Number.isFinite(tokens) && effectiveMax > 0
       ? Math.min(100, Math.round((tokens / effectiveMax) * 100))
       : (c.contextPct != null ? Math.round(c.contextPct) : null);
-    const capTag = capMode === 'compact' && canToggle ? '512K' : fmtTok(effectiveMax).toUpperCase();
-    return { effectiveMax, physicalMax, pct, capTag, canToggle };
+    const capTag = fmtCap(effectiveMax);
+    const physTag = fmtCap(physicalMax);
+    return { effectiveMax, physicalMax, pct, capTag, physTag, canToggle };
   };
 
   const fmtTok = (n) => {
@@ -97,14 +108,14 @@
             '<span class="isb-muted">参考刻度</span>' +
             '<span class="isb-cap-seg">' +
               `<button type="button" class="isb-cap-opt" data-isb-cap="compact" data-active="${capMode === 'compact' ? '1' : '0'}">512K 压缩线</button>` +
-              `<button type="button" class="isb-cap-opt" data-isb-cap="physical" data-active="${capMode === 'physical' ? '1' : '0'}">${fmtTok(ctxM.physicalMax).toUpperCase()} 物理窗</button>` +
+              `<button type="button" class="isb-cap-opt" data-isb-cap="physical" data-active="${capMode === 'physical' ? '1' : '0'}">${ctxM.physTag} 物理窗</button>` +
             '</span>' +
           '</div>'
         : '';
       pop.innerHTML =
         `<div class="isb-pop-hd"><span>会话统计</span><span class="isb-muted">${hub.escHtml(c.modelLabel || '')}</span></div>` +
         `<div class="isb-pop-row"><span class="isb-muted">轮次 / 步数</span><span>${c.rounds} 轮 ${c.steps} 步</span></div>` +
-        `<div class="isb-pop-row"><span class="isb-muted">上下文占用 (${ctxM.capTag})</span><span>${fmtTok(c.contextTokens)} / ${fmtTok(ctxM.effectiveMax)} (${ctxM.pct ?? '?'}%)</span></div>` +
+        `<div class="isb-pop-row"><span class="isb-muted">上下文占用 (${ctxM.capTag})</span><span>${fmtTok(c.contextTokens)} / ${ctxM.capTag} (${ctxM.pct ?? '?'}%)</span></div>` +
         capToggleHtml +
         `<div class="isb-pop-row"><span class="isb-muted">新输入 / 缓存 / 输出</span><span>${fmtTok(c.inputTokens)} / ${fmtTok(c.cacheReadTokens)} / ${fmtTok(c.outputTokens)}</span></div>` +
         `<div class="isb-pop-row"><span class="isb-muted">缓存命中率</span><span>${c.cacheHitPct != null ? `${c.cacheHitPct}%` : '—'}</span></div>` +
