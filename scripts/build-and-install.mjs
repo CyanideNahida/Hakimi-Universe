@@ -72,6 +72,7 @@ export function buildOrbitSkinCss() {
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'tokens.css'), 'utf8'),
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'frame.css'), 'utf8'),
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'stage.css'), 'utf8'),
+    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'pixel-dither.css'), 'utf8'),
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'crt.css'), 'utf8'),
   ];
   const expanded = expandOrbitSelectors(parts.join('\n\n'), true);
@@ -145,6 +146,7 @@ export function buildUniverseBundleJs(options = {}) {
   const coreSnippet = buildInlineCoreSnippet();
   const standbyCssSnippet = `const AGY_ORBITAL_STANDBY_CSS = ${JSON.stringify(buildStandbyCss())};`;
   const runtimeSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-runtime.js'), 'utf8');
+  const pixelEnginesSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'pixel-engines.js'), 'utf8');
   const stageSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-stage.js'), 'utf8');
 
   const featureFiles = [
@@ -171,6 +173,8 @@ export function buildUniverseBundleJs(options = {}) {
     standbyCssSnippet,
     '',
     runtimeSrc.trimEnd(),
+    '',
+    pixelEnginesSrc.trimEnd(),
     '',
     stageSrc.trimEnd(),
     '',

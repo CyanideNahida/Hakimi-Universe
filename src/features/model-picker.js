@@ -1999,6 +1999,7 @@
     if (/\bHydrogen\b/i.test(s)) return 10;
     if (/\bNeon\b/i.test(s)) return 20;
     if (/\bCarbon\b/i.test(s)) return 30;
+    if (/\bArgon\b/i.test(s)) return 9999;
     return 1000;
   }
 

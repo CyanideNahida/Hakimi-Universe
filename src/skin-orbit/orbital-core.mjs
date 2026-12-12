@@ -15,12 +15,13 @@ export const IDLE_CONFIRM_PROBES = 2;
 export const IDLE_CONFIRM_MS = 1500;
 export const ACCEPTED_PENDING_CAP_MS = 30000;
 
-export const ELEMENT_ORDER = ['neon', 'argon', 'hydrogen', 'carbon'];
+export const ELEMENT_ORDER = ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'];
 export const ELEMENT_BADGES = {
   neon: '[Ne]',
   argon: '[Ar]',
   hydrogen: '[H]',
   carbon: '[C]',
+  pixel: '[Px]',
 };
 
 export function cycleElementPalette(current) {

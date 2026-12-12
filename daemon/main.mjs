@@ -36,6 +36,9 @@ export const VALID_SETTINGS_KEYS = [
   'crtEnhanced',
   'liquidGlass',
   'bootIntro',
+  'bootIntroStyle',
+  'pixelSky',
+  'pixelSkyMode',
   // Features: 5 independent modules
   'featModelPicker',
   'featCodexQuote',

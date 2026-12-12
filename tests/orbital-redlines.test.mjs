@@ -732,3 +732,61 @@ test('Secondary Page Overlap Guard: sticky bg-background stays opaque and Hero/S
   assert.match(stageSrc, /isSettingsNavExitTarget/, 'Settings view must only exit on explicit nav targets (never kick out on Account switcher or floating popups)');
   assert.match(frameCss, /pre:not\(\.orb-root-art\):not\(\.orb-root-status\):not\(\.orb-root-log\)/, 'Chat <pre> card style must never leak onto Hero ASCII terminal panes');
 });
+
+test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel Sky, clean Hero, Settings Live Preview Stage & Pixel Boot leave zero leaks', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+
+  const frameOv = h.doc.getElementById('agy-orbital-frame-overlay');
+  assert.ok(frameOv && frameOv.isConnected, 'Frame overlay must mount');
+  assert.match(frameOv.innerHTML, /orb-pixel-sky/, 'Frame overlay must host 2px Pixel Sky for both live chat and blank Hero');
+
+  const hero = h.doc.getElementById('agy-orbital-hero-stage');
+  assert.ok(hero && hero.isConnected, 'Hero stage must mount');
+  assert.ok(!/orb-hero-now-dock/.test(hero.innerHTML), 'Hero stage must stay decluttered without cramped floating NOW dock');
+
+  // Open Settings and verify zero-exit Interactive Live Preview Stage + 3D Dot-Matrix Planet
+  assert.equal(h.win.__AGY_ORBITAL__.openSettings(), true);
+  const sv = h.doc.getElementById('agy-orbital-settings-view');
+  assert.ok(sv && sv.isConnected, 'Settings view must mount');
+  assert.match(sv.innerHTML, /orb-sv-live-stage/, 'Settings view must include live interactive preview stage');
+  assert.match(sv.innerHTML, /orb-sv-live-globe/, 'Settings view must include interactive 3D Dot-Matrix Planet canvas');
+  assert.match(sv.innerHTML, /data-setting="pixelSkyCombined"/, 'Settings view must expose unified single-row 2px Pixel Sky selector');
+
+  // Verify Argon is archived at the very end with 官方已下架 badge while remaining manually selectable
+  const elCards = sv.querySelectorAll('.orb-element-card[data-el]');
+  assert.equal(elCards.length, 5, 'Settings view must display all 5 palette cards');
+  assert.equal(elCards[elCards.length - 1].getAttribute('data-el'), 'argon', 'Argon must be archived as the last palette card');
+  assert.equal(elCards[elCards.length - 1].getAttribute('data-archived'), '1', 'Argon card must carry data-archived="1"');
+  assert.match(sv.innerHTML, /data-el="argon"[^>]*data-archived="1"[\s\S]*?官方已下架/, 'Argon card must display 官方已下架 badge');
+  const archivedPick = h.win.__AGY_ORBITAL__.updateSettings({ element: 'argon' });
+  assert.equal(archivedPick.element, 'argon', 'Archived Argon palette must remain manually selectable');
+
+  // Switch to [Px] 1-Bit Pixel palette and preview 3D Dot-Matrix Pixel Boot Intro live inside Settings
+  const updated = h.win.__AGY_ORBITAL__.updateSettings({ element: 'pixel', bootIntroStyle: 'pixel-globe', pixelSky: true, pixelSkyMode: 'rain' });
+  assert.equal(updated.element, 'pixel');
+  assert.equal(updated.bootIntroStyle, 'pixel-globe');
+  assert.equal(updated.pixelSkyMode, 'rain');
+  assert.equal(h.doc.documentElement.getAttribute('data-orbital-element'), 'pixel');
+
+  assert.equal(h.win.__AGY_ORBITAL__.playBootIntro(true), true);
+  const intro = h.doc.getElementById('agy-orbital-boot-intro');
+  assert.ok(intro && intro.isConnected, 'Pixel boot intro must mount');
+  assert.equal(intro.getAttribute('data-boot-style'), 'pixel-globe');
+  assert.match(intro.innerHTML, /orb-px-boot-globe/);
+  assert.match(intro.innerHTML, /2PX BAYER DITHER ENGINE/);
+
+  // Toggling motion while Settings is open must never re-trigger entrance animation
+  sv.removeAttribute('data-entering');
+  h.win.__AGY_ORBITAL__.updateSettings({ motion: false });
+  h.win.__AGY_ORBITAL__.updateSettings({ motion: true });
+  assert.equal(sv.getAttribute('data-entering'), null, 'Toggling motion must never re-trigger settings entrance flash');
+
+  assert.equal(h.win.__AGY_ORBITAL__.closeSettings(), true);
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+  assert.equal(h.doc.getElementById('agy-orbital-boot-intro'), null, 'teardown must destroy pixel boot intro cleanly');
+  assert.equal(h.activeIntervals.size, 0, 'teardown must leave zero active intervals');
+  assert.equal(h.activeRafs.size, 0, 'teardown must leave zero active rAF handles');
+  assert.equal(h.doc.documentElement.getAttribute('data-orbital-element'), null, 'teardown must clean data-orbital-element on html');
+});

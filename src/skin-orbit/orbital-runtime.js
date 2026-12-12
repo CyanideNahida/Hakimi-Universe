@@ -72,9 +72,11 @@
     const ORB_SETTINGS_STORE = 'agy-orbital-settings:v1';
     const ORB_LAST_SESSION_STORE = 'agy-orbital-last-session:v1';
 
-    const VALID_ELEMENTS = new Set(['neon', 'argon', 'hydrogen', 'carbon']);
+    const VALID_ELEMENTS = new Set(['neon', 'argon', 'hydrogen', 'carbon', 'pixel']);
     const VALID_CRT = new Set(['on', 'off']);
     const VALID_ACCESS = new Set(['auto', 'standard', 'full']);
+    const VALID_PIXEL_SKY_MODES = new Set(['starfield', 'rain', 'snow', 'cloudy', 'storm', 'auto']);
+    const VALID_BOOT_INTRO_STYLES = new Set(['crt', 'pixel-globe']);
 
     const DEFAULT_SETTINGS = Object.freeze({
       enabled: true,
@@ -89,6 +91,9 @@
       crtEnhanced: false,
       liquidGlass: false,
       bootIntro: true,
+      bootIntroStyle: 'crt',
+      pixelSky: true,
+      pixelSkyMode: 'starfield',
       featModelPicker: true,
       featCodexQuote: true,
       featMediaModalFix: true,
@@ -109,6 +114,9 @@
       crtEnhanced: false,
       liquidGlass: false,
       bootIntro: true,
+      bootIntroStyle: 'crt',
+      pixelSky: true,
+      pixelSkyMode: 'starfield',
     });
 
     const FEATURE_SETTINGS_DEFAULTS = Object.freeze({
@@ -163,6 +171,16 @@
       return VALID_ACCESS.has(s) ? s : DEFAULT_SETTINGS.accessMode;
     };
 
+    const normalizePixelSkyMode = (val) => {
+      const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
+      return VALID_PIXEL_SKY_MODES.has(s) ? s : DEFAULT_SETTINGS.pixelSkyMode;
+    };
+
+    const normalizeBootIntroStyle = (val) => {
+      const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
+      return VALID_BOOT_INTRO_STYLES.has(s) ? s : DEFAULT_SETTINGS.bootIntroStyle;
+    };
+
     const normalizeBool = (val, fallback) => {
       if (typeof val === 'boolean') return val;
       if (val === 'on' || val === '1' || val === 'true') return true;
@@ -183,6 +201,9 @@
       crtEnhanced: normalizeBool(obj.crtEnhanced, DEFAULT_SETTINGS.crtEnhanced),
       liquidGlass: normalizeBool(obj.liquidGlass, DEFAULT_SETTINGS.liquidGlass),
       bootIntro: normalizeBool(obj.bootIntro, DEFAULT_SETTINGS.bootIntro),
+      bootIntroStyle: normalizeBootIntroStyle(obj.bootIntroStyle),
+      pixelSky: normalizeBool(obj.pixelSky, DEFAULT_SETTINGS.pixelSky),
+      pixelSkyMode: normalizePixelSkyMode(obj.pixelSkyMode),
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
       featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
@@ -755,6 +776,7 @@
           }
           setOrCleanAttr(body, 'data-agy-orbital', '1');
           setOrCleanAttr(body, 'data-orbital-element', settings.element);
+          setOrCleanAttr(html, 'data-orbital-element', settings.element);
           setOrCleanAttr(body, 'data-agy-crt', settings.crtEnhanced ? 'on' : 'off');
           setOrCleanAttr(body, 'data-agy-crt-scanlines', settings.crtScanlines ? 'on' : 'off');
           setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
@@ -771,6 +793,7 @@
           }
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
+          setOrCleanAttr(html, 'data-orbital-element', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
           setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
@@ -849,6 +872,18 @@
       if (Object.prototype.hasOwnProperty.call(patch, 'bootIntro')) {
         const v = normalizeBool(patch.bootIntro, next.bootIntro);
         if (v !== next.bootIntro) { next.bootIntro = v; changed.push('bootIntro'); }
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'bootIntroStyle')) {
+        const v = normalizeBootIntroStyle(patch.bootIntroStyle);
+        if (v !== next.bootIntroStyle) { next.bootIntroStyle = v; changed.push('bootIntroStyle'); }
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'pixelSky')) {
+        const v = normalizeBool(patch.pixelSky, next.pixelSky);
+        if (v !== next.pixelSky) { next.pixelSky = v; changed.push('pixelSky'); }
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'pixelSkyMode')) {
+        const v = normalizePixelSkyMode(patch.pixelSkyMode);
+        if (v !== next.pixelSkyMode) { next.pixelSkyMode = v; changed.push('pixelSkyMode'); }
       }
       for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
@@ -1091,6 +1126,7 @@
           setOrCleanAttr(html, 'data-orb-input-stats', null);
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
+          setOrCleanAttr(html, 'data-orbital-element', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
           setOrCleanAttr(html, 'data-hu-liquid', null);

@@ -3,7 +3,7 @@
   "name": "hakimi-universe",
   "displayName": "Hakimi Universe",
   "description": "【自制】哈基米宇宙一站式增强插件：内置 Hakimi Orbit 星轨终端皮肤与五大实用功能（Codex 分类模型选择器、划词多条批注、图片预览避让、聊天文件右键本地增强、输入栏上下文统计条），零改 app.asar，本地锁定。",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "logo": "assets/logo.svg",
   "license": "PolyForm-Noncommercial-1.0.0",
   "keywords": [

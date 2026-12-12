@@ -1876,9 +1876,12 @@ html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"] 
   }
 }
 
-html[data-agy-theme="orbital"][data-orb-motion="off"] *,
-html[data-agy-theme="orbital"][data-orb-motion="off"] *::before,
-html[data-agy-theme="orbital"][data-orb-motion="off"] *::after {
+html[data-agy-theme="orbital"][data-orb-motion="off"] [id^="agy-orbital"],
+html[data-agy-theme="orbital"][data-orb-motion="off"] [id^="agy-orbital"] *,
+html[data-agy-theme="orbital"][data-orb-motion="off"] [id^="agy-orbital"] *::before,
+html[data-agy-theme="orbital"][data-orb-motion="off"] [id^="agy-orbital"] *::after,
+html[data-agy-theme="orbital"][data-orb-motion="off"] .hu-mp-panel,
+html[data-agy-theme="orbital"][data-orb-motion="off"] .hu-mp-panel * {
   animation: none !important;
   transition: none !important;
 }

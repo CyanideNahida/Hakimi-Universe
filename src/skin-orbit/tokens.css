@@ -291,6 +291,67 @@ body[data-agy-orbital][data-orbital-element="carbon"] {
   --primary: var(--orb-purple) !important;
 }
 
+html[data-agy-theme="orbital"][data-orbital-element="pixel"],
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="pixel"],
+body[data-agy-orbital][data-orbital-element="pixel"] {
+  /* Pixel (Px): 1-Bit Monochrome Ink (#f0f0f0) on Obsidian Paper (#0c0c0e) — Bayer dither tones, zero muddy glow */
+  --orb-bg-gutter: #08080a;
+  --orb-bg-base: #0c0c0e;
+  --orb-bg-sidebar: #101013;
+  --orb-bg-stage: #121216;
+  --orb-bg-popup: #0c0c0e;
+  --orb-bg-layer-1: #141418;
+  --orb-bg-layer-2: #1c1c22;
+  --orb-bg-layer-3: #26262e;
+  --orb-bg-input: #0e0e11;
+  --orb-bg-bubble: #16161b;
+  --orb-purple: #f0f0f0;
+  --orb-purple-bright: #ffffff;
+  --orb-purple-dim: #8a8a92;
+  --orb-neon-gold: #d6d6dc;
+  --orb-neon-gold-bright: #ffffff;
+  --orb-cyan: #c8c8d0;
+  --orb-magenta: #e0e0e6;
+  --orb-success: #f0f0f0;
+  --orb-stroke: #d4d4dc;
+  --orb-border-l1: #26262c;
+  --orb-border-l2: #484852;
+  --orb-border-l3: #8c8c96;
+  --orb-border-l4: #f0f0f0;
+  --orb-text-primary: #f2f2f4;
+  --orb-text-secondary: #c4c4cc;
+  --orb-text-tertiary: #8e8e98;
+  --orb-text-dimmed: #5c5c66;
+  --orb-sb-ink-bright: #ffffff;
+  --orb-sb-ink-mid: #d4d4dc;
+  --orb-corner-a: #f0f0f0;
+  --orb-corner-b: #ffffff;
+  --orb-grid-a: rgba(240, 240, 240, 0.055);
+  --orb-grid-b: rgba(240, 240, 240, 0.035);
+  --orb-selection-bg: rgba(240, 240, 240, 0.28);
+  --orb-purple-soft: rgba(240, 240, 240, 0.12);
+  --orb-purple-ring: rgba(240, 240, 240, 0.55);
+  --orb-gold-soft: rgba(240, 240, 240, 0.10);
+  --orb-hard-shadow: 4px 4px 0 #f0f0f0;
+  --gs-side-hover: rgba(240, 240, 240, 0.12);
+  --gs-side-border: var(--orb-stroke);
+  --gs-side-sep: var(--orb-border-l2);
+  --gs-row-selected-border: #f0f0f0;
+  --gs-line: var(--orb-stroke);
+  --gs-line-soft: var(--orb-border-l2);
+  --gs-accent: #f0f0f0;
+  --gs-accent-hover: #ffffff;
+  --gs-accent-strong: #ffffff;
+  --gs-accent-soft: rgba(240, 240, 240, 0.14);
+  --gs-accent-ring: rgba(240, 240, 240, 0.52);
+  --gs-edge-soft: linear-gradient(90deg, #f0f0f0, #f0f0f0);
+  --gs-edge-focus: linear-gradient(90deg, #ffffff, #ffffff);
+  --gs-ambient: none;
+  --border: var(--orb-stroke) !important;
+  --color-border: var(--orb-stroke) !important;
+  --primary: var(--orb-purple) !important;
+}
+
 /* --- Optional CRT Phosphor Bloom Boost (Element-Aware, Zero Reading-Body Glow) --- */
 html[data-agy-theme="orbital"][data-agy-crt="on"],
 body[data-agy-orbital][data-agy-crt="on"] {
@@ -368,6 +429,17 @@ body[data-agy-orbital][data-orbital-element="carbon"][data-agy-crt="on"] {
   --orb-border-l4: #9e764a;
   --orb-corner-a: #ffd07a;
   --orb-corner-b: #ff9c73;
+}
+
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="pixel"][data-agy-crt="on"],
+body[data-agy-orbital][data-orbital-element="pixel"][data-agy-crt="on"] {
+  --orb-stroke: #ffffff;
+  --orb-border-l4: #ffffff;
+  --orb-corner-a: #ffffff;
+  --orb-corner-b: #ffffff;
+  --orb-crt-chrome-glow: none;
+  --orb-crt-box-glow: 4px 4px 0 rgba(240, 240, 240, 0.85);
+  --orb-crt-bracket-glow: none;
 }
 
 /* --- FULL ACCESS Alert Palette (Wave 14: Full-height Right Workspace Canvas + Composer + StatusBar; Left Sidebar stays calm Orbital) --- */

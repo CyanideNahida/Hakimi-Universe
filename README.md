@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.2.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.3.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -22,8 +22,11 @@
 
 ## What's New / 最新更新
 
-> **New · v1.2.0 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出**  
-> 模型选择器升级为 `316px` 单屏双 Tab 一体面板（`Gemini` / `其他模型` 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电/重置快捷按钮 + 零依赖触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，解决多插件共存黑块问题）；全面加固二级页面吸顶面板与账号切换器层级不再穿底或误退；开机点火动画升级为约 **4.2s 五幕纯 GPU 仪式感演出**（深空准星校准 → CRT 激光通电 → 陀螺星轨展开 → 满额锁死定格 → 扩环消散 + WebAudio 合成和弦，点击或按 `Esc` 秒跳）。
+> **New · v1.3.0 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档**  
+> 新增 **`[Px] 像素墨纸`** 1-Bit 高对比色板（Bayer 4×4 抖动 + Mac System 7 条纹标题栏 + 阶跃反色悬停 + 严格零杂色纯黑白像素气象）；设置页顶部新增**「实时交互预览台」**与可拖拽 **3D 点阵星体**（无需退出设置即可实时预览色板与气象，支持鼠标扰动雨雪风向、点击天幕发流星/劈闪电 + WebAudio 触感音）；全工作区（实时对话 + 空白首页）上线低开销 **2px/3px 像素星轨天幕** 与 **3D 点阵开机演出**，并同步按官方模型策略将 **`[Ar] 氩光青`** 归档至末尾标注「官方已下架」（保留手动固定），同时彻底修复「界面动效」闪屏、截图误退设置页与流式帧率竞争问题。
+
+> **v1.2.0 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出**  
+> 模型选择器升级为 `316px` 单屏双 Tab 一体面板（`Gemini` / `其他模型` 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电/重置快捷按钮 + 零依赖触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，解决多插件共存黑块问题）；全面加固二级页面吸顶面板与账号切换器层级不再穿底或误退；开机点火动画升级为约 **4.2s 五幕纯 GPU 仪式感演出**（点击或按 `Esc` 秒跳）。
 
 > **Beta · Liquid Glass 液态玻璃交互实验（默认关闭，一键体验）**  
 > 在左侧 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 中开启 **`液态玻璃交互实验 (Beta)`**，即可解锁零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散）、拖动速度拉伸的透明宽透镜滑块、指针跟随焦散高光与色板切换扫屏光波；静止 0 RAF 零开销，随时一键开关对比。
@@ -32,8 +35,22 @@
 
 ## Visual Showcase / 视觉预览
 
-### Hakimi Orbit — 暗金星轨皮肤中枢 & 四元素色板
-> 一体化右侧设置页，支持皮肤总开关零损还原、`[Ne]` / `[Ar]` / `[H]` / `[C]` 四套元素色板一键切换、CRT 辉光与待机舞台控制。
+### 1-Bit 像素墨纸（`[Px]`）· 实时交互预览台 & 3D 点阵星体
+> 无需退出设置即可实时预览五套色板与 2px 像素天幕；支持鼠标扰动气象、点击天幕触发流星/落雷、拖拽右侧 3D 点阵星体旋转；`[Ar]` 按官方策略归档至末尾并保留手动固定。
+
+<p align="center">
+  <img src="docs/screenshots/pixel-live-preview.png" alt="1-Bit Pixel Ink & Paper Live Preview Stage" width="92%" />
+</p>
+
+### Hero Stage · `ORBITAL / FULL ACCESS` 星轨终端舞台
+> 空白新建会话中展示星轨立绘或 FULL ACCESS 动态终端舞台（ASCII Star-Cat + 实时日志滚动），保持首页清爽对称不堆砌。
+
+<p align="center">
+  <img src="docs/screenshots/hero-full-access.jpg" alt="Hakimi Orbit Full Access Terminal Stage" width="92%" />
+</p>
+
+### Hakimi Orbit — 暗金星轨皮肤中枢 & 元素色板
+> 一体化右侧设置页，支持皮肤总开关零损还原、`[Ne]` / `[H]` / `[C]` / `[Px]` / `[Ar]`（归档）五套色板一键切换、CRT 辉光与待机舞台控制。
 
 <p align="center">
   <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel" width="92%" />
@@ -121,14 +138,15 @@
 
 ### 一、`Hakimi Orbit` — 星轨终端皮肤系统
 
-1. **四套元素色板（一键热切换，立即持久化）**
+1. **五套色板（含 1-Bit 像素墨纸与 `[Ar]` 官方下架归档，一键热切换并持久化）**
 
    | 元素代号 | 主题名称 | 视觉风格与主色调 |
    | :---: | :--- | :--- |
    | **`[Ne]`** | 霓虹紫 | 紫金异瞳 · 深夜紫底配霓虹电紫与暖金高光 |
-   | **`[Ar]`** | 氩光青 | 蓝紫冰青 · 冷冽星际蓝与高对比青光描边 |
    | **`[H]`** | 星白冰 | 星白电青 · 高清高亮冰银与电青终端刻度 |
    | **`[C]`** | 暗金星炭 | 熔琥珀金 · 深炭黑底配熔金/绯红 CRT 辉光 |
+   | **`[Px]`** | 像素墨纸 | 1-Bit 抖动 · 黑曜墨底配纯白硬边、Bayer 4×4 抖动、System 7 条纹与纯黑白气象 |
+   | **`[Ar]`** | 氩光青 `官方已下架` | 蓝紫冰青 · 按官方模型策略归档至末位，保留色板供手动固定 |
 
 2. **克制而锐利的视觉工程**
    - **零闪烁输入框框架**：彻底消除焦点切换时的双层描边与错位重影，语音按钮/发送/停止按钮统一 `26×26` 几何对齐。
@@ -178,7 +196,8 @@
 **Hakimi Universe** unifies a full visual skin (**`Hakimi Orbit`**) and five modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
 
 ### `Hakimi Orbit` (Visual Skin)
-- **4 Element Palettes**: `[Ne]` Neon Purple, `[Ar]` Argon Cyan, `[H]` Hydrogen Ice, and `[C]` Carbon Amber-Gold — instant hot-switching with persistent storage.
+- **5 Palettes (incl. `[Px]` 1-Bit Pixel Ink & Archived `[Ar]`)**: `[Ne]` Neon Purple, `[H]` Hydrogen Ice, `[C]` Carbon Amber-Gold, `[Px]` 1-Bit Pixel Ink & Paper (strict monochrome Bayer dithering + System 7 headers + video-invert hover), and archived `[Ar]` Argon Cyan (`官方已下架`, kept at the end for manual pinning).
+- **Live Interactive Preview Stage & Workspace Pixel Sky**: Zero-exit live preview inside Settings with cursor-reactive pixel weather (starfield, rain, snow, clouds, storm, Open-Meteo auto), draggable 3D Dot-Matrix Orbital Planet, low-CPU adaptive timers (auto-pausing workspace sky during AI streaming), and dual Boot Intro styles (`4.2s CRT` / `3D Dot-Matrix`).
 - **Zero-Flash Composer & Optional CRT FX**: Crisp composer border geometry (`26×26` uniform action buttons), optional CRT glow & subtle scanlines engineered to keep all text and code strictly blur-free.
 - **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), velocity-stretched effort lens, pointer-tracking specular caustics, gliding tab lens, and palette sweep wave — strictly 0-RAF at rest.
 - **Hero Stage, Standby Mode & Status Bar**: Displays character stage art on empty sessions, optional guest network cards, and a live bottom telemetry status bar synchronized with conversation turns.
@@ -204,7 +223,7 @@ Each module runs behind an isolated error circuit-breaker and can be toggled ind
 │                        Antigravity Desktop Window                        │
 │  ┌────────────────────────────────┐  ┌────────────────────────────────┐  │
 │  │  Hakimi Orbit (CSS + Stage JS) │  │  Hakimi Boost (5 Isolated Mods)│  │
-│  │  • 4 Element Palettes & CRT FX │  │  • Shared Bus + Circuit Breaker│  │
+│  │  • 5 Palettes, Pixel Sky & CRT │  │  • Shared Bus + Circuit Breaker│  │
 │  │  • Hero Stage / Status Bar     │  │  • Model Picker / Quote / Stats│  │
 │  └───────────────┬────────────────┘  └───────────────┬────────────────┘  │
 └──────────────────┼───────────────────────────────────┼───────────────────┘
@@ -330,6 +349,15 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.3.0 — 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档 / 1-Bit Pixel Suite, Live Preview Stage & Argon Archival (2026-12-12 12:18)**
+  - **新增**：新增 [Px] 像素墨纸色板：1-Bit 黑白高对比、4x4 Bayer 抖动、Mac System 7 条纹标题栏、阶跃反色悬停与零杂色纯黑白像素气象；在 [Ne]/[H]/[C]/[Ar] 色板下自动切换复古彩色像素气象。
+  - **新增**：新增设置页「实时交互预览台」与 3D 点阵星体：无需退出设置即可实时切换色板与天幕，支持鼠标扰动雨雪风向/点亮星芒、点击天幕触发流星或闪电并附带 WebAudio 触感音、拖拽 3D 星体旋转并实时跳动经纬度坐标。
+  - **新增**：新增全工作区 2px/3px Bayer 抖动像素天幕（覆盖实时对话与空白首页，底部状态栏一键切气象）与「3D 点阵星体」开机演出双风格选项。
+  - **修复**：修复切换「界面动效」开关时设置页重播进场动画导致的整页闪屏，以及全页通配符停动效造成的样式重算卡顿。
+  - **修复**：修复在设置页停留或使用外部截图工具时，侧边栏相对时间跳变与焦点回弹残留 Escape 误触发退出设置页的问题。
+  - **优化**：按官方模型策略将 [Ar] 氩光青归档至色板末尾并标注「官方已下架」徽标（保留手动固定能力与旧配置兼容，模型选择器排序同步沉底）；移除首页悬浮 NOW 看板保持空白舞台清爽，并将天幕与开机风格精简合并进单行控制。
+  - **优化**：像素引擎由 60Hz rAF 改为按需自适应低频定时器，工作区天幕采用 3px 栅格 + 独立 GPU 合成层并在 AI 流式输出期间自动暂停，3D 星体在 pixelated 画布下采用 dpr=1 降低 75% 光栅化开销。
+  - **测试与工程**：新增 1-Bit 像素墨纸、实时预览台、Argon 末位归档、动效防闪屏与零泄漏红线测试（全量 28 / 28 项测试通过）。
 - **v1.2.0 — 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出 (2026-12-11 20:35)**
   - **新增**：重构 **Codex 分类模型选择器** 为 `316px` 单屏双 Tab 一体化界面（`Gemini` / `其他模型` GPU 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电降档/重置快捷按钮 + 零依赖 WebAudio 触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，移除多余搜索框与用量按钮）。
   - **新增**：升级 **开机星轨点火动画** 至约 **4.2s 五幕纯 GPU 仪式感演出**（深空准星校准序幕 → CRT 激光通电与双层逆向陀螺星轨展开 → 三行逐级终端自检与能量条蓄满 → 紫金超新星脉冲与 `ORBITAL READY` 锁死定格 → 扩环溶场退场，附带零依赖 WebAudio 轨道合成和弦，点击或按 `Esc` 秒跳）。
@@ -341,10 +369,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **优化**：`universe-daemon` 新增冷启动前 15s `350ms` 极速轮询（提速 7 倍，稳态自动退回 `12000ms`），联动开机动画工作台水合门禁（最长兜底 3.6s）平滑衔接原生启动加载屏。
   - **优化**：关闭「底部状态栏」后彻底隐藏整条底边并移除冗余的左下角快捷浮标，回收侧边栏底部留白至 `8px`（设置入口统一收敛到左侧栏 `Hakimi Universe`）。
   - **测试与工程**：新增 `Boot Ignition Intro (Scheme A)` 挂载、预览与零残留卸载红线测试（共 26 项测试）。
-- **v1.0.3 — Compact Topbar & Brand Card Alignment Hotfix (2026-12-09 22:10)**
-  - **修复**：`measureTopToolbarBottom()` 尊重隐藏顶部菜单栏/紧凑模式下的实测工具栏高度（`>= 32px`），不再强行顶回 `74px`，彻底消除 `/ hakimi.nav` 上方多余的 34px 黑边空隙。
-  - **修复**：`--orb-brand-gap` 改为按名片底边与「新建会话」容器顶边动态计算（稳留 `+10px` 呼吸间距），任何窗口模式都不再遮挡 `+ 新建会话`。
-  - **测试与工程**：新增 `Compact/Frameless Topbar Guard` 红线回归测试（共 25 项测试）。
 
 ---
 

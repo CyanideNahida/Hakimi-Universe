@@ -647,6 +647,9 @@
         crtEnhanced: false,
         liquidGlass: false,
         bootIntro: true,
+        bootIntroStyle: 'crt',
+        pixelSky: true,
+        pixelSkyMode: 'starfield',
       };
     };
 
@@ -1241,6 +1244,9 @@
 
     // Settings drawer state
     let settingsOpen = false;
+    let settingsEnterTimer = null;
+    let windowFocusHandler = null;
+    let lastWindowFocusAt = 0;
 
     // Anti-flicker geometry diff cache & counters
     const geomCache = new Map();
@@ -2262,12 +2268,20 @@
           'div[data-testid="conversation-row-sidebar"][data-selected="true"], div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary',
         );
         if (!row) return '';
-        const id =
+        const explicitId =
           row.getAttribute('data-conversation-id') ||
           row.getAttribute('data-id') ||
-          row.getAttribute('href') ||
-          (row.textContent ? row.textContent.trim().slice(0, 80) : '');
-        return id || '__selected__';
+          row.getAttribute('href');
+        if (explicitId) return explicitId;
+        const titleEl = typeof row.querySelector === 'function'
+          ? row.querySelector('[class*="truncate"], [title], span')
+          : null;
+        const rawText = (titleEl && titleEl.textContent) || row.textContent || '';
+        const cleaned = rawText
+          .replace(/\s*(?:now|刚刚|\d+\s*(?:s|m|h|d|w|sec|min|hr|day|秒|分钟|小时|天)前?)\s*$/i, '')
+          .trim()
+          .slice(0, 80);
+        return cleaned || '__selected__';
       } catch (err) {
         stageOrbCatch('getSelectedHistoryRowKey', err);
         return '';
@@ -3395,12 +3409,23 @@
         masterBadge.setAttribute('data-online', on ? '1' : '0');
       }
 
-      const segBtns = settingsView.querySelectorAll('.orb-seg-btn[data-setting="accessMode"]');
+      const segBtns = settingsView.querySelectorAll('.orb-seg-btn[data-setting]');
       for (let i = 0; i < segBtns.length; i += 1) {
         const btn = segBtns[i];
-        const want = btn.getAttribute('data-val') === s.accessMode ? '1' : '0';
+        const key = btn.getAttribute('data-setting');
+        const curVal =
+          key === 'accessMode'
+            ? s.accessMode
+            : key === 'pixelSkyCombined'
+              ? (s.pixelSky === false ? 'off' : (s.pixelSkyMode || 'starfield'))
+              : key === 'bootIntroStyle'
+                ? (s.bootIntroStyle === 'pixel-globe' ? 'pixel-globe' : 'crt')
+                : '';
+        const want = btn.getAttribute('data-val') === curVal ? '1' : '0';
         if (btn.getAttribute('data-active') !== want) btn.setAttribute('data-active', want);
       }
+
+      updateSettingsLiveStageUi();
 
       const permHint = settingsView.querySelector('[data-perm-hint="1"]');
       if (permHint) {
@@ -3956,7 +3981,15 @@
           setText(clockEl, '--');
         }
       } else {
-        if (turnEl) setText(turnEl, `TURN ${String(countConversationTurns()).padStart(3, '0')}`);
+        if (turnEl) {
+          const nextTurnText = `TURN ${String(countConversationTurns()).padStart(3, '0')}`;
+          const prevTurnText = turnEl.textContent;
+          setText(turnEl, nextTurnText);
+          if (prevTurnText && prevTurnText !== nextTurnText && prevTurnText !== 'TURN 000' && turnEl.classList) {
+            turnEl.classList.remove('orb-num-flip');
+            turnEl.classList.add('orb-num-flip');
+          }
+        }
         const bj = coreFormatBeijingDateTime(now);
         if (dateSpan && timeSpan) {
           setText(dateSpan, bj.datePart);
@@ -3971,9 +4004,13 @@
       if (!mounted || !skinActive) return;
       const signals = collectStatusSignals();
       const res = coreResolveStatusState(signals, statusCtx, now);
+      const prevStreaming = statusBarState === 'streaming';
       statusCtx = res.ctx;
       statusBarState = res.displayState;
       statusBlockedKind = res.displayState === 'blocked' ? (signals.blockedKind || 'approval') : 'none';
+      if ((statusBarState === 'streaming') !== prevStreaming) {
+        syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+      }
 
       paintStatusBarFromContext(now);
 
@@ -4921,16 +4958,12 @@
       lastLocationKey = locKey;
       lastSelectedRowKey = selRowKey;
 
-      // Auto-dismiss first-class settings page ONLY when host route or selected sidebar conversation changes
-      // (floating Account menus & native Settings modals hover cleanly above Hakimi Universe without kicking the user out)
+      // Auto-dismiss first-class settings page ONLY on actual host route change (locChanged).
+      // Explicit clicks on sidebar conversation rows already close Settings in pointerdown/click capture,
+      // so background sidebar DOM updates / screenshot focus shifts / timestamp ticks never kick the user out!
       const hostModalOpen = hasBlockingHostModal();
-      if (settingsOpen && (locChanged || selRowChanged)) {
-        settingsOpen = false;
-        if (settingsView) {
-          settingsView.removeAttribute('data-open');
-          settingsView.setAttribute('aria-hidden', 'true');
-        }
-        syncChromeMood();
+      if (settingsOpen && locChanged) {
+        closeSettings();
       }
 
       const hostPageKindNow = detectHostPageKind(probe);
@@ -5136,6 +5169,7 @@
       lastRightBoxRect = rightBoxMetrics
         ? { left: rightBoxMetrics.left, top: rightBoxMetrics.top, width: rightBoxMetrics.width, height: rightBoxMetrics.height }
         : null;
+      syncWorkspacePixelSky(!holeHidden && !settingsOpen && Boolean(rightBoxMetrics), rightBoxMetrics);
 
       // BUG-001 Unified Hole Guard + Wave 14 P0 #1 Collapse Guard: hide Brand Card & Sidebar Entry whenever sidebar is collapsed or browser hole is active
       const showBrand = Boolean(!holeHidden && sidebarVisible && leftBoxMetrics && sRect && sRect.width >= MIN_SIDEBAR_WIDTH);
@@ -5282,11 +5316,13 @@
           applyRectDiff('heroStage', heroStage, stageBox);
           applyCssVarDiff('heroStageW', heroStage, '--orb-hero-stage-w', `${stageW}px`);
 
+          syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
           updateWelcomeAndTerminal(now);
         } else {
           stageDensity = 'normal';
           syncHeroDensityAttrs('normal');
           applyHiddenDiff('heroStage', heroStage, true);
+          syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
           stopWelcomeFrame();
           clearWelcomeGlitch();
           welcomePlaying = false;
@@ -5770,7 +5806,13 @@
       settingsOpen = true;
       if (settingsView) {
         settingsView.setAttribute('data-open', '1');
+        settingsView.setAttribute('data-entering', '1');
         settingsView.setAttribute('aria-hidden', 'false');
+        settingsEnterTimer = clearTimer(settingsEnterTimer, false);
+        settingsEnterTimer = window.setTimeout(() => {
+          settingsEnterTimer = null;
+          if (settingsView) settingsView.removeAttribute('data-entering');
+        }, 180);
         const holeNow = Boolean(document.documentElement && document.documentElement.getAttribute('data-agy-browser-hole') === '1');
         if (lastRightBoxRect) {
           syncSettingsViewRect(lastRightBoxRect, holeNow);
@@ -5796,24 +5838,30 @@
         }
       }
       syncChromeMood();
+      syncWorkspacePixelSky(false, lastRightBoxRect);
+      syncSettingsPreviewEngines();
       return true;
     };
 
     const closeSettings = () => {
       settingsOpen = false;
+      settingsEnterTimer = clearTimer(settingsEnterTimer, false);
       if (settingsScrollRaf && typeof window.cancelAnimationFrame === 'function') {
         try { window.cancelAnimationFrame(settingsScrollRaf); } catch (err) { stageOrbCatch('closeSettings.cancelScrollRaf', err); }
       }
       settingsScrollRaf = 0;
       if (settingsView) {
         settingsView.removeAttribute('data-open');
+        settingsView.removeAttribute('data-entering');
         settingsView.setAttribute('aria-hidden', 'true');
         applyHiddenDiff('settingsView', settingsView, true);
       }
       if (skinActive && !lastHeroVisible && brandCard && brandCard.getAttribute('data-mood') !== 'default') {
         syncBrandAvatar('default');
       }
+      syncSettingsPreviewEngines();
       syncChromeMood();
+      syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !hasActiveBrowserHole(), lastRightBoxRect);
       return true;
     };
 
@@ -5837,10 +5885,23 @@
         clearWelcomeGlitch();
         welcomePlaying = false;
       }
+      if (changedSet.has('element')) {
+        if (heroPixelSky && typeof heroPixelSky.refreshColors === 'function') heroPixelSky.refreshColors();
+        if (svPreviewSky && typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
+        if (svPreviewGlobe && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
+      }
+      if (changedSet.has('pixelSkyMode')) {
+        const nextMode = nextSettings.pixelSkyMode || 'starfield';
+        if (heroPixelSky && typeof heroPixelSky.setMode === 'function') heroPixelSky.setMode(nextMode);
+        if (svPreviewSky && typeof svPreviewSky.setMode === 'function') svPreviewSky.setMode(nextMode);
+      }
       if (mounted) {
         markLayoutDirty(false);
         layoutAll();
         syncVisuals();
+        syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+        syncSettingsPreviewEngines();
+        updateSettingsLiveStageUi();
       }
     };
 
@@ -6117,9 +6178,24 @@
             '<span class="orb-frame-label">/ hakimi.nav</span>' +
           '</div>' +
           '<div class="orb-frame-box orb-frame-right" data-hidden="1">' +
+            '<div class="orb-pixel-sky" data-hidden="1" aria-hidden="true"></div>' +
             '<span class="orb-frame-label">/ orbital.core : await input</span>' +
           '</div>';
         document.body.appendChild(ov);
+        const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+        const skyHost = ov.querySelector('.orb-frame-right .orb-pixel-sky');
+        const curS = getSettings();
+        if (engines && skyHost && typeof engines.createPixelSky === 'function') {
+          heroPixelSky = engines.createPixelSky(skyHost, {
+            mode: curS.pixelSkyMode || 'starfield',
+            pixelSize: 3,
+            interactive: false,
+            onLabelChange: () => {
+              syncStatusBarSkyBtn();
+              updateSettingsLiveStageUi();
+            },
+          });
+        }
       }
       frameOverlay = ov;
     };
@@ -6192,6 +6268,125 @@
         document.body.appendChild(btn);
       }
       sidebarEntry = btn;
+    };
+
+    let heroPixelSky = null;
+    let svPreviewSky = null;
+    let svPreviewGlobe = null;
+    const PIXEL_SKY_CYCLE = ['starfield', 'rain', 'snow', 'cloudy', 'storm', 'auto'];
+
+    const destroyWorkspacePixelSky = () => {
+      if (heroPixelSky && typeof heroPixelSky.destroy === 'function') {
+        try { heroPixelSky.destroy(); } catch {}
+      }
+      heroPixelSky = null;
+    };
+
+    const destroySettingsPreviewEngines = () => {
+      if (svPreviewSky && typeof svPreviewSky.destroy === 'function') {
+        try { svPreviewSky.destroy(); } catch {}
+      }
+      svPreviewSky = null;
+      if (svPreviewGlobe && typeof svPreviewGlobe.destroy === 'function') {
+        try { svPreviewGlobe.destroy(); } catch {}
+      }
+      svPreviewGlobe = null;
+    };
+
+    const syncStatusBarSkyBtn = () => {
+      if (!statusBar) return;
+      const btn = statusBar.querySelector('[data-sb-btn="sky"]');
+      if (!btn) return;
+      const s = getSettings();
+      const show = Boolean(skinActive && s.pixelSky !== false);
+      btn.setAttribute('data-hidden', show ? '0' : '1');
+      if (show) {
+        const raw = heroPixelSky && typeof heroPixelSky.getLabel === 'function' ? heroPixelSky.getLabel() : String(s.pixelSkyMode || 'starfield').toUpperCase();
+        const short = raw.replace('STARFIELD', 'STAR').replace('CLOUDY', 'CLOUD').slice(0, 12);
+        setText(btn, `SKY:${short}`);
+      }
+    };
+
+    const cyclePixelSkyMode = () => {
+      const st = getSettings();
+      const curMode = st.pixelSkyMode || 'starfield';
+      const nextMode = PIXEL_SKY_CYCLE[(PIXEL_SKY_CYCLE.indexOf(curMode) + 1) % PIXEL_SKY_CYCLE.length];
+      const bridge = getInternalBridge();
+      if (bridge && typeof bridge.updateSettings === 'function') {
+        bridge.updateSettings({ pixelSky: true, pixelSkyMode: nextMode });
+      }
+      const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+      if (engines && typeof engines.playPixelMicroSound === 'function') engines.playPixelMicroSound('tick');
+    };
+
+    const syncWorkspacePixelSky = (workspaceVisible, rightMetrics) => {
+      const s = getSettings();
+      const motionOk = s.motion !== false && !isReducedMotion();
+      const skyAllowed = Boolean(workspaceVisible && skinActive && s.pixelSky !== false && motionOk);
+      // Pause workspace sky animation while streaming AI tokens to keep scrolling & text rendering silky-smooth
+      const skyRunning = Boolean(skyAllowed && statusBarState !== 'streaming');
+      const skyHost = frameOverlay ? frameOverlay.querySelector('.orb-frame-right .orb-pixel-sky') : null;
+      if (skyHost) {
+        const wantHidden = skyAllowed ? '0' : '1';
+        if (skyHost.getAttribute('data-hidden') !== wantHidden) skyHost.setAttribute('data-hidden', wantHidden);
+      }
+      if (skyRunning && rightMetrics && heroPixelSky && typeof heroPixelSky.setSize === 'function') {
+        const skyFrac = lastHeroVisible ? 0.6 : 0.44;
+        const skyCap = lastHeroVisible ? 420 : 340;
+        const targetH = Math.min(skyCap, Math.round(rightMetrics.height * skyFrac));
+        heroPixelSky.setSize(Math.max(32, rightMetrics.width - 2), Math.max(32, targetH));
+      }
+      if (heroPixelSky && typeof heroPixelSky.setActive === 'function') {
+        heroPixelSky.setActive(skyRunning);
+      }
+      syncStatusBarSkyBtn();
+    };
+
+    const updateSettingsLiveStageUi = () => {
+      if (!settingsView) return;
+      const stage = settingsView.querySelector('[data-sv-live-stage="1"]');
+      if (!stage) return;
+      const s = getSettings();
+      const skyOff = s.pixelSky === false;
+      stage.setAttribute('data-sky-off', skyOff ? '1' : '0');
+      const palMap = {
+        neon: '[Ne] 霓虹紫',
+        hydrogen: '[H] 星白冰',
+        carbon: '[C] 暗金星炭',
+        pixel: '[Px] 1-BIT 像素墨纸',
+        argon: '[Ar] 氩光青 · 官方已下架',
+      };
+      const palEl = stage.querySelector('[data-sv-live-palette="1"]');
+      if (palEl) setText(palEl, palMap[s.element] || '[Ne] 霓虹紫');
+      const skyEl = stage.querySelector('[data-sv-live-sky="1"]');
+      if (skyEl) {
+        const skyLabel = skyOff
+          ? 'SKY: OFF'
+          : `SKY: ${(svPreviewSky && typeof svPreviewSky.getLabel === 'function' ? svPreviewSky.getLabel() : String(s.pixelSkyMode || 'starfield').toUpperCase())}`;
+        setText(skyEl, skyLabel);
+      }
+    };
+
+    const syncSettingsPreviewEngines = () => {
+      const s = getSettings();
+      const motionOk = s.motion !== false && !isReducedMotion();
+      const activeTab = settingsView ? (settingsView.getAttribute('data-hu-active-tab') || 'skin') : 'skin';
+      const previewVisible = Boolean(mounted && settingsOpen && settingsView && activeTab === 'skin' && motionOk);
+      if (svPreviewSky) {
+        const skyOn = Boolean(previewVisible && s.pixelSky !== false);
+        if (skyOn && typeof svPreviewSky.setSize === 'function') {
+          const pw = lastRightBoxRect ? Math.min(820, Math.max(320, lastRightBoxRect.width - 64)) : 720;
+          svPreviewSky.setSize(pw, 162);
+          if (typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
+        }
+        if (typeof svPreviewSky.setActive === 'function') svPreviewSky.setActive(skyOn);
+        if (!skyOn && typeof svPreviewSky.clear === 'function') svPreviewSky.clear();
+      }
+      if (svPreviewGlobe) {
+        if (previewVisible && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
+        if (typeof svPreviewGlobe.setActive === 'function') svPreviewGlobe.setActive(previewVisible);
+      }
+      updateSettingsLiveStageUi();
     };
 
     const ensureHeroStage = () => {
@@ -6305,8 +6500,12 @@
             '<span class="orb-sb-sep" aria-hidden="true"></span>' +
             '<span class="orb-sb-perm">STD</span>' +
             '<span class="orb-sb-sep" aria-hidden="true"></span>' +
+            '<button type="button" class="orb-sb-sky-btn" data-sb-btn="sky" title="点击切换像素天幕气象">SKY:STAR</button>' +
             `<button type="button" class="orb-sb-btn" data-sb-btn="settings">${escapeHtml(STATUSBAR_COPY.settingsButton || 'Settings')}</button>` +
           '</div>';
+
+        const skyBtn = bar.querySelector('[data-sb-btn="sky"]');
+        if (skyBtn) skyBtn.addEventListener('click', (e) => { e.stopPropagation(); cyclePixelSkyMode(); });
 
         const settingsBtn = bar.querySelector('[data-sb-btn="settings"]');
         if (settingsBtn) settingsBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
@@ -6405,15 +6604,30 @@
                 '</div>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.paletteSecTitle || 'Palette')}</h2><span class="orb-sv-sec-tag">01 / PALETTE</span></div>` +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.paletteSecTitle || 'Live Preview & Palette')}</h2><span class="orb-sv-sec-tag">01 / LIVE PREVIEW</span></div>` +
+                '<div class="orb-sv-live-stage" data-sv-live-stage="1" data-sky-off="0">' +
+                  '<div class="orb-sv-live-sky" aria-hidden="true"></div>' +
+                  '<div class="orb-sv-live-hud">' +
+                    '<div class="orb-sv-live-badges">' +
+                      '<span class="orb-sv-live-pill" data-sv-live-palette="1">[Ne] 霓虹紫</span>' +
+                      '<span class="orb-sv-live-pill" data-accent="b" data-sv-live-sky="1">SKY: STARFIELD</span>' +
+                      '<span class="orb-sv-live-meter" aria-hidden="true"></span>' +
+                    '</div>' +
+                    '<p class="orb-sv-live-title">实时交互预览台 · 无需退出设置</p>' +
+                    '<p class="orb-sv-live-hint">移动鼠标吹动雨雪或点亮星芒 · 点击天幕发射流星或落雷 · 拖拽右侧 3D 点阵星体旋转</p>' +
+                    '<div class="orb-sv-live-actions">' +
+                      '<button type="button" class="orb-sv-live-btn" data-sv-live-ping="1">▶ 触发一次互动反馈</button>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="orb-sv-live-globe-col">' +
+                    '<canvas class="orb-sv-live-globe" width="120" height="120" aria-label="Interactive 3D Dot-Matrix Orbital Planet"></canvas>' +
+                    '<span class="orb-sv-live-coords" data-sv-live-coords="1">N 18° · E 028°</span>' +
+                  '</div>' +
+                '</div>' +
                 '<div class="orb-element-grid">' +
                   '<button type="button" class="orb-element-card" data-el="neon">' +
                     '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#b084ff"></i><i class="orb-swatch-bar" style="background:#ffba52"></i></span>' +
                     `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.neon && pal.neon.name) || '[Ne] Neon')}</span><span class="orb-element-desc">${escapeHtml((pal.neon && pal.neon.desc) || 'Violet Gold')}</span></span>` +
-                  '</button>' +
-                  '<button type="button" class="orb-element-card" data-el="argon">' +
-                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#6c8cff"></i><i class="orb-swatch-bar" style="background:#5ce1e6"></i></span>' +
-                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.argon && pal.argon.name) || '[Ar] Argon')}</span><span class="orb-element-desc">${escapeHtml((pal.argon && pal.argon.desc) || 'Ice Cyan')}</span></span>` +
                   '</button>' +
                   '<button type="button" class="orb-element-card" data-el="hydrogen">' +
                     '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#d6ecff"></i><i class="orb-swatch-bar" style="background:#66e6ff"></i></span>' +
@@ -6423,6 +6637,26 @@
                     '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#f0b85b"></i><i class="orb-swatch-bar" style="background:#ff7a45"></i></span>' +
                     `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.carbon && pal.carbon.name) || '[C] Carbon')}</span><span class="orb-element-desc">${escapeHtml((pal.carbon && pal.carbon.desc) || 'Amber Gold')}</span></span>` +
                   '</button>' +
+                  '<button type="button" class="orb-element-card" data-el="pixel">' +
+                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:repeating-conic-gradient(#f0f0f0 0 25%, #0c0c0e 0 50%) 0 0 / 4px 4px"></i><i class="orb-swatch-bar" style="background:#f0f0f0"></i></span>' +
+                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.pixel && pal.pixel.name) || '[Px] Pixel 1-Bit')}</span><span class="orb-element-desc">${escapeHtml((pal.pixel && pal.pixel.desc) || '1-Bit Dither')}</span></span>` +
+                  '</button>' +
+                  `<button type="button" class="orb-element-card" data-el="argon" data-archived="1" title="${escapeHtml((pal.argon && pal.argon.title) || '官方已下架该模型，仅保留色板供手动固定')}">` +
+                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#6c8cff"></i><i class="orb-swatch-bar" style="background:#5ce1e6"></i></span>' +
+                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.argon && pal.argon.name) || '[Ar] Argon')}</span><span class="orb-element-desc-row"><span class="orb-element-desc">${escapeHtml((pal.argon && pal.argon.desc) || 'Ice Cyan')}</span><span class="orb-element-archived-tag">${escapeHtml((pal.argon && pal.argon.badge) || '官方已下架')}</span></span></span>` +
+                  '</button>' +
+                '</div>' +
+                '<div class="orb-setting-row orb-setting-row-wrap">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelSkyName || '2px Pixel Sky')}</span><span class="orb-setting-hint">${escapeHtml(sc.pixelSkyHint || 'Updates the live preview above and workspace sky in real time')}</span></div>` +
+                  '<div class="orb-seg-group">' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="off">关闭</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="starfield">星雨</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="rain">像素雨</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="snow">像素雪</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="cloudy">像素云</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="storm">雷暴</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="auto">本地天气</button>' +
+                  '</div>' +
                 '</div>' +
               '</section>' +
               '<section class="orb-sv-section">' +
@@ -6470,9 +6704,13 @@
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}</span><span class="orb-setting-hint">${escapeHtml(sc.liquidGlassHint || 'Optical lens slider, gliding tabs and spring switches')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="liquidGlass" aria-checked="false" aria-label="${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}</span><span class="orb-setting-hint">${escapeHtml(sc.bootIntroHint || '~4.2s 5-act pure-GPU CRT ignition & orbital lock-in sequence with synth chord (click or Esc to skip)')}</span></div>` +
-                  '<div class="orb-setting-inline-controls">' +
+                '<div class="orb-setting-row orb-setting-row-wrap">' +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}</span><span class="orb-setting-hint">${escapeHtml(sc.bootIntroHint || 'Choose between 4.2s CRT 5-act sequence or 3D Dot-Matrix Planet sequence (click or Esc to skip)')}</span></div>` +
+                  '<div class="orb-boot-controls">' +
+                    '<div class="orb-seg-group">' +
+                      '<button type="button" class="orb-seg-btn" data-setting="bootIntroStyle" data-val="crt">4.2s CRT</button>' +
+                      '<button type="button" class="orb-seg-btn" data-setting="bootIntroStyle" data-val="pixel-globe">3D 点阵</button>' +
+                    '</div>' +
                     `<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-orb-preview-boot="1">${escapeHtml(sc.bootIntroPreview || 'Preview')}</button>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="bootIntro" aria-checked="true" aria-label="${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                   '</div>' +
@@ -6552,6 +6790,7 @@
           const scrollEl = view.querySelector('.orb-sv-scroll');
           if (scrollEl) scrollEl.scrollTop = 0;
           syncTabLens(false);
+          syncSettingsPreviewEngines();
         };
         view.setAttribute('data-hu-active-tab', 'skin');
         const tabBtns = view.querySelectorAll('.hu-sv-tab[data-hu-tab]');
@@ -6601,14 +6840,103 @@
           });
         }
 
-        const segBtns = view.querySelectorAll('.orb-seg-btn[data-setting="accessMode"]');
+        const segBtns = view.querySelectorAll('.orb-seg-btn[data-setting]');
         for (let i = 0; i < segBtns.length; i += 1) {
           segBtns[i].addEventListener('click', (e) => {
             e.stopPropagation();
+            const key = segBtns[i].getAttribute('data-setting');
             const val = segBtns[i].getAttribute('data-val');
             const bridge = getInternalBridge();
-            if (bridge && typeof bridge.updateSettings === 'function') {
-              bridge.updateSettings({ accessMode: val });
+            if (!key || !bridge || typeof bridge.updateSettings !== 'function') return;
+            const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+            if (key === 'pixelSkyCombined') {
+              if (val === 'off') {
+                bridge.updateSettings({ pixelSky: false });
+              } else {
+                bridge.updateSettings({ pixelSky: true, pixelSkyMode: val });
+                if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') {
+                  svPreviewSky.triggerBurst(0.55, 0.36);
+                }
+                if (engines && typeof engines.playPixelMicroSound === 'function') {
+                  engines.playPixelMicroSound(val === 'storm' ? 'bolt' : 'tick');
+                }
+              }
+            } else {
+              bridge.updateSettings({ [key]: val });
+            }
+          });
+        }
+
+        const liveStageEl = view.querySelector('[data-sv-live-stage="1"]');
+        const liveSkyHost = view.querySelector('.orb-sv-live-sky');
+        const liveGlobeCanvas = view.querySelector('.orb-sv-live-globe');
+        const liveCoordsEl = view.querySelector('[data-sv-live-coords="1"]');
+        const livePingBtn = view.querySelector('[data-sv-live-ping="1"]');
+        const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+        if (engines && liveSkyHost && typeof engines.createPixelSky === 'function') {
+          const curS = getSettings();
+          svPreviewSky = engines.createPixelSky(liveSkyHost, {
+            mode: curS.pixelSkyMode || 'starfield',
+            pixelSize: 2,
+            interactive: true,
+            onLabelChange: () => updateSettingsLiveStageUi(),
+          });
+        }
+        if (engines && liveGlobeCanvas && typeof engines.createPixelOrbitalGlobe === 'function') {
+          svPreviewGlobe = engines.createPixelOrbitalGlobe(liveGlobeCanvas, {
+            size: 120,
+            spinSpeed: 14,
+            interactive: true,
+            onViewChange: (lat, lon) => {
+              if (!liveCoordsEl) return;
+              const ns = lat >= 0 ? 'N' : 'S';
+              const ew = lon >= 0 ? 'E' : 'W';
+              const latStr = String(Math.round(Math.abs(lat))).padStart(2, '0');
+              const lonStr = String(Math.round(Math.abs(lon))).padStart(3, '0');
+              setText(liveCoordsEl, `${ns} ${latStr}° · ${ew} ${lonStr}°`);
+            },
+            onPing: () => {
+              if (engines && typeof engines.playPixelMicroSound === 'function') engines.playPixelMicroSound('ping');
+            },
+          });
+        }
+        if (liveStageEl) {
+          liveStageEl.addEventListener('pointermove', (e) => {
+            if (!svPreviewSky || typeof svPreviewSky.setPointer !== 'function') return;
+            const rect = liveStageEl.getBoundingClientRect ? liveStageEl.getBoundingClientRect() : null;
+            if (!rect || rect.width <= 0 || rect.height <= 0) return;
+            const nx = (e.clientX - rect.left) / rect.width;
+            const ny = (e.clientY - rect.top) / rect.height;
+            svPreviewSky.setPointer(nx, ny, true);
+          });
+          liveStageEl.addEventListener('pointerleave', () => {
+            if (svPreviewSky && typeof svPreviewSky.setPointer === 'function') svPreviewSky.setPointer(0.5, 0.5, false);
+          });
+          liveStageEl.addEventListener('click', (e) => {
+            if (e.target && typeof e.target.closest === 'function' && (e.target.closest('canvas.orb-sv-live-globe') || e.target.closest('button'))) return;
+            const rect = liveStageEl.getBoundingClientRect ? liveStageEl.getBoundingClientRect() : null;
+            const nx = rect && rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+            const ny = rect && rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.4;
+            if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(nx, ny);
+            if (svPreviewGlobe && typeof svPreviewGlobe.ping === 'function') svPreviewGlobe.ping();
+            if (engines && typeof engines.playPixelMicroSound === 'function') {
+              const cur = getSettings();
+              engines.playPixelMicroSound(cur.pixelSkyMode === 'storm' ? 'bolt' : 'ping');
+            }
+          });
+        }
+        if (livePingBtn) {
+          livePingBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cur = getSettings();
+            if (cur.pixelSky === false) {
+              const bridge = getInternalBridge();
+              if (bridge && typeof bridge.updateSettings === 'function') bridge.updateSettings({ pixelSky: true });
+            }
+            if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(0.46, 0.34);
+            if (svPreviewGlobe && typeof svPreviewGlobe.ping === 'function') svPreviewGlobe.ping();
+            if (engines && typeof engines.playPixelMicroSound === 'function') {
+              engines.playPixelMicroSound(cur.pixelSkyMode === 'storm' ? 'bolt' : 'ping');
             }
           });
         }
@@ -6699,6 +7027,7 @@
       brandCard = null;
       brandLoadedUri = null;
       brandScan = false;
+      destroyWorkspacePixelSky();
       removeNodeById(heroStage, HERO_STAGE_ID);
       heroStage = null;
       portraitKey = null;
@@ -6868,6 +7197,25 @@
       }
     };
 
+    let bootPixelSky = null;
+    let bootPixelGlobe = null;
+    let bootPixelPingTimer = null;
+
+    const destroyBootPixelEngines = () => {
+      if (bootPixelPingTimer) {
+        try { window.clearTimeout(bootPixelPingTimer); } catch {}
+        bootPixelPingTimer = null;
+      }
+      if (bootPixelSky && typeof bootPixelSky.destroy === 'function') {
+        try { bootPixelSky.destroy(); } catch {}
+      }
+      bootPixelSky = null;
+      if (bootPixelGlobe && typeof bootPixelGlobe.destroy === 'function') {
+        try { bootPixelGlobe.destroy(); } catch {}
+      }
+      bootPixelGlobe = null;
+    };
+
     const stopBootIntro = (immediate = false) => {
       if (bootIntroLockTimer) {
         try { window.clearTimeout(bootIntroLockTimer); } catch {}
@@ -6888,11 +7236,13 @@
       stopBootAudio(immediate);
       const node = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
       if (!node) {
+        destroyBootPixelEngines();
         bootIntroNode = null;
         if (immediate) stopBootAudio(true);
         return;
       }
       if (immediate) {
+        destroyBootPixelEngines();
         try { if (node.parentNode) node.parentNode.removeChild(node); } catch {}
         bootIntroNode = null;
         return;
@@ -6902,6 +7252,7 @@
       }
       bootIntroRemoveTimer = window.setTimeout(() => {
         bootIntroRemoveTimer = null;
+        destroyBootPixelEngines();
         stopBootAudio(true);
         const cur = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
         if (cur && cur.parentNode) {
@@ -6944,11 +7295,13 @@
         argon: 'ARGON // HYDRO',
         hydrogen: 'HYDROGEN // DENDRO',
         carbon: 'CARBON // PYRO',
+        pixel: 'PIXEL // 1-BIT DITHER',
       };
       const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
       const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar'];
       const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
-      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.1.0');
+      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.2.0');
+      const usePixelBoot = s.bootIntroStyle === 'pixel-globe';
 
       const overlay = document.createElement('div');
       overlay.id = BOOT_INTRO_ID;
@@ -6956,7 +7309,38 @@
       overlay.setAttribute('role', 'status');
       overlay.setAttribute('aria-label', 'Hakimi Universe Boot Sequence');
       overlay.setAttribute('data-phase', 'ignite');
-      overlay.innerHTML =
+      overlay.setAttribute('data-boot-style', usePixelBoot ? 'pixel-globe' : 'crt');
+
+      if (usePixelBoot) {
+        overlay.innerHTML =
+          '<div class="orb-px-boot-sky" aria-hidden="true"></div>' +
+          '<div class="orb-px-boot-window">' +
+            '<div class="orb-px-boot-bar-head">' +
+              '<span class="orb-px-boot-dot" aria-hidden="true"></span>' +
+              '<span>ORBITAL_1BIT.SYS</span>' +
+              '<span class="orb-px-boot-stripes" aria-hidden="true"></span>' +
+              `<span data-boot-hud-status="1">${escapeHtml(elemTag.split(' ')[0])}</span>` +
+            '</div>' +
+            '<div class="orb-px-boot-body">' +
+              '<canvas class="orb-px-boot-globe" width="204" height="204" aria-hidden="true"></canvas>' +
+              '<div class="orb-px-boot-title-row">' +
+                '<span class="orb-px-boot-title">HAKIMI UNIVERSE</span>' +
+                `<span class="orb-px-boot-ver">v${escapeHtml(ver)}</span>` +
+              '</div>' +
+              '<div class="orb-px-boot-log">' +
+                '<div class="orb-px-boot-line-1">&gt; [01] 2PX BAYER DITHER ENGINE ...... OK</div>' +
+                `<div class="orb-px-boot-line-2">&gt; [02] PALETTE // ${escapeHtml(elemTag)}</div>` +
+                `<div class="orb-px-boot-line-3" data-boot-ready-line="1">&gt; [03] ${armedCount}/5 BOOST MODULES ........ ARMED</div>` +
+              '</div>' +
+              '<div class="orb-px-boot-meter" aria-hidden="true"><div class="orb-px-boot-meter-fill"></div></div>' +
+            '</div>' +
+            '<div class="orb-px-boot-footer">' +
+              '<span class="orb-px-boot-ready" data-boot-px-ready="1">ORBITAL SYNCING…</span>' +
+              '<span>CLICK / ESC TO SKIP</span>' +
+            '</div>' +
+          '</div>';
+      } else {
+        overlay.innerHTML =
         '<div class="orb-boot-grid-wrap" aria-hidden="true"><div class="orb-boot-grid"></div></div>' +
         '<div class="orb-boot-scan" aria-hidden="true"></div>' +
         '<div class="orb-boot-prelude" aria-hidden="true">' +
@@ -7020,6 +7404,7 @@
           '<div class="orb-boot-ready-tag" aria-hidden="true">ORBITAL READY // ALL SYSTEMS NOMINAL</div>' +
           '<div class="orb-boot-skip">CLICK OR ESC TO SKIP</div>' +
         '</div>';
+      }
 
       overlay.addEventListener('click', (e) => {
         if (typeof e.stopPropagation === 'function') e.stopPropagation();
@@ -7029,13 +7414,34 @@
       document.body.appendChild(overlay);
       bootIntroNode = overlay;
 
+      if (usePixelBoot) {
+        const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+        const skyEl = overlay.querySelector('.orb-px-boot-sky');
+        const globeEl = overlay.querySelector('.orb-px-boot-globe');
+        if (engines && skyEl && typeof engines.createPixelSky === 'function') {
+          bootPixelSky = engines.createPixelSky(skyEl, { mode: s.pixelSkyMode === 'auto' ? 'starfield' : (s.pixelSkyMode || 'starfield') });
+          if (bootPixelSky) bootPixelSky.setActive(true);
+        }
+        if (engines && globeEl && typeof engines.createPixelOrbitalGlobe === 'function') {
+          bootPixelGlobe = engines.createPixelOrbitalGlobe(globeEl, { size: 204, spinSpeed: 38, interactive: false });
+          if (bootPixelGlobe) {
+            bootPixelGlobe.setActive(true);
+            bootPixelGlobe.ping();
+            bootPixelPingTimer = window.setTimeout(() => {
+              bootPixelPingTimer = null;
+              if (bootPixelGlobe) bootPixelGlobe.ping();
+            }, 1450);
+          }
+        }
+      }
+
       if (s.motion !== false && !isReducedMotion()) {
         playBootAudioChord();
       }
 
       const startedAt = Date.now();
-      const LOCK_AT_MS = 3350;
-      const MIN_SHOW_MS = 4180;
+      const LOCK_AT_MS = usePixelBoot ? 2950 : 3350;
+      const MIN_SHOW_MS = usePixelBoot ? 3850 : 4180;
       const MAX_COLD_WAIT_MS = 5600;
 
       bootIntroLockTimer = window.setTimeout(() => {
@@ -7045,6 +7451,9 @@
           overlay.setAttribute('data-phase', 'lock');
           const hudStatus = overlay.querySelector('[data-boot-hud-status="1"]');
           if (hudStatus) hudStatus.textContent = 'LOCKED // ALL NOMINAL';
+          const pxReady = overlay.querySelector('[data-boot-px-ready="1"]');
+          if (pxReady) pxReady.textContent = 'ORBITAL READY // 1-BIT NOMINAL';
+          if (bootPixelGlobe && typeof bootPixelGlobe.ping === 'function') bootPixelGlobe.ping();
         }
       }, LOCK_AT_MS);
 
@@ -7231,6 +7640,8 @@
           if (!document.hidden) {
             tick();
             updateStatusBarTelemetry(Date.now());
+            syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+            syncSettingsPreviewEngines();
           }
         } catch (err) {
           stageOrbCatch('document.visibilitychange', err);
@@ -7370,6 +7781,11 @@
       };
       document.addEventListener('pointerdown', pointerDownCaptureHandler, true);
 
+      windowFocusHandler = () => {
+        lastWindowFocusAt = Date.now();
+      };
+      window.addEventListener('focus', windowFocusHandler);
+
       keydownHandler = (event) => {
         try {
           if (bootIntroNode && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
@@ -7379,6 +7795,8 @@
             return;
           }
           if (settingsOpen && event && (event.key === 'Escape' || event.key === 'Esc')) {
+            // Guard against stray Escape events emitted when external screenshot overlays return focus
+            if (event.repeat || Date.now() - lastWindowFocusAt < 500) return;
             // Yield Escape to any native floating menu or modal above Hakimi Universe first
             const hasTopPopup = Boolean(
               hasBlockingHostModal() ||
@@ -7534,6 +7952,8 @@
 
       stopWelcomeFrame();
       stopTransitionRaf();
+      destroyWorkspacePixelSky();
+      destroySettingsPreviewEngines();
       stopBootIntro(true);
       clearErrorPersona();
       clearWelcomeGlitch();
@@ -7546,6 +7966,7 @@
       statusBarState = 'idle';
       stageDensity = 'normal';
       lastComposerBannerNodes = [];
+      settingsEnterTimer = clearTimer(settingsEnterTimer, false);
       pollTimer = clearTimer(pollTimer, true);
       cheerfulTimer = clearTimer(cheerfulTimer, false);
       throttleTimer = clearTimer(throttleTimer, false);
@@ -7602,6 +8023,10 @@
       if (resizeHandler) {
         try { window.removeEventListener('resize', resizeHandler); } catch (err) { stageOrbCatch('unmount.resizeHandler', err); }
         resizeHandler = null;
+      }
+      if (windowFocusHandler) {
+        try { window.removeEventListener('focus', windowFocusHandler); } catch (err) { stageOrbCatch('unmount.windowFocusHandler', err); }
+        windowFocusHandler = null;
       }
       if (visibilityHandler) {
         try { document.removeEventListener('visibilitychange', visibilityHandler); } catch (err) { stageOrbCatch('unmount.visibilityHandler', err); }

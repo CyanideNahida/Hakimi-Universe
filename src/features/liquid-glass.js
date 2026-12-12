@@ -251,6 +251,7 @@
     argon: 'rgba(92, 225, 230, 0.34)',
     hydrogen: 'rgba(178, 230, 255, 0.34)',
     carbon: 'rgba(255, 178, 72, 0.34)',
+    pixel: 'rgba(240, 240, 240, 0.28)',
   };
 
   const onClick = (e) => {

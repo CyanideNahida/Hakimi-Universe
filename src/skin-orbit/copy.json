@@ -68,13 +68,15 @@
           "neon": "紫金异瞳待命中，星轨频道清澈稳定。",
           "argon": "氩光青冷寂轨面已展开，随时准备起航。",
           "hydrogen": "星白冰电离轨道通畅，静候你的第一条指令。",
-          "carbon": "暗金星炭余温正好，控制台已预热完毕。"
+          "carbon": "暗金星炭余温正好，控制台已预热完毕。",
+          "pixel": "1-Bit 像素墨纸已对齐 2px 栅格，Bayer 抖动待命中。"
         },
         "full": {
           "neon": "霓虹全权限直通已解锁，双子星棱镜全程护航。",
           "argon": "氩光全权限通道已开启，高速链路低噪稳定。",
           "hydrogen": "星白冰高能直连就绪，反重力推进全速待命。",
-          "carbon": "熔金星炭全功率武装完毕，随时直奔目标。"
+          "carbon": "熔金星炭全功率武装完毕，随时直奔目标。",
+          "pixel": "1-Bit 高对比全权限通道已锁死，干脆利落直奔结果。"
         }
       },
       "cheerful": {
@@ -82,13 +84,15 @@
           "neon": "任务顺顺当当收尾啦，紫金星光为你打了个勾！",
           "argon": "干净利落过关，氩青指示灯全线亮绿！",
           "hydrogen": "星白轨道闪过一道清爽回波，这一步真漂亮。",
-          "carbon": "炉火纯青，暗金轨道上又点亮一颗里程碑！"
+          "carbon": "炉火纯青，暗金轨道上又点亮一颗里程碑！",
+          "pixel": "像素计数器翻牌过关，黑白分明零拖泥带水。"
         },
         "full": {
           "neon": "全权限高速通关完成，哈基米晃晃尾巴给你点赞！",
           "argon": "全自动高能链路一口气跑通，干脆又利索！",
           "hydrogen": "冰蓝高能态圆满落盘，下一颗星标交给我吧。",
-          "carbon": "全功率推进零失误收官，要不要趁热打铁？"
+          "carbon": "全功率推进零失误收官，要不要趁热打铁？",
+          "pixel": "1-Bit 全功率一击通关，整屏反色给你打勾。"
         }
       },
       "serious": {
@@ -417,16 +421,26 @@
     "masterSecTitle": "Hakimi Orbit 星轨皮肤总开关",
     "masterName": "启用 Hakimi Orbit 皮肤",
     "masterHint": "零改 app.asar 独立运行；关闭皮肤后自动还原原界面，左侧 Hakimi Universe 入口与功能分区持续生效",
-    "paletteSecTitle": "外观与色板",
+    "paletteSecTitle": "实时预览与色板天幕",
     "palettes": {
       "neon": { "name": "[Ne] 霓虹紫", "desc": "紫金异瞳" },
-      "argon": { "name": "[Ar] 氩光青", "desc": "蓝紫冰青" },
+      "argon": {
+        "name": "[Ar] 氩光青",
+        "desc": "蓝紫冰青",
+        "badge": "官方已下架",
+        "title": "官方已下架该模型，仅保留色板供手动固定"
+      },
       "hydrogen": { "name": "[H] 星白冰", "desc": "星白电青" },
-      "carbon": { "name": "[C] 暗金星炭", "desc": "熔琥珀金" }
+      "carbon": { "name": "[C] 暗金星炭", "desc": "熔琥珀金" },
+      "pixel": { "name": "[Px] 像素墨纸", "desc": "1-Bit 抖动" }
     },
     "stageSecTitle": "显示与演出",
     "showHeroName": "空白会话角色画面",
-    "showHeroHint": "在新建空白会话中展示哈基米星轨立绘与动态终端舞台",
+    "showHeroHint": "在新建空白会话中展示哈基米星轨立绘与动态终端舞台（保持首页清爽不堆砌）",
+    "pixelSkyName": "2px 像素星轨天幕",
+    "pixelSkyHint": "直接点选即可在上方预览台与实时对话顶部同步生效；选「本地天气」实时映射当前气象",
+    "bootIntroName": "开机星轨点火动画",
+    "bootIntroHint": "冷启动播放开机演出，播完彻底销毁零开销（支持「4.2s CRT 五幕」与「3D 点阵星体」双风格，点击或按 Esc 秒跳）",
     "guestNetworkName": "访客网络",
     "guestNetworkDefaultHint": "Claude Code / Codex 串门剧情壳子（关闭将重置访客进度）",
     "guestLoadedPrefix": "已载入 ",
@@ -453,8 +467,6 @@
     "crtEnhancedHint": "同步提亮主框描边、四角异瞳括号与状态栏辉光，正文严格零模糊",
     "liquidGlassName": "液态玻璃交互实验 (Beta)",
     "liquidGlassHint": "Chromium 光学折射滤镜 + RGB 色散透镜滑块 + 指针跟随焦散高光 + 色板切换光波 + 液态拉伸开关；静止零开销，随时可关",
-    "bootIntroName": "开机星轨点火动画",
-    "bootIntroHint": "冷启动播放约 4.2s 五幕纯 GPU 星轨点火动画（深空校准 → CRT 激光通电 → 陀螺星轨展开 → 满额锁死定格 → 扩环消散，附带零依赖合成器音效），播完彻底销毁零开销（点击或按 Esc 秒跳）",
     "bootIntroPreview": "立即预览",
     "assetsSecTitle": "素材、诊断与热替换概览",
     "statSprites": "已载入角色立绘",

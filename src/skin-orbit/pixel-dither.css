@@ -1,0 +1,658 @@
+/* ============================================================================
+ * Hakimi Universe — 1-Bit Pixel & Bayer Dither Visual System
+ * Inspired by xinrui-z.github.io (2px unified pixel grid, Bayer 4x4 dithering,
+ * hard pixel-offset frames, Mac System 7 titlebar stripes, stepped motion,
+ * video-invert hover, Pixel Sky backdrop, Hero Live NOW card & 3D Dot-Matrix Globe).
+ * ============================================================================ */
+
+@layer orbital.stage {
+  /* ==================== A. 2px PIXEL SKY BACKDROP (Live Conversation + Blank Hero) ==================== */
+  html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-right .orb-pixel-sky {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    right: 1px;
+    height: min(44%, 340px);
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+    transform: translateZ(0);
+    opacity: 0.42;
+    transition: opacity 220ms steps(3);
+  }
+
+  html[data-agy-theme="orbital"][data-orb-empty="1"] #agy-orbital-frame-overlay .orb-frame-right .orb-pixel-sky {
+    height: min(60%, 420px);
+    opacity: 0.88;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-right .orb-pixel-sky[data-hidden="1"] {
+    display: none !important;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-right .orb-pixel-sky canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sky-btn {
+    appearance: none;
+    border: 1px solid color-mix(in srgb, var(--orb-stroke, #5b4991) 70%, transparent);
+    background: transparent;
+    color: var(--orb-corner-b, #ffba52);
+    font: 600 10px/1 var(--orb-font-mono);
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sky-btn:hover {
+    background: var(--orb-corner-b, #ffba52);
+    color: var(--orb-bg-base, #090816);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sky-btn[data-hidden="1"] {
+    display: none;
+  }
+
+  /* ==================== B. SETTINGS LIVE INTERACTIVE PREVIEW STAGE (Zero-Exit Preview) ==================== */
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-stage {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 156px;
+    align-items: center;
+    gap: 14px;
+    min-height: 158px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    border: 1px solid color-mix(in srgb, var(--orb-corner-a, #b084ff) 46%, var(--orb-stroke, #5b4991));
+    border-radius: var(--orb-radius-md, 10px);
+    background:
+      radial-gradient(circle at 82% 45%, color-mix(in srgb, var(--orb-corner-a, #b084ff) 14%, transparent), transparent 64%),
+      color-mix(in srgb, var(--orb-bg-base, #090816) 94%, #000000);
+    overflow: hidden;
+    cursor: crosshair;
+    user-select: none;
+    font-family: var(--orb-font-mono);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-stage[data-sky-off="1"] {
+    background:
+      repeating-linear-gradient(
+        to right,
+        color-mix(in srgb, var(--orb-stroke, #5b4991) 14%, transparent) 0 1px,
+        transparent 1px 16px
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--orb-stroke, #5b4991) 14%, transparent) 0 1px,
+        transparent 1px 16px
+      ),
+      color-mix(in srgb, var(--orb-bg-base, #090816) 96%, #000000);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-sky {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-sky canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-hud {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    pointer-events: none;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border: 1px solid color-mix(in srgb, var(--orb-corner-a, #b084ff) 64%, transparent);
+    background: color-mix(in srgb, var(--orb-bg-base, #090816) 82%, transparent);
+    color: var(--orb-corner-a, #b084ff);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-pill[data-accent="b"] {
+    border-color: color-mix(in srgb, var(--orb-corner-b, #ffba52) 64%, transparent);
+    color: var(--orb-corner-b, #ffba52);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--orb-text-primary, #f0eeff);
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.72);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-hint {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--orb-text-secondary, #c2bbe0);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+    pointer-events: auto;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-btn {
+    appearance: none;
+    border: 1px solid color-mix(in srgb, var(--orb-corner-b, #ffba52) 72%, transparent);
+    background: color-mix(in srgb, var(--orb-bg-base, #090816) 84%, transparent);
+    color: var(--orb-corner-b, #ffba52);
+    font: 600 10.5px/1 var(--orb-font-mono);
+    letter-spacing: 0.06em;
+    padding: 5px 10px;
+    border-radius: var(--orb-radius-sm, 6px);
+    cursor: pointer;
+    transition: background-color 110ms ease, color 110ms ease, transform 90ms ease;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-btn:hover {
+    background: var(--orb-corner-b, #ffba52);
+    color: var(--orb-bg-base, #090816);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-btn:active {
+    transform: translateY(1px);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-meter {
+    display: inline-block;
+    width: 72px;
+    height: 10px;
+    border: 1px solid color-mix(in srgb, var(--orb-corner-a, #b084ff) 64%, transparent);
+    background: repeating-conic-gradient(
+      color-mix(in srgb, var(--orb-corner-a, #b084ff) 72%, transparent) 0 25%,
+      transparent 0 50%
+    ) 0 0 / 4px 4px;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-globe-col {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-globe {
+    display: block;
+    width: 120px;
+    height: 120px;
+    cursor: grab;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    touch-action: none;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-globe:active {
+    cursor: grabbing;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-coords {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    color: var(--orb-text-tertiary, #958eba);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-boot-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  @media (max-width: 640px) {
+    html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-stage {
+      grid-template-columns: 1fr;
+    }
+    html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-globe-col {
+      display: none;
+    }
+  }
+
+  /* ==================== C. STEPPED NUMBER FLIP MICRO-INTERACTION ==================== */
+  @keyframes orb-num-flip {
+    0%, 40% { background: var(--orb-corner-a, #f0f0f0); color: var(--orb-bg-base, #0c0c0e); }
+    41%, 70% { background: transparent; color: inherit; }
+    71%, 100% { background: var(--orb-corner-b, #ffffff); color: var(--orb-bg-base, #0c0c0e); }
+  }
+
+  html[data-agy-theme="orbital"] .orb-num-flip {
+    animation: orb-num-flip 420ms steps(1) 1;
+    padding: 0 2px;
+  }
+
+  /* ==================== D. 1-BIT PIXEL DITHER PALETTE ([Px] element="pixel") ==================== */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"],
+  body[data-agy-orbital][data-orbital-element="pixel"] {
+    --orb-dither-50: repeating-conic-gradient(#f0f0f0 0 25%, #0c0c0e 0 50%) 0 0 / 4px 4px;
+    --orb-dither-25: conic-gradient(at 2px 2px, transparent 75%, #f0f0f0 0) 0 0 / 4px 4px, #0c0c0e;
+    --orb-dither-stripe: repeating-linear-gradient(to bottom, #f0f0f0 0 2px, transparent 2px 4px);
+    --orb-dither-diag:
+      conic-gradient(at 2px 2px, transparent 75%, #8e8e94 0) 0 0 / 8px 8px,
+      conic-gradient(at 2px 2px, transparent 75%, #8e8e94 0) 2px 2px / 8px 8px,
+      conic-gradient(at 2px 2px, transparent 75%, #8e8e94 0) 4px 4px / 8px 8px,
+      conic-gradient(at 2px 2px, transparent 75%, #8e8e94 0) 6px 6px / 8px 8px,
+      #0c0c0e;
+  }
+
+  /* Hard 2px pixel borders & crisp pixel-offset shadows across Orbital chrome */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-brand-card,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-diag-panel {
+    border: 2px solid #f0f0f0 !important;
+    border-radius: 0 !important;
+    box-shadow: 4px 4px 0 #f0f0f0 !important;
+    background: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-live-stage {
+    border: 2px solid #f0f0f0 !important;
+    border-radius: 0 !important;
+    box-shadow: 4px 4px 0 #f0f0f0 !important;
+    background: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-live-pill,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-live-btn {
+    border-radius: 0 !important;
+    border: 2px solid #f0f0f0 !important;
+    background: #0c0c0e !important;
+    color: #f0f0f0 !important;
+    transition: background-color 80ms steps(1), color 80ms steps(1) !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-live-btn:hover {
+    background: #f0f0f0 !important;
+    color: #0c0c0e !important;
+  }
+
+  /* Settings View in [Px] 1-Bit Mode: Mac System 7 striped headers + hard pixel-offset sections + video-invert hover */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view {
+    background: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-section {
+    border: 2px solid #f0f0f0 !important;
+    border-radius: 0 !important;
+    box-shadow: 5px 5px 0 #3a3a40 !important;
+    background: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-sec-head {
+    gap: 12px;
+    border-bottom: 2px solid #f0f0f0 !important;
+    padding-bottom: 10px;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-sec-head::before {
+    content: '';
+    order: 2;
+    flex: 1;
+    height: 10px;
+    background: repeating-linear-gradient(to bottom, #f0f0f0 0 2px, transparent 2px 4px);
+    opacity: 0.72;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-sec-title {
+    order: 1;
+    color: #f0f0f0 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-sec-tag {
+    order: 3;
+    padding: 3px 7px;
+    background: #f0f0f0 !important;
+    color: #0c0c0e !important;
+    border-radius: 0 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-setting-row + .orb-setting-row {
+    border-top: 1px dashed #5a5a64 !important;
+  }
+
+  /* Video-Invert crisp hover on buttons, element cards, segmented pills, and switches */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-btn,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-seg-btn,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .hu-sv-tab,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-stat-card {
+    border-radius: 0 !important;
+    border: 2px solid #767680 !important;
+    box-shadow: none !important;
+    transition: background-color 80ms steps(1), color 80ms steps(1), border-color 80ms steps(1) !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card[data-active="1"],
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-seg-btn[data-active="1"],
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .hu-sv-tab[data-active="1"] {
+    background: #f0f0f0 !important;
+    color: #0c0c0e !important;
+    border-color: #f0f0f0 !important;
+    box-shadow: 3px 3px 0 #5a5a64 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card[data-active="1"] *,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .hu-sv-tab[data-active="1"] * {
+    color: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-btn:hover,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-seg-btn:hover,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:hover {
+    background: #f0f0f0 !important;
+    color: #0c0c0e !important;
+    border-color: #f0f0f0 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:hover * {
+    color: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-archived-tag {
+    border-radius: 0 !important;
+    border: 1px solid #9a9aa4 !important;
+    background: transparent !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:hover .orb-element-archived-tag,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card[data-active="1"] .orb-element-archived-tag {
+    border-color: #0c0c0e !important;
+  }
+
+  /* 1-Bit Pixel Toggle Switch with Dither Track */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-toggle-switch {
+    border-radius: 0 !important;
+    border: 2px solid #f0f0f0 !important;
+    background: #0c0c0e !important;
+    box-shadow: none !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-toggle-switch[aria-checked="true"] {
+    background: var(--orb-dither-50) !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-toggle-thumb {
+    border-radius: 0 !important;
+    background: #f0f0f0 !important;
+    border: 1px solid #0c0c0e !important;
+    box-shadow: none !important;
+    transition: transform 90ms steps(2) !important;
+  }
+
+  /* Video-Invert Hover on Sidebar Rows & Model Picker Rows in [Px] 1-Bit Mode */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-sidebar-entry:hover,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-statusbar .orb-sb-btn:hover {
+    background: #f0f0f0 !important;
+    color: #0c0c0e !important;
+    border-color: #f0f0f0 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-sidebar-entry:hover * {
+    color: #0c0c0e !important;
+  }
+
+  /* Dithered Meter Fills & Sharp 1-Bit Popups for Hakimi Boost (Model Picker + Stats Bar) */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-panel,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-input-stats-popover {
+    border: 2px solid #f0f0f0 !important;
+    border-radius: 0 !important;
+    box-shadow: 5px 5px 0 #f0f0f0 !important;
+    background: #0c0c0e !important;
+    backdrop-filter: none !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-mrow:hover,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-mrow[data-selected="1"] {
+    background: #f0f0f0 !important;
+    color: #0c0c0e !important;
+    border-radius: 0 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-mrow:hover *,
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-mrow[data-selected="1"] * {
+    color: #0c0c0e !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-slider-fill {
+    background: repeating-conic-gradient(#f0f0f0 0 25%, #0c0c0e 0 50%) 0 0 / 4px 4px !important;
+    border-right: 2px solid #f0f0f0 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-tab-glider {
+    border-radius: 0 !important;
+    background: #f0f0f0 !important;
+    border: none !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] .hu-mp-tab[data-active="1"] {
+    color: #0c0c0e !important;
+  }
+
+  /* ==================== E. 1-BIT 3D DOT-MATRIX PIXEL BOOT INTRO ==================== */
+  @keyframes orb-px-boot-blink {
+    50% { opacity: 0; }
+  }
+
+  @keyframes orb-px-boot-type {
+    0% { clip-path: inset(0 100% 0 0); }
+    100% { clip-path: inset(0 0 0 0); }
+  }
+
+  @keyframes orb-px-boot-bar {
+    0% { transform: scaleX(0); }
+    25% { transform: scaleX(0.32); }
+    60% { transform: scaleX(0.74); }
+    100% { transform: scaleX(1); }
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] {
+    background: #0c0c0e;
+    transition: opacity 280ms steps(4);
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"][data-phase="exit"] {
+    opacity: 0;
+    transform: none;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-sky {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-sky canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-window {
+    position: relative;
+    z-index: 2;
+    width: min(472px, 90vw);
+    border: 2px solid var(--orb-corner-a, #f0f0f0);
+    background: color-mix(in srgb, var(--orb-bg-base, #0c0c0e) 94%, #000000);
+    box-shadow: 6px 6px 0 var(--orb-corner-a, #f0f0f0);
+    font-family: var(--orb-font-mono, Consolas, monospace);
+    color: var(--orb-text-primary, #f0f0f0);
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"][data-phase="lock"] .orb-px-boot-window {
+    border-color: var(--orb-corner-b, #ffffff);
+    box-shadow: 6px 6px 0 var(--orb-corner-b, #ffffff);
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-bar-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-bottom: 2px solid var(--orb-corner-a, #f0f0f0);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-stripes {
+    flex: 1;
+    height: 10px;
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--orb-corner-a, #f0f0f0) 0 2px,
+      transparent 2px 4px
+    );
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: var(--orb-corner-b, #ffffff);
+    animation: orb-px-boot-blink 900ms steps(1) infinite;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 22px 16px;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-globe {
+    display: block;
+    width: 204px;
+    height: 204px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    animation: orb-px-boot-type 520ms steps(15) 180ms both;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-ver {
+    padding: 2px 6px;
+    background: var(--orb-corner-a, #f0f0f0);
+    color: var(--orb-bg-base, #0c0c0e);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-log {
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px dashed color-mix(in srgb, var(--orb-corner-a, #f0f0f0) 48%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-line-1 {
+    animation: orb-px-boot-type 480ms steps(16) 520ms both;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-line-2 {
+    animation: orb-px-boot-type 480ms steps(16) 1120ms both;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-line-3 {
+    animation: orb-px-boot-type 480ms steps(16) 1720ms both;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-meter {
+    width: 100%;
+    height: 12px;
+    border: 2px solid var(--orb-corner-a, #f0f0f0);
+    padding: 1px;
+    background: var(--orb-bg-base, #0c0c0e);
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-meter-fill {
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    background: repeating-conic-gradient(var(--orb-corner-a, #f0f0f0) 0 25%, var(--orb-bg-base, #0c0c0e) 0 50%) 0 0 / 4px 4px;
+    animation: orb-px-boot-bar 2650ms steps(18) 280ms both;
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"][data-phase="lock"] .orb-px-boot-meter-fill {
+    background: var(--orb-corner-b, #ffffff);
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"] .orb-px-boot-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 6px 12px;
+    border-top: 2px solid var(--orb-corner-a, #f0f0f0);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--orb-text-tertiary, #958eba);
+  }
+
+  #agy-orbital-boot-intro[data-boot-style="pixel-globe"][data-phase="lock"] .orb-px-boot-ready {
+    background: var(--orb-corner-b, #ffffff);
+    color: var(--orb-bg-base, #0c0c0e);
+    padding: 1px 6px;
+    font-weight: 700;
+  }
+}
