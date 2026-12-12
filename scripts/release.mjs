@@ -243,10 +243,45 @@ export function localTimestamp24h(now = new Date()) {
   return `${y}-${m}-${d} ${hh}:${mm}`;
 }
 
+export function parseTestPassCount(output) {
+  const txt = String(output || '');
+  const summaryMatch = txt.match(/(?:ℹ|#)\s*pass\s+(\d+)/i);
+  if (summaryMatch) return Number(summaryMatch[1]);
+  const checkMatches = txt.match(/^\s*(?:✔|ok\s+\d+)/gm);
+  return checkMatches ? checkMatches.length : 0;
+}
+
+export function runReleaseTestGate(repoRoot = REPO_ROOT) {
+  const testFiles = [
+    'tests/regression.test.mjs',
+    'tests/model-picker-behavior.test.mjs',
+    'tests/orbital-redlines.test.mjs',
+  ];
+  const out = execFileSync(process.execPath, ['--test', ...testFiles], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const passedTests = parseTestPassCount(out);
+  if (!passedTests) {
+    throw new Error('Release gate failed: unable to parse passing test count from node --test output.');
+  }
+  return { passedTests, output: out };
+}
+
+export function runReleaseBuildGate(repoRoot = REPO_ROOT) {
+  execFileSync(process.execPath, [path.join(repoRoot, 'scripts', 'build-and-install.mjs')], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
 function parseCliArgs(argv) {
   const opts = {
     suggest: false,
     apply: false,
+    skipGate: false,
     bump: null,
     version: null,
     title: '',
@@ -264,6 +299,7 @@ function parseCliArgs(argv) {
     if (a === '--suggest') opts.suggest = true;
     else if (a === '--apply') opts.apply = true;
     else if (a === '--dry-run') opts.apply = false;
+    else if (a === '--skip-gate') opts.skipGate = true;
     else if (a === '--bump') opts.bump = next();
     else if (a === '--version') opts.version = next();
     else if (a === '--title') opts.title = next();
@@ -317,29 +353,55 @@ export function applyRelease(opts, repoRoot = REPO_ROOT) {
     engineering: opts.engineering,
   });
 
-  const existingChangelog = fs.existsSync(changelogPath)
-    ? fs.readFileSync(changelogPath, 'utf8').replace(/^\uFEFF/, '')
+  let gatePassedTests = null;
+  if (opts.apply && !opts.skipGate) {
+    const gate = runReleaseTestGate(repoRoot);
+    gatePassedTests = gate.passedTests;
+  }
+
+  const resolvedTestCount = gatePassedTests || opts.tests;
+  const existingChangelogRaw = fs.existsSync(changelogPath)
+    ? fs.readFileSync(changelogPath, 'utf8')
+    : null;
+  const existingChangelog = existingChangelogRaw != null
+    ? existingChangelogRaw.replace(/^\uFEFF/, '')
     : '# Changelog / 更新日志\n\n---\n\n';
   const nextChangelog = updateChangelogContent(existingChangelog, entry);
 
-  const existingReadme = fs.readFileSync(readmePath, 'utf8').replace(/^\uFEFF/, '');
+  const existingReadmeRaw = fs.readFileSync(readmePath, 'utf8');
+  const existingReadme = existingReadmeRaw.replace(/^\uFEFF/, '');
   const nextReadme = updateReadmeContent(existingReadme, {
     version: nextVersion,
-    testCount: opts.tests,
+    testCount: resolvedTestCount,
     summaryBullet: bullet,
   });
 
   if (opts.apply) {
+    const prevPkgRaw = fs.readFileSync(pkgPath, 'utf8');
+    const prevManifestRaw = fs.readFileSync(manifestPath, 'utf8');
     pkg.version = nextVersion;
     manifest.version = nextVersion;
-    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
-    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    fs.writeFileSync(changelogPath, nextChangelog, 'utf8');
-    fs.writeFileSync(readmePath, nextReadme, 'utf8');
+    try {
+      fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+      fs.writeFileSync(changelogPath, nextChangelog, 'utf8');
+      fs.writeFileSync(readmePath, nextReadme, 'utf8');
+      if (!opts.skipGate) {
+        runReleaseBuildGate(repoRoot);
+      }
+    } catch (err) {
+      fs.writeFileSync(pkgPath, prevPkgRaw, 'utf8');
+      fs.writeFileSync(manifestPath, prevManifestRaw, 'utf8');
+      if (existingChangelogRaw != null) fs.writeFileSync(changelogPath, existingChangelogRaw, 'utf8');
+      fs.writeFileSync(readmePath, existingReadmeRaw, 'utf8');
+      throw err;
+    }
   }
 
   return {
     applied: Boolean(opts.apply),
+    gateVerified: Boolean(opts.apply && !opts.skipGate),
+    passedTests: resolvedTestCount || null,
     previousVersion: currentVersion,
     nextVersion,
     title,
@@ -347,8 +409,6 @@ export function applyRelease(opts, repoRoot = REPO_ROOT) {
     changelogEntry: entry,
     readmeSummary: bullet,
     nextCommands: [
-      'npm run build',
-      'npm test',
       `git add package.json plugin.json CHANGELOG.md README.md`,
       `git commit -m "chore: release v${nextVersion} — ${title}"`,
       `git tag -a v${nextVersion} -m "Hakimi Universe v${nextVersion} — ${title}"`,

@@ -5,7 +5,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
-import { bumpSemver, suggestBumpFromDiff, formatChangelogEntry, localTimestamp24h } from '../scripts/release.mjs';
+import {
+  bumpSemver,
+  suggestBumpFromDiff,
+  formatChangelogEntry,
+  localTimestamp24h,
+  parseTestPassCount,
+} from '../scripts/release.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -632,7 +638,7 @@ test('Catch Observability & Heartbeat Contract: status() exposes zero-error catc
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 
-test('Topbar Dropdown Stacking Guard: [data-testid="title-menu-bar"] must not trap z-[8000] menus', () => {
+test('Topbar Dropdown Stacking Contract: [data-testid="title-menu-bar"] must not trap z-[8000] menus', () => {
   const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
   const m = frameCss.match(/\[data-testid="title-menu-bar"\]\s*\{([^}]*)\}/);
   assert.ok(m, 'title-menu-bar rule must exist in src/skin-orbit/frame.css');
@@ -644,9 +650,12 @@ test('Topbar Dropdown Stacking Guard: [data-testid="title-menu-bar"] must not tr
       `title-menu-bar z-index must be auto or >= 8000 so native z-[8000] dropdowns clear z-50/z-65 overlays, got: ${zMatch[1]}`,
     );
   }
+  // Ensure no isolation:isolate or transform on title-menu-bar creates a trapping stacking context
+  assert.ok(!/isolation\s*:\s*isolate/i.test(m[1]), 'title-menu-bar must not set isolation: isolate');
+  assert.ok(!/transform\s*:\s*(?!none)/i.test(m[1]), 'title-menu-bar must not set transform (would trap fixed/z-8000 menus)');
 });
 
-test('Release Automation Policy: SemVer bump & diff classifier follow AGENTS.md rules', () => {
+test('Release Automation Policy: SemVer bump, diff classifier & test-gate counter follow AGENTS.md rules', () => {
   assert.equal(bumpSemver('1.0.1', 'patch'), '1.0.2');
   assert.equal(bumpSemver('1.0.1', 'minor'), '1.1.0');
   assert.equal(bumpSemver('1.0.1', 'major'), '2.0.0');
@@ -668,6 +677,9 @@ test('Release Automation Policy: SemVer bump & diff classifier follow AGENTS.md 
     'major',
   );
 
+  assert.equal(parseTestPassCount('ℹ tests 28\nℹ pass 28\nℹ fail 0'), 28, 'parseTestPassCount parses spec reporter summary');
+  assert.equal(parseTestPassCount('# tests 28\n# pass 28\n# fail 0'), 28, 'parseTestPassCount parses TAP reporter summary');
+
   const ts = localTimestamp24h(new Date(2026, 11, 9, 22, 18));
   assert.equal(ts, '2026-12-09 22:18', 'Release timestamp must use 24-hour YYYY-MM-DD HH:mm format');
   const note = formatChangelogEntry({
@@ -681,23 +693,80 @@ test('Release Automation Policy: SemVer bump & diff classifier follow AGENTS.md 
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'AGENTS.md')), 'Root AGENTS.md release handbook must exist');
 });
 
-test('Scroll & Streaming Reflow Guard: zero forced-sync innerText/rect thrashing & isolated frame GPU layer', () => {
-  const quoteSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'codex-quote.js'), 'utf8');
-  const statsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'stats-bar.js'), 'utf8');
-  const pickerSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'model-picker.js'), 'utf8');
-  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
+test('Scroll & Streaming Reflow Guard: zero forced-sync rect reads during scroll bursts & isolated GPU layer', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(4);
 
-  assert.match(quoteSrc, /scannedBubbleLen\.get\(bubble\)/, 'codex-quote must cache scanned non-quote bubbles before touching innerText');
-  assert.match(statsSrc, /existing\.isConnected/, 'stats-bar ensureBar() must fast-path mounted bar without getBoundingClientRect()');
-  assert.match(pickerSrc, /getPropertyValue\('--hu-mp-trigger-ink'\)\s*!==\s*pal\.ink/, 'model-picker must guard --hu-mp-trigger-ink style writes');
+  const before = h.win.__AGY_ORBITAL__.status().perf;
+  // Simulate rapid scroll + heartbeat ticks while conversation is steady
+  for (let i = 0; i < 6; i += 1) {
+    h.doc.dispatchEvent(new h.win.Event('scroll'));
+    h.tickIntervals(1);
+    h.flushRafs();
+  }
+  const after = h.win.__AGY_ORBITAL__.status().perf;
+  assert.equal(
+    after.rectReadCount - before.rectReadCount,
+    0,
+    `Scroll ticks must add 0 extra getBoundingClientRect() reads (before=${before.rectReadCount}, after=${after.rectReadCount})`,
+  );
+
+  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
   assert.match(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*translateZ\(0\)/, 'frame overlay must stay isolated on its own GPU compositor layer');
   assert.ok(!/main:not\(\[data-agy-has-hole="1"\]\)\s*\{\s*box-shadow:\s*var\(--orb-crt-box-glow\)/.test(frameCss), 'CRT glow box-shadow must not be applied directly onto scrolling <main>');
+  h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 
-test('Compact/Frameless Topbar Guard: Brand Card and / hakimi.nav clear 46px toolbar without overlapping New Conversation', () => {
-  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
-  assert.match(stageSrc, /return maxBottom >= 32 \? maxBottom : TOP_TOOLBAR_SAFE_FLOOR;/, 'measureTopToolbarBottom must honor compact 32..73px toolbars when title-menu-bar is hidden');
-  assert.match(stageSrc, /Math\.ceil\(brandBottom - newConvParentRect\.top \+ 10\)/, 'Brand gap must dynamically clear Brand Card bottom relative to new-conversation parent top');
+test('Compact/Frameless Topbar Guard: Brand Card dynamically clears 46px compact & 74px full toolbars without overlapping New Conversation', () => {
+  const h = createOrbitalDomHarness();
+  const sidebar = h.doc.querySelector('[role="navigation"][aria-label="Sidebar"]');
+  const newConvWrap = h.doc.createElement('div');
+  newConvWrap._rect = { left: 8, top: 52, width: 244, height: 36, right: 252, bottom: 88 };
+  const newConvLink = h.doc.createElement('a');
+  newConvLink.setAttribute('data-testid', 'new-conversation-button');
+  newConvLink._rect = { left: 8, top: 52, width: 244, height: 36, right: 252, bottom: 88 };
+  newConvWrap.appendChild(newConvLink);
+  sidebar.appendChild(newConvWrap);
+
+  // Case 1: Compact/frameless 46px toolbar (title-menu-bar collapsed, compact toolbar bottom = 46px)
+  const titleBar = h.doc.querySelector('[data-testid="title-menu-bar"]');
+  titleBar._rect = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+  const ctxMeter = h.doc.createElement('div');
+  ctxMeter.id = 'ag-context-meter';
+  ctxMeter._rect = { left: 80, top: 10, width: 260, height: 36, right: 340, bottom: 46 };
+  h.body.appendChild(ctxMeter);
+
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(2);
+
+  const brandCard = h.doc.getElementById('agy-orbital-brand-card');
+  const compactTop = parseFloat(brandCard.style.top || brandCard.style.getPropertyValue('top')) || 0;
+  const compactGap = parseFloat(h.html.style.getPropertyValue('--orb-brand-gap')) || 0;
+  assert.ok(compactTop >= 46, `Compact mode Brand Card top (${compactTop}px) must clear 46px toolbar`);
+  assert.ok(
+    newConvWrap._rect.top + compactGap >= compactTop + 68,
+    `Compact mode New Conversation top (${newConvWrap._rect.top} + gap ${compactGap}) must clear Brand Card bottom (${compactTop} + 68)`,
+  );
+
+  // Case 2: Standard 74px titlebar + toolbar
+  titleBar._rect = { left: 0, top: 0, width: 1440, height: 74, right: 1440, bottom: 74 };
+  sidebar._rect = { left: 0, top: 74, width: 260, height: 826, right: 260, bottom: 900 };
+  newConvWrap._rect = { left: 8, top: 82, width: 244, height: 36, right: 252, bottom: 118 };
+  h.win.__AGY_ORBITAL__.relayout();
+  h.flushRafs();
+  h.tickIntervals(2);
+
+  const fullTop = parseFloat(brandCard.style.top || brandCard.style.getPropertyValue('top')) || 0;
+  const fullGap = parseFloat(h.html.style.getPropertyValue('--orb-brand-gap')) || 0;
+  assert.ok(fullTop >= 74, `Full mode Brand Card top (${fullTop}px) must clear 74px titlebar`);
+  assert.ok(
+    newConvWrap._rect.top + fullGap >= fullTop + 68,
+    `Full mode New Conversation top (${newConvWrap._rect.top} + gap ${fullGap}) must clear Brand Card bottom (${fullTop} + 68)`,
+  );
+  h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 
 test('Boot Ignition Intro (5-Act Ceremonial Edition): plays cleanly, supports preview & leaves zero residue on teardown', () => {
@@ -718,30 +787,45 @@ test('Boot Ignition Intro (5-Act Ceremonial Edition): plays cleanly, supports pr
   assert.equal(h.doc.getElementById('agy-orbital-boot-intro'), null, 'teardown must destroy #agy-orbital-boot-intro with zero residue');
 });
 
-test('Secondary Page Overlap Guard: sticky bg-background stays opaque and Hero/SettingsView yield to modals & module routes', () => {
-  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
-  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
+test('Secondary Page & CSS Contract Guard: Hero yields to host modals, Settings marks open attr & CSS stays perf-safe', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.tickIntervals(2);
 
+  // Behavioral check 1: opening Settings sets html[data-orb-settings-open="1"] so quote popovers yield cleanly
+  h.win.__AGY_ORBITAL__.openSettings();
+  h.flushRafs();
+  assert.equal(h.html.getAttribute('data-orb-settings-open'), '1', 'Opening Settings must stamp html[data-orb-settings-open="1"]');
+  h.win.__AGY_ORBITAL__.closeSettings();
+  h.flushRafs();
+  assert.notEqual(h.html.getAttribute('data-orb-settings-open'), '1', 'Closing Settings must clear html[data-orb-settings-open="1"]');
+
+  // Behavioral check 2: Hero stage yields immediately when a blocking host modal [aria-modal="true"] appears
+  const modal = h.doc.createElement('div');
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal._rect = { left: 260, top: 120, width: 620, height: 440, right: 880, bottom: 560 };
+  h.body.appendChild(modal);
+  h.win.__AGY_ORBITAL__.relayout();
+  h.flushRafs();
+  h.tickIntervals(2);
+  assert.equal(h.win.__AGY_ORBITAL__.status().heroVisible, false, 'Hero must hide when a blocking host dialog is open');
+  h.body.removeChild(modal);
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+
+  // Pure CSS Contracts (explicitly scoped to CSS invariants not measurable in Node VM)
+  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
   assert.ok(
     !/div\.bg-background:not\(\[role="dialog"\]\)\s*\{\s*background-color:\s*transparent/i.test(frameCss),
-    'frame.css must never force generic div.bg-background transparent (breaks sticky headers & stacked secondary panels)',
+    'frame.css must never force generic div.bg-background transparent',
   );
   assert.match(frameCss, /div\.agy-shell\.bg-background/, 'Only outer .agy-shell wrapper should be made transparent');
-  assert.match(stageSrc, /hasBlockingHostModal/, 'orbital-stage.js must detect blocking host modals');
-  assert.match(stageSrc, /hostPageKindNow !== 'module'/, 'Hero Stage must never render over module secondary routes');
-  assert.match(stageSrc, /isSettingsNavExitTarget/, 'Settings view must only exit on explicit nav targets (never kick out on Account switcher or floating popups)');
-  assert.match(frameCss, /pre:not\(\.orb-root-art\):not\(\.orb-root-status\):not\(\.orb-root-log\)/, 'Chat <pre> card style must never leak onto Hero ASCII terminal panes');
   assert.match(frameCss, /\.agy-inset-shell/, 'frame.css must bind Antigravity 2.37+ adaptive .agy-inset-shell tokens');
-
-  const quoteSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'codex-quote.js'), 'utf8');
-  assert.match(quoteSrc, /moveCaretToEditorEnd/, 'codex-quote must collapse Lexical caret to end before pasting');
-  assert.match(quoteSrc, /agy-orbital-settings-view/, 'codex-quote must suppress selection popover while Settings is open');
-
-  const statsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'stats-bar.js'), 'utf8');
-  assert.match(statsSrc, /COMPACT_CEILING_TOKENS\s*=\s*524288/, 'stats-bar must support 512K auto-compaction ceiling toggle');
 
   const featCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'universe-features.css'), 'utf8');
   assert.ok(!/body:has\(/i.test(featCss), 'universe-features.css must never use document-wide body:has() selectors (perf redline)');
+  assert.ok(!/#hu-model-picker\s*\{[^}]*backdrop-filter\s*:/i.test(featCss), '#hu-model-picker base shell must stay free of heavy backdrop-filter blur');
 });
 
 test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel Sky, clean Hero, Settings Live Preview Stage & Pixel Boot leave zero leaks', () => {

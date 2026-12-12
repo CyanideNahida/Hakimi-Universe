@@ -2488,7 +2488,16 @@
         const nodes = document.querySelectorAll('[data-testid="modal-backdrop"], [aria-modal="true"], .settings-modal-container');
         for (let i = 0; i < nodes.length; i += 1) {
           const el = nodes[i];
-          if (!el || isOrbitalOwnedNode(el) || isPluginOverlayNode(el)) continue;
+          if (!el || isOrbitalOwnedNode(el)) continue;
+          if (el.id && (PLUGIN_OVERLAY_IDS.has(el.id) || el.id.startsWith('hu-'))) continue;
+          if (
+            matchClosest(
+              el,
+              '#hu-model-picker, [data-agy-powertools-root], [data-ag-modal-top-layer], [data-ag-radial-top-layer]',
+            )
+          ) {
+            continue;
+          }
           const r = readRect(el);
           if (r && r.width > 120 && r.height > 80) return true;
         }

@@ -147,15 +147,15 @@
     if (!c) {
       const html =
         '<span class="isb-seg">' +
-          '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>' +
+          '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><g transform="translate(0 1.5)"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></g></svg>' +
           '<span>0 轮 0 步</span>' +
         '</span>' +
         '<span class="isb-seg">' +
-          '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>' +
-          '<span>0 tok</span><span class="isb-sep">·</span><span>新对话</span>' +
+          '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><g transform="translate(0 1)"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></g></svg>' +
+          '<span>0 tok</span><span class="isb-sep" aria-hidden="true"></span><span>新对话</span>' +
         '</span>' +
         '<span class="isb-seg">' +
-          `<svg class="isb-ico" viewBox="0 0 16 16" style="width:11px;height:11px;"><circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/></svg>` +
+          `<svg class="isb-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/></svg>` +
           '<span>0%</span>' +
         '</span>';
       if (bar.innerHTML !== html) bar.innerHTML = html;
@@ -180,15 +180,15 @@
 
     const html =
       '<span class="isb-seg">' +
-        '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>' +
-        `<span>${c.rounds} 轮 ${c.steps} 步</span><span class="isb-sep">·</span><span>${speed}</span>` +
+        '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><g transform="translate(0 1.5)"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></g></svg>' +
+        `<span>${c.rounds} 轮 ${c.steps} 步</span><span class="isb-sep" aria-hidden="true"></span><span>${speed}</span>` +
       '</span>' +
       '<span class="isb-seg">' +
-        '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>' +
-        `<span>${fmtTok(c.totalTokens)} tok</span><span class="isb-sep">·</span><span>缓存命中 ${hitStr}</span>` +
+        '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><g transform="translate(0 1)"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></g></svg>' +
+        `<span>${fmtTok(c.totalTokens)} tok</span><span class="isb-sep" aria-hidden="true"></span><span>缓存命中 ${hitStr}</span>` +
       '</span>' +
       '<span class="isb-seg">' +
-        '<svg class="isb-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">' +
+        '<svg class="isb-ico" viewBox="0 0 16 16">' +
           `<circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>` +
           (pct != null ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${col}" stroke-width="2.2" stroke-dasharray="${fill.toFixed(2)} ${circ.toFixed(2)}" transform="rotate(-90 8 8)" stroke-linecap="round"/>` : '') +
         '</svg>' +

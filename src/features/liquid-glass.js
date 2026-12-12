@@ -11,10 +11,6 @@
   let moveRaf = 0;
   let lastPointerEvt = null;
   let lastTrackedEl = null;
-  let activeDragRail = null;
-  let lastDragX = 0;
-  let lastDragTs = 0;
-  let velDecayTimer = 0;
 
   // Compute true rounded-rectangle Signed Distance Field convex-bevel normal map -> RGBA PNG Data URL
   function buildBevelDisplacementMap(width, height, radiusRatio, bevelRatio) {
@@ -140,7 +136,6 @@
   }
 
   const CAUSTIC_SEL = [
-    '#hu-model-picker',
     '#agy-input-stats-popover',
     '#agy-orbital-settings-view .orb-element-card',
     '#agy-orbital-settings-view .hu-sv-tab',
@@ -154,29 +149,7 @@
     lastPointerEvt = null;
     if (!mounted || !e) return;
 
-    // 1. Velocity-aware liquid stretch & tilt while dragging the Reasoning Effort lens
-    if (activeDragRail && activeDragRail.classList.contains('dragging')) {
-      const now = performance.now();
-      const dt = Math.max(8, now - lastDragTs);
-      const vx = (e.clientX - lastDragX) / dt; // px/ms
-      lastDragX = e.clientX;
-      lastDragTs = now;
-      const speed = Math.min(1.6, Math.abs(vx));
-      const stretch = 1 + speed * 0.24;
-      const tilt = Math.max(-7, Math.min(7, vx * 4.5));
-      activeDragRail.style.setProperty('--hu-lg-stretch', stretch.toFixed(3));
-      activeDragRail.style.setProperty('--hu-lg-tilt', `${tilt.toFixed(2)}deg`);
-      if (velDecayTimer) window.clearTimeout(velDecayTimer);
-      velDecayTimer = window.setTimeout(() => {
-        velDecayTimer = 0;
-        if (activeDragRail) {
-          activeDragRail.style.setProperty('--hu-lg-stretch', '1');
-          activeDragRail.style.setProperty('--hu-lg-tilt', '0deg');
-        }
-      }, 90);
-    }
-
-    // 2. Pointer-tracking live specular caustic & micro 3D tilt on glass surfaces
+    // Pointer-tracking live specular caustic & micro 3D tilt on glass surfaces
     const target = e.target instanceof Element ? e.target.closest(CAUSTIC_SEL) : null;
     if (lastTrackedEl && lastTrackedEl !== target) {
       lastTrackedEl.style.removeProperty('--lg-rx');
@@ -204,27 +177,6 @@
     lastPointerEvt = e;
     if (!moveRaf) {
       moveRaf = window.requestAnimationFrame(flushPointerMove);
-    }
-  };
-
-  const onPointerDown = (e) => {
-    if (!mounted) return;
-    const rail = e.target instanceof Element ? e.target.closest('#hu-model-picker .hu-mp-rail') : null;
-    if (rail) {
-      activeDragRail = rail;
-      lastDragX = e.clientX;
-      lastDragTs = performance.now();
-      rail.style.setProperty('--hu-lg-stretch', '1.08');
-      rail.style.setProperty('--hu-lg-tilt', '0deg');
-    }
-  };
-
-  const resetDrag = () => {
-    if (velDecayTimer) { window.clearTimeout(velDecayTimer); velDecayTimer = 0; }
-    if (activeDragRail) {
-      activeDragRail.style.removeProperty('--hu-lg-stretch');
-      activeDragRail.style.removeProperty('--hu-lg-tilt');
-      activeDragRail = null;
     }
   };
 
@@ -278,15 +230,11 @@
       mounted = true;
       ensureSvgFilters();
       document.addEventListener('pointermove', onPointerMove, { passive: true });
-      document.addEventListener('pointerdown', onPointerDown, true);
-      document.addEventListener('pointerup', resetDrag, true);
-      document.addEventListener('pointercancel', resetDrag, true);
       document.addEventListener('click', onClick, true);
     },
     unmount() {
       mounted = false;
       if (moveRaf) { window.cancelAnimationFrame(moveRaf); moveRaf = 0; }
-      resetDrag();
       if (lastTrackedEl) {
         lastTrackedEl.style.removeProperty('--lg-rx');
         lastTrackedEl.style.removeProperty('--lg-ry');
@@ -294,9 +242,6 @@
         lastTrackedEl = null;
       }
       document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('pointerup', resetDrag, true);
-      document.removeEventListener('pointercancel', resetDrag, true);
       document.removeEventListener('click', onClick, true);
       removeSvgFilters();
     },

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.3.2-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.3.3-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-27%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-28%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -285,8 +285,8 @@ Hakimi-Universe/
 ## Quick Start / 三步快速上手
 
 ```powershell
-# 1. 克隆仓库 / Clone repository
-git clone https://github.com/CyanideNahida/Hakimi-Universe.git
+# 1. 克隆仓库 / Clone repository（早期提交含美术原图历史，建议浅克隆加速下载）
+git clone --depth 1 https://github.com/CyanideNahida/Hakimi-Universe.git
 cd Hakimi-Universe
 
 # 2. 构建并安装到 ~/.gemini/config/plugins/hakimi-universe
@@ -304,7 +304,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\hakimi-universe\sidecars\universe-
 ## Development / 开发调试与自检
 
 ```powershell
-# 运行全部自动化测试（回归单测 + 模型选择器行为集成测试 + 红线/性能/哨兵/发版规则测试，共 26 项）
+# 运行全部自动化测试（回归单测 + 模型选择器行为集成测试 + 红线/性能/哨兵/发版门禁测试）
 npm test
 
 # 修改源码或素材后重新打包并同步到本机插件目录
@@ -349,6 +349,12 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.3.3 — 模型选择器流畅度重构、统计条水平居中对齐与发版门禁加固 (2026-12-12 20:09)**
+  - **修复**：取消液态玻璃实验态下模型选择器滑块被拉伸为半透明椭圆并暴露进度条切口的效果，并剥离模型选择器上的 SVG 位移折射模糊与全局追光重排
+  - **修复**：底部输入统计条（#agy-input-stats-bar）全面重排至 20px / 16px 等高垂直居中基线：仪表盘与数据库 SVG 光学居中、以 2.5px 几何圆点替换飘移分隔字符，并统一 512K/1M 刻度芯片与压缩胶囊为相同 16px 几何高度
+  - **修复**：修复 hasBlockingHostModal() 因误调用 isPluginOverlayNode() 导致原生 [role=dialog][aria-modal=true] 宿主模态框被跳过、Hero 舞台未及时让位的隐蔽逻辑缺陷（由新升级的行为守卫测试当场捕获）
+  - **优化**：重构模型选择器渲染与交互链路：移除 36px 面板毛玻璃模糊与文字离屏 blur、关闭态切为 display:none 零常驻图层、拖拽滑条升级为单 CSS 变量 144Hz 零回流快路径、22 个 CPU 布局粒子改为 10 个纯 GPU 合成粒子、打开前先测坐标消除同步回流、吸收快速子菜单触发与事件委托
+  - **测试与工程**：发版脚本 scripts/release.mjs --apply 焊死测试与构建门禁并自动解析通过用例数；将滚动重排、紧凑顶栏与二级模态让位守卫升级为真实运行时行为测试；CI 扩展至 Ubuntu / Windows / macOS 三端矩阵；将 ORB_VERSION 兜底值改为 dev 并在 README 补充浅克隆 --depth 1 提示
 - **v1.3.2 — 天气停帧死锁修复、深度性能减负与底栏像素级对齐 / Weather Deadlock Fix, Deep Perf Pass & Status Bar Polish (2026-12-12 19:34)**
   - **修复**：修复窗口最小化/切屏触发 document.hidden 后像素天幕与 3D 点阵星体永久停帧卡死的死锁问题（setActive 强制恢复调度并内置 visibilitychange 自动休眠与唤醒）。
   - **优化**：深度性能优化：shared.js 全页 MutationObserver 由 60Hz rAF 改为 240ms 尾部节流并过滤自有节点，model-picker 新增 O(1) 按钮快路径消除流式回流；工作区像素天幕从 CRT 辉光框抽离为独立 4px GPU 合成层并新增滚动/流式自动停帧；彻底移除全文档 body:has() 改用 html[data-orb-settings-open] 属性；放宽统计条与兜底轮询频率。
@@ -360,15 +366,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **优化**：输入栏上下文统计条新增「512K 自动压缩线 ↔ 1M 物理上限」一键切换（默认 512K 更贴合实际自动压缩线，进度环旁刻度芯片与详情浮层均可原地切换并持久化）。
   - **优化**：提前绑定 Antigravity 2.37+ 自绘外壳（.agy-inset-shell / .agy-sheet[data-sheet-inset]）画框令牌与顶部 1px 主题微光发丝线。
   - **测试与工程**：补齐 2.37+ 外壳令牌、Lexical 末尾折叠与 512K 刻度红线断言（全量 28 / 28 项测试通过）。
-- **v1.3.0 — 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档 / 1-Bit Pixel Suite, Live Preview Stage & Argon Archival (2026-12-12 12:18)**
-  - **新增**：新增 [Px] 像素墨纸色板：1-Bit 黑白高对比、4x4 Bayer 抖动、Mac System 7 条纹标题栏、阶跃反色悬停与零杂色纯黑白像素气象；在 [Ne]/[H]/[C]/[Ar] 色板下自动切换复古彩色像素气象。
-  - **新增**：新增设置页「实时交互预览台」与 3D 点阵星体：无需退出设置即可实时切换色板与天幕，支持鼠标扰动雨雪风向/点亮星芒、点击天幕触发流星或闪电并附带 WebAudio 触感音、拖拽 3D 星体旋转并实时跳动经纬度坐标。
-  - **新增**：新增全工作区 2px/3px Bayer 抖动像素天幕（覆盖实时对话与空白首页，底部状态栏一键切气象）与「3D 点阵星体」开机演出双风格选项。
-  - **修复**：修复切换「界面动效」开关时设置页重播进场动画导致的整页闪屏，以及全页通配符停动效造成的样式重算卡顿。
-  - **修复**：修复在设置页停留或使用外部截图工具时，侧边栏相对时间跳变与焦点回弹残留 Escape 误触发退出设置页的问题。
-  - **优化**：按官方模型策略将 [Ar] 氩光青归档至色板末尾并标注「官方已下架」徽标（保留手动固定能力与旧配置兼容，模型选择器排序同步沉底）；移除首页悬浮 NOW 看板保持空白舞台清爽，并将天幕与开机风格精简合并进单行控制。
-  - **优化**：像素引擎由 60Hz rAF 改为按需自适应低频定时器，工作区天幕采用 3px 栅格 + 独立 GPU 合成层并在 AI 流式输出期间自动暂停，3D 星体在 pixelated 画布下采用 dpr=1 降低 75% 光栅化开销。
-  - **测试与工程**：新增 1-Bit 像素墨纸、实时预览台、Argon 末位归档、动效防闪屏与零泄漏红线测试（全量 28 / 28 项测试通过）。
 
 ---
 

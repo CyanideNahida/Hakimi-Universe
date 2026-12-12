@@ -73,8 +73,8 @@
   const TRACK_TINT = 0.22;
 
   const PHI = 0.6180339887498949;
-  const SPARKLE_COUNT = 22;
-  const BLOOM_COUNT = 18;
+  const SPARKLE_COUNT = 10;
+  const BLOOM_COUNT = 10;
   const WARN_HOLD_MS = 1750;
 
   // Hand-drawn minimal SVG paths
@@ -618,10 +618,11 @@
     if (btns.length >= 2) return btns;
 
     const allDivs = Array.from(rootEl.querySelectorAll('div, li'));
+    if (allDivs.length > 90) return [];
     const rows = [];
     for (let i = 0; i < allDivs.length; i += 1) {
       const d = allDivs[i];
-      const t = (d.innerText || d.textContent || '').replace(/\s+/g, ' ').trim();
+      const t = (d.textContent || '').replace(/\s+/g, ' ').trim();
       if (!t || t.length > 100) continue;
       if (!MODEL_NAME_RX.test(t) && !/查看用量|用量统计|View\s*Usage/i.test(t)) continue;
       const childMatches = Array.from(d.children).filter((c) => MODEL_NAME_RX.test(c.textContent || '')).length;
@@ -638,6 +639,8 @@
 
   function isModelPopupContainer(el) {
     if (!el || el.nodeType !== 1 || isMenuClosingOrDetached(el)) return false;
+    const id = el.id || '';
+    if (id.startsWith('agy-orbital-') || id.startsWith('hu-') || id.startsWith('agy-input-')) return false;
     if (el.hasAttribute('data-nested') || isOwnPluginElement(el) || el.closest('.surface-composer, [role="navigation"]')) return false;
     if (isMainAppShell(el)) return false;
     if (el.querySelector('[data-testid="model-selector-effort-group-row"], [data-model-base]')) {
@@ -685,9 +688,16 @@
     for (let i = directMenus.length - 1; i >= 0; i -= 1) {
       if (isModelPopupContainer(directMenus[i])) return directMenus[i];
     }
-    const portals = document.querySelectorAll('[data-floating-ui-portal], body > div');
-    for (let i = portals.length - 1; i >= 0; i -= 1) {
-      if (isModelPopupContainer(portals[i])) return portals[i];
+    const floatingPortals = document.querySelectorAll('[data-floating-ui-portal], [data-base-ui-portal]');
+    for (let i = floatingPortals.length - 1; i >= 0; i -= 1) {
+      if (isModelPopupContainer(floatingPortals[i])) return floatingPortals[i];
+    }
+    // Check only the tail body children where portals mount (avoid scanning dozens of static overlays)
+    const bodyKids = document.body ? document.body.children : [];
+    const startIdx = Math.max(0, bodyKids.length - 8);
+    for (let i = bodyKids.length - 1; i >= startIdx; i -= 1) {
+      const ch = bodyKids[i];
+      if (ch && ch.tagName === 'DIV' && isModelPopupContainer(ch)) return ch;
     }
     return null;
   }
@@ -916,7 +926,19 @@
         if (retryTimer) window.clearInterval(retryTimer);
         resolve(val || null);
       };
-      obs = new MutationObserver(() => { const hit = finder(); if (hit) finish(hit); });
+      obs = new MutationObserver((mutations) => {
+        let relevant = false;
+        for (let i = 0; i < mutations.length; i += 1) {
+          const t = mutations[i].target;
+          if (!t || !isOwnPluginElement(t)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (!relevant) return;
+        const hit = finder();
+        if (hit) finish(hit);
+      });
       obs.observe(document.body, {
         childList: true,
         subtree: true,
@@ -978,7 +1000,7 @@
 
     const isNested3 = Array.isArray(excludeRoots) && excludeRoots.length >= 2;
     if (isNested3) {
-      await waitMs(48);
+      await waitMs(18);
       if (!document.contains(trigEl)) return null;
     }
 
@@ -1027,8 +1049,12 @@
       850,
       (step) => {
         if (!document.contains(trigEl)) return;
-        if (step === 2 || step === 5 || step === 9) fireHover(step);
-        if (step === 3 || step === 7) fireRight();
+        if (step === 1 || step === 3 || step === 7) fireHover(step + 1);
+        if (step === 2 || step === 5 || step === 8) fireRight();
+        if (step === 6 && trigEl.getAttribute('aria-haspopup') === 'menu') {
+          try { trigEl.focus({ preventScroll: true }); } catch {}
+          trigEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        }
       },
     );
     state.lastSubTrigger = sub ? trigEl : null;
@@ -1179,8 +1205,8 @@
         if (live && live.el) {
           dispatchRadixClick(live.el);
           applyOptimisticSelection(live.baseName, live.effortLabel || '', false);
-          window.setTimeout(() => enhanceModelTriggerButton(), 70);
-          if (state.pendingSwitch) await waitMs(90);
+          window.setTimeout(() => enhanceModelTriggerButton(), 50);
+          if (state.pendingSwitch) await waitMs(40);
         }
         return;
       }
@@ -1317,7 +1343,7 @@
   }
 
   async function waitForIntent(intent) {
-    const delays = [120, 120, 160, 180];
+    const delays = [45, 75, 110, 150];
     for (let i = 0; i < delays.length; i += 1) {
       await waitMs(delays[i]);
       if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return false;
@@ -1503,7 +1529,6 @@
       const pop = ensurePickerPop();
       syncModelRowsInPlace(pop);
       renderEffortPane(pop);
-      positionModelPicker();
       if (!state.effortCache[item.baseName] || state.effortCache[item.baseName].length < 2) {
         void probeModelOptionsLive(item.baseName, true);
       }
@@ -1521,7 +1546,6 @@
     const pop = ensurePickerPop();
     syncModelRowsInPlace(pop);
     renderEffortPane(pop);
-    positionModelPicker();
 
     const action =
       hasTiers && remembered
@@ -1681,32 +1705,42 @@
   }
 
   // ---------- Effort Area Rendering & Live 144Hz Paint ----------
-  function applyEffortVisuals(pop, rail, ctx, tiers, idx, continuousPos, playSound) {
+  function applyEffortVisuals(pop, rail, ctx, tiers, idx, continuousPos, playSound, refs, forceDiscrete) {
     const n = tiers.length;
     const safeIdx = Math.max(0, Math.min(n - 1, idx));
-    const opt = tiers[safeIdx] || { label: ctx.currentEffort || 'Medium' };
     const frac = continuousPos != null ? continuousPos : (n > 1 ? safeIdx / (n - 1) : 1);
+
+    // Hot drag fast-path: update ONLY --hu-pos on the layout-contained rail when discrete stop is unchanged
+    if (rail) {
+      rail.style.setProperty('--hu-pos', frac.toFixed(4));
+    }
+    const stepChanged = state.seenSliderIdx !== null && state.seenSliderIdx !== safeIdx;
+    if (!forceDiscrete && state.seenSliderIdx === safeIdx) {
+      return;
+    }
+
+    const opt = tiers[safeIdx] || { label: ctx.currentEffort || 'Medium' };
     const pal = paletteFor(opt.label);
     const peak = isPeakEffort(opt.label, safeIdx, n);
-    const stepChanged = state.seenSliderIdx !== null && state.seenSliderIdx !== safeIdx;
+    const word = displayEffortWord(opt.label);
 
     pop.classList.toggle('hu-mp-peak', peak);
     pop.style.setProperty('--hu-ink', pal.ink);
     pop.style.setProperty('--hu-fill', pal.fill);
 
-    const headText = pop.querySelector('[data-hu-head-label="1"]');
-    if (headText) headText.textContent = displayEffortWord(opt.label);
+    const headText = (refs && refs.headText) || pop.querySelector('[data-hu-head-label="1"]');
+    if (headText && headText.textContent !== word) headText.textContent = word;
 
     if (rail) {
-      rail.style.setProperty('--hu-pos', frac.toFixed(4));
       rail.style.setProperty('--hu-fill', pal.fill);
       rail.style.setProperty('--hu-track', pal.track);
       rail.style.setProperty('--hu-mote', pal.mote);
       rail.setAttribute('aria-valuenow', String(safeIdx));
-      rail.setAttribute('aria-valuetext', displayEffortWord(opt.label));
-      rail.querySelectorAll('.hu-mp-dot').forEach((d, i) => {
-        d.classList.toggle('passed', i <= safeIdx);
-      });
+      rail.setAttribute('aria-valuetext', word);
+      const dots = (refs && refs.dotEls) || rail.querySelectorAll('.hu-mp-dot');
+      for (let i = 0; i < dots.length; i += 1) {
+        dots[i].classList.toggle('passed', i <= safeIdx);
+      }
     }
 
     if (playSound && stepChanged) {
@@ -1849,6 +1883,8 @@
     // Bind slider rail + Bolt (lowest) + Reset (Medium) quick buttons
     const rail = pane.querySelector('[data-hu-rail="1"]');
     if (rail && n >= 2) {
+      const dotEls = Array.from(rail.querySelectorAll('.hu-mp-dot'));
+      const visualRefs = { headText: pane.querySelector('[data-hu-head-label="1"]'), dotEls };
       let committedIdx = curIdx;
       const snapAndCommit = (targetIdx, playClickSound) => {
         const clamped = Math.max(0, Math.min(n - 1, targetIdx));
@@ -1857,7 +1893,7 @@
         if (playClickSound) {
           playTactileTick(opt && isPeakEffort(opt.label, clamped, n) ? 'peak' : 'select');
         }
-        applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1), false);
+        applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1), false, visualRefs, true);
         if (opt) commitEffortChoice(ctx, opt.label);
       };
 
@@ -1883,23 +1919,35 @@
         return Math.max(0, Math.min(1, (clientX - box.left - 15) / (box.width - 30)));
       };
 
+      let lastHoveredIdx = -1;
       const clearHoveredTick = () => {
-        rail.querySelectorAll('.hu-mp-dot.hovered').forEach((d) => d.classList.remove('hovered'));
+        if (lastHoveredIdx < 0) return;
+        if (dotEls[lastHoveredIdx]) dotEls[lastHoveredIdx].classList.remove('hovered');
+        lastHoveredIdx = -1;
       };
+
+      let hoverBox = null;
+      rail.addEventListener('pointerenter', () => {
+        hoverBox = rail.getBoundingClientRect();
+      });
 
       rail.addEventListener('pointermove', (e) => {
         if (activeDrag) return;
-        const box = rail.getBoundingClientRect();
+        const box = hoverBox || rail.getBoundingClientRect();
         if (!box || box.width <= 30) return;
         const i = Math.round(fracFromX(e.clientX, box) * (n - 1));
         const tickX = box.left + 15 + (i / (n - 1)) * (box.width - 30);
-        const near = Math.abs(e.clientX - tickX) < 10 && i !== committedIdx;
-        rail.querySelectorAll('.hu-mp-dot').forEach((d, idx) => {
-          d.classList.toggle('hovered', near && idx === i);
-        });
+        const nextHover = Math.abs(e.clientX - tickX) < 10 && i !== committedIdx ? i : -1;
+        if (nextHover === lastHoveredIdx) return;
+        if (lastHoveredIdx >= 0 && dotEls[lastHoveredIdx]) dotEls[lastHoveredIdx].classList.remove('hovered');
+        if (nextHover >= 0 && dotEls[nextHover]) dotEls[nextHover].classList.add('hovered');
+        lastHoveredIdx = nextHover;
       });
 
-      rail.addEventListener('pointerleave', clearHoveredTick);
+      rail.addEventListener('pointerleave', () => {
+        hoverBox = null;
+        clearHoveredTick();
+      });
 
       rail.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -1918,7 +1966,7 @@
         let previewIdx = Math.round(fracFromX(e.clientX, cachedBox) * (n - 1));
         let pendingFrac = fracFromX(e.clientX, cachedBox);
 
-        applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true);
+        applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true, visualRefs, true);
 
         const drag = {
           rail,
@@ -1932,7 +1980,7 @@
               drag.rafId = window.requestAnimationFrame(() => {
                 drag.rafId = 0;
                 if (!activeDrag) return;
-                applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true);
+                applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true, visualRefs, false);
               });
             }
           },
@@ -1954,12 +2002,12 @@
             const clamped = Math.max(0, Math.min(n - 1, finalIdx));
             const snapFrac = clamped / (n - 1);
             committedIdx = clamped;
-            applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac, true);
+            applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac, true, visualRefs, true);
             if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
           },
           onRollback() {
             const snapFrac = committedIdx / (n - 1);
-            applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac, false);
+            applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac, false, visualRefs, true);
           },
         };
 
@@ -2115,14 +2163,6 @@
       .join('<div class="hu-mp-hairline"></div>');
 
     list.innerHTML = html;
-    list.querySelectorAll('.hu-mp-mrow').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const name = btn.getAttribute('data-model');
-        const target = state.items.find((x) => x.baseName === name);
-        if (target) chooseModelFromList(target);
-      });
-    });
   }
 
   // ---------- Popover Shell & Unified Single-Screen Render ----------
@@ -2156,6 +2196,18 @@
     pop.addEventListener('pointerdown', (e) => e.stopPropagation());
     pop.addEventListener('mousedown', (e) => e.stopPropagation());
 
+    const mlist = pop.querySelector('.hu-mp-mlist');
+    if (mlist) {
+      mlist.addEventListener('click', (e) => {
+        const btn = e.target instanceof Element ? e.target.closest('.hu-mp-mrow') : null;
+        if (!btn) return;
+        e.stopPropagation();
+        const name = btn.getAttribute('data-model');
+        const target = state.items.find((x) => x.baseName === name);
+        if (target) chooseModelFromList(target);
+      });
+    }
+
     pop.querySelectorAll('.hu-mp-tab').forEach((tb) => {
       tb.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2164,7 +2216,6 @@
           playTactileTick('select');
           state.tab = next;
           renderModelsList(pop);
-          positionModelPicker();
         }
       });
     });
@@ -2186,11 +2237,11 @@
     return pop;
   }
 
-  function renderAll(anchorBtn) {
+  function renderAll(anchorBtn, shouldReposition) {
     const pop = ensurePickerPop();
+    if (shouldReposition !== false) positionModelPicker(anchorBtn);
     renderModelsList(pop);
     renderEffortPane(pop);
-    positionModelPicker(anchorBtn);
   }
 
   function stopCaptureWatch() {
@@ -2327,6 +2378,13 @@
       return true;
     }
 
+    const prevSig = wasOpen
+      ? state.items.map((x) => `${x.baseName}|${x.isSelected ? 1 : 0}|${x.effortLabel || ''}|${x.subLabel || ''}`).join(';')
+      : '';
+    const nextSig = parsed.items
+      .map((x) => `${x.baseName}|${x.isSelected ? 1 : 0}|${x.effortLabel || ''}|${x.subLabel || ''}`)
+      .join(';');
+
     state.items = parsed.items;
 
     if (!wasOpen) {
@@ -2343,7 +2401,9 @@
       pop.removeAttribute('aria-hidden');
       pop.removeAttribute('inert');
       if (anchorBtn) anchorBtn.setAttribute('aria-expanded', 'true');
-      void probeModelOptionsLive(sel.baseName);
+      if (!state.effortCache[sel.baseName] || state.effortCache[sel.baseName].length < 2) {
+        void probeModelOptionsLive(sel.baseName);
+      }
       return true;
     }
 
@@ -2352,11 +2412,14 @@
       state.focusedName = sel.baseName;
       state.tab = tabForItem(sel);
     }
-    if (!state.sliderDragging) {
+    // Skip redundant full innerHTML rebuild when optimistic cache already matches live native menu
+    if (!state.sliderDragging && prevSig !== nextSig) {
       renderAll(anchorBtn);
     }
     const focusName = state.focusedName || (parsed.items[0] && parsed.items[0].baseName) || '';
-    if (focusName) void probeModelOptionsLive(focusName);
+    if (focusName && (!state.effortCache[focusName] || state.effortCache[focusName].length < 2)) {
+      void probeModelOptionsLive(focusName);
+    }
     return true;
   }
 
@@ -2364,7 +2427,16 @@
     if (!mounted || Date.now() < state.rawBypassUntil) return;
     stopCaptureWatch();
     setCapturing(true);
-    const obs = new MutationObserver(() => {
+    const obs = new MutationObserver((mutations) => {
+      let relevant = false;
+      for (let i = 0; i < mutations.length; i += 1) {
+        const t = mutations[i].target;
+        if (!t || !isOwnPluginElement(t)) {
+          relevant = true;
+          break;
+        }
+      }
+      if (!relevant) return;
       const root = findNativeModelRoot();
       if (root) attachPickerFromRoot(root, anchorBtn);
     });
@@ -2402,6 +2474,7 @@
       e.stopPropagation();
       return;
     }
+    if (state.open && state.nativeRoot && state.nativeRoot.isConnected && !state.captureObs) return;
     const root = findNativeModelRoot();
     if (root) attachPickerFromRoot(root, e.currentTarget);
   };

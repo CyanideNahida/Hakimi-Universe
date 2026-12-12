@@ -8,6 +8,21 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.3.3 — 模型选择器流畅度重构、统计条水平居中对齐与发版门禁加固 (2026-12-12 20:09)
+
+### Fixed / 问题修复
+- 取消液态玻璃实验态下模型选择器滑块被拉伸为半透明椭圆并暴露进度条切口的效果，并剥离模型选择器上的 SVG 位移折射模糊与全局追光重排
+- 底部输入统计条（#agy-input-stats-bar）全面重排至 20px / 16px 等高垂直居中基线：仪表盘与数据库 SVG 光学居中、以 2.5px 几何圆点替换飘移分隔字符，并统一 512K/1M 刻度芯片与压缩胶囊为相同 16px 几何高度
+- 修复 hasBlockingHostModal() 因误调用 isPluginOverlayNode() 导致原生 [role=dialog][aria-modal=true] 宿主模态框被跳过、Hero 舞台未及时让位的隐蔽逻辑缺陷（由新升级的行为守卫测试当场捕获）
+
+### Improved / 优化与加固
+- 重构模型选择器渲染与交互链路：移除 36px 面板毛玻璃模糊与文字离屏 blur、关闭态切为 display:none 零常驻图层、拖拽滑条升级为单 CSS 变量 144Hz 零回流快路径、22 个 CPU 布局粒子改为 10 个纯 GPU 合成粒子、打开前先测坐标消除同步回流、吸收快速子菜单触发与事件委托
+
+### Engineering & Tests / 测试加固
+- 发版脚本 scripts/release.mjs --apply 焊死测试与构建门禁并自动解析通过用例数；将滚动重排、紧凑顶栏与二级模态让位守卫升级为真实运行时行为测试；CI 扩展至 Ubuntu / Windows / macOS 三端矩阵；将 ORB_VERSION 兜底值改为 dev 并在 README 补充浅克隆 --depth 1 提示
+
+---
+
 ## v1.3.2 — 天气停帧死锁修复、深度性能减负与底栏像素级对齐 / Weather Deadlock Fix, Deep Perf Pass & Status Bar Polish (2026-12-12 19:34)
 
 ### Fixed / 问题修复

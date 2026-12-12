@@ -61,7 +61,7 @@
   };
 
   try {
-    const ORB_VERSION = (typeof window !== 'undefined' && typeof window.__HAKIMI_UNIVERSE_VERSION__ === 'string' && window.__HAKIMI_UNIVERSE_VERSION__) || '1.0.0';
+    const ORB_VERSION = (typeof window !== 'undefined' && typeof window.__HAKIMI_UNIVERSE_VERSION__ === 'string' && window.__HAKIMI_UNIVERSE_VERSION__) || 'dev';
     const ORB_ID = 'orbital';
     const COPY = typeof AGY_ORBITAL_COPY === 'object' && AGY_ORBITAL_COPY ? AGY_ORBITAL_COPY : {};
     const BRAND_COPY = COPY.brand && typeof COPY.brand === 'object' ? COPY.brand : {};
