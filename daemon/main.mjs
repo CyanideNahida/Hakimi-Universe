@@ -75,6 +75,16 @@ function sanitizeLastSession(raw) {
 
 const VALID_EFFORT_VALUE_RX = /^(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)$/i;
 
+export function assertWebSocketSupport(wsCtor = globalThis.WebSocket, nodeVersion = process.versions.node) {
+  if (typeof wsCtor !== 'function') {
+    throw new Error(
+      `Global WebSocket is unavailable in Node.js ${nodeVersion || 'unknown'}. ` +
+      'Hakimi Universe requires Node.js >=22.4.0 (stable native WebSocket) or Node 20 launched with --experimental-websocket.',
+    );
+  }
+  return wsCtor;
+}
+
 export function sanitizeModelEffortMemory(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out = {};
@@ -85,6 +95,22 @@ export function sanitizeModelEffortMemory(raw) {
     const val = String(v || '').replace(/\s+/g, ' ').trim();
     if (key && VALID_EFFORT_VALUE_RX.test(val)) {
       out[key] = val;
+      count += 1;
+    }
+  }
+  return out;
+}
+
+function sanitizeMemoryTimestamps(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 64) break;
+    const key = String(k || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
+    const ts = Number(v);
+    if (key && Number.isFinite(ts) && ts > 0) {
+      out[key] = ts;
       count += 1;
     }
   }
@@ -115,6 +141,12 @@ export function sanitizeDiskSettings(raw) {
       hasAny = true;
     }
   }
+  if (Object.prototype.hasOwnProperty.call(raw, '_memoryTimestamps')) {
+    const memTs = sanitizeMemoryTimestamps(raw._memoryTimestamps);
+    if (memTs !== undefined && Object.keys(memTs).length > 0) {
+      out._memoryTimestamps = memTs;
+    }
+  }
   if (!hasAny) return null;
   const ts = Number(raw._updatedAt);
   out._updatedAt = Number.isFinite(ts) && ts > 0 ? ts : Date.now();
@@ -123,61 +155,182 @@ export function sanitizeDiskSettings(raw) {
 
 const savedStateMetaByPath = new Map();
 
-export function saveDiskState(raw, overridePath = null) {
-  const sanitized = sanitizeDiskSettings(raw);
-  if (!sanitized) return false;
-  const filePath = resolveStateFilePath(overridePath);
-  // Preserve existing disk modelEffortMemory when callers save skin/feature settings without it
-  if (!Object.prototype.hasOwnProperty.call(sanitized, 'modelEffortMemory')) {
-    try {
-      if (fs.existsSync(filePath)) {
-        const existing = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-        const existingMem = sanitizeModelEffortMemory(existing && existing.modelEffortMemory);
-        if (existingMem && Object.keys(existingMem).length > 0) {
-          sanitized.modelEffortMemory = existingMem;
-        }
-      }
-    } catch {}
-  }
+export function resetSavedStateMetaCache() {
+  savedStateMetaByPath.clear();
+}
+
+function readRawDiskJson(filePath, io = fs) {
+  try {
+    if (io.existsSync(filePath)) {
+      const parsed = JSON.parse(io.readFileSync(filePath, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    }
+  } catch {}
+  return null;
+}
+
+function buildStateCoreJson(obj) {
   const core = {};
   for (const key of VALID_SETTINGS_KEYS) {
-    if (Object.prototype.hasOwnProperty.call(sanitized, key)) core[key] = sanitized[key];
+    if (Object.prototype.hasOwnProperty.call(obj, key)) core[key] = obj[key];
   }
-  if (Object.prototype.hasOwnProperty.call(sanitized, 'lastSession')) {
-    core.lastSession = sanitized.lastSession;
+  if (Object.prototype.hasOwnProperty.call(obj, 'lastSession')) {
+    core.lastSession = obj.lastSession;
   }
-  if (Object.prototype.hasOwnProperty.call(sanitized, 'modelEffortMemory')) {
-    core.modelEffortMemory = sanitized.modelEffortMemory;
+  if (Object.prototype.hasOwnProperty.call(obj, 'modelEffortMemory')) {
+    core.modelEffortMemory = obj.modelEffortMemory;
   }
-  const coreJson = JSON.stringify(core);
-  const prevMeta = savedStateMetaByPath.get(filePath);
-  if (prevMeta) {
-    if (sanitized._updatedAt < prevMeta.updatedAt) return false;
-    if (coreJson === prevMeta.coreJson && prevMeta.updatedAt > 0 && fs.existsSync(filePath)) return false;
-  }
+  return JSON.stringify(core);
+}
+
+function writeDiskStateAtomic(filePath, payload, io = fs) {
+  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}`;
   try {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-    fs.writeFileSync(tmpPath, JSON.stringify(sanitized, null, 2) + '\n', 'utf8');
-    fs.renameSync(tmpPath, filePath);
-    savedStateMetaByPath.set(filePath, { coreJson, updatedAt: sanitized._updatedAt });
-    return true;
-  } catch {
-    return false;
+    io.mkdirSync(path.dirname(filePath), { recursive: true });
+    io.writeFileSync(tmpPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+    io.renameSync(tmpPath, filePath);
+    return { ok: true };
+  } catch (err) {
+    try {
+      if (io.existsSync(tmpPath)) io.unlinkSync(tmpPath);
+    } catch {}
+    return { ok: false, error: err && err.message ? err.message : String(err) };
   }
 }
 
-export function saveModelEffortMemoryToDisk(memoryObj, overridePath = null) {
+export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
+  const sanitized = sanitizeDiskSettings(raw);
+  if (!sanitized) return { ok: false, status: 'invalid' };
+  const filePath = resolveStateFilePath(overridePath);
+
+  const existingRaw = readRawDiskJson(filePath, io);
+  const existingSanitized = existingRaw ? sanitizeDiskSettings(existingRaw) : null;
+  const existingUpdatedAt = existingSanitized && Number.isFinite(existingSanitized._updatedAt)
+    ? existingSanitized._updatedAt
+    : 0;
+  const prevMeta = savedStateMetaByPath.get(filePath);
+  const baselineUpdatedAt = Math.max(prevMeta ? prevMeta.updatedAt : 0, existingUpdatedAt);
+
+  if (baselineUpdatedAt > 0 && sanitized._updatedAt < baselineUpdatedAt) {
+    return { ok: false, status: 'stale', state: existingSanitized || undefined };
+  }
+
+  // Preserve existing disk modelEffortMemory & per-key timestamps when callers save skin/feature settings without them
+  if (!Object.prototype.hasOwnProperty.call(sanitized, 'modelEffortMemory') && existingSanitized) {
+    if (existingSanitized.modelEffortMemory && Object.keys(existingSanitized.modelEffortMemory).length > 0) {
+      sanitized.modelEffortMemory = existingSanitized.modelEffortMemory;
+    }
+  }
+  if (!Object.prototype.hasOwnProperty.call(sanitized, '_memoryTimestamps') && existingSanitized && existingSanitized._memoryTimestamps) {
+    sanitized._memoryTimestamps = existingSanitized._memoryTimestamps;
+  }
+  // Preserve lastSession if omitted (explicit lastSession: null clears it!)
+  if (!Object.prototype.hasOwnProperty.call(sanitized, 'lastSession') && existingSanitized && Object.prototype.hasOwnProperty.call(existingSanitized, 'lastSession')) {
+    sanitized.lastSession = existingSanitized.lastSession;
+  }
+
+  const coreJson = buildStateCoreJson(sanitized);
+  const existingCoreJson = existingSanitized ? buildStateCoreJson(existingSanitized) : null;
+  if (
+    existingCoreJson !== null &&
+    coreJson === existingCoreJson &&
+    io.existsSync(filePath)
+  ) {
+    savedStateMetaByPath.set(filePath, { coreJson, updatedAt: Math.max(baselineUpdatedAt, sanitized._updatedAt) });
+    return { ok: true, status: 'unchanged', state: sanitized };
+  }
+
+  const written = writeDiskStateAtomic(filePath, sanitized, io);
+  if (!written.ok) {
+    return { ok: false, status: 'io_error', error: written.error, state: existingSanitized || undefined };
+  }
+  savedStateMetaByPath.set(filePath, { coreJson, updatedAt: sanitized._updatedAt });
+  return { ok: true, status: 'saved', state: sanitized };
+}
+
+export function saveDiskState(raw, overridePath = null) {
+  return saveDiskStateDetailed(raw, overridePath).status === 'saved';
+}
+
+export function saveModelEffortMemoryToDiskDetailed(memoryObj, overridePath = null, opts = {}) {
   const cleanMem = sanitizeModelEffortMemory(memoryObj);
-  if (!cleanMem) return null;
-  const existing = loadDiskState(overridePath) || {};
+  if (!cleanMem || Object.keys(cleanMem).length === 0) {
+    return { ok: false, status: 'invalid', memory: {} };
+  }
+  const io = opts.io || fs;
+  const filePath = resolveStateFilePath(overridePath);
+  const existingRaw = readRawDiskJson(filePath, io);
+  const existing = (existingRaw && sanitizeDiskSettings(existingRaw)) || {};
+  const existingMem = { ...(existing.modelEffortMemory || {}) };
+  const existingTs = { ...(existing._memoryTimestamps || {}) };
+
+  const incomingTs = Number.isFinite(Number(opts.updatedAt)) && Number(opts.updatedAt) > 0
+    ? Number(opts.updatedAt)
+    : Date.now();
+
+  const mergedMem = { ...existingMem };
+  const mergedTs = { ...existingTs };
+  let appliedAny = false;
+  let skippedStale = false;
+  for (const [k, v] of Object.entries(cleanMem)) {
+    const prevKeyTs = Number(existingTs[k]) || 0;
+    if (prevKeyTs > 0 && incomingTs < prevKeyTs) {
+      skippedStale = true;
+      continue;
+    }
+    if (mergedMem[k] !== v) {
+      mergedMem[k] = v;
+      appliedAny = true;
+    }
+    if (incomingTs >= prevKeyTs) {
+      mergedTs[k] = incomingTs;
+    }
+  }
+
+  if (!appliedAny && io.existsSync(filePath)) {
+    return {
+      ok: !skippedStale,
+      status: skippedStale ? 'stale' : 'unchanged',
+      memory: mergedMem,
+    };
+  }
+
+  // Keep existing skin/feature _updatedAt untouched so model memory writes never reject valid skin updates!
+  const preservedSkinTs = Number.isFinite(existing._updatedAt) && existing._updatedAt > 0
+    ? existing._updatedAt
+    : incomingTs;
   const merged = {
     ...existing,
-    modelEffortMemory: { ...(existing.modelEffortMemory || {}), ...cleanMem },
-    _updatedAt: Date.now(),
+    modelEffortMemory: mergedMem,
+    _memoryTimestamps: mergedTs,
+    _updatedAt: preservedSkinTs,
   };
-  saveDiskState(merged, overridePath);
-  return merged.modelEffortMemory;
+  const written = writeDiskStateAtomic(filePath, merged, io);
+  if (!written.ok) {
+    return { ok: false, status: 'io_error', error: written.error, memory: existingMem };
+  }
+  const coreJson = buildStateCoreJson(merged);
+  savedStateMetaByPath.set(filePath, { coreJson, updatedAt: preservedSkinTs });
+  return { ok: true, status: 'saved', memory: mergedMem };
+}
+
+export function saveModelEffortMemoryToDisk(memoryObj, overridePath = null) {
+  const res = saveModelEffortMemoryToDiskDetailed(memoryObj, overridePath);
+  return res.ok ? res.memory : null;
+}
+
+export function handleBindingPersistPayload(payload, overridePath = null, io = fs) {
+  if (!payload || typeof payload !== 'object') return { ok: false, status: 'invalid' };
+  const hasSkinOrSessionKey =
+    Object.prototype.hasOwnProperty.call(payload, 'lastSession') ||
+    VALID_SETTINGS_KEYS.some((k) => Object.prototype.hasOwnProperty.call(payload, k));
+  if (!hasSkinOrSessionKey && Object.prototype.hasOwnProperty.call(payload, 'modelEffortMemory')) {
+    return saveModelEffortMemoryToDiskDetailed(payload.modelEffortMemory, overridePath, {
+      updatedAt: payload._updatedAt,
+      io,
+    });
+  }
+  return saveDiskStateDetailed(payload, overridePath, io);
 }
 
 export function loadDiskState(overridePath = null, legacyOrbitOverride = null) {
@@ -309,9 +462,17 @@ export function startUnifiedBridgeServer(options = {}) {
         }
         const body = await readJsonBody(req, 32768);
         const memPayload = body && typeof body.memory === 'object' ? body.memory : body;
-        const savedMem = saveModelEffortMemoryToDisk(memPayload, statePathOverride);
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ ok: Boolean(savedMem), memory: savedMem || {} }));
+        const result = saveModelEffortMemoryToDiskDetailed(memPayload, statePathOverride, {
+          updatedAt: body && body._updatedAt,
+        });
+        const httpStatus = result.status === 'io_error' ? 500 : result.status === 'invalid' ? 400 : 200;
+        res.writeHead(httpStatus, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({
+          ok: result.ok,
+          status: result.status,
+          ...(result.error ? { error: result.error } : {}),
+          memory: result.memory || {},
+        }));
         return;
       }
 
@@ -323,9 +484,15 @@ export function startUnifiedBridgeServer(options = {}) {
           return;
         }
         const parsed = await readJsonBody(req, 32768);
-        const saved = saveDiskState(parsed, statePathOverride);
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ ok: true, saved }));
+        const result = saveDiskStateDetailed(parsed, statePathOverride);
+        const httpStatus = result.status === 'io_error' ? 500 : result.status === 'invalid' ? 400 : 200;
+        res.writeHead(httpStatus, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({
+          ok: result.status === 'saved' || result.status === 'unchanged',
+          saved: result.status === 'saved',
+          status: result.status,
+          ...(result.error ? { error: result.error } : {}),
+        }));
         return;
       }
 
@@ -452,43 +619,99 @@ function loadBundles() {
   return cachedBundle;
 }
 
-async function withCdpPage(wsUrl, fn, timeoutMs = 8000) {
-  const ws = new WebSocket(wsUrl);
+export async function withCdpPage(wsUrl, fn, timeoutMs = 8000, WebSocketCtor = globalThis.WebSocket) {
+  const WsClass = assertWebSocketSupport(WebSocketCtor);
+  const ws = new WsClass(wsUrl);
   let nextId = 1;
   const pending = new Map();
-  const timer = setTimeout(() => {
+  let abortedErr = null;
+  let openSettled = false;
+  let openResolve = null;
+  let openReject = null;
+
+  const abortAll = (err) => {
+    const reason = err instanceof Error ? err : new Error(String(err || 'CDP connection aborted'));
+    if (!abortedErr) abortedErr = reason;
+    if (!openSettled && openReject) {
+      openSettled = true;
+      const rej = openReject;
+      openResolve = null;
+      openReject = null;
+      rej(abortedErr);
+    }
+    if (pending.size > 0) {
+      const items = [...pending.values()];
+      pending.clear();
+      for (const { reject } of items) {
+        reject(abortedErr);
+      }
+    }
     try { ws.close(); } catch {}
+  };
+
+  const onOpen = () => {
+    if (openSettled) return;
+    openSettled = true;
+    const res = openResolve;
+    openResolve = null;
+    openReject = null;
+    if (res) res();
+  };
+  const onError = (e) => {
+    abortAll((e && e.error) || new Error('WebSocket error'));
+  };
+  const onClose = () => {
+    abortAll(new Error('CDP connection closed'));
+  };
+  const onMessage = (ev) => {
+    if (abortedErr) return;
+    try {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(`${msg.error.code}: ${msg.error.message}`));
+        else resolve(msg.result);
+      }
+    } catch {}
+  };
+
+  ws.addEventListener('open', onOpen, { once: true });
+  ws.addEventListener('error', onError);
+  ws.addEventListener('close', onClose);
+  ws.addEventListener('message', onMessage);
+
+  const timer = setTimeout(() => {
+    abortAll(new Error(`CDP request timed out after ${timeoutMs}ms`));
   }, timeoutMs);
 
   try {
     await new Promise((resolve, reject) => {
-      ws.addEventListener('open', resolve, { once: true });
-      ws.addEventListener('error', (e) => reject(e.error || new Error('WebSocket error')), { once: true });
-    });
-
-    ws.addEventListener('message', (ev) => {
-      try {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.id && pending.has(msg.id)) {
-          const { resolve, reject } = pending.get(msg.id);
-          pending.delete(msg.id);
-          if (msg.error) reject(new Error(`${msg.error.code}: ${msg.error.message}`));
-          else resolve(msg.result);
-        }
-      } catch {}
+      if (abortedErr) {
+        reject(abortedErr);
+        return;
+      }
+      openResolve = resolve;
+      openReject = reject;
     });
 
     const evalJs = (expression) => {
+      if (abortedErr) return Promise.reject(abortedErr);
       const id = nextId++;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
-        ws.send(
-          JSON.stringify({
-            id,
-            method: 'Runtime.evaluate',
-            params: { expression, awaitPromise: true, returnByValue: true },
-          }),
-        );
+        try {
+          ws.send(
+            JSON.stringify({
+              id,
+              method: 'Runtime.evaluate',
+              params: { expression, awaitPromise: true, returnByValue: true },
+            }),
+          );
+        } catch (sendErr) {
+          pending.delete(id);
+          reject(sendErr);
+        }
       }).then((r) => {
         if (r && r.exceptionDetails) {
           throw new Error(r.exceptionDetails.text || 'Runtime.evaluate exception');
@@ -500,11 +723,11 @@ async function withCdpPage(wsUrl, fn, timeoutMs = 8000) {
     return await fn(evalJs);
   } finally {
     clearTimeout(timer);
-    for (const { reject } of pending.values()) {
-      reject(new Error('CDP connection closed'));
-    }
-    pending.clear();
-    try { ws.close(); } catch {}
+    try { ws.removeEventListener('open', onOpen); } catch {}
+    try { ws.removeEventListener('error', onError); } catch {}
+    try { ws.removeEventListener('close', onClose); } catch {}
+    try { ws.removeEventListener('message', onMessage); } catch {}
+    abortAll(new Error('CDP connection closed'));
   }
 }
 
@@ -691,7 +914,7 @@ function ensureBindingWatcher(target) {
         const msg = JSON.parse(String(ev.data));
         if (msg.method === 'Runtime.bindingCalled' && msg.params && msg.params.name === STATE_BINDING_NAME) {
           const payload = JSON.parse(String(msg.params.payload || '{}'));
-          saveDiskState(payload);
+          handleBindingPersistPayload(payload);
         }
       } catch {}
     });
@@ -849,6 +1072,7 @@ async function runCycle(bundle, mode, bridge = null, attachBindings = false) {
 }
 
 async function main() {
+  assertWebSocketSupport();
   const args = new Set(process.argv.slice(2));
   const once = args.has('--once');
   const teardown = args.has('--teardown');

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.3.3-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.3.4-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
-[![Node](https://img.shields.io/badge/Node.js-%3E%3D20%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-28%20Passing-22c55e)](#development--开发调试与自检)
+[![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-34%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -277,7 +277,7 @@ Hakimi-Universe/
 ## Requirements / 运行环境
 
 - **OS**：Windows 10 / 11（主力适配平台；文件右键 `explorer.exe` / 打开方式与图片预览标题栏避让为 Windows 专属）
-- **Node.js**：`>= 20`（原生 ESM、内置 `fetch` / `WebSocket` / `node:test`，**无需执行 `npm install`**）
+- **Node.js**：`>= 22.4.0`（原生 ESM、稳定内置 `WebSocket` / `fetch` / `node:test`，**无需执行 `npm install`**）
 - **Host**：Antigravity Desktop（自动读取 `DevToolsActivePort`）
 
 ---
@@ -349,6 +349,14 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.3.4 — 守护进程 CDP/落盘可靠性五连修与统计条亚像素中线对齐 (2026-12-12 20:24)**
+  - **修复**：根除 daemon/main.mjs 中 withCdpPage() 的超时与断线死锁：超时、close、error 与发送异常统一触发 abortAll 立即中断握手与挂起请求并彻底清理监听器，避免轮询链永久挂死
+  - **修复**：修复 CDP Binding 备用通道（Runtime.bindingCalled）保存模型记忆时误调 saveDiskState() 导致皮肤设置与 lastSession 被清空的问题，现与 HTTP 接口共用同一合并路径并保留显式 lastSession:null 清空语义
+  - **修复**：修复守护进程重启后旧状态回写覆盖新配置及双窗口模型记忆互踩：持久化写入始终比对磁盘 _updatedAt 基线，前端改为单键增量提交并按 _memoryTimestamps 独立合并，互不阻塞皮肤更新
+  - **修复**：修复模型记忆与设置写盘/重命名 I/O 失败时仍误报 ok:true 的问题：明确区分 saved/unchanged/stale/invalid/io_error 五态，失败时清理临时文件并返回 HTTP 500，前端自动降级走 Binding 兜底
+  - **修复**：使用 Chromium 原生 text-box-trim / text-box-edge 与统一 10.5px 字号将底部统计条正文、百分比、1M 刻度芯片与压缩胶囊拉平至 0.00px 亚像素中线对齐
+  - **优化**：对齐 Node.js >=22.4.0 原生稳定 WebSocket 运行环境要求（补全 package.json engines 与 README 说明），守护进程启动与建连前显式校验 WebSocket 可用性并输出清晰指引
+  - **测试与工程**：新增 tests/daemon-reliability.test.mjs（6 项独立模拟 WebSocket/内存 I/O 可靠性测试）并接入 package.json 与发版门禁，自动化测试增至 34 项全通过
 - **v1.3.3 — 模型选择器流畅度重构、统计条水平居中对齐与发版门禁加固 (2026-12-12 20:09)**
   - **修复**：取消液态玻璃实验态下模型选择器滑块被拉伸为半透明椭圆并暴露进度条切口的效果，并剥离模型选择器上的 SVG 位移折射模糊与全局追光重排
   - **修复**：底部输入统计条（#agy-input-stats-bar）全面重排至 20px / 16px 等高垂直居中基线：仪表盘与数据库 SVG 光学居中、以 2.5px 几何圆点替换飘移分隔字符，并统一 512K/1M 刻度芯片与压缩胶囊为相同 16px 几何高度
@@ -360,12 +368,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **优化**：深度性能优化：shared.js 全页 MutationObserver 由 60Hz rAF 改为 240ms 尾部节流并过滤自有节点，model-picker 新增 O(1) 按钮快路径消除流式回流；工作区像素天幕从 CRT 辉光框抽离为独立 4px GPU 合成层并新增滚动/流式自动停帧；彻底移除全文档 body:has() 改用 html[data-orb-settings-open] 属性；放宽统计条与兜底轮询频率。
   - **优化**：底部状态栏右侧取消历史 152px 留白贴齐最右下角，将 SKY 按钮统一为无框仪表盘样式并补齐分割线与全分区等距对齐。
   - **测试与工程**：新增禁止 universe-features.css 使用全文档 body:has() 的性能红线护栏测试（全量 28 / 28 项测试通过）。
-- **v1.3.1 — 划词批注防穿透与错位修复、512K/1M 刻度切换及 2.37+ 外壳预适配 / Quote Hardening, 512K/1M Context Toggle & 2.37+ Inset Shell (2026-12-12 12:57)**
-  - **修复**：修复底层对话残留文本选区在设置页松开鼠标时将「引用 | 侧边对话」浮条叠在设置页顶层的问题（入口逻辑拦截 + 打开设置清场 + CSS :has() 三道防穿透锁）。
-  - **修复**：修复多段划词批注在 Lexical 光标不在末尾时插入错位，以及引文包含双引号或多行时解析截断的问题（粘贴前强制折叠光标至末尾并等待 Lexical 同步，重写编号锚点解析器）。
-  - **优化**：输入栏上下文统计条新增「512K 自动压缩线 ↔ 1M 物理上限」一键切换（默认 512K 更贴合实际自动压缩线，进度环旁刻度芯片与详情浮层均可原地切换并持久化）。
-  - **优化**：提前绑定 Antigravity 2.37+ 自绘外壳（.agy-inset-shell / .agy-sheet[data-sheet-inset]）画框令牌与顶部 1px 主题微光发丝线。
-  - **测试与工程**：补齐 2.37+ 外壳令牌、Lexical 末尾折叠与 512K 刻度红线断言（全量 28 / 28 项测试通过）。
 
 ---
 

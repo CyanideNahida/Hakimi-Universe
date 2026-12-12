@@ -8,6 +8,23 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.3.4 — 守护进程 CDP/落盘可靠性五连修与统计条亚像素中线对齐 (2026-12-12 20:24)
+
+### Fixed / 问题修复
+- 根除 daemon/main.mjs 中 withCdpPage() 的超时与断线死锁：超时、close、error 与发送异常统一触发 abortAll 立即中断握手与挂起请求并彻底清理监听器，避免轮询链永久挂死
+- 修复 CDP Binding 备用通道（Runtime.bindingCalled）保存模型记忆时误调 saveDiskState() 导致皮肤设置与 lastSession 被清空的问题，现与 HTTP 接口共用同一合并路径并保留显式 lastSession:null 清空语义
+- 修复守护进程重启后旧状态回写覆盖新配置及双窗口模型记忆互踩：持久化写入始终比对磁盘 _updatedAt 基线，前端改为单键增量提交并按 _memoryTimestamps 独立合并，互不阻塞皮肤更新
+- 修复模型记忆与设置写盘/重命名 I/O 失败时仍误报 ok:true 的问题：明确区分 saved/unchanged/stale/invalid/io_error 五态，失败时清理临时文件并返回 HTTP 500，前端自动降级走 Binding 兜底
+- 使用 Chromium 原生 text-box-trim / text-box-edge 与统一 10.5px 字号将底部统计条正文、百分比、1M 刻度芯片与压缩胶囊拉平至 0.00px 亚像素中线对齐
+
+### Improved / 优化与加固
+- 对齐 Node.js >=22.4.0 原生稳定 WebSocket 运行环境要求（补全 package.json engines 与 README 说明），守护进程启动与建连前显式校验 WebSocket 可用性并输出清晰指引
+
+### Engineering & Tests / 测试加固
+- 新增 tests/daemon-reliability.test.mjs（6 项独立模拟 WebSocket/内存 I/O 可靠性测试）并接入 package.json 与发版门禁，自动化测试增至 34 项全通过
+
+---
+
 ## v1.3.3 — 模型选择器流畅度重构、统计条水平居中对齐与发版门禁加固 (2026-12-12 20:09)
 
 ### Fixed / 问题修复

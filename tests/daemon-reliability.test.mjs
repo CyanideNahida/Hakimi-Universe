@@ -1,0 +1,386 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as daemon from '../daemon/main.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+class MockWebSocket {
+  constructor(url) {
+    this.url = url;
+    this.readyState = 0; // CONNECTING
+    this.listeners = new Map();
+    this.sent = [];
+    this.closed = false;
+    MockWebSocket.instances.push(this);
+  }
+  addEventListener(type, fn, opts) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push({ fn, once: Boolean(opts && opts.once) });
+  }
+  removeEventListener(type, fn) {
+    const arr = this.listeners.get(type);
+    if (!arr) return;
+    const idx = arr.findIndex((x) => x.fn === fn);
+    if (idx >= 0) arr.splice(idx, 1);
+  }
+  emit(type, ev = {}) {
+    const arr = (this.listeners.get(type) || []).slice();
+    for (const item of arr) {
+      if (item.once) this.removeEventListener(type, item.fn);
+      item.fn(ev);
+    }
+  }
+  send(data) {
+    this.sent.push(JSON.parse(String(data)));
+    if (typeof this.onSend === 'function') this.onSend(JSON.parse(String(data)));
+  }
+  close() {
+    this.closed = true;
+    this.readyState = 3;
+    if (this.emitCloseOnClose) {
+      queueMicrotask(() => this.emit('close', {}));
+    }
+  }
+}
+MockWebSocket.instances = [];
+
+test('Reliability #1: withCdpPage settles on silent timeout, pre/post-open disconnect, late reply, and normal reply without hanging', async () => {
+  assert.equal(typeof daemon.withCdpPage, 'function', 'withCdpPage must be exported for deterministic CDP lifecycle testing');
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    // 1A. Open succeeds, send succeeds, peer never responds, and ws.close() does NOT fire close event
+    MockWebSocket.instances = [];
+    class SilentDropSocket extends MockWebSocket {
+      constructor(url) {
+        super(url);
+        this.emitCloseOnClose = false;
+        setTimeout(() => {
+          this.readyState = 1;
+          this.emit('open', {});
+        }, 5);
+      }
+    }
+    const start = Date.now();
+    await assert.rejects(
+      () => daemon.withCdpPage('ws://mock/silent', (evalJs) => evalJs('1+1'), 30, SilentDropSocket),
+      /timed out|timeout|closed/i,
+      'Silent dropped response must reject on timeout even if ws.close() emits no event',
+    );
+    const elapsed = Date.now() - start;
+    assert.ok(elapsed < 400, `Timeout should settle quickly (<400ms), took ${elapsed}ms`);
+    assert.equal(MockWebSocket.instances[0].closed, true, 'Socket must be closed on timeout');
+
+    // Late message arriving after timeout must NOT throw or trigger unhandledRejection
+    const sentId = MockWebSocket.instances[0].sent[0]?.id || 1;
+    MockWebSocket.instances[0].emit('message', { data: JSON.stringify({ id: sentId, result: { result: { value: 2 } } }) });
+
+    // 1B. Disconnect before handshake open
+    class PreOpenCloseSocket extends MockWebSocket {
+      constructor(url) {
+        super(url);
+        setTimeout(() => this.emit('close', {}), 5);
+      }
+    }
+    await assert.rejects(
+      () => daemon.withCdpPage('ws://mock/preclose', (evalJs) => evalJs('1+1'), 200, PreOpenCloseSocket),
+      /closed|error/i,
+      'Pre-open disconnect must reject handshake immediately',
+    );
+
+    // 1C. Disconnect after open while Runtime.evaluate is in-flight
+    class MidFlightCloseSocket extends MockWebSocket {
+      constructor(url) {
+        super(url);
+        this.onSend = () => setTimeout(() => this.emit('close', {}), 5);
+        setTimeout(() => {
+          this.readyState = 1;
+          this.emit('open', {});
+        }, 5);
+      }
+    }
+    await assert.rejects(
+      () => daemon.withCdpPage('ws://mock/midclose', (evalJs) => evalJs('1+1'), 500, MidFlightCloseSocket),
+      /closed/i,
+      'Post-open disconnect must reject pending evalJs immediately',
+    );
+
+    // 1D. Normal response + Runtime.evaluate exception both settle cleanly
+    class HealthySocket extends MockWebSocket {
+      constructor(url) {
+        super(url);
+        this.onSend = (msg) => {
+          setTimeout(() => {
+            if (msg.params.expression === 'BOOM') {
+              this.emit('message', { data: JSON.stringify({ id: msg.id, result: { exceptionDetails: { text: 'Eval boom' } } }) });
+            } else {
+              this.emit('message', { data: JSON.stringify({ id: msg.id, result: { result: { value: 42 } } }) });
+            }
+          }, 5);
+        };
+        setTimeout(() => {
+          this.readyState = 1;
+          this.emit('open', {});
+        }, 5);
+      }
+    }
+    const okVal = await daemon.withCdpPage('ws://mock/ok', (evalJs) => evalJs('40+2'), 300, HealthySocket);
+    assert.equal(okVal, 42);
+    await assert.rejects(
+      () => daemon.withCdpPage('ws://mock/boom', (evalJs) => evalJs('BOOM'), 300, HealthySocket),
+      /Eval boom/,
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(unhandled.length, 0, `Expected 0 unhandled rejections, got ${unhandled.length}`);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('Reliability #2: CDP Binding model-memory updates preserve skin settings & lastSession, while explicit lastSession:null still clears', () => {
+  assert.equal(typeof daemon.handleBindingPersistPayload, 'function', 'handleBindingPersistPayload must be exported');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-rel2-'));
+  const stateFile = path.join(tmpDir, 'state.json');
+  try {
+    daemon.saveDiskState(
+      {
+        enabled: false,
+        element: 'neon',
+        featModelPicker: true,
+        lastSession: { path: '/c/abcde', title: 'Keep Me', updatedAt: 1000 },
+        _updatedAt: 1000,
+      },
+      stateFile,
+    );
+
+    // Binding fallback sends ONLY modelEffortMemory + _updatedAt
+    const res = daemon.handleBindingPersistPayload(
+      { modelEffortMemory: { 'gemini 4 neon': 'High' }, _updatedAt: 1100 },
+      stateFile,
+    );
+    assert.equal(res.ok, true);
+
+    const afterBinding = daemon.loadDiskState(stateFile);
+    assert.equal(afterBinding.enabled, false, 'Binding model-memory save must preserve enabled=false');
+    assert.equal(afterBinding.element, 'neon', 'Binding model-memory save must preserve element');
+    assert.equal(afterBinding.featModelPicker, true, 'Binding model-memory save must preserve feature flags');
+    assert.equal(afterBinding.lastSession?.path, '/c/abcde', 'Binding model-memory save must preserve lastSession');
+    assert.equal(afterBinding.modelEffortMemory['gemini 4 neon'], 'High', 'Binding model-memory save must persist model effort');
+
+    // Explicit lastSession: null via skin/settings save MUST still clear lastSession while keeping modelEffortMemory
+    const clearRes = daemon.handleBindingPersistPayload(
+      { enabled: true, element: 'carbon', lastSession: null, _updatedAt: 1200 },
+      stateFile,
+    );
+    assert.equal(clearRes.ok, true);
+    const afterClear = daemon.loadDiskState(stateFile);
+    assert.equal(afterClear.enabled, true);
+    assert.equal(afterClear.element, 'carbon');
+    assert.equal(afterClear.lastSession, null, 'Explicit lastSession: null must still clear session');
+    assert.equal(afterClear.modelEffortMemory['gemini 4 neon'], 'High', 'Skin save must preserve modelEffortMemory');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Reliability #3: Restart stale-state guard, multi-window per-key merge, out-of-order protection & independent skin/memory versions', () => {
+  assert.equal(typeof daemon.resetSavedStateMetaCache, 'function', 'resetSavedStateMetaCache must be exported');
+  assert.equal(typeof daemon.saveDiskStateDetailed, 'function', 'saveDiskStateDetailed must be exported');
+  assert.equal(typeof daemon.saveModelEffortMemoryToDiskDetailed, 'function', 'saveModelEffortMemoryToDiskDetailed must be exported');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-rel3-'));
+  const stateFile = path.join(tmpDir, 'state.json');
+  try {
+    // 3A. Restart simulation: save enabled=false @ ts=2000, wipe in-memory cache, reject stale enabled=true @ ts=1000
+    const first = daemon.saveDiskStateDetailed({ enabled: false, element: 'neon', _updatedAt: 2000 }, stateFile);
+    assert.equal(first.status, 'saved');
+
+    daemon.resetSavedStateMetaCache();
+    const stale = daemon.saveDiskStateDetailed({ enabled: true, element: 'carbon', _updatedAt: 1000 }, stateFile);
+    assert.equal(stale.status, 'stale', 'Stale payload after restart must be rejected against disk _updatedAt');
+    assert.equal(daemon.loadDiskState(stateFile).enabled, false, 'Disk enabled=false must remain intact');
+
+    // Newer payload after restart succeeds
+    const newer = daemon.saveDiskStateDetailed({ enabled: true, element: 'hydrogen', _updatedAt: 2500 }, stateFile);
+    assert.equal(newer.status, 'saved');
+    assert.equal(daemon.loadDiskState(stateFile).element, 'hydrogen');
+
+    // 3B. Multi-window per-key memory merge: Win1 edits A, Win2 edits B -> both preserved
+    daemon.saveModelEffortMemoryToDiskDetailed({ 'model a': 'High', 'model b': 'Medium' }, stateFile, { updatedAt: 3000 });
+    daemon.saveModelEffortMemoryToDiskDetailed({ 'model a': 'Low' }, stateFile, { updatedAt: 3100 });
+    daemon.saveModelEffortMemoryToDiskDetailed({ 'model b': 'Max' }, stateFile, { updatedAt: 3200 });
+    const merged = daemon.loadDiskState(stateFile).modelEffortMemory;
+    assert.equal(merged['model a'], 'Low', 'Window 1 edit to Model A must survive Window 2 edit to Model B');
+    assert.equal(merged['model b'], 'Max', 'Window 2 edit to Model B must be persisted');
+
+    // 3C. Same-model out-of-order protection: delayed older update for Model A must NOT revert newer value
+    const ooo = daemon.saveModelEffortMemoryToDiskDetailed({ 'model a': 'Extra High' }, stateFile, { updatedAt: 3050 });
+    assert.equal(ooo.memory['model a'], 'Low', 'Out-of-order older update for same model must not overwrite newer effort');
+
+    // 3D. Independent version tracking: a model memory update at ts=9000 must NOT block a skin save at ts=2800 (> previous skin ts 2500)
+    daemon.saveModelEffortMemoryToDiskDetailed({ 'model a': 'High' }, stateFile, { updatedAt: 9000 });
+    const skinAfterMem = daemon.saveDiskStateDetailed({ enabled: false, element: 'pixel', _updatedAt: 2800 }, stateFile);
+    assert.equal(skinAfterMem.status, 'saved', 'Model memory update must not bump skin _updatedAt and block valid skin edits');
+    const finalDisk = daemon.loadDiskState(stateFile);
+    assert.equal(finalDisk.element, 'pixel');
+    assert.equal(finalDisk.modelEffortMemory['model a'], 'High');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Reliability #4: Write & rename failures return honest io_error without corrupting existing state or reporting ok:true', async () => {
+  assert.equal(typeof daemon.saveModelEffortMemoryToDiskDetailed, 'function');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-rel4-'));
+  const stateFile = path.join(tmpDir, 'state.json');
+  try {
+    daemon.saveModelEffortMemoryToDiskDetailed({ abc: 'High' }, stateFile, { updatedAt: 1000 });
+
+    // Unchanged write returns ok:true, status:'unchanged'
+    const sameRes = daemon.saveModelEffortMemoryToDiskDetailed({ abc: 'High' }, stateFile, { updatedAt: 1100 });
+    assert.equal(sameRes.ok, true);
+    assert.equal(sameRes.status, 'unchanged');
+
+    // Simulated writeFileSync failure
+    const failingWriteIo = {
+      ...fs,
+      writeFileSync() { throw new Error('EACCES: write denied'); },
+    };
+    const writeErr = daemon.saveModelEffortMemoryToDiskDetailed({ abc: 'Low' }, stateFile, { updatedAt: 1200, io: failingWriteIo });
+    assert.equal(writeErr.ok, false, 'Write failure must report ok=false');
+    assert.equal(writeErr.status, 'io_error');
+    assert.equal(daemon.loadDiskState(stateFile).modelEffortMemory.abc, 'High', 'Original file must remain readable and unchanged');
+
+    // Simulated renameSync failure
+    const failingRenameIo = {
+      ...fs,
+      renameSync() { throw new Error('EPERM: rename denied'); },
+    };
+    const renameErr = daemon.saveModelEffortMemoryToDiskDetailed({ abc: 'Low' }, stateFile, { updatedAt: 1300, io: failingRenameIo });
+    assert.equal(renameErr.ok, false, 'Rename failure must report ok=false');
+    assert.equal(renameErr.status, 'io_error');
+    assert.equal(daemon.loadDiskState(stateFile).modelEffortMemory.abc, 'High', 'Original file must remain intact after rename failure');
+
+    // Ensure no orphan .tmp files left behind after failed rename
+    const leftovers = fs.readdirSync(tmpDir).filter((f) => f.includes('.tmp.'));
+    assert.equal(leftovers.length, 0, `No orphan tmp files allowed after failed rename, found: ${leftovers.join(', ')}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Reliability #5: Node.js >=22.4.0 contract & explicit WebSocket availability guard', () => {
+  assert.equal(typeof daemon.assertWebSocketSupport, 'function', 'assertWebSocketSupport must be exported');
+  assert.throws(
+    () => daemon.assertWebSocketSupport(null, '20.11.0'),
+    /WebSocket.*20\.11\.0.*22\.4/i,
+    'Missing WebSocket must throw clear error mentioning current Node version and 22.4+ requirement',
+  );
+  assert.doesNotThrow(() => daemon.assertWebSocketSupport(globalThis.WebSocket, process.versions.node));
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+  assert.ok(pkg.engines && /22\.4/.test(pkg.engines.node), 'package.json must declare engines.node >=22.4.0');
+});
+
+test('Reliability #6: HTTP /api/model-memory preserves skin/session, reports status semantics & isolates multi-window timeouts', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-rel6-'));
+  const stateFile = path.join(tmpDir, 'state.json');
+  const bridge = await daemon.startUnifiedBridgeServer({ stateFile, brainDir: tmpDir });
+  try {
+    // Save skin + lastSession first
+    const s1 = await fetch(`${bridge.baseUrl}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({
+        enabled: false,
+        element: 'neon',
+        lastSession: { path: '/c/keep123', title: 'Session' },
+        _updatedAt: 5000,
+      }),
+    });
+    assert.equal(s1.status, 200);
+    const s1Json = await s1.json();
+    assert.equal(s1Json.status, 'saved');
+
+    // HTTP model-memory update preserves skin & lastSession
+    const m1 = await fetch(`${bridge.baseUrl}/api/model-memory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ memory: { 'gemini 4 neon': 'High' }, _updatedAt: 6000 }),
+    });
+    assert.equal(m1.status, 200);
+    const m1Json = await m1.json();
+    assert.equal(m1Json.ok, true);
+    assert.equal(m1Json.status, 'saved');
+
+    // Duplicate same-content write returns ok:true, status:'unchanged'
+    const m2 = await fetch(`${bridge.baseUrl}/api/model-memory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ memory: { 'gemini 4 neon': 'High' }, _updatedAt: 6100 }),
+    });
+    assert.equal(m2.status, 200);
+    const m2Json = await m2.json();
+    assert.equal(m2Json.ok, true);
+    assert.equal(m2Json.status, 'unchanged');
+
+    // Invalid memory payload returns HTTP 400 + ok:false
+    const mBad = await fetch(`${bridge.baseUrl}/api/model-memory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
+      body: JSON.stringify({ memory: { bad: 'NotValidEffort' } }),
+    });
+    assert.equal(mBad.status, 400);
+    const mBadJson = await mBad.json();
+    assert.equal(mBadJson.ok, false);
+
+    // Verify skin & lastSession remained intact after HTTP model-memory writes
+    const disk = daemon.loadDiskState(stateFile);
+    assert.equal(disk.enabled, false);
+    assert.equal(disk.element, 'neon');
+    assert.equal(disk.lastSession?.path, '/c/keep123');
+    assert.equal(disk.modelEffortMemory['gemini 4 neon'], 'High');
+
+    // Multi-window timeout isolation: Window 1 hangs & times out, Window 2 still completes in same sequential loop
+    class HangingSocket extends MockWebSocket {
+      constructor(url) {
+        super(url);
+        this.emitCloseOnClose = false;
+        setTimeout(() => { this.readyState = 1; this.emit('open', {}); }, 5);
+      }
+    }
+    class FastSocket extends MockWebSocket {
+      constructor(url) {
+        super(url);
+        this.onSend = (msg) => setTimeout(() => {
+          this.emit('message', { data: JSON.stringify({ id: msg.id, result: { result: { value: 'win2-ok' } } }) });
+        }, 5);
+        setTimeout(() => { this.readyState = 1; this.emit('open', {}); }, 5);
+      }
+    }
+    const outcomes = [];
+    for (const [label, Ctor] of [['win1', HangingSocket], ['win2', FastSocket]]) {
+      try {
+        const val = await daemon.withCdpPage(`ws://mock/${label}`, (evalJs) => evalJs('ping'), 25, Ctor);
+        outcomes.push({ label, ok: true, val });
+      } catch (err) {
+        outcomes.push({ label, ok: false, error: err.message });
+      }
+    }
+    assert.equal(outcomes[0].ok, false, 'Window 1 must fail fast on timeout');
+    assert.equal(outcomes[1].ok, true, 'Window 2 must still be processed after Window 1 times out');
+    assert.equal(outcomes[1].val, 'win2-ok');
+  } finally {
+    bridge.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

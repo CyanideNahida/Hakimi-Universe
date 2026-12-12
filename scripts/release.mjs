@@ -256,6 +256,7 @@ export function runReleaseTestGate(repoRoot = REPO_ROOT) {
     'tests/regression.test.mjs',
     'tests/model-picker-behavior.test.mjs',
     'tests/orbital-redlines.test.mjs',
+    'tests/daemon-reliability.test.mjs',
   ];
   const out = execFileSync(process.execPath, ['--test', ...testFiles], {
     cwd: repoRoot,

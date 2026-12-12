@@ -405,11 +405,22 @@
     return out;
   }
 
-  function persistMemoryToDaemon(mem) {
-    const snapshot = { ...mem };
+  function sendMemoryViaBinding(delta, updatedAt) {
+    try {
+      if (typeof window.__agyOrbitalPersistState === 'function') {
+        window.__agyOrbitalPersistState(JSON.stringify({ modelEffortMemory: delta, _updatedAt: updatedAt }));
+      }
+    } catch {}
+  }
+
+  function persistMemoryToDaemon(delta, updatedAt = Date.now()) {
+    const patch = { ...delta };
     try {
       if (window.__AGY_ORBITAL_DISK_SETTINGS__ && typeof window.__AGY_ORBITAL_DISK_SETTINGS__ === 'object') {
-        window.__AGY_ORBITAL_DISK_SETTINGS__.modelEffortMemory = snapshot;
+        window.__AGY_ORBITAL_DISK_SETTINGS__.modelEffortMemory = {
+          ...(window.__AGY_ORBITAL_DISK_SETTINGS__.modelEffortMemory || {}),
+          ...patch,
+        };
       }
     } catch {}
     try {
@@ -419,17 +430,27 @@
         void fetch(`${apiBase}/api/model-memory`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Universe-Token': apiToken },
-          body: JSON.stringify({ memory: snapshot }),
+          body: JSON.stringify({ memory: patch, _updatedAt: updatedAt }),
           keepalive: true,
-        }).catch(() => {});
+        })
+          .then((res) => (res && res.ok ? res.json().catch(() => null) : null))
+          .then((data) => {
+            if (!data || !data.ok) {
+              sendMemoryViaBinding(patch, updatedAt);
+              return;
+            }
+            if (data.memory && typeof data.memory === 'object') {
+              mergeMemoryEntries(state.effortMemory, data.memory);
+              try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(state.effortMemory)); } catch {}
+            }
+          })
+          .catch(() => {
+            sendMemoryViaBinding(patch, updatedAt);
+          });
         return;
       }
     } catch {}
-    try {
-      if (typeof window.__agyOrbitalPersistState === 'function') {
-        window.__agyOrbitalPersistState(JSON.stringify({ modelEffortMemory: snapshot, _updatedAt: Date.now() }));
-      }
-    } catch {}
+    sendMemoryViaBinding(patch, updatedAt);
   }
 
   function hydrateEffortMemoryFromDaemon() {
@@ -458,9 +479,9 @@
     } catch {}
   }
 
-  function saveEffortMemory(mem) {
+  function saveEffortMemory(mem, delta = null) {
     try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(mem)); } catch {}
-    persistMemoryToDaemon(mem);
+    persistMemoryToDaemon(delta || mem, Date.now());
   }
 
   function getRememberedEffort(modelKey) {
@@ -475,7 +496,7 @@
     if (!k || !EFFORT_WORD_RX.test(val)) return;
     if (state.effortMemory[k] === val) return;
     state.effortMemory[k] = val;
-    saveEffortMemory(state.effortMemory);
+    saveEffortMemory(state.effortMemory, { [k]: val });
   }
 
   let mounted = false;
