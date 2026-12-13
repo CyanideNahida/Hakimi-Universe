@@ -357,7 +357,6 @@
     transition: background-color 80ms steps(1), color 80ms steps(1), border-color 80ms steps(1) !important;
   }
 
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card[data-active="1"],
   html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-seg-btn[data-active="1"],
   html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .hu-sv-tab[data-active="1"] {
     background: #f0f0f0 !important;
@@ -366,32 +365,19 @@
     box-shadow: 3px 3px 0 #5a5a64 !important;
   }
 
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card[data-active="1"] *,
   html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .hu-sv-tab[data-active="1"] * {
     color: #0c0c0e !important;
   }
 
   html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-sv-btn:hover,
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-seg-btn:hover,
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:hover {
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-seg-btn:hover {
     background: #f0f0f0 !important;
     color: #0c0c0e !important;
     border-color: #f0f0f0 !important;
   }
 
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:hover * {
-    color: #0c0c0e !important;
-  }
-
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-archived-tag {
-    border-radius: 0 !important;
-    border: 1px solid #9a9aa4 !important;
-    background: transparent !important;
-  }
-
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:hover .orb-element-archived-tag,
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card[data-active="1"] .orb-element-archived-tag {
-    border-color: #0c0c0e !important;
+  html[data-orbital-element="pixel"] #agy-orbital-settings-view .orb-element-card:is(:hover, [data-active="1"]) {
+    border-color: #fff !important;
   }
 
   /* 1-Bit Pixel Toggle Switch with Dither Track */
@@ -715,4 +701,25 @@
     box-shadow: none !important;
   }
   html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal::after { content: none !important; }
+}
+
+@layer orbital.stage {
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"][data-orb-access="full"] {
+    & #agy-orbital-frame-overlay .orb-frame-right {
+      border: 4px double #fff !important;
+      box-shadow: none !important;
+    }
+    & #agy-orbital-frame-overlay .orb-frame-right::before {
+      background: repeating-linear-gradient(45deg, #fff 0 4px, #000 4px 8px) !important;
+    }
+    & #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label::after {
+      content: "! FULL ACCESS !" !important;
+      color: #fff !important;
+      background: #000 !important;
+    }
+    & #agy-orbital-statusbar .orb-sb-led {
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+  }
 }

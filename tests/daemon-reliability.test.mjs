@@ -384,3 +384,22 @@ test('Reliability #6: HTTP /api/model-memory preserves skin/session, reports sta
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Stage and tint settings survive disk reload with active and legacy palettes', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-settings-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const file = path.join(dir, 'state.json');
+  for (const element of ['emerald', 'unknown']) {
+    assert.equal(daemon.sanitizeDiskSettings({ element }).element, 'neon');
+    assert.deepEqual(daemon.sanitizeChronicleState({ elementsSeen: [element, 'argon'] }).elementsSeen, ['argon']);
+  }
+  for (const element of ['carbon', 'argon']) {
+    const settings = {element, fullAccessTint: 'classic', heroStageMode: 'terminal'};
+    daemon.saveDiskStateDetailed(settings, file);
+    const loaded = daemon.loadDiskState(file);
+    for (const [key, value] of Object.entries(settings)) assert.equal(loaded[key], value);
+  }
+  const fallback = daemon.sanitizeDiskSettings({fullAccessTint: 'red', heroStageMode: 'full'});
+  assert.equal(fallback.fullAccessTint, 'border');
+  assert.equal(fallback.heroStageMode, 'auto');
+});

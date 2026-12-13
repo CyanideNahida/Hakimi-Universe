@@ -464,3 +464,89 @@ test('Chronicle skips steady navigation scans and refreshes on context and selec
     [['First', 1], ['Second', 2], ['Third', 1]]);
   m.unmount();
 });
+
+test('Chronicle badges show unlock condition once unlocked and keep riddle when locked', async () => {
+  const h = harness(), handlers = {};
+  const state = sanitizeChronicleState({
+    achievements: {
+      first_ignition: { unlockedAt: localNoon(2026, 12, 13) },
+      element_collector: { unlockedAt: localNoon(2026, 12, 13) },
+    },
+  });
+  h.fetch = async () => ({ json: async () => ({ ok: true, state, revision: 'r1' }) });
+  h.hub.escHtml = String;
+  h.hub.getSettings = () => ({});
+  const dialog = {
+    classList: { add() {} }, setAttribute() {}, showModal() {}, remove() {},
+    addEventListener(name, fn) { handlers[name] = fn; },
+  };
+  h.document.body = { appendChild() {} };
+  h.document.createElement = () => dialog;
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  await tick();
+  h.hub.emit('chronicle:open');
+  handlers.click({ target: { closest: () => ({ dataset: { act: 'badges' } }) } });
+  assert.match(dialog.innerHTML, /初次点火 ✦<\/b><p class="hc-how">打开空白新建会话，点亮星轨首页<\/p><small>2026-12-13<\/small>/);
+  assert.match(dialog.innerHTML, /元素收藏家 ✦<\/b><p class="hc-how">体验霓虹紫 \/ 星白冰 \/ 暗金星炭 \/ 像素墨纸 4 套色板<\/p><small>2026-12-13<\/small>/);
+  assert.match(dialog.innerHTML, /未解锁<\/b><small>两周以后，旧港口仍留着灯。<\/small>/);
+  assert.doesNotMatch(dialog.innerHTML, /间隔 14 天以上重访同一工作区星球/);
+  h.modules.chronicle.unmount();
+});
+
+test('Chronicle recovers from transient bridge failure on reopen and bridge rotation without losing unsaved badges', async () => {
+  const h = harness(), handlers = {};
+  let apiBase = 'http://127.0.0.1:10001', apiToken = 'tok1', failNext = false;
+  let serverState = sanitizeChronicleState({ elementsSeen: ['neon', 'hydrogen', 'carbon'] });
+  h.hub.getApiBase = () => apiBase;
+  h.hub.getApiToken = () => apiToken;
+  h.hub.escHtml = String;
+  h.hub.getSettings = () => ({});
+  h.fetch = async (url, opts) => {
+    if (failNext) throw new TypeError('Failed to fetch');
+    assert.equal(url, apiBase + '/api/chronicle');
+    assert.equal(opts.headers.Authorization, 'Bearer ' + apiToken);
+    if (opts.method === 'POST') serverState = sanitizeChronicleState(JSON.parse(opts.body));
+    return { status: 200, json: async () => ({ ok: true, state: structuredClone(serverState), revision: 'rev-1' }) };
+  };
+  let dialog = null;
+  const makeDialog = () => ({
+    classList: { add() {} }, setAttribute() {}, showModal() {}, remove() { dialog = null; },
+    addEventListener(name, fn) { handlers[name] = fn; },
+  });
+  h.document.body = { appendChild(el) { dialog = el; } };
+  h.document.createElement = () => makeDialog();
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  await tick();
+  // Simulate daemon restart causing a transient save failure after unlocking element_collector.
+  failNext = true;
+  h.hub.emit('chronicle:element-change', { element: 'pixel' });
+  await h.timers.get(1600)();
+  await tick();
+  h.hub.emit('chronicle:open');
+  assert.match(dialog.innerHTML, /本地日志暂时不可用，请稍后重试。/);
+  assert.match(dialog.innerHTML, /data-act="retry"/);
+  assert.equal(Boolean(serverState.achievements.element_collector), false);
+  // Daemon comes back on a new port/token; bridge:updated flushes dirty state and clears warning immediately.
+  failNext = false;
+  apiBase = 'http://127.0.0.1:10002';
+  apiToken = 'tok2';
+  h.hub.emit('bridge:updated', { baseUrl: apiBase });
+  await tick();
+  assert.doesNotMatch(dialog.innerHTML, /本地日志暂时不可用/);
+  assert.equal(Boolean(serverState.achievements.element_collector), true);
+  // Close, trigger another transient failure, then reopen modal -> open() auto-recovers.
+  handlers.click({ target: { closest: () => ({ dataset: { act: 'close' } }) } });
+  failNext = true;
+  h.hub.emit('chronicle:compaction');
+  await h.timers.get(1600)();
+  await tick();
+  failNext = false;
+  h.hub.emit('chronicle:open');
+  await tick();
+  assert.doesNotMatch(dialog.innerHTML, /本地日志暂时不可用/);
+  assert.equal(Boolean(serverState.achievements.big_bang), true);
+  h.modules.chronicle.unmount();
+  assert.equal(h.events.size + h.timers.size, 0);
+});

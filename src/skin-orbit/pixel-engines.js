@@ -146,6 +146,41 @@
     return { w, h, mask };
   }
 
+  // Observe the host too: a fixed-size canvas can outlive a collapsed preview.
+  // Wait for initial size delivery instead of polling layout from a draw timer.
+  function watchSurface(canvas, host, start, stop) {
+    const targets = new Set([canvas, host]);
+    const pending = new Set(targets);
+    let inView = true;
+    const ready = () => inView && !pending.size;
+    const sync = () => ready() ? start() : stop();
+    const sizes = typeof ResizeObserver === 'function' && new ResizeObserver(entries => {
+      for (const { target, contentRect } of entries) {
+        if (contentRect.width && contentRect.height) pending.delete(target);
+        else pending.add(target);
+      }
+      sync();
+    });
+    if (sizes) {
+      for (const target of targets) sizes.observe(target);
+    } else {
+      pending.clear();
+    }
+    const visibility = typeof IntersectionObserver === 'function' && new IntersectionObserver(entries => {
+      const entry = entries[entries.length - 1];
+      inView = entry.isIntersecting && entry.boundingClientRect.width > 0 && entry.boundingClientRect.height > 0;
+      sync();
+    });
+    if (visibility) visibility.observe(canvas);
+    return {
+      ready,
+      destroy() {
+        if (sizes) sizes.disconnect();
+        if (visibility) visibility.disconnect();
+      },
+    };
+  }
+
   function createPixelSky(host, opts = {}) {
     if (!host || typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
@@ -216,13 +251,16 @@
         };
         return;
       }
-      // Semantic pixel-art weather colors for chromatic element palettes ([Ne]/[H]/[C]/[Ar])
-      const p = resolvePaletteColors(host);
+      const cs = window.getComputedStyle?.(host);
+      const token = name => cs?.getPropertyValue(name).trim();
+      const primary = token('--orb-sky-primary') || token('--orb-purple');
+      const secondary = token('--orb-sky-secondary') || token('--orb-neon-gold');
+      const star = token('--orb-sky-star') || secondary;
       weatherPal = {
-        starGold: packRgba(255, 216, 102, 240),
-        starWhite: packRgba(237, 246, 255, 232),
-        starBlue: packRgba(140, 164, 255, 210),
-        starFaint: packRgba(79, 98, 168, 130),
+        starGold: parseHexColor(secondary, '#FFD16A', 240),
+        starWhite: parseHexColor(star, '#F5F1FF', 232),
+        starBlue: parseHexColor(primary, '#C199FF', 225),
+        starFaint: parseHexColor(primary, '#C199FF', 130),
         rainNear: packRgba(94, 224, 255, 226),
         rainMid: packRgba(59, 158, 255, 195),
         rainFar: packRgba(38, 88, 158, 130),
@@ -237,9 +275,9 @@
         stormFar: packRgba(40, 79, 140, 138),
         boltCore: packRgba(255, 230, 77, 255),
         boltWhite: packRgba(255, 255, 255, 255),
-        boltGlow: packRgba(183, 148, 255, 200),
-        burstCool: parseHexColor(p.cornerA, '#70e2ff', 220),
-        burstHot: parseHexColor(p.cornerB, '#ffe066', 245),
+        boltGlow: parseHexColor(primary, '#C199FF', 200),
+        burstCool: parseHexColor(primary, '#C199FF', 220),
+        burstHot: parseHexColor(secondary, '#FFD16A', 245),
       };
     };
 
@@ -403,7 +441,7 @@
           for (let k = 0; k < 8; k += 1) {
             const px = Math.round(m.x - m.vx * (k * 0.008));
             const py = Math.round(m.y - m.vy * (k * 0.008));
-            put(px, py, k < 2 ? weatherPal.starGold : (k < 5 ? weatherPal.rainNear : weatherPal.starBlue));
+            put(px, py, k < 2 ? weatherPal.starGold : (k < 5 ? weatherPal.starWhite : weatherPal.starBlue));
           }
         }
       } else if (effectiveMode === 'cloudy') {
@@ -512,7 +550,7 @@
 
     const scheduleNext = (delayMs) => {
       if (!active || timerId || typeof window.setTimeout !== 'function') return;
-      timerId = window.setTimeout(tick, delayMs);
+      timerId = window.setTimeout(tick, isInteractive ? delayMs : Math.max(50, delayMs));
     };
 
     const tick = () => {
@@ -523,10 +561,7 @@
         scheduleNext(Math.ceil(inputDelay));
         return;
       }
-      if (!resize()) {
-        scheduleNext(140);
-        return;
-      }
+      if (!resize()) return;
       const now = performance.now();
       const dt = lastDraw ? Math.min(0.12, (now - lastDraw) / 1000) : 0.05;
       lastDraw = now;
@@ -544,11 +579,12 @@
     };
 
     const start = () => {
-      if (!active || timerId || document.hidden || typeof window.setTimeout !== 'function') return;
+      if (!active || timerId || document.hidden || !surface.ready() || typeof window.setTimeout !== 'function') return;
       readColors();
       scheduleNext(16);
     };
 
+    const surface = watchSurface(canvas, host, start, stop);
     const onVisibility = () => {
       if (document.hidden) {
         stop();
@@ -660,6 +696,7 @@
       },
       destroy() {
         active = false;
+        surface.destroy();
         stop();
         if (typeof document.removeEventListener === 'function') {
           try { document.removeEventListener('visibilitychange', onVisibility); } catch {}
@@ -884,10 +921,7 @@
     const tick = () => {
       timerId = 0;
       if (!active || document.hidden) { lastTick = 0; return; }
-      if (!resize()) {
-        scheduleGlobe(120);
-        return;
-      }
+      if (!resize()) return;
       const now = performance.now();
       const dt = lastTick ? Math.min(0.12, (now - lastTick) / 1000) : 0;
       lastTick = now;
@@ -910,11 +944,12 @@
     };
 
     const start = () => {
-      if (!active || timerId || document.hidden || typeof window.setTimeout !== 'function') return;
+      if (!active || timerId || document.hidden || !surface.ready() || typeof window.setTimeout !== 'function') return;
       readColors();
       scheduleGlobe(16);
     };
 
+    const surface = watchSurface(canvas, canvas, start, stop);
     const onGlobeVisibility = () => {
       if (document.hidden) {
         stop();
@@ -979,6 +1014,7 @@
       },
       destroy() {
         active = false;
+        surface.destroy();
         stop();
         if (typeof document.removeEventListener === 'function') {
           try { document.removeEventListener('visibilitychange', onGlobeVisibility); } catch {}

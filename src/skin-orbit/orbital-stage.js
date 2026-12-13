@@ -65,7 +65,6 @@
     const WELCOME_ERASE_END_MS = 8750;
     const WELCOME_CYCLE_MS = 10000;
     const TERMINAL_POWER_ON_MS = 1500;
-    const TERMINAL_POWER_OFF_MS = 2100;
     const TERMINAL_FRAME_MS = 125;
     const MIN_SIDEBAR_WIDTH = 160;
     const MIN_SIDEBAR_HEIGHT = 200;
@@ -294,6 +293,26 @@
         ? MOOD_COPY.alts
         : { default: 'Hakimi Orbital Portrait' };
 
+    const HERO_VARIANTS =
+      COPY.heroVariants && typeof COPY.heroVariants === 'object' ? COPY.heroVariants : {};
+    const lastVariantByCmd = Object.create(null);
+    const pickCardVariant = (entry) => {
+      if (!entry) return entry;
+      const cmd = entry[0];
+      const extras = Array.isArray(HERO_VARIANTS[cmd]) ? HERO_VARIANTS[cmd] : null;
+      if (!extras || !extras.length) return entry;
+      const choices = [[entry[2], entry[3]], ...extras];
+      const prev = lastVariantByCmd[cmd];
+      const pool = choices.map((_, i) => i).filter((i) => i !== prev);
+      const pickedIdx = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 0;
+      lastVariantByCmd[cmd] = pickedIdx;
+      if (pickedIdx === 0) return entry;
+      const out = entry.slice();
+      out[2] = String(choices[pickedIdx][0] || entry[2]);
+      out[3] = String(choices[pickedIdx][1] || entry[3]);
+      return out;
+    };
+
     const HERO_SCRIPTS =
       Array.isArray(COPY.welcome) && COPY.welcome.length > 0
         ? COPY.welcome.map((row, idx) => [
@@ -314,8 +333,8 @@
     const STORY_ACTS =
       Array.isArray(STORY_COPY.acts) && STORY_COPY.acts.length > 0
         ? STORY_COPY.acts.map((item, idx) => [
-            String(item.cmd || `story.act${idx + 1}()`),
-            String(item.prompt || `ACT 0${idx + 1}`),
+            String(item.cmd || 'orbit.signal()'),
+            String(item.prompt || 'ORBITAL SIGNAL'),
             String(item.title || 'Orbital signal online.'),
             String(item.sub || 'Channel synced.'),
             String((item.hints && item.hints[0]) || 'Continue'),
@@ -648,6 +667,8 @@
         showStatusBar: true,
         motion: true,
         accessMode: 'auto',
+        heroStageMode: 'auto',
+        fullAccessTint: 'border',
         crtScanlines: true,
         crtEnhanced: false,
         liquidGlass: false,
@@ -673,6 +694,7 @@
       return VALID_ACCESS_MODES.has(s) ? s : 'auto';
     };
 
+    let motionQuery;
     const isReducedMotion = () => {
       try {
         const s = getSettings();
@@ -686,7 +708,8 @@
           }
         }
         if (typeof window.matchMedia === 'function') {
-          return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          motionQuery ??= window.matchMedia('(prefers-reduced-motion: reduce)');
+          return Boolean(motionQuery.matches);
         }
       } catch (err) {
         stageOrbCatch('isReducedMotion', err);
@@ -988,7 +1011,7 @@
               ? '0RB//IT_AL / SIGNAL LOST'
               : fault === 'recovering'
                 ? 'ORBITAL / REASSEMBLING...'
-                : 'ORBITAL / FULL ACCESS',
+                : effectiveFullAccess ? 'ORBITAL / FULL ACCESS' : 'ORBITAL / TWIN-EYE',
         footer:
           fault === 'broken'
             ? 'NO CARRIER / ? ? ?'
@@ -1079,6 +1102,7 @@
     let pixelSkyNode = null;
     let brandCard = null;
     let sidebarEntry = null;
+    let terminalNode = null;
     let heroStage = null;
     let loadingHint = null;
     let statusBar = null;
@@ -1371,11 +1395,10 @@
     };
     let glitchSeed = 0;
 
-    // Terminal power-on (1500ms) / power-off (2100ms) state machine
+    // Terminal playback and simulated fault transitions
     let terminalSince = undefined;
     let terminalFrame = undefined;
     let terminalSeed = 0;
-    let terminalClosingSince = undefined;
     let terminalPrevious = undefined;
     let terminalTransition = undefined;
     let terminalPowerState = 'off';
@@ -1443,11 +1466,15 @@
       if (includeSidebarAnchor) sidebarAnchorDirty = true;
     };
 
+    let layoutRects;
     const readRect = (el) => {
       if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+      if (layoutRects?.has(el)) return layoutRects.get(el);
       perfRectReadCount += 1;
       try {
-        return el.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        layoutRects?.set(el, rect);
+        return rect;
       } catch (err) {
         stageOrbCatch('readRect', err);
         return null;
@@ -1903,12 +1930,15 @@
     };
 
     const findSidebar = () =>
+      (lastPolledSidebarRef?.isConnected && lastPolledSidebarRef.matches('div[role="navigation"].bg-sidebar, [aria-label="Sidebar"]') && lastPolledSidebarRef) ||
       document.querySelector('div[role="navigation"].bg-sidebar') ||
       document.querySelector('div[role="navigation"][aria-label="Sidebar"]') ||
       document.querySelector('[aria-label="Sidebar"]');
 
+    const composerSelector = '.surface-composer-card, .surface-composer, [data-testid="agent-input-box"]';
     const findComposer = () =>
-      document.querySelector('.surface-composer-card, .surface-composer, [data-testid="agent-input-box"]');
+      lastPolledComposerRef?.isConnected && lastPolledComposerRef.matches(composerSelector)
+        ? lastPolledComposerRef : document.querySelector(composerSelector);
 
     // Wave 11 P0 Guard: neutralize `dist/meter-renderer.js` stacking elevation (`z0.style.zIndex = '40'` on `div.relative.z-0`)
     const syncContextMeterGuard = () => {
@@ -2372,24 +2402,19 @@
       return lastConfirmedNativePermission.tier === 'full';
     };
 
+    let messageAnchor;
     const probeScreenState = () => {
       const composer = findComposer();
       const hasComposer = Boolean(composer);
-      let hasMessages = false;
       const msgSelector = '[data-quotable="true"], [data-testid="planner-response-text"], .markdown-body';
-      if (typeof document.querySelectorAll === 'function') {
-        const nodes = document.querySelectorAll(msgSelector);
-        for (let i = 0; i < nodes.length; i += 1) {
-          const el = nodes[i];
-          if (el && !isOrbitalOwnedNode(el) && !isPluginOverlayNode(el)) {
-            hasMessages = true;
-            break;
-          }
+      if (!messageAnchor?.isConnected || !messageAnchor.matches(msgSelector)) {
+        messageAnchor = document.querySelector(msgSelector);
+        if (messageAnchor && (isOrbitalOwnedNode(messageAnchor) || isPluginOverlayNode(messageAnchor))) {
+          messageAnchor = Array.from(document.querySelectorAll(msgSelector)).find(
+            el => !isOrbitalOwnedNode(el) && !isPluginOverlayNode(el));
         }
-      } else {
-        const single = document.querySelector(msgSelector);
-        hasMessages = Boolean(single && !isOrbitalOwnedNode(single) && !isPluginOverlayNode(single));
       }
+      const hasMessages = Boolean(messageAnchor);
       const isHole = hasActiveBrowserHole();
       return {
         composer,
@@ -2510,11 +2535,17 @@
       return STORY_ACTS[idx] || null;
     };
 
-    const shuffleWelcome = () => {
+    const shuffleWelcome = ({ allowGuestFirst = false } = {}) => {
+      const spriteGroupKey = (entry) => {
+        const tok = entry && typeof entry[7] === 'string' ? entry[7] : '';
+        if (tok.startsWith('guest:')) return `guest:${tok.slice('guest:'.length).split('@')[0]}`;
+        return tok;
+      };
+      const previousCardId = (welcomeEntry && welcomeEntry[8]) || lastShownCardId;
+      const previousSpriteKey = spriteGroupKey(welcomeEntry);
       welcomeNext = undefined;
       welcomeEntry = null;
       welcomeNextEntry = null;
-      const previousCardId = lastShownCardId;
       activeScriptPool = buildActiveScriptPool();
       const storyCard = getCurrentStoryEntry();
       if (storyCard && !activeScriptPool.some((item) => item && item[8] === storyCard[8])) {
@@ -2531,7 +2562,7 @@
         if (storyPos > 0) {
           [welcomeOrder[0], welcomeOrder[storyPos]] = [welcomeOrder[storyPos], welcomeOrder[0]];
         }
-      } else {
+      } else if (!allowGuestFirst) {
         // Keep first greeting on Hakimi when possible so initial empty screen opens with core mascot
         const firstIsGuest =
           activeScriptPool[welcomeOrder[0]] &&
@@ -2546,26 +2577,31 @@
           }
         }
       }
-      // Guarantee no consecutive repeat of same card ID
+      // Guarantee no consecutive repeat of same card ID or identical sprite group when flipping/shuffling
       if (
         welcomeOrder.length > 1 &&
-        previousCardId &&
         activeScriptPool[welcomeOrder[0]] &&
-        activeScriptPool[welcomeOrder[0]][8] === previousCardId
+        ((previousCardId && activeScriptPool[welcomeOrder[0]][8] === previousCardId) ||
+          (previousSpriteKey && spriteGroupKey(activeScriptPool[welcomeOrder[0]]) === previousSpriteKey))
       ) {
         const altPos = welcomeOrder.findIndex(
-          (idx, pos) => pos > 0 && activeScriptPool[idx] && activeScriptPool[idx][8] !== previousCardId,
+          (idx, pos) =>
+            pos > 0 &&
+            activeScriptPool[idx] &&
+            (!previousCardId || activeScriptPool[idx][8] !== previousCardId) &&
+            (!previousSpriteKey || spriteGroupKey(activeScriptPool[idx]) !== previousSpriteKey),
         );
-        if (altPos > 0) {
-          [welcomeOrder[0], welcomeOrder[altPos]] = [welcomeOrder[altPos], welcomeOrder[0]];
+        const fallbackPos =
+          altPos > 0
+            ? altPos
+            : welcomeOrder.findIndex(
+                (idx, pos) => pos > 0 && activeScriptPool[idx] && activeScriptPool[idx][8] !== previousCardId,
+              );
+        if (fallbackPos > 0) {
+          [welcomeOrder[0], welcomeOrder[fallbackPos]] = [welcomeOrder[fallbackPos], welcomeOrder[0]];
         }
       }
       // Spread out cards sharing the same artwork token (e.g. default/default or confused/confused) so consecutive slides always change visuals
-      const spriteGroupKey = (entry) => {
-        const tok = entry && typeof entry[7] === 'string' ? entry[7] : '';
-        if (tok.startsWith('guest:')) return `guest:${tok.slice('guest:'.length).split('@')[0]}`;
-        return tok;
-      };
       for (let i = 1; i < welcomeOrder.length; i += 1) {
         const prevKey = spriteGroupKey(activeScriptPool[welcomeOrder[i - 1]]);
         const curKey = spriteGroupKey(activeScriptPool[welcomeOrder[i]]);
@@ -2619,7 +2655,7 @@
     };
 
     const paintErrorPersona = (now = Date.now()) => {
-      if (!heroStage || effectiveFullAccess || heroStage.getAttribute('data-hero-mode') === 'terminal') return;
+      if (!heroStage || heroStage.getAttribute('data-hero-mode') === 'terminal') return;
       if (!errorCurrentLine) {
         errorCurrentLine = ERROR_LINES[errorLineCursor % ERROR_LINES.length];
         errorLineCursor += 1;
@@ -2801,6 +2837,10 @@
           heroStage.removeAttribute(`data-glitch-${mode}`);
           clock.until = 0;
           if (mode === 'data') restoreGlitchText();
+          if ((mode === 'slice' || mode === 'chroma' || mode === 'sync') &&
+              !glitches.slice.until && !glitches.chroma.until && !glitches.sync.until) {
+            clearGlitchPortraitCopies();
+          }
         }
         if (clock.until || now < clock.next) continue;
         if (mode === 'slice' || mode === 'chroma' || mode === 'sync') {
@@ -2894,7 +2934,7 @@
       const entry =
         phase === 'decode' && welcomeNextEntry
           ? welcomeNextEntry
-          : (welcomeEntry ?? (welcomeEntry = activeScriptPool[welcomeOrder[index % welcomeOrder.length]]));
+          : (welcomeEntry ?? (welcomeEntry = pickCardVariant(activeScriptPool[welcomeOrder[index % welcomeOrder.length]])));
 
       // Pure presentation isolation: Story & Welcome cards drive Hero portrait & blank-screen brand avatar 1:1; NEVER mutate getMood() or trigger layout reflow!
       const entryToken = entry[7];
@@ -2979,7 +3019,7 @@
         }
         if (followupEntry) {
           welcomeNext = welcomeIndex;
-          welcomeNextEntry = followupEntry;
+          welcomeNextEntry = pickCardVariant(followupEntry);
         } else {
           welcomeNext = (welcomeIndex + 1) % welcomeOrder.length;
           let candidate = activeScriptPool[welcomeOrder[welcomeNext]];
@@ -2996,7 +3036,7 @@
               }
             }
           }
-          welcomeNextEntry = candidate;
+          welcomeNextEntry = pickCardVariant(candidate);
         }
       }
       if (age >= WELCOME_CYCLE_MS) {
@@ -3019,33 +3059,91 @@
       }
     };
 
+    const HERO_IDLE_MS = 45000;
+    let heroSource = 'default';
+    let manualStage = 'persona';
+    let idleSince = Date.now();
+    const resetHeroSession = () => {
+      heroSource = 'default';
+      idleSince = Date.now();
+    };
+    const resolveHeroMode = () => {
+      if (heroSource === 'manual') return manualStage;
+      return heroSource === 'idle' || getSettings().heroStageMode === 'terminal' ? 'terminal' : 'persona';
+    };
+    const wakeHero = () => {
+      idleSince = Date.now();
+      if (heroSource !== 'idle') return;
+      heroSource = 'default';
+      updateWelcomeAndTerminal(idleSince);
+    };
+    const onComposerActivity = event => {
+      if (matchClosest(event.target, '.surface-composer, [data-testid="agent-input-box"]')) wakeHero();
+    };
+    const flipStage = () => {
+      if (heroSource === 'idle') {
+        shuffleWelcome({ allowGuestFirst: true });
+        return wakeHero();
+      }
+      manualStage = resolveHeroMode() === 'persona' ? 'terminal' : 'persona';
+      heroSource = 'manual';
+      if (manualStage === 'persona') {
+        shuffleWelcome({ allowGuestFirst: true });
+      } else {
+        terminalSince = undefined;
+      }
+      updateWelcomeAndTerminal(Date.now());
+    };
+    const checkCruise = now => {
+      if (heroSource !== 'default' || getSettings().heroStageMode !== 'auto') return;
+      if (!isEmptyScreen || settingsOpen || document.hidden || isReducedMotion()) {
+        idleSince = now;
+        return;
+      }
+      if (now - idleSince < HERO_IDLE_MS) return;
+      if (document.getElementById('hu-chronicle-modal') || readComposerEditorText()) idleSince = now;
+      else heroSource = 'idle';
+    };
+
     const updateWelcomeAndTerminal = (now) => {
       if (!mounted || !heroStage || !lastHeroVisible) {
         stopWelcomeFrame();
         stopTransitionRaf();
         clearWelcomeGlitch();
+        if (heroStage && !lastHeroVisible) {
+          const backImg = heroStage.querySelector('.orb-portrait-back img');
+          if (backImg && backImg.getAttribute('src')) backImg.removeAttribute('src');
+        }
         welcomePlaying = false;
         return;
       }
 
-      const rootTerminal = heroStage.querySelector('.orb-root-terminal');
+      const rootTerminal = terminalNode;
       const reduced = isReducedMotion();
 
-      if (effectiveFullAccess) {
-        if (terminalClosingSince !== undefined) {
-          terminalClosingSince = undefined;
-          terminalSince = undefined;
-          terminalFrame = undefined;
-          lastAsciiSnapshot = null;
+      const mode = resolveHeroMode();
+      const flipping = heroStage.getAttribute('data-hero-mode') !== mode;
+      if (flipping) {
+        heroStage.setAttribute('data-hero-mode', mode);
+        setText(heroStage.querySelector('.orb-stage-flip'), mode === 'terminal' ? '◇ 立绘' : '>_ 终端');
+      }
+      if (mode === 'terminal') {
+        syncBrandAvatar('default');
+        // If the next portrait is already decoding, resume that visible entry on wake.
+        if (welcomePlaying && welcomePhase === 'decode' && welcomeNextEntry) {
+          welcomeIndex = welcomeNext;
+          welcomeEntry = welcomeNextEntry;
+          welcomeNext = undefined;
+          welcomeNextEntry = null;
         }
-        heroStage.setAttribute('data-hero-mode', 'terminal');
         stopWelcomeFrame();
         clearWelcomeGlitch();
         welcomePlaying = false;
         welcomeSince = now;
 
         if (terminalSince === undefined) {
-          terminalSince = now;
+          // A session flip uses the 300ms scan only. Keep the longer boot for terminal-first sessions.
+          terminalSince = flipping && heroSource !== 'default' ? now - TERMINAL_POWER_ON_MS : now;
           terminalSeed = Math.floor(Math.random() * 0x100000000);
           terminalPrevious = undefined;
           terminalTransition = undefined;
@@ -3056,6 +3154,12 @@
         const frame = Math.floor(elapsed / TERMINAL_FRAME_MS);
         if (frame !== terminalFrame && rootTerminal) {
           terminalFrame = frame;
+          const badge = effectiveFullAccess ? 'FULL' : 'STD';
+          if (rootTerminal.getAttribute('data-permission') !== badge) {
+            rootTerminal.setAttribute('data-permission', badge);
+            rootTerminal.setAttribute('aria-label', `ORBITAL / ${effectiveFullAccess ? 'FULL ACCESS' : 'TWIN-EYE'} · ${badge} · 终端模拟`);
+            setText(rootTerminal.querySelector('.orb-root-header small'), badge);
+          }
           let scene = orbitalTerminalScene(elapsed, terminalSeed, reduced);
           if (scene.reboot) {
             terminalSince = now;
@@ -3170,45 +3274,15 @@
         return;
       }
 
-      // 1:1 CRT Monitor Power-Off (2100ms): keep terminal mounted during collapse beam before returning to Hero
-      const closingTerminal =
-        heroStage.getAttribute('data-hero-mode') === 'terminal' &&
-        heroStage.isConnected &&
-        !reduced;
-      if (closingTerminal && rootTerminal) {
-        if (terminalClosingSince === undefined) {
-          terminalClosingSince = now;
-          terminalPowerState = 'stopping';
-          rootTerminal.setAttribute('data-power', 'stopping');
-        }
-        stopWelcomeFrame();
-        clearWelcomeGlitch();
-        welcomePlaying = false;
-        welcomeSince = now;
-        if (now - terminalClosingSince < TERMINAL_POWER_OFF_MS) {
-          if (!transitionRaf && typeof window.requestAnimationFrame === 'function') {
-            transitionRaf = window.requestAnimationFrame(() => {
-              transitionRaf = 0;
-              if (mounted && skinActive && lastHeroVisible) updateWelcomeAndTerminal(Date.now());
-            });
-          }
-          return;
-        }
-        stopTransitionRaf();
-        // Shutdown finished: force a fresh 18-step materialize reveal when Persona wakes up
-        portraitEntry = null;
-      }
-
       stopTransitionRaf();
-      heroStage.setAttribute('data-hero-mode', 'persona');
+
       terminalSince = undefined;
       terminalFrame = undefined;
-      terminalClosingSince = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
       lastAsciiSnapshot = null;
       terminalPowerState = 'off';
-      if (rootTerminal) rootTerminal.setAttribute('data-power', 'off');
+      if (rootTerminal && rootTerminal.getAttribute('data-power') !== 'off') rootTerminal.setAttribute('data-power', 'off');
 
       if (currentMood === 'error') {
         paintErrorPersona(now);
@@ -3301,8 +3375,8 @@
         const btn = segBtns[i];
         const key = btn.getAttribute('data-setting');
         const curVal =
-          key === 'accessMode'
-            ? s.accessMode
+          ['accessMode', 'heroStageMode', 'fullAccessTint'].includes(key)
+            ? s[key]
             : key === 'pixelSkyCombined'
               ? (s.pixelSky === false ? 'off' : (s.pixelSkyMode || 'starfield'))
               : key === 'bootIntroStyle'
@@ -3663,7 +3737,7 @@
       if (String(toggleBtn.getAttribute('aria-expanded') || '').toLowerCase() !== 'true') return null;
       const sideBody = document.querySelector('[data-side-panel-body]');
       if (!sideBody || typeof sideBody.getBoundingClientRect !== 'function') return null;
-      const rect = sideBody.getBoundingClientRect();
+      const rect = readRect(sideBody);
       const winW = window.innerWidth || 1280;
       if (!rect || rect.width < 120 || rect.height < 160 || rect.left >= winW - 40) return null;
 
@@ -3947,7 +4021,9 @@
       const rightLabel = frameOverlay.querySelector('.orb-frame-right .orb-frame-label');
       if (!rightLabel) return;
       const prefix = '/ orbital.core : ';
-      startChromeDecode('header', rightLabel, `${prefix}${chrome.headerSuffix}`, prefix.length);
+      const hasBadge = effectiveFullAccess && (getSettings().fullAccessTint !== 'classic' || getSettings().element === 'pixel');
+      const label = hasBadge && chrome.headerSuffix === 'FULL ACCESS' ? '/ orbital.core' : `${prefix}${chrome.headerSuffix}`;
+      startChromeDecode('header', rightLabel, label, Math.min(prefix.length, label.length));
       if (chrome.headerTone === 'alert') {
         if (rightLabel.getAttribute('data-orb-label-tone') !== 'alert') {
           rightLabel.setAttribute('data-orb-label-tone', 'alert');
@@ -4243,7 +4319,7 @@
         syncBrandAvatar('default');
         return;
       }
-      if (heroStage && !effectiveFullAccess && heroStage.getAttribute('data-hero-mode') !== 'terminal') {
+      if (heroStage && heroStage.getAttribute('data-hero-mode') !== 'terminal') {
         const entry = welcomeEntry || activeScriptPool[welcomeOrder[welcomeIndex] || 0] || HERO_SCRIPTS[0];
         const token = entry && entry[7];
         const isGuest = typeof token === 'string' && token.startsWith('guest:');
@@ -4257,17 +4333,17 @@
           heroStage.setAttribute('data-mood', desiredMood);
         }
       } else {
-        syncBrandAvatar(currentMood);
+        syncBrandAvatar('default');
       }
     };
 
     const scheduleLayout = (includeSidebarAnchor = false) => {
       markLayoutDirty(includeSidebarAnchor);
-      if (!mounted || layoutRaf) return;
-      if (typeof window.requestAnimationFrame === 'function' && !document.hidden) {
+      if (!mounted || layoutRaf || document.hidden) return;
+      if (typeof window.requestAnimationFrame === 'function') {
         layoutRaf = window.requestAnimationFrame(() => {
           layoutRaf = 0;
-          if (mounted) layoutAll();
+          if (mounted && layoutDirty) layoutAll();
         });
       } else {
         layoutAll();
@@ -4283,8 +4359,10 @@
       }
       permObservedComposer = composer || null;
       if (!composer) return;
-      composerPermObs = new MutationObserver(() => {
+      composerPermObs = new MutationObserver((records) => {
         try {
+          if (records?.length && records.every(({ target }) =>
+            matchClosest(target.nodeType === 1 ? target : target.parentElement, '[contenteditable="true"], textarea'))) return;
           const nextFull = resolveEffectiveFullAccess();
           if (nextFull !== effectiveFullAccess) {
             markLayoutDirty(false);
@@ -4422,7 +4500,13 @@
         try {
           const list = Array.isArray(records) ? records : [];
           for (let i = 0; i < list.length; i += 1) {
-            if (isOrbitalOwnedNode(list[i] && list[i].target)) continue;
+            const rec = list[i];
+            if (isOrbitalOwnedNode(rec?.target)) continue;
+            // ResizeObserver handles descendant class/style changes that affect geometry.
+            if (resizeObs && rec.target !== container && rec.type === 'attributes' &&
+                ['class', 'style', 'data-state'].includes(rec.attributeName)) continue;
+            if (resizeObs && rec.type === 'childList' && rec.target !== container &&
+                cachedAnchorResult.anchor?.isConnected && !sidebarAnchorDirty) continue;
             sidebarAnchorDirty = true;
             layoutDirty = true;
             scheduleLayout(true);
@@ -4943,6 +5027,7 @@
 
     const syncSettingsViewRect = (rightBoxMetrics, holeHidden = false) => {
       if (!settingsView) return;
+      const wasHidden = geomCache.get('settingsView')?.hidden;
       if (settingsOpen && !holeHidden && rightBoxMetrics && rightBoxMetrics.width > 120 && rightBoxMetrics.height > 120) {
         const svLeft = skinActive ? rightBoxMetrics.left + 1 : rightBoxMetrics.left;
         const svTop = skinActive ? rightBoxMetrics.top + 1 : rightBoxMetrics.top;
@@ -4958,6 +5043,7 @@
       } else {
         applyHiddenDiff('settingsView', settingsView, true);
       }
+      if (settingsOpen && wasHidden !== geomCache.get('settingsView')?.hidden) syncSettingsPreviewEngines();
     };
 
     const bindSidebarScrollListener = (sidebar) => {
@@ -4982,6 +5068,12 @@
 
     const layoutAll = () => {
       if (!mounted) return;
+      // Share measurements only within this synchronous layout, never across resize events.
+      layoutRects = new Map();
+      try { performLayout(); } finally { layoutRects = undefined; }
+    };
+
+    const performLayout = () => {
       perfLayoutCallCount += 1;
       layoutDirty = false;
       const now = Date.now();
@@ -5047,6 +5139,7 @@
 
       const nextFullAccess = resolveEffectiveFullAccess();
       const accessChanged = nextFullAccess !== effectiveFullAccess;
+      if (accessChanged) terminalFrame = undefined;
       effectiveFullAccess = nextFullAccess;
       setAccessDomAttr(skinActive && effectiveFullAccess);
 
@@ -5384,6 +5477,9 @@
           !holeHidden &&
           canFitHero,
       );
+      if (!showHero || !prevHeroVisible) idleSince = now;
+      if (!showHero && heroSource === 'idle') resetHeroSession();
+      if (probe.hasMessages && heroSource !== 'default') resetHeroSession();
       lastHeroVisible = showHero;
       setHtmlEmptyAttr(showHero);
 
@@ -5429,14 +5525,10 @@
           welcomePlaying = false;
           terminalSince = undefined;
           terminalFrame = undefined;
-          terminalClosingSince = undefined;
           terminalPrevious = undefined;
           terminalTransition = undefined;
           terminalPowerState = 'off';
-          if (heroStage.getAttribute('data-hero-mode') !== 'persona') {
-            heroStage.setAttribute('data-hero-mode', 'persona');
-          }
-          const rt = heroStage.querySelector('.orb-root-terminal');
+          const rt = terminalNode;
           if (rt && rt.getAttribute('data-power') !== 'off') {
             rt.setAttribute('data-power', 'off');
           }
@@ -5494,7 +5586,7 @@
 
     const evaluatePassiveMood = () => {
       if (!mounted || moodMode !== 'auto') return;
-      if (welcomePlaying && lastHeroVisible && !effectiveFullAccess) return;
+      if (welcomePlaying && lastHeroVisible) return;
 
       const now = Date.now();
       if (now - lastEvalAt < MOOD_THROTTLE_MS) {
@@ -5590,7 +5682,7 @@
       perfHeartbeatTickCount += 1;
       if (pulsePhase !== 'idle' || statusBarState !== 'idle') updatePulse();
       const now = Date.now();
-      if (layoutDirty) {
+      if (layoutDirty && !layoutRaf) {
         layoutAll();
       }
       if (historyLoadingActive) {
@@ -5603,6 +5695,7 @@
         return;
       }
       if (!lastHeroVisible) return;
+      checkCruise(now);
       updateWelcomeAndTerminal(now);
     };
 
@@ -5620,6 +5713,7 @@
       'data-sidebar-collapsed',
     ];
 
+    let moodComposer, moodSidebar;
     const syncMoodObserverScope = () => {
       if (!moodObs || !document.body) return;
       const loadedConversation = Boolean(
@@ -5653,7 +5747,10 @@
         // Wave 21 P0 #6: In a loaded conversation, observe ONLY Composer controls + sidebar/main structural attrs
         // so streaming markdown tokens, hover-actions, and plugin text churn trigger 0 MutationObserver callbacks!
         const loadedKey = `loaded|${composerWatchNode === observedInputBox ? 'ib' : 'c'}|${sidebarToggle ? 1 : 0}|${sidebarNode ? 1 : 0}|${mainNode ? 1 : 0}`;
-        if (moodObsScope === 'loaded' && moodObsTargetsKey === loadedKey) return;
+        if (moodObsScope === 'loaded' && moodObsTargetsKey === loadedKey &&
+            moodComposer === composerWatchNode && moodSidebar === sidebarNode) return;
+        moodComposer = composerWatchNode;
+        moodSidebar = sidebarNode;
         try { moodObs.disconnect(); } catch {}
         moodObs.observe(composerWatchNode, {
           childList: true,
@@ -5737,7 +5834,6 @@
               }
               // Wave 21 P0 #6: Ignore Lexical editor typing churn inside contenteditable so high-speed typing triggers 0 work
               if (
-                loadedConversation &&
                 tgt &&
                 tgt.nodeType === 1 &&
                 matchClosest(tgt, '[data-lexical-editor], [contenteditable="true"], [aria-label="Message input"]')
@@ -5768,7 +5864,7 @@
                       matchClosest(tgt, '[data-testid="agent-input-box"]'),
                   );
                   if (isComposerCol) {
-                    if (rec.type === 'childList' && (tgt === observedComposerColumn || tgt === observedInputBox)) {
+                    if (!resizeObs && rec.type === 'childList' && (tgt === observedComposerColumn || tgt === observedInputBox)) {
                       needsLayout = true;
                       needsImmediateLayout = true;
                     }
@@ -5789,6 +5885,13 @@
                 continue;
               }
 
+              // Empty composer controls and streamed content can change mood or screen
+              // state without moving anything. ResizeObserver owns their geometry.
+              if (resizeObs && matchClosest(tgt, '[data-testid="agent-input-box"], .surface-composer, [data-quotable="true"], .markdown-body, [data-testid="planner-response-text"]')) {
+                needsEmptyCheck = true;
+                needsMoodCheck = true;
+                continue;
+              }
               // Non-loaded (empty screen / history loading) or structural root change
               needsLayout = true;
               needsEmptyCheck = true;
@@ -5823,9 +5926,8 @@
       if (!holeObs && document.documentElement) {
         holeObs = new MutationObserver(() => {
           try {
-            markLayoutDirty(false);
+            scheduleLayout(false);
             evaluateEmptyScreen();
-            layoutAll();
           } catch (err) {
             stageOrbCatch('holeObs.callback', err);
           }
@@ -5985,6 +6087,8 @@
       if (!nextSettings) return;
       accessMode = normalizeAccessMode(nextSettings.accessMode);
       const changedSet = new Set(Array.isArray(changedKeys) ? changedKeys : []);
+      if (changedSet.has('heroStageMode')) resetHeroSession();
+      if (changedSet.has('motion')) wakeHero();
       if (changedSet.has('element') || changedSet.has('motion')) {
         terminalFrame = terminalPrevious = terminalTransition = undefined;
       }
@@ -6064,6 +6168,8 @@
         diagPanelOpen: Boolean(diagPanelOpen),
         accessMode,
         fullAccessActive: effectiveFullAccess,
+        heroSource,
+        heroMode: resolveHeroMode(),
         nativePermissionDetected: { ...lastNativePermission },
         layoutWriteCount,
         avatarsCount: Object.keys(AVATARS).length,
@@ -6195,6 +6301,7 @@
     };
 
     const handleNewSessionTransition = (now = Date.now()) => {
+      resetHeroSession();
       markColdResumeDone();
       exitHistoryLoading();
       clearErrorPersona();
@@ -6456,7 +6563,8 @@
       const motionOk = s.motion !== false && !isReducedMotion();
       const skyAllowed = Boolean(workspaceVisible && skinActive && s.pixelSky !== false && motionOk);
       // Pause workspace sky animation while streaming AI tokens or scrolling so text & scroll stay locked at 60fps
-      const skyRunning = Boolean(skyAllowed && statusBarState !== 'streaming' && !workspaceScrolling);
+      const skyRunning = Boolean(skyAllowed && rightMetrics?.width > 0 && rightMetrics.height > 0 &&
+        statusBarState !== 'streaming' && !workspaceScrolling);
       const skyHost = pixelSkyNode || document.getElementById(PIXEL_SKY_ID);
       if (skyHost) {
         const wantHidden = skyAllowed ? '0' : '1';
@@ -6497,7 +6605,7 @@
         hydrogen: '[H] 星白冰',
         carbon: '[C] 暗金星炭',
         pixel: '[Px] 1-BIT 像素墨纸',
-        argon: '[Ar] 氩光青 · 官方已下架',
+        argon: '[Ar] 氩光青',
       };
       const palEl = stage.querySelector('[data-sv-live-palette="1"]');
       if (palEl) setText(palEl, palMap[s.element] || '[Ne] 霓虹紫');
@@ -6515,7 +6623,8 @@
       const motionOk = s.motion !== false && !isReducedMotion();
       const activeTab = settingsView ? (settingsView.getAttribute('data-hu-active-tab') || 'skin') : 'skin';
       if (!settingsOpen || activeTab !== 'skin') stopDemo();
-      const previewVisible = Boolean(mounted && settingsOpen && settingsView && activeTab === 'skin' && motionOk);
+      const previewVisible = Boolean(mounted && settingsOpen && settingsView &&
+        settingsView.getAttribute('data-hidden') !== '1' && activeTab === 'skin' && motionOk);
       if (svPreviewSky) {
         const skyOn = Boolean(previewVisible && s.pixelSky !== false);
         if (skyOn && typeof svPreviewSky.setSize === 'function') {
@@ -6538,7 +6647,7 @@
       if (!hero && document.body) {
         const initScript = HERO_SCRIPTS[0] || ['antigravity.boot()', 'HAKIMI ONLINE', 'Hakimi Orbit', 'Standing by.', 'Start', 'Explore'];
         const initAlt = escapeHtml(PORTRAIT_ALTS.default || BRAND_COPY.fallbackPortraitAlt || 'Hakimi Portrait');
-        const termAria = escapeHtml(TERMINAL_COPY.ariaLabel || 'Full access terminal visual simulation');
+        const termAria = 'ORBITAL / TWIN-EYE · STD · 终端模拟';
         const termWait = escapeHtml(TERMINAL_COPY.footerWait || 'AWAIT INPUT');
         hero = document.createElement('div');
         hero.id = HERO_STAGE_ID;
@@ -6550,6 +6659,7 @@
         hero.setAttribute('data-orb-motif', 'signal');
         hero.setAttribute('data-welcome-phase', 'hold');
         hero.innerHTML =
+          '<button type="button" class="orb-stage-flip">&gt;_ 终端</button><span class="orb-stage-warning" aria-hidden="true"></span>' +
           '<div class="orb-hero-inner">' +
             `<div class="orb-hero-head">/ ${escapeHtml(initScript[0])}</div>` +
             '<div class="orb-hero-viewport">' +
@@ -6570,7 +6680,7 @@
           '</div>' +
           `<section class="orb-root-terminal" data-power="off" data-fault="none" data-display-fault="none" aria-label="${termAria}">` +
             '<div class="orb-root-screen">' +
-              '<header class="orb-root-header"><span>ORBITAL / FULL ACCESS</span><small>VISUAL SIMULATION</small></header>' +
+              '<header class="orb-root-header"><span>ORBITAL / TWIN-EYE</span><small>STD</small></header>' +
               '<div class="orb-root-grid">' +
                 '<div><div class="orb-root-scene">01 / 异瞳初醒</div><div class="orb-root-art" aria-hidden="true">' +
                   inks.map(ink => `<pre class="orb-art-plane" data-ink="${ink}"></pre>`).join('') + '</div></div>' +
@@ -6591,6 +6701,8 @@
         document.body.appendChild(hero);
       }
       heroStage = hero;
+      terminalNode = hero?.querySelector('.orb-root-terminal');
+      hero?.querySelector('.orb-stage-flip')?.addEventListener('click', flipStage);
       welcomeNodes = hero
         ? [
             hero.querySelector('.orb-hero-head'),
@@ -6772,26 +6884,16 @@
                   '</div>' +
                 '</div>' +
                 '<div class="orb-element-grid">' +
-                  '<button type="button" class="orb-element-card" data-el="neon">' +
-                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#b084ff"></i><i class="orb-swatch-bar" style="background:#ffba52"></i></span>' +
-                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.neon && pal.neon.name) || '[Ne] Neon')}</span><span class="orb-element-desc">${escapeHtml((pal.neon && pal.neon.desc) || 'Violet Gold')}</span></span>` +
-                  '</button>' +
-                  '<button type="button" class="orb-element-card" data-el="hydrogen">' +
-                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#d6ecff"></i><i class="orb-swatch-bar" style="background:#66e6ff"></i></span>' +
-                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.hydrogen && pal.hydrogen.name) || '[H] Hydrogen')}</span><span class="orb-element-desc">${escapeHtml((pal.hydrogen && pal.hydrogen.desc) || 'Starlight')}</span></span>` +
-                  '</button>' +
-                  '<button type="button" class="orb-element-card" data-el="carbon">' +
-                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#f0b85b"></i><i class="orb-swatch-bar" style="background:#ff7a45"></i></span>' +
-                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.carbon && pal.carbon.name) || '[C] Carbon')}</span><span class="orb-element-desc">${escapeHtml((pal.carbon && pal.carbon.desc) || 'Amber Gold')}</span></span>` +
-                  '</button>' +
-                  '<button type="button" class="orb-element-card" data-el="pixel">' +
-                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:repeating-conic-gradient(#f0f0f0 0 25%, #0c0c0e 0 50%) 0 0 / 4px 4px"></i><i class="orb-swatch-bar" style="background:#f0f0f0"></i></span>' +
-                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.pixel && pal.pixel.name) || '[Px] Pixel 1-Bit')}</span><span class="orb-element-desc">${escapeHtml((pal.pixel && pal.pixel.desc) || '1-Bit Dither')}</span></span>` +
-                  '</button>' +
-                  `<button type="button" class="orb-element-card" data-el="argon" data-archived="1" title="${escapeHtml((pal.argon && pal.argon.title) || '官方已下架该模型，仅保留色板供手动固定')}">` +
-                    '<span class="orb-element-strip"><i class="orb-swatch-bar" style="background:#6c8cff"></i><i class="orb-swatch-bar" style="background:#5ce1e6"></i></span>' +
-                    `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml((pal.argon && pal.argon.name) || '[Ar] Argon')}</span><span class="orb-element-desc-row"><span class="orb-element-desc">${escapeHtml((pal.argon && pal.argon.desc) || 'Ice Cyan')}</span><span class="orb-element-archived-tag">${escapeHtml((pal.argon && pal.argon.badge) || '官方已下架')}</span></span></span>` +
-                  '</button>' +
+                  ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'].map(id => {
+                    const p = pal[id] || {};
+                    const deprecated = id === 'argon';
+                    const badgeHtml = p.badge ? `<span class="orb-element-badge">${escapeHtml(p.badge)}</span>` : '';
+                    const titleAttr = p.title ? ` title="${escapeHtml(p.title)}"` : '';
+                    return `<button type="button" class="orb-element-card" data-el="${id}"${deprecated ? ' data-deprecated="1"' : ''}${titleAttr}>` +
+                      '<span class="orb-element-strip"><i class="orb-swatch-bar"></i><i class="orb-swatch-bar"></i></span>' +
+                      `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml(p.name || id)}</span><span class="orb-element-desc">${escapeHtml(p.desc || '')}${badgeHtml}</span></span>` +
+                    '</button>';
+                  }).join('') +
                 '</div>' +
                 '<div class="orb-setting-row orb-setting-row-wrap">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelSkyName || '2px Pixel Sky')}</span><span class="orb-setting-hint">${escapeHtml(sc.pixelSkyHint || 'Updates the live preview above and workspace sky in real time')}</span></div>` +
@@ -6828,6 +6930,14 @@
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}</span><span class="orb-setting-hint">${escapeHtml(sc.resumeLastSessionHint || 'Auto-resume last conversation on cold start')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="resumeLastSession" aria-checked="true" aria-label="${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
+                [
+                  ['heroStageMode', sc.heroStageModeName || '首页双生舞台', sc.heroStageModeHint || '双生巡航首屏展示 20 张立绘，空白页空闲 45 秒自动切入 7 幕异瞳 ASCII 终端；右上角随时可手动翻面', [['auto', '双生巡航'], ['persona', '仅立绘'], ['terminal', '仅终端']]],
+                  ['fullAccessTint', sc.fullAccessTintName || '全权限警示风格', sc.fullAccessTintHint || '边界警戒保留当前元素底色，仅以绯红边框、铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布', [['border', '边界警戒'], ['classic', '整屏染红']]],
+                ].map(([key, label, hint, choices]) =>
+                  `<div class="orb-setting-row orb-setting-row-wrap"><div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(label)}</span><span class="orb-setting-hint">${escapeHtml(hint)}</span></div><div class="orb-seg-group">` +
+                  choices.map(([value, name]) => `<button type="button" class="orb-seg-btn" data-setting="${key}" data-val="${value}">${name}</button>`).join('') +
+                  '</div></div>'
+                ).join('') +
                 '<div class="orb-setting-row orb-setting-row-wrap">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.accessModeName || 'Access Mode')}</span><span class="orb-setting-hint" data-perm-hint="1">${escapeHtml(sc.accessModeDefaultHint || 'Sync with native permission')}</span></div>` +
                   '<div class="orb-seg-group">' +
@@ -7085,7 +7195,7 @@
         if (liveStageEl) {
           liveStageEl.addEventListener('pointermove', (e) => {
             if (!svPreviewSky || typeof svPreviewSky.setPointer !== 'function') return;
-            const rect = liveStageEl.getBoundingClientRect ? liveStageEl.getBoundingClientRect() : null;
+            const rect = readRect(liveStageEl);
             if (!rect || rect.width <= 0 || rect.height <= 0) return;
             const nx = (e.clientX - rect.left) / rect.width;
             const ny = (e.clientY - rect.top) / rect.height;
@@ -7096,7 +7206,7 @@
           });
           liveStageEl.addEventListener('click', (e) => {
             if (e.target && typeof e.target.closest === 'function' && (e.target.closest('canvas.orb-sv-live-globe') || e.target.closest('button'))) return;
-            const rect = liveStageEl.getBoundingClientRect ? liveStageEl.getBoundingClientRect() : null;
+            const rect = readRect(liveStageEl);
             const nx = rect && rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
             const ny = rect && rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.4;
             if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(nx, ny);
@@ -7179,7 +7289,6 @@
       effectiveFullAccess = false;
       terminalSince = undefined;
       terminalFrame = undefined;
-      terminalClosingSince = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
       lastAsciiSnapshot = null;
@@ -7216,6 +7325,7 @@
       brandScan = false;
       destroyWorkspacePixelSky();
       removeNodeById(heroStage, HERO_STAGE_ID);
+      terminalNode = null;
       heroStage = null;
       portraitKey = null;
       portraitEntry = null;
@@ -7732,6 +7842,7 @@
       syncedSidebarMetricsAnchor = null;
       syncedSidebarMetricsKey = '';
       lastPollSignature = '';
+      moodComposer = moodSidebar = messageAnchor = null;
       lastPolledSidebarRef = null;
       lastPolledComposerRef = null;
       perfRectReadCount = 0;
@@ -7744,10 +7855,10 @@
       warnedCanaries.clear();
       canaryState = { checked: false, missing: [], present: [] };
       heroBootPlayed = false;
+      resetHeroSession();
       accessMode = normalizeAccessMode(getSettings().accessMode);
       terminalSince = undefined;
       terminalFrame = undefined;
-      terminalClosingSince = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
       lastAsciiSnapshot = null;
@@ -7807,9 +7918,20 @@
       }
 
       if (typeof ResizeObserver === 'function') {
+        const observedSizes = new WeakMap();
         resizeObs = new ResizeObserver((entries) => {
           try {
-            const sidebarChanged = entries.some(({ target }) =>
+            const changes = entries.filter(({ target, contentRect }) => {
+              if (!contentRect) return true;
+              const { width, height } = contentRect;
+              const previous = observedSizes.get(target);
+              observedSizes.set(target, { width, height });
+              // The chat column grows with streamed text. Only its width positions the pane.
+              return !previous || previous.width !== width ||
+                (target !== observedComposerColumn && previous.height !== height);
+            });
+            if (!changes.length) return;
+            const sidebarChanged = changes.some(({ target }) =>
               target === observedTopNavContainer || target === observedSidebar || target === observedSidebarEntryAnchor);
             scheduleLayout(sidebarChanged);
           } catch (err) { stageOrbCatch('resizeObs.callback', err); }
@@ -7824,7 +7946,10 @@
       };
       window.addEventListener('resize', resizeHandler);
 
+      document.addEventListener('focusin', onComposerActivity, true);
+      document.addEventListener('input', onComposerActivity, true);
       visibilityHandler = () => {
+        idleSince = Date.now();
         terminalPrevious = terminalTransition = terminalFrame = undefined;
         try {
           clearWelcomeGlitch();
@@ -8008,6 +8133,8 @@
       document.addEventListener('scroll', scrollPauseHandler, { capture: true, passive: true });
 
       keydownHandler = (event) => {
+        const activatingFlip = (event.key === 'Enter' || event.key === ' ') && matchClosest(event.target, '.orb-stage-flip');
+        if (!activatingFlip) wakeHero();
         try {
           if (bootIntroNode && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
             if (typeof event.preventDefault === 'function') event.preventDefault();
@@ -8043,6 +8170,11 @@
           if (!mounted) return;
           const target = event && event.target;
           if (!target || target.nodeType !== 1 || isOrbitalOwnedNode(target) || isPluginOverlayNode(target)) return;
+          // Color, opacity and hover effects never move layout anchors.
+          if (event.propertyName && !/^(width|height|max-width|max-height|flex-basis|transform|left|right|top|bottom)$/.test(event.propertyName)) return;
+          if (resizeObs && event.propertyName && event.propertyName !== 'transform') return;
+          if (event.propertyName === 'transform' && target !== observedSidebar && target !== observedSidebarSplitPane &&
+              target !== observedComposer && target !== observedComposerToolbar) return;
           const sidebarTransition = matchClosest(target, '[data-testid="sidebar-split"] > div:first-child, div[role="navigation"]');
           if (sidebarTransition || matchClosest(target, '[data-testid="agent-input-box"], .surface-composer')) {
             scheduleLayout(Boolean(sidebarTransition));
@@ -8056,7 +8188,7 @@
       if (typeof window.matchMedia === 'function') {
         try {
           motionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
-          motionHandler = () => { try { tick(); } catch (err) { stageOrbCatch('motionMql.change', err); } };
+          motionHandler = () => { try { wakeHero(); tick(); } catch (err) { stageOrbCatch('motionMql.change', err); } };
           if (motionMql && typeof motionMql.addEventListener === 'function') {
             motionMql.addEventListener('change', motionHandler);
           }
@@ -8151,6 +8283,7 @@
       syncedSidebarMetricsAnchor = null;
       syncedSidebarMetricsKey = '';
       lastPollSignature = '';
+      moodComposer = moodSidebar = messageAnchor = null;
       lastPolledSidebarRef = null;
       lastPolledComposerRef = null;
       warnedCanaries.clear();
@@ -8158,7 +8291,6 @@
       lastNativePermission = { detected: false, tier: 'unknown', label: '', source: 'none' };
       terminalSince = undefined;
       terminalFrame = undefined;
-      terminalClosingSince = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
       terminalPowerState = 'off';
@@ -8258,6 +8390,9 @@
         try { document.removeEventListener('scroll', scrollPauseHandler, true); } catch (err) { stageOrbCatch('unmount.scrollPauseHandler', err); }
         scrollPauseHandler = null;
       }
+      document.removeEventListener('focusin', onComposerActivity, true);
+      document.removeEventListener('input', onComposerActivity, true);
+      heroStage?.querySelector('.orb-stage-flip')?.removeEventListener('click', flipStage);
       if (visibilityHandler) {
         try { document.removeEventListener('visibilitychange', visibilityHandler); } catch (err) { stageOrbCatch('unmount.visibilityHandler', err); }
         visibilityHandler = null;
@@ -8320,6 +8455,7 @@
       removeNodeById(sidebarEntry, SIDEBAR_ENTRY_ID);
       sidebarEntry = null;
       removeNodeById(heroStage, HERO_STAGE_ID);
+      terminalNode = null;
       heroStage = null;
       welcomeNodes = [];
       removeNodeById(loadingHint, LOADING_HINT_ID);

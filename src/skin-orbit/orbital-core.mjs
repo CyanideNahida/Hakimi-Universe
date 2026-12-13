@@ -15,6 +15,13 @@ export const IDLE_CONFIRM_PROBES = 2;
 export const IDLE_CONFIRM_MS = 1500;
 export const ACCEPTED_PENDING_CAP_MS = 30000;
 
+export function normalizeStageSettings({ fullAccessTint, heroStageMode } = {}) {
+  return {
+    fullAccessTint: fullAccessTint === 'classic' ? 'classic' : 'border',
+    heroStageMode: ['persona', 'terminal'].includes(heroStageMode) ? heroStageMode : 'auto',
+  };
+}
+
 export const ELEMENT_ORDER = ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'];
 export const ELEMENT_BADGES = {
   neon: '[Ne]',

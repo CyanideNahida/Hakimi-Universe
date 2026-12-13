@@ -87,6 +87,8 @@
       motion: true,
       resumeLastSession: true,
       accessMode: 'auto',
+      fullAccessTint: 'border',
+      heroStageMode: 'auto',
       crtScanlines: true,
       crtEnhanced: false,
       liquidGlass: false,
@@ -112,6 +114,8 @@
       motion: true,
       resumeLastSession: true,
       accessMode: 'auto',
+      fullAccessTint: 'border',
+      heroStageMode: 'auto',
       crtScanlines: true,
       crtEnhanced: false,
       liquidGlass: false,
@@ -201,6 +205,7 @@
       motion: normalizeBool(obj.motion, DEFAULT_SETTINGS.motion),
       resumeLastSession: normalizeBool(obj.resumeLastSession, DEFAULT_SETTINGS.resumeLastSession),
       accessMode: normalizeAccess(obj.accessMode),
+      ...AGY_ORBITAL_CORE.normalizeStageSettings(obj),
       crtScanlines: normalizeBool(obj.crtScanlines, DEFAULT_SETTINGS.crtScanlines),
       crtEnhanced: normalizeBool(obj.crtEnhanced, DEFAULT_SETTINGS.crtEnhanced),
       liquidGlass: normalizeBool(obj.liquidGlass, DEFAULT_SETTINGS.liquidGlass),
@@ -803,6 +808,7 @@
           setOrCleanAttr(body, 'data-agy-orbital', '1');
           setOrCleanAttr(body, 'data-orbital-element', settings.element);
           setOrCleanAttr(html, 'data-orbital-element', settings.element);
+          setOrCleanAttr(html, 'data-orb-access-tint', settings.fullAccessTint);
           setOrCleanAttr(body, 'data-agy-crt', settings.crtEnhanced ? 'on' : 'off');
           setOrCleanAttr(body, 'data-agy-crt-scanlines', settings.crtScanlines ? 'on' : 'off');
           setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
@@ -820,6 +826,7 @@
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(html, 'data-orbital-element', null);
+          setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
           setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
@@ -878,6 +885,12 @@
       if (Object.prototype.hasOwnProperty.call(patch, 'resumeLastSession')) {
         const v = normalizeBool(patch.resumeLastSession, next.resumeLastSession);
         if (v !== next.resumeLastSession) { next.resumeLastSession = v; changed.push('resumeLastSession'); }
+      }
+      const stagePatch = AGY_ORBITAL_CORE.normalizeStageSettings(patch);
+      for (const key of ['fullAccessTint', 'heroStageMode']) {
+        if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
+        const value = stagePatch[key];
+        if (next[key] !== value) { next[key] = value; changed.push(key); }
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'accessMode')) {
         const v = normalizeAccess(patch.accessMode);
@@ -1160,6 +1173,7 @@
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(html, 'data-orbital-element', null);
+          setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
           setOrCleanAttr(html, 'data-hu-liquid', null);
@@ -1421,6 +1435,10 @@
           sidebarSettingsEntryMounted: Boolean(diag.sidebarSettingsEntryMounted),
           contextMeterGuardActive: Boolean(diag.contextMeterGuardActive),
           accessMode: diag.accessMode,
+          fullAccessTint: settings.fullAccessTint,
+          heroStageMode: settings.heroStageMode,
+          heroMode: diag.heroMode,
+          heroSource: diag.heroSource,
           fullAccessActive: diag.fullAccessActive,
           nativePermissionDetected: diag.nativePermissionDetected ?? { detected: false, tier: 'unknown', label: '', source: 'none' },
           layoutWriteCount: typeof diag.layoutWriteCount === 'number' ? diag.layoutWriteCount : 0,

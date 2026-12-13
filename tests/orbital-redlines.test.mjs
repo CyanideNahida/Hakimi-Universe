@@ -538,12 +538,9 @@ test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel S
   assert.match(sv.innerHTML, /orb-sv-live-globe/, 'Settings view must include interactive 3D Dot-Matrix Planet canvas');
   assert.match(sv.innerHTML, /data-setting="pixelSkyCombined"/, 'Settings view must expose unified single-row 2px Pixel Sky selector');
 
-  // Verify Argon is archived at the very end with 官方已下架 badge while remaining manually selectable
   const elCards = sv.querySelectorAll('.orb-element-card[data-el]');
-  assert.equal(elCards.length, 5, 'Settings view must display all 5 palette cards');
-  assert.equal(elCards[elCards.length - 1].getAttribute('data-el'), 'argon', 'Argon must be archived as the last palette card');
-  assert.equal(elCards[elCards.length - 1].getAttribute('data-archived'), '1', 'Argon card must carry data-archived="1"');
-  assert.match(sv.innerHTML, /data-el="argon"[^>]*data-archived="1"[\s\S]*?官方已下架/, 'Argon card must display 官方已下架 badge');
+  assert.deepEqual(Array.from(elCards, card => card.getAttribute('data-el')), ['neon', 'hydrogen', 'carbon', 'pixel', 'argon']);
+  assert.equal(elCards[4].getAttribute('data-deprecated'), '1', 'Archived Argon card must sit last with deprecated badge');
   const archivedPick = h.win.__AGY_ORBITAL__.updateSettings({ element: 'argon' });
   assert.equal(archivedPick.element, 'argon', 'Archived Argon palette must remain manually selectable');
 
@@ -747,4 +744,103 @@ test('Head Observer Zero-Flash Guard: dynamic <head> additions never detach/re-a
   );
 
   h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Frame and CRT stay blur-free and inherited palette tokens are precomputed', () => {
+  const css = file => fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', file), 'utf8');
+  const frame = css('frame.css');
+  const boxes = [...frame.matchAll(/#agy-orbital-frame-overlay\s+\.orb-frame-(?:box|right)\s*\{([^}]+)\}/g)];
+  assert.ok(boxes.length > 1);
+  for (const [, rules] of boxes) {
+    assert.doesNotMatch(rules, /transition(?:-property)?:[^;]*(?:box-shadow|\ball\b)/);
+    assert.doesNotMatch(rules, /box-shadow:(?!\s*(?:none|0 0 0 3px var\(--orb-bg-gutter\))\s*!important;)/);
+  }
+  assert.doesNotMatch(frame, /box-shadow\s+650ms|background-color\s+650ms/);
+  assert.doesNotMatch(css('crt.css'), /box-shadow:\s*inset|transform:\s*translateZ\(0\)/);
+  assert.doesNotMatch(css('crt.css'), /body\[data-agy-orbital\]\[data-agy-crt="on"\]\s+#agy-orbital-crt-layer/);
+  assert.doesNotMatch(css('tokens.css'), /color-mix\s*\(/i);
+  assert.doesNotMatch(css('stage.css'), /@keyframes orb-signal-scan\s*\{[^}]*clip-path/);
+  assert.doesNotMatch(css('stage.css') + css('pixel-dither.css'), /\.orb-stage-warning::before/);
+  assert.match(css('stage.css'), /\.orb-stage-flip\s*\{[^}]*top: 10px;\s*left: 12px;\s*right: auto;/);
+  assert.match(css('stage.css'), /\.orb-element-grid\s*\{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
+});
+
+test('Streaming composer mutations and hover transitions skip geometry until a real resize', t => {
+  const h = createOrbitalDomHarness();
+  const message = h.doc.createElement('div');
+  message.setAttribute('data-quotable', 'true');
+  h.rightPane.appendChild(message);
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  t.after(() => api.teardownStandalone());
+  const resize = h.observers.find(o => o.target === h.sidebar && !o.options).observer;
+  const composerObservers = h.observers.filter(o => o.target === h.composer && o.options?.childList);
+  assert.ok(composerObservers.length);
+  const notify = width => resize.cb([{ target: h.sidebar, contentRect: { width, height: 900 } }]);
+  notify(260);
+  h.flushRafs();
+  h.tickIntervals(2);
+  const before = api.status().perf;
+  for (let i = 0; i < 8; i++) {
+    for (const { observer } of composerObservers) {
+      observer.cb([{ type: 'childList', target: h.composer, addedNodes: [], removedNodes: [] }]);
+    }
+    h.doc.dispatchEvent({ type: 'transitionend', target: h.composer, propertyName: 'color' });
+    notify(260);
+    h.tickIntervals(1);
+    h.flushRafs();
+  }
+  const after = api.status().perf;
+  assert.equal(after.layoutCallCount, before.layoutCallCount);
+  assert.equal(after.rectReadCount, before.rectReadCount);
+  notify(270);
+  notify(280);
+  h.flushRafs();
+  assert.equal(api.status().perf.layoutCallCount, before.layoutCallCount + 1);
+});
+
+test('Pixel engines suspend on zero size, visibility loss and preview deactivation', () => {
+  let resize, timer, delay;
+  class ResizeObserver {
+    constructor(cb) { resize = cb; }
+    observe() {}
+    disconnect() {}
+  }
+  const window = {
+    setTimeout(fn, ms) { timer = fn; delay = ms; return 1; },
+    clearTimeout() { timer = null; },
+  };
+  const canvas = { style: {}, setAttribute() {}, getContext: () => ({}) };
+  const host = { appendChild() {} };
+  const document = { createElement: () => canvas, addEventListener(type, fn) { this[type] = fn; } };
+  vm.runInNewContext(fs.readFileSync(path.join(REPO_ROOT, 'src/skin-orbit/pixel-engines.js'), 'utf8'),
+    { window, document, ResizeObserver });
+  const engines = window.__AGY_PIXEL_ENGINES__;
+  for (const make of [() => engines.createPixelSky(host), () => engines.createPixelOrbitalGlobe(canvas)]) {
+    const engine = make();
+    const size = (width, height) => resize([host, canvas].map(target => ({ target, contentRect: { width, height } })));
+    engine.setActive(true);
+    assert.ok(!timer);
+    size(200, 100);
+    assert.ok(timer);
+    if (engine.setMode) assert.ok(delay >= 50);
+    size(0, 100);
+    assert.ok(!timer);
+    engine.setActive(true);
+    assert.ok(!timer);
+    size(200, 0);
+    assert.ok(!timer);
+    size(200, 100);
+    assert.ok(timer);
+    document.hidden = true;
+    document.visibilitychange();
+    assert.ok(!timer);
+    document.hidden = false;
+    document.visibilitychange();
+    assert.ok(timer);
+    engine.setActive(false);
+    size(200, 100);
+    assert.ok(!timer);
+    engine.destroy();
+  }
 });

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.5.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.6.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-84%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-98%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#whats-new--最新更新) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,7 +22,10 @@
 
 ## What's New / 最新更新
 
-> **New · v1.5.0 2.0 全新真 RGBA 立绘与三组访客串门、20 套全场景联动头像与 7 幕异瞳星轨终端**  
+> **New · v1.6.0 官方元素独立空间色板、全权限边界警戒、「双生舞台」、54 组双套立绘台词与深度性能优化**  
+> 彻底告别「多套色板共用紫黑底色」：严格对齐官方 Gemini 4 元素模型谱系，`[Ne] 霓虹紫`（深空紫晶）、`[H] 星白冰`（极地冰川蓝钢）、`[C] 暗金星炭`（纯暖炭黑曜石 × 琥珀香槟金）与 `[Px] 像素墨纸` 现各自拥有独立 10 级背景底色、WCAG 达标文字与像素天幕配色（已下架 `[Ar] 氩光青` 标记归档置底）；推出**「双生舞台」**彻底解耦权限与舞台——无论 Standard 还是 `FULL ACCESS`，新开空白会话默认首屏亮出 20 张真 RGBA 立绘与联动头像，左上角支持 300ms 一键翻面至 7 幕异瞳 ASCII 终端（切终端头像自动回正、回切按权重随机抽新图），空白页空闲 45 秒自动巡航切入终端且首字零吞键唤醒；全 27 张立绘卡片升级 **54 组双套随机台词**且顶部命令/标牌零重复；`FULL ACCESS` 默认升级为**冷绯红「边界警戒」**保留当前元素画布底色（设置页同步保留「整屏染红（经典）」切换开关，`[Px]` 下双模式严守纯黑白 1-Bit）；同步完成流式零冗余布局、移除全屏模糊阴影与 `tokens.css` 零 `color-mix()` 继承链性能优化，并修复航行日志 `POST` 暂停/保存与成就解锁说明。
+
+> **v1.5.0 2.0 全新真 RGBA 立绘与三组访客串门、20 套全场景联动头像与 7 幕异瞳星轨终端**  
 > 首页立绘全面升级为 **20 张真 `RGBA` 无毛边 16:9 场景图**（哈基米日常 8 张 + **DeepSeek / GPT / Claude** 三组跨轨访客各 4 幕，按「单人 → 来访 → 打闹 → 余韵」独立循环演进），配齐 **27 条润色中文标语** 与相邻同图防连播重排；同步新增 **20 张 `256×256` RGBA 侧栏特写头像**，空白首页轮播时左上角品牌头像实时 **1:1 跟随当前画面同步切换**；`ORBITAL / FULL ACCESS` 终端升级为 **5 层着色 7 幕异瞳星轨 ASCII 演出**（含注意力星图 `[you]`、星轨记忆检索、解码分支树、每会话随机顺序、6 行动态日志与 21 条陪伴台词），并新增设置页实时预览自动演示与事件脉冲。
 
 > **v1.4.x 宇宙航行日志、1M 物理上限记忆与内核零闪屏深度减负**  
@@ -67,7 +70,7 @@
 </p>
 
 ### Hakimi Orbit — 暗金星轨皮肤中枢 & 元素色板
-> 一体化右侧设置页，支持皮肤总开关零损还原、`[Ne]` / `[H]` / `[C]` / `[Px]` / `[Ar]`（归档）五套色板一键切换、CRT 辉光与待机舞台控制。
+> 一体化右侧设置页，支持皮肤总开关零损还原、`[Ne]` 霓虹紫 / `[H]` 星白冰 / `[C]` 暗金星炭 / `[Px]` 像素墨纸 / `[Ar]` 氩光青（官方已下架置底）五张带独立空间底色预览的色卡一键切换、双生舞台与全权限警示风格配置、CRT 辉光与待机舞台控制。
 
 <p align="center">
   <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel" width="92%" />

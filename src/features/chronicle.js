@@ -4,12 +4,12 @@
   if (!hub) return;
   const aliases = '白昼海 星炭港 折光湾 弦月岛 流萤谷 冰环城 曙光原 云帆座 银砂洲 潮汐井 长夜塔 雾蓝礁 星雨湖 暮光庭 琥珀岭 极光屿 霜花港 远星湾 夏至海 琉璃丘 风铃谷 双子桥 余晖原 深空岬'.split(' ');
   const badges = {
-    first_ignition: ['✦', '初次点火', '旅途从一张空白的星图开始。'],
-    element_collector: ['⬡', '元素收藏家', '让四组光谱在轨道上相逢。'],
-    minimalist: ['▦', '极简主义者', '当世界只剩下墨与纸。'],
-    big_bang: ['✺', '宇宙大爆炸', '漫长的对话也会坍缩成一颗星。'],
-    lost_civilization: ['◈', '失落的文明', '两周以后，旧港口仍留着灯。'],
-    fourth_wall: ['◉', '第四面墙', '多和屏幕那边的伙伴打个招呼。'],
+    first_ignition: ['✦', '初次点火', '旅途从一张空白的星图开始。', '打开空白新建会话，点亮星轨首页'],
+    element_collector: ['⬡', '元素收藏家', '让四组光谱在轨道上相逢。', '体验霓虹紫 / 星白冰 / 暗金星炭 / 像素墨纸 4 套色板'],
+    minimalist: ['▦', '极简主义者', '当世界只剩下墨与纸。', '切换至 [Px] 像素墨纸 1-Bit 色板'],
+    big_bang: ['✺', '宇宙大爆炸', '漫长的对话也会坍缩成一颗星。', '在单次会话中触发上下文自动压缩'],
+    lost_civilization: ['◈', '失落的文明', '两周以后，旧港口仍留着灯。', '间隔 14 天以上重访同一工作区星球'],
+    fourth_wall: ['◉', '第四面墙', '多和屏幕那边的伙伴打个招呼。', '与哈基米首页舞台累计互动 10 次'],
   };
   function dateKey(d = new Date()) {
     return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
@@ -181,9 +181,11 @@
   function mount() {
     let hostFirstRunDate = '';
     let hostActiveDates = [];
-    let state, revision, fab, dialog, timer, dirty, busy, stopped, unread, queuedAction, attemptedBase;
-    let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '';
+    let state, revision, fab, dialog, timer, dirty, busy, inFlightSave, stopped, unread, queuedAction, attemptedKey;
+    let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '', failed = false, retryDelay = 0;
     const off = [], pending = [];
+    const apiKey = () => (hub.getApiBase() || '') + '|' + (hub.getApiToken() || '');
+    const syncAction = () => (state && (dirty || inFlightSave) ? 'save' : 'load');
     const subscribe = (event, fn) => off.push(hub.on('chronicle:' + event, fn));
     const button = (act, text, attrs = '') => '<button type="button" data-act="' + act + '" ' + attrs + '>' + text + '</button>';
 
@@ -194,20 +196,29 @@
       if (state && tab === 'report') {
         content = report(state, hostFirstRunDate, hostActiveDates).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
           '<p>还没有航行记录。</p>';
-        content += '<footer>' + button('pause', state.paused ? '恢复记录' : '暂停记录') +
+        if (state.paused) {
+          content += '<p class="hc-paused-note">已暂停记录：不再统计新的活跃天数与隐藏成就，已有数据完好保留。</p>';
+        }
+        content += '<footer>' + button('pause', state.paused ? '恢复记录' : '暂停记录',
+          'title="' + (state.paused ? '恢复统计活跃天数与隐藏成就' : '暂停统计新的活跃天数与隐藏成就，已有记录不受影响') + '"') +
           button('clear', '清空数据') + button('preview', '预览并导出纪念卡') + '</footer>';
       } else if (state && tab === 'badges') {
-        content = '<div class="hc-grid">' + Object.entries(badges).map(([id, [icon, title, hint]]) => {
+        content = '<div class="hc-grid">' + Object.entries(badges).map(([id, [icon, title, hint, how]]) => {
           const at = state.achievements[id]?.unlockedAt;
           return '<article class="' + (at ? 'lit' : '') + '"><i>' + icon + '</i><b>' +
-            (at ? title + ' ✦' : '未解锁') + '</b><small>' + (at ? dateKey(new Date(at)) : hint) + '</small></article>';
+            (at ? title + ' ✦' : '未解锁') + '</b>' +
+            (at ? '<p class="hc-how">' + how + '</p><small>' + dateKey(new Date(at)) + '</small>' : '<small>' + hint + '</small>') +
+            '</article>';
         }).join('') + '</div>';
       } else if (state) {
         content = '<canvas></canvas><footer><label><input type="checkbox"> 显示项目短名</label>' + button('download','导出 PNG') + '</footer>';
       }
+      const statusHtml = warning
+        ? '<p role="status"><span>' + warning + '</span>' + (failed ? button('retry', '立即重试') : '') + '</p>'
+        : !state ? '<p>读取本地记录…</p>' : '';
       dialog.innerHTML = '<section><header><strong>✦　宇宙航行日志</strong>' + button('close','关闭') +
         '</header><nav>' + button('report','05　航行月报',selected('report')) + button('badges','06　隐藏成就',selected('badges')) +
-        '</nav>' + content + (warning ? '<p role="status">' + warning + '</p>' : !state ? '<p>读取本地记录…</p>' : '') + '</section>';
+        '</nav>' + content + statusHtml + '</section>';
       if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, false);
     }
 
@@ -230,6 +241,7 @@
         const btn = e.target.closest('[data-act]');
         const action = btn?.dataset.act;
         if (e.target === dialog || action === 'close') return close();
+        if (action === 'retry') return void sync(syncAction());
         if (!state || !action) return;
         if (action === 'clear') {
           btn.dataset.act = 'confirm';
@@ -251,6 +263,7 @@
       render();
       dialog.showModal();
       if (!state) void sync('load');
+      else if (failed || attemptedKey !== apiKey()) void sync(syncAction());
     }
 
     function key(e) {
@@ -261,9 +274,9 @@
       }
     }
 
-    function schedule() {
+    function schedule(delayMs = 1600, action = 'save') {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void sync('save'), 1600);
+      timer = window.setTimeout(() => void sync(action), delayMs);
     }
 
     function record(event, value, now = Date.now()) {
@@ -285,10 +298,10 @@
     async function sync(action) {
       if (stopped || !hub.getApiBase() || !hub.getApiToken()) return;
       if (busy) {
-        if (action === 'pause' || action === 'confirm') queuedAction = action;
+        if (action === 'pause' || action === 'confirm' || !queuedAction) queuedAction = action;
         return;
       }
-      attemptedBase = hub.getApiBase();
+      attemptedKey = apiKey();
       if (action === 'save' && !dirty) return;
       const method = action === 'load' ? 'GET' : action === 'confirm' ? 'DELETE' : 'POST';
       const headers = { Authorization: 'Bearer ' + hub.getApiToken() };
@@ -299,11 +312,13 @@
         body = JSON.stringify(action === 'pause' ? (state.paused ? { paused: false } : { ...state, paused: true }) : state);
       }
       busy = true;
+      inFlightSave = action === 'save';
       const wasDirty = dirty;
+      const hadWarning = Boolean(warning);
       dirty = false;
       try {
         const res = await fetch(hub.getApiBase() + '/api/chronicle', {
-          method, headers, body, cache: 'no-store', keepalive: true, signal: AbortSignal.timeout(6000),
+          method, headers, body, cache: 'no-store', signal: AbortSignal.timeout(6000),
         });
         const data = await res.json();
         if (stopped) return;
@@ -311,6 +326,10 @@
         revision = data.revision;
         hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
         hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
+        failed = false;
+        retryDelay = 0;
+        window.clearTimeout(timer);
+        timer = 0;
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
         const wasPaused = state?.paused;
         if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
@@ -329,19 +348,26 @@
           unread = false;
           fab?.removeAttribute('data-unread');
         }
-        if (action !== 'save' || warning) render();
+        if (action !== 'save' || warning || hadWarning) render();
       } catch {
         if (stopped) return;
         dirty ||= wasDirty;
+        failed = true;
         warning = '本地日志暂时不可用，请稍后重试。';
         render();
       } finally {
         busy = false;
+        inFlightSave = false;
         if (!stopped && queuedAction) {
           const next = queuedAction;
           queuedAction = null;
           void sync(next);
-        } else if (!stopped && dirty && !warning) schedule();
+        } else if (!stopped && dirty && !failed) {
+          schedule();
+        } else if (!stopped && failed && (dirty || !state) && retryDelay < 30000) {
+          retryDelay = retryDelay ? Math.min(30000, retryDelay * 3) : 5000;
+          schedule(retryDelay, state && dirty ? 'save' : 'load');
+        }
       }
     }
 
@@ -385,7 +411,10 @@
       }
     });
     scan = () => {
-      if (!state && attemptedBase !== hub.getApiBase()) void sync('load');
+      const curKey = apiKey();
+      if (curKey !== '|' && attemptedKey !== curKey && (!state || failed || dirty || inFlightSave)) {
+        void sync(syncAction());
+      }
       if (document.hidden || state?.paused) return;
       const day = dateKey();
       const context = [day, hub.getConvId?.(), window.location?.href].join('|');
@@ -418,6 +447,13 @@
       scan = dispose = null;
     };
     window.addEventListener('keydown', key, true);
+    off.push(hub.on('bridge:updated', () => {
+      if (stopped) return;
+      if (!state || failed || dirty || inFlightSave) {
+        retryDelay = 0;
+        void sync(syncAction());
+      }
+    }));
     subscribe('open', open);
     subscribe('hero-visible', () => heroVisible(true));
     subscribe('element-change', ({ element }) => record('element-change', element));

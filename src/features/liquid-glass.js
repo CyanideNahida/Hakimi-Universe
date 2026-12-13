@@ -199,27 +199,19 @@
     }, 620);
   }
 
-  const PALETTE_SWEEP_COLORS = {
-    neon: 'rgba(176, 132, 255, 0.34)',
-    argon: 'rgba(92, 225, 230, 0.34)',
-    hydrogen: 'rgba(178, 230, 255, 0.34)',
-    carbon: 'rgba(255, 178, 72, 0.34)',
-    pixel: 'rgba(240, 240, 240, 0.28)',
-  };
-
   const onClick = (e) => {
     if (!mounted || !(e.target instanceof Element)) return;
     const card = e.target.closest('#agy-orbital-settings-view .orb-element-card[data-el]');
     if (card) {
       const view = document.getElementById('agy-orbital-settings-view');
-      const elKey = card.getAttribute('data-el') || 'neon';
-      triggerChromaticSweep(view, PALETTE_SWEEP_COLORS[elKey] || PALETTE_SWEEP_COLORS.neon);
+      const ink = window.getComputedStyle(card).getPropertyValue('--orb-purple').trim() || 'var(--orb-purple)';
+      triggerChromaticSweep(view, `color-mix(in srgb, ${ink} 34%, transparent)`);
       return;
     }
     const tab = e.target.closest('#agy-orbital-settings-view .hu-sv-tab[data-hu-tab]');
     if (tab && tab.getAttribute('data-active') !== '1') {
       const view = document.getElementById('agy-orbital-settings-view');
-      triggerChromaticSweep(view, 'rgba(255, 186, 82, 0.24)');
+      triggerChromaticSweep(view, 'color-mix(in srgb, var(--orb-neon-gold) 24%, transparent)');
     }
   };
 

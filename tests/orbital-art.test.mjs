@@ -14,19 +14,21 @@ const bundle = buildUniverseBundleJs().js;
 // Probe private state only in the isolated VM, without shipping any test API.
 function mount(t, motion = true) {
   const h = createOrbitalDomHarness();
-  Object.assign(h.win.__AGY_ORBITAL_DISK_STATE__, {accessMode:'full', motion});
+  Object.assign(h.win.__AGY_ORBITAL_DISK_STATE__, {accessMode:'full',heroStageMode:'terminal', motion});
   let now = 100000;
   h.win.Date = class extends Date { static now() { return now; } };
   const instrumented = bundle.replace('    const updateWelcomeAndTerminal = (now) => {', [
     '    window.probe = { orbitalTerminalScene, saveStoryState, resetGuestStoryProgress,',
     '      pulse(state, kind) { statusBarState=state; statusBlockedKind=kind; updatePulse(); },',
+    '      portrait() { return [portraitEntry, lastHeroDisplayMood, brandLoadedUri]; },',
+    '      newSession() { handleNewSessionTransition(); },',
     '      seed(n) { terminalSeed=n; }, story() { return storyState; } };',
     '    const updateWelcomeAndTerminal = (now) => {',
   ].join('\n'));
   vm.runInContext('(()=>{\n'+instrumented+'\n})();', h.ctx);
   const api = h.win.__AGY_ORBITAL__;
   t.after(()=>api.teardownStandalone());
-  api.updateSettings({accessMode:'full',motion});
+  api.updateSettings({accessMode:'full',heroStageMode:'terminal',motion});
   h.flushRafs();
   const root = h.doc.querySelector('.orb-root-terminal');
   const step = ms => {
@@ -301,5 +303,183 @@ test('20 curated RGBA welcome sprites, 3x4 guest groups, and 20 scene-following 
   assert.equal(packed.guestGroups.deepseek?.length, 4);
   for (const guestSlot of packed.meta.guestSlots) {
     assert.ok(packed.avatars[guestSlot], `missing guest avatar slot: ${guestSlot}`);
+  }
+});
+
+test('Twin Stage defaults, session-local flip and real permission header', t => {
+  const {api, doc, root, step, probe} = mount(t);
+  api.updateSettings({heroStageMode: 'auto', element: 'hydrogen'});
+  assert.equal(api.status().heroMode, 'persona');
+  assert.equal(api.status().fullAccessActive, true);
+  assert.equal(doc.documentElement.getAttribute('data-orb-access-tint'), 'border');
+  const flip = doc.querySelector('.orb-stage-flip');
+  flip.click();
+  assert.equal(api.status().heroSource, 'manual');
+  assert.equal(api.status().heroStageMode, 'auto');
+  assert.equal(api.status().accessMode, 'full');
+  assert.equal(root.getAttribute('data-permission'), 'FULL');
+  api.updateSettings({accessMode: 'standard', fullAccessTint: 'classic'});
+  assert.equal(doc.documentElement.getAttribute('data-orb-access-tint'), 'classic');
+  assert.equal(root.getAttribute('data-permission'), 'STD');
+  assert.equal(probe.orbitalTerminalScene(2000, 1).header, 'ORBITAL / TWIN-EYE');
+  doc.dispatchEvent({type: 'keydown', key: 'x', target: doc.body});
+  step(50000);
+  assert.equal(api.status().heroMode, 'terminal');
+  probe.newSession();
+  assert.equal(api.status().heroMode, 'persona');
+  assert.equal(api.status().heroSource, 'default');
+  api.updateSettings({heroStageMode: 'persona'});
+  step(50000);
+  assert.equal(api.status().heroMode, 'persona');
+  api.updateSettings({heroStageMode: 'terminal'});
+  assert.equal(api.status().heroMode, 'terminal');
+  flip.click();
+  assert.equal(api.status().heroMode, 'persona');
+  assert.equal(api.status().heroStageMode, 'terminal');
+});
+
+test('Idle cruise waits 45s and preserves the portrait and first key', t => {
+  const {api, doc, composer, step, probe} = mount(t);
+  api.updateSettings({heroStageMode: 'auto', accessMode: 'standard'});
+  step(44999);
+  assert.equal(api.status().heroMode, 'persona');
+  const before = probe.portrait();
+  step(1);
+  assert.equal(api.status().heroSource, 'idle');
+  doc.dispatchEvent({type: 'mousemove', target: composer});
+  assert.equal(api.status().heroMode, 'terminal');
+  let swallowed = false;
+  doc.dispatchEvent({type: 'keydown', target: composer, key: 'a',
+    preventDefault() { swallowed = true; }, stopPropagation() { swallowed = true; }});
+  assert.equal(swallowed, false);
+  assert.equal(api.status().heroMode, 'persona');
+  assert.deepEqual(probe.portrait(), before);
+  step(45000);
+  doc.dispatchEvent({type: 'focusin', target: composer});
+  assert.equal(api.status().heroMode, 'persona');
+  step(45000);
+  doc.querySelector('.orb-stage-flip').click();
+  assert.equal(api.status().heroSource, 'default');
+});
+
+test('Draft, modal, hidden page and reduced motion block idle cruise', t => {
+  const {api, doc, composer, step} = mount(t);
+  api.updateSettings({heroStageMode: 'auto'});
+  const editor = doc.createElement('textarea');
+  editor.value = 'unfinished';
+  composer.appendChild(editor);
+  step(45000);
+  assert.equal(api.status().heroMode, 'persona');
+  editor.value = '';
+  const modal = doc.createElement('dialog');
+  modal.id = 'hu-chronicle-modal';
+  doc.body.appendChild(modal);
+  step(45000);
+  assert.equal(api.status().heroMode, 'persona');
+  modal.remove();
+  doc.hidden = true;
+  step(45000);
+  assert.equal(api.status().heroMode, 'persona');
+  doc.hidden = false;
+  api.updateSettings({motion: false});
+  step(45000);
+  assert.equal(api.status().heroMode, 'persona');
+});
+
+test('Each preview shares its surface, accents and readable ink with the live palette', () => {
+  const css = read('tokens.css');
+  const luminance = hex => hex.match(/../g).reduce((sum, pair, index) => {
+    const x = parseInt(pair, 16) / 255;
+    const linear = x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    return sum + [0.2126, 0.7152, 0.0722][index] * linear;
+  }, 0);
+  const palettes = {
+    neon: ['0C081B', 'C199FF', 'FFD16A'],
+    hydrogen: ['051521', '52E4FF', 'D1F6FF'],
+    carbon: ['110F0B', 'FFCC40', 'FFE9A8'],
+    pixel: ['0C0C0E', 'F0F0F0', 'D6D6DC'],
+  };
+  for (const [id, expected] of Object.entries(palettes)) {
+    const block = css.split(`.orb-element-card[data-el="${id}"] {`)[1].split('}')[0];
+    const ink = key => block.split('--orb-' + key + ': #')[1].slice(0, 6).toUpperCase();
+    assert.deepEqual(['bg-base', 'purple', 'neon-gold'].map(ink), expected);
+    for (const surface of ['gutter', 'sidebar', 'stage', 'popup', 'layer-1', 'layer-2', 'layer-3', 'bubble', 'input']) {
+      assert.match(ink('bg-' + surface), /^[0-9A-F]{6}$/);
+    }
+    const contrast = (luminance(ink('text-dimmed')) + 0.05) / (luminance(ink('bg-layer-3')) + 0.05);
+    assert.ok(contrast >= 5.5, id + ' dimmed contrast ' + contrast);
+  }
+  assert.match(css, /data-orbital-element="argon"[^{}]+data-orbital-element="hydrogen"[^{}]+\{[^}]*--orb-bg-base: #051521/);
+  assert.doesNotMatch(css, /#ff7a45|#ff5c5c/i);
+  for (const token of ['primary', 'secondary', 'star']) assert.ok(read('pixel-engines.js').includes('--orb-sky-' + token));
+});
+
+test('Full canvas and CRT red are classic-only, Pixel retains monochrome perimeter in either mode', () => {
+  for (const file of ['tokens.css', 'crt.css', 'standalone.css']) {
+    const full = read(file).split('\n').filter(line => line.includes('[data-orb-access="full"]'));
+    assert.ok(full.length);
+    for (const line of full) assert.ok(line.includes('[data-orb-access-tint="classic"]:not([data-orbital-element="pixel"])'));
+  }
+  const border = read('frame.css').split('[data-orb-access="full"]:not([data-orb-access-tint="classic"])')[1];
+  assert.doesNotMatch(border, /--(?:orb-(?:bg-|text-|grid-|purple|neon-gold|cyan)|gs-ambient|background|bg-canvas)[\w-]*:/);
+  assert.match(border, /border: 2px solid var\(--orb-danger-edge\)/);
+  const pixel = read('pixel-dither.css').split('[data-orbital-element="pixel"][data-orb-access="full"]')[1];
+  assert.match(pixel, /4px double #fff/);
+  assert.match(pixel, /45deg, #fff 0 4px, #000 4px 8px/);
+  assert.match(pixel, /! FULL ACCESS !/);
+  assert.match(pixel, /orb-sb-led[^}]*border-radius: 0/);
+});
+
+test('Settings controls persist separately and block cruise while open', t => {
+  const {api, doc, step} = mount(t);
+  api.updateSettings({heroStageMode: 'auto', fullAccessTint: 'border'});
+  api.openSettings();
+  step(50000);
+  assert.equal(api.status().heroSource, 'default');
+  doc.querySelector('[data-setting="heroStageMode"][data-val="persona"]').click();
+  doc.querySelector('[data-setting="fullAccessTint"][data-val="classic"]').click();
+  api.closeSettings();
+  assert.equal(api.getSettings().heroStageMode, 'persona');
+  assert.equal(api.getSettings().fullAccessTint, 'classic');
+  api.updateSettings({heroStageMode: 'bogus', fullAccessTint: null});
+  assert.equal(api.getSettings().heroStageMode, 'auto');
+  assert.equal(api.getSettings().fullAccessTint, 'border');
+});
+
+test('Manual terminal flip resets brand avatar to default and rolls a fresh weighted portrait on return', t => {
+  const {api, doc, probe} = mount(t);
+  api.updateSettings({heroStageMode: 'auto', accessMode: 'standard'});
+  const flip = doc.querySelector('.orb-stage-flip');
+  const firstPortrait = probe.portrait();
+  flip.click();
+  assert.equal(api.status().heroMode, 'terminal');
+  const brandCard = doc.getElementById('agy-orbital-brand-card');
+  assert.equal(brandCard && brandCard.getAttribute('data-avatar-key'), 'default');
+  flip.click();
+  assert.equal(api.status().heroMode, 'persona');
+  const secondPortrait = probe.portrait();
+  assert.notDeepEqual(secondPortrait, firstPortrait);
+});
+
+test('Hero welcome, story, and guest entries keep unique commands and prompts with zero same-card word echo', () => {
+  const copy = JSON.parse(read('copy.json'));
+  const entries = [
+    ...copy.welcome.map(([cmd, prompt]) => [cmd, prompt]),
+    ...copy.story.acts.map(a => [a.cmd, a.prompt]),
+    ...Object.values(copy.guests).flatMap(g => (g.acts || []).map(a => [a.cmd, a.prompt])),
+  ];
+  const cmds = new Set(), prompts = new Set();
+  const words = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(w => w.length > 2);
+  for (const [cmd, prompt] of entries) {
+    assert.equal(cmds.has(cmd), false, 'duplicate cmd: ' + cmd);
+    assert.equal(prompts.has(prompt), false, 'duplicate prompt: ' + prompt);
+    cmds.add(cmd);
+    prompts.add(prompt);
+    const pWords = new Set(words(prompt));
+    for (const w of words(cmd)) {
+      assert.equal(pWords.has(w), false, `same-card word echo "${w}" in ${cmd} / ${prompt}`);
+    }
+    const variants = copy.heroVariants?.[cmd];
+    assert.ok(Array.isArray(variants) && variants.length >= 1 && variants[0][0] && variants[0][1], 'missing 2nd dialogue variant for ' + cmd);
   }
 });

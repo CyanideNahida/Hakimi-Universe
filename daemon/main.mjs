@@ -32,6 +32,8 @@ export const VALID_SETTINGS_KEYS = [
   'motion',
   'resumeLastSession',
   'accessMode',
+  'fullAccessTint',
+  'heroStageMode',
   'crtScanlines',
   'crtEnhanced',
   'liquidGlass',
@@ -125,7 +127,11 @@ export function sanitizeDiskSettings(raw) {
   let hasAny = false;
   for (const key of VALID_SETTINGS_KEYS) {
     if (Object.prototype.hasOwnProperty.call(raw, key) && raw[key] !== undefined) {
-      out[key] = raw[key];
+      let value = raw[key];
+      if (key === 'element' && !elements.includes(value)) value = 'neon';
+      if (key === 'fullAccessTint' && value !== 'classic') value = 'border';
+      if (key === 'heroStageMode' && !['persona', 'terminal'].includes(value)) value = 'auto';
+      out[key] = value;
       hasAny = true;
     }
   }
@@ -788,28 +794,49 @@ function loadBundles() {
   const mtimeKey = `${s1.mtimeMs}:${s1.size}|${s2.mtimeMs}:${s2.size}|${s3.mtimeMs}:${s3.size}`;
   if (cachedBundle && cachedMtimeKey === mtimeKey) return cachedBundle;
 
-  const skinCss = fs.readFileSync(skinCssPath, 'utf8');
-  const featCss = fs.readFileSync(featCssPath, 'utf8');
-  const js = fs.readFileSync(jsPath, 'utf8');
   let version = '1.0.0';
+  let metaSkinHash = '';
+  let metaFeatHash = '';
+  let metaJsHash = '';
   try {
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     if (meta && meta.version) version = String(meta.version);
+    if (meta && typeof meta.skinCssHash === 'string') metaSkinHash = meta.skinCssHash;
+    if (meta && typeof meta.featCssHash === 'string') metaFeatHash = meta.featCssHash;
+    if (meta && typeof meta.jsHash === 'string') metaJsHash = meta.jsHash;
   } catch {}
 
-  const skinCssHash = crypto.createHash('sha256').update(skinCss).digest('hex').slice(0, 16);
-  const featCssHash = crypto.createHash('sha256').update(featCss).digest('hex').slice(0, 16);
-  const jsHash = crypto.createHash('sha256').update(js).digest('hex').slice(0, 16);
+  let skinCssHash = metaSkinHash;
+  let featCssHash = metaFeatHash;
+  let jsHash = metaJsHash;
+  if (!skinCssHash || !featCssHash || !jsHash) {
+    const skinCss = fs.readFileSync(skinCssPath, 'utf8');
+    const featCss = fs.readFileSync(featCssPath, 'utf8');
+    const js = fs.readFileSync(jsPath, 'utf8');
+    skinCssHash = crypto.createHash('sha256').update(skinCss).digest('hex').slice(0, 16);
+    featCssHash = crypto.createHash('sha256').update(featCss).digest('hex').slice(0, 16);
+    jsHash = crypto.createHash('sha256').update(js).digest('hex').slice(0, 16);
+  }
   const hash = crypto
     .createHash('sha256')
-    .update(skinCss)
+    .update(skinCssHash)
     .update('\n')
-    .update(featCss)
+    .update(featCssHash)
     .update('\n')
-    .update(js)
+    .update(jsHash)
     .digest('hex')
     .slice(0, 16);
-  cachedBundle = { skinCss, featCss, js, version, hash, skinCssHash, featCssHash, jsHash };
+  // Keep only lightweight metadata in daemon RAM; read 6.5MB+ payload lazily ONLY when injection is needed.
+  cachedBundle = {
+    version,
+    hash,
+    skinCssHash,
+    featCssHash,
+    jsHash,
+    readSkinCss: () => fs.readFileSync(skinCssPath, 'utf8'),
+    readFeatCss: () => fs.readFileSync(featCssPath, 'utf8'),
+    readJs: () => fs.readFileSync(jsPath, 'utf8'),
+  };
   cachedMtimeKey = mtimeKey;
   return cachedBundle;
 }
@@ -952,6 +979,7 @@ async function injectIntoTarget(target, bundle, bridge = null) {
         settingsRev: Number(window.__AGY_ORBITAL_SETTINGS_REV__ || 0),
         settingsUpdatedAt: Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ || 0),
         apiBase: window.__HAKIMI_UNIVERSE_API_BASE__ || null,
+        apiToken: window.__HAKIMI_UNIVERSE_API_TOKEN__ || null,
       };
     })()`);
 
@@ -978,12 +1006,13 @@ async function injectIntoTarget(target, bundle, bridge = null) {
       probe.hasSidebarEntry;
     const cssIntact = probe.skinCssHash === bundle.skinCssHash && probe.featCssHash === bundle.featCssHash;
 
-    if (jsIntact && bridge && probe.apiBase !== bridge.baseUrl) {
+    if (jsIntact && bridge && (probe.apiBase !== bridge.baseUrl || probe.apiToken !== bridge.token)) {
       await evalJs(`((baseUrl, syncUrl, token) => {
         window.__HAKIMI_UNIVERSE_API_BASE__ = baseUrl;
         window.__HAKIMI_UNIVERSE_API_TOKEN__ = token;
         window.__AGY_ORBITAL_SYNC_URL__ = syncUrl;
         window.__AGY_ORBITAL_SYNC_TOKEN__ = token;
+        try { window.__HAKIMI_UNIVERSE_HUB__?.emit('bridge:updated', { baseUrl }); } catch {}
       })(${JSON.stringify(bridge.baseUrl)}, ${JSON.stringify(bridge.url)}, ${JSON.stringify(bridge.token)})`);
     }
 
@@ -993,6 +1022,8 @@ async function injectIntoTarget(target, bundle, bridge = null) {
     }
 
     if (jsIntact && !cssIntact) {
+      const skinCssText = typeof bundle.readSkinCss === 'function' ? bundle.readSkinCss() : bundle.skinCss;
+      const featCssText = typeof bundle.readFeatCss === 'function' ? bundle.readFeatCss() : bundle.featCss;
       const cssOnly = await evalJs(`((skinCss, featCss, version, hash, skinCssHash, featCssHash, keepDisabled) => {
         let st = document.getElementById('agy-orbital-css');
         const stNew = !st;
@@ -1018,11 +1049,14 @@ async function injectIntoTarget(target, bundle, bridge = null) {
 
         window.__AGY_ORBITAL_BUNDLE_HASH__ = hash;
         return { cssUpdated: true, version };
-      })(${JSON.stringify(bundle.skinCss)}, ${JSON.stringify(bundle.featCss)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(isStandbyNow)})`);
+      })(${JSON.stringify(skinCssText)}, ${JSON.stringify(featCssText)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(isStandbyNow)})`);
       return { action: 'css_synced', ...cssOnly };
     }
 
     const latestDiskSettings = loadDiskState();
+    const skinCssText = typeof bundle.readSkinCss === 'function' ? bundle.readSkinCss() : bundle.skinCss;
+    const featCssText = typeof bundle.readFeatCss === 'function' ? bundle.readFeatCss() : bundle.featCss;
+    const jsTextPayload = typeof bundle.readJs === 'function' ? bundle.readJs() : bundle.js;
     const res = await evalJs(`((skinCss, featCss, jsText, version, hash, skinCssHash, featCssHash, jsHash, diskSettings, baseUrl, syncUrl, syncToken) => {
       // Tear down any legacy standalone input-stats-bar if still mounted
       if (window.__AGY_INPUT_STATS_BAR__ && typeof window.__AGY_INPUT_STATS_BAR__.dispose === 'function') {
@@ -1080,7 +1114,7 @@ async function injectIntoTarget(target, bundle, bridge = null) {
         settings: status ? status.settings : null,
         hostCount: document.querySelectorAll('[id^="agy-orbital"], [id^="hu-"]').length,
       };
-    })(${JSON.stringify(bundle.skinCss)}, ${JSON.stringify(bundle.featCss)}, ${JSON.stringify(bundle.js)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(bundle.jsHash)}, ${JSON.stringify(latestDiskSettings)}, ${JSON.stringify(bridge ? bridge.baseUrl : null)}, ${JSON.stringify(bridge ? bridge.url : null)}, ${JSON.stringify(bridge ? bridge.token : null)})`);
+    })(${JSON.stringify(skinCssText)}, ${JSON.stringify(featCssText)}, ${JSON.stringify(jsTextPayload)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(bundle.jsHash)}, ${JSON.stringify(latestDiskSettings)}, ${JSON.stringify(bridge ? bridge.baseUrl : null)}, ${JSON.stringify(bridge ? bridge.url : null)}, ${JSON.stringify(bridge ? bridge.token : null)})`);
 
     if (!latestDiskSettings && res && res.settings) {
       saveDiskState({ ...res.settings, _updatedAt: Date.now() });
