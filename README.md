@@ -22,11 +22,14 @@
 
 ## What's New / 最新更新
 
-> **New · v1.3.0 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档**  
-> 新增 **`[Px] 像素墨纸`** 1-Bit 高对比色板（Bayer 4×4 抖动 + Mac System 7 条纹标题栏 + 阶跃反色悬停 + 严格零杂色纯黑白像素气象）；设置页顶部新增**「实时交互预览台」**与可拖拽 **3D 点阵星体**（无需退出设置即可实时预览色板与气象，支持鼠标扰动雨雪风向、点击天幕发流星/劈闪电 + WebAudio 触感音）；全工作区（实时对话 + 空白首页）上线低开销 **2px/3px 像素星轨天幕** 与 **3D 点阵开机演出**，并同步按官方模型策略将 **`[Ar] 氩光青`** 归档至末尾标注「官方已下架」（保留手动固定），同时彻底修复「界面动效」闪屏、截图误退设置页与流式帧率竞争问题。
+> **New · v1.5.0 2.0 全新真 RGBA 立绘与三组访客串门、20 套全场景联动头像与 7 幕异瞳星轨终端**  
+> 首页立绘全面升级为 **20 张真 `RGBA` 无毛边 16:9 场景图**（哈基米日常 8 张 + **DeepSeek / GPT / Claude** 三组跨轨访客各 4 幕，按「单人 → 来访 → 打闹 → 余韵」独立循环演进），配齐 **27 条润色中文标语** 与相邻同图防连播重排；同步新增 **20 张 `256×256` RGBA 侧栏特写头像**，空白首页轮播时左上角品牌头像实时 **1:1 跟随当前画面同步切换**；`ORBITAL / FULL ACCESS` 终端升级为 **5 层着色 7 幕异瞳星轨 ASCII 演出**（含注意力星图 `[you]`、星轨记忆检索、解码分支树、每会话随机顺序、6 行动态日志与 21 条陪伴台词），并新增设置页实时预览自动演示与事件脉冲。
 
-> **v1.2.0 单屏双 Tab 模型选择器、二级页面防穿底与 4.2s 五幕星轨开机演出**  
-> 模型选择器升级为 `316px` 单屏双 Tab 一体面板（`Gemini` / `其他模型` 滑块 Tab + 底部常驻药丸思考强度滑条 + 闪电/重置快捷按钮 + 零依赖触感滴答音效 + 内联 `Orchestrator` 子模型胶囊，解决多插件共存黑块问题）；全面加固二级页面吸顶面板与账号切换器层级不再穿底或误退；开机点火动画升级为约 **4.2s 五幕纯 GPU 仪式感演出**（点击或按 `Esc` 秒跳）。
+> **v1.4.x 宇宙航行日志、1M 物理上限记忆与内核零闪屏深度减负**  
+> `Hakimi Boost` 新增第 6 模块 **宇宙航行日志（`featChronicle`）**，只读扫描本机首次启航日期与本月真实活跃天数，提供航行月报、6 枚静默成就徽章与纯前端纪念卡导出；上下文统计条新增 `1M / 512K` 刻度持久化记忆；全面消除 240ms 高频全表扫描、热路径 DOM 采集耗时降幅达 67%–69%、划词引用按会话隔离加固，并根除 253 KB 样式表重复搬运引发的偶发闪屏与冷启动空辅助栏残留问题。
+
+> **v1.3.0 1-Bit 像素墨纸色板、实时交互预览台、全工作区像素天幕与 Argon 归档**  
+> 新增 **`[Px] 像素墨纸`** 1-Bit 高对比色板（Bayer 4×4 抖动 + Mac System 7 条纹标题栏 + 阶跃反色悬停 + 严格零杂色纯黑白像素气象）；设置页顶部新增**「实时交互预览台」**与可拖拽 **3D 点阵星体**；全工作区上线低开销 **2px/3px 像素星轨天幕** 与 **3D 点阵开机演出**，并按官方模型策略将 **`[Ar] 氩光青`** 归档至末尾标注「官方已下架」（保留手动固定）。
 
 > **Beta · Liquid Glass 液态玻璃交互实验（默认关闭，一键体验）**  
 > 在左侧 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 中开启 **`液态玻璃交互实验 (Beta)`**，即可解锁零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散）、拖动速度拉伸的透明宽透镜滑块、指针跟随焦散高光与色板切换扫屏光波；静止 0 RAF 零开销，随时一键开关对比。
@@ -35,18 +38,32 @@
 
 ## Visual Showcase / 视觉预览
 
+### v1.5.0 · 2.0 全新真 RGBA 星轨立绘 & 三组跨轨访客（DeepSeek / GPT / Claude）
+> 哈基米日常 8 套全场景 16:9 立绘 + DeepSeek / GPT / Claude 三组各 4 幕独立串门剧情（单人 → 来访 → 打闹 → 余韵），全量保留真 `RGBA` 透明通道并做深底边缘去溢色，自然融入 CRT 暗金星轨视口；同图自动打散不连播。
+
+<p align="center">
+  <img src="docs/screenshots/hero-v150-showcase.png" alt="Hakimi Universe v1.5.0 2.0 RGBA Hero Sprites and Guest Network Showcase" width="96%" />
+</p>
+
+### 全场景 1:1 联动特写头像矩阵（20 套真 RGBA 头像，支持零改代码热替换）
+> 空白首页每切换到一张哈基米或访客立绘，左侧栏顶部品牌头像实时同步切换到对应的 1:1 特写头像；进入正常对话后自动回退至聊天情绪联动。
+
+<p align="center">
+  <img src="docs/screenshots/avatars-v150-grid.png" alt="Hakimi Universe v1.5.0 20 Scene-Following RGBA Avatars" width="96%" />
+</p>
+
+### Hero Stage · `ORBITAL / FULL ACCESS` 5 层着色 7 幕异瞳星轨终端
+> 完全权限模式下展示 5 层语义着色（霓虹紫 / 暖琥珀金 / 绯红主笔 / 暗调底噪 / 高光轨迹）的 7 幕异瞳星轨 ASCII 演出（含注意力星图 `[you]`、星轨记忆检索、解码分支树、每会话随机顺序、6 行动态日志与 21 条陪伴台词）。
+
+<p align="center">
+  <img src="docs/screenshots/hero-full-access-v150.png" alt="Hakimi Orbit v1.5.0 Full Access 7-Scene Twin-Eye ASCII Terminal" width="96%" />
+</p>
+
 ### 1-Bit 像素墨纸（`[Px]`）· 实时交互预览台 & 3D 点阵星体
-> 无需退出设置即可实时预览五套色板与 2px 像素天幕；支持鼠标扰动气象、点击天幕触发流星/落雷、拖拽右侧 3D 点阵星体旋转；`[Ar]` 按官方策略归档至末尾并保留手动固定。
+> 无需退出设置即可实时预览五套色板与 2px 像素天幕；支持鼠标扰动气象、点击天幕触发流星/落雷、拖拽右侧 3D 点阵星体旋转；v1.5.0 新增预览台自动巡演演示。
 
 <p align="center">
   <img src="docs/screenshots/pixel-live-preview.png" alt="1-Bit Pixel Ink & Paper Live Preview Stage" width="92%" />
-</p>
-
-### Hero Stage · `ORBITAL / FULL ACCESS` 星轨终端舞台
-> 空白新建会话中展示星轨立绘或 FULL ACCESS 动态终端舞台（ASCII Star-Cat + 实时日志滚动），保持首页清爽对称不堆砌。
-
-<p align="center">
-  <img src="docs/screenshots/hero-full-access.jpg" alt="Hakimi Orbit Full Access Terminal Stage" width="92%" />
 </p>
 
 ### Hakimi Orbit — 暗金星轨皮肤中枢 & 元素色板
@@ -56,8 +73,8 @@
   <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel" width="92%" />
 </p>
 
-### Hakimi Boost — 五大实用增强模块独立控制
-> 五大功能彼此熔断隔离、独立热开关，可在关闭皮肤时单独运行。
+### Hakimi Boost — 六大实用增强模块独立控制
+> 六大功能彼此熔断隔离、独立热开关，可在关闭皮肤时单独运行。
 
 <p align="center">
   <img src="docs/screenshots/settings-boost.png" alt="Hakimi Boost Settings Panel" width="92%" />
@@ -106,18 +123,6 @@
   </tr>
 </table>
 
-### 内置角色表情素材（支持零改代码热替换）
-<table>
-  <tr>
-    <td align="center"><img src="assets/avatars/default.webp" width="64" alt="default" /><br /><sub><code>default</code></sub></td>
-    <td align="center"><img src="assets/avatars/happy.webp" width="64" alt="happy" /><br /><sub><code>happy</code></sub></td>
-    <td align="center"><img src="assets/avatars/cheerful.webp" width="64" alt="cheerful" /><br /><sub><code>cheerful</code></sub></td>
-    <td align="center"><img src="assets/avatars/serious.webp" width="64" alt="serious" /><br /><sub><code>serious</code></sub></td>
-    <td align="center"><img src="assets/avatars/confused.webp" width="64" alt="confused" /><br /><sub><code>confused</code></sub></td>
-    <td align="center"><img src="assets/avatars/sleepy.webp" width="64" alt="sleepy" /><br /><sub><code>sleepy</code></sub></td>
-  </tr>
-</table>
-
 ---
 
 ## Why Hakimi Universe? / 为什么做哈基米宇宙？
@@ -134,7 +139,7 @@
 
 ## 中文产品手册
 
-**Hakimi Universe（哈基米宇宙）** 将一套完整的星轨终端皮肤系统（**`Hakimi Orbit`**）与五大高频交互效率模块（**`Hakimi Boost`**）收束进同一个轻量级本地插件，由单一后台守护进程（`universe-daemon`）统一驱动。
+**Hakimi Universe（哈基米宇宙）** 将一套完整的星轨终端皮肤系统（**`Hakimi Orbit`**）与六大高频交互效率模块（**`Hakimi Boost`**）收束进同一个轻量级本地插件，由单一后台守护进程（`universe-daemon`）统一驱动。
 
 ### 一、`Hakimi Orbit` — 星轨终端皮肤系统
 
@@ -152,12 +157,12 @@
    - **零闪烁输入框框架**：彻底消除焦点切换时的双层描边与错位重影，语音按钮/发送/停止按钮统一 `26×26` 几何对齐。
    - **CRT 显像管质感（可选）**：支持独立开关「静态扫描线与暗角」与「增强 CRT 辉光」，严格保证聊天正文、代码块与弹窗文字 **0 像素模糊**。
    - **液态玻璃交互实验（Beta，默认关闭）**：基于零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散），为模型滑块、浮层、统计卡片及设置页分页/开关提供透镜折射、速度拉伸、指针跟随焦散与切页光波，静止零开销，可随时在 `03 / CRT FX` 一键开关对比。
-   - **Hero Stage 与待机舞台**：空白新对话展示星轨终端舞台与角色立绘；支持可选访客网络（`assets/guests/`）与底部实时状态栏（自动同步当前对话的真实 `TURN` 轮次）。
-   - **无损总开关**：在设置页关闭 `启用 Hakimi Orbit 皮肤` 后，页面瞬间还原为官方原生主题，同时侧边栏 `Hakimi Universe` 设置入口与 `Hakimi Boost` 五大功能不受任何影响。
+   - **Hero Stage 与待机舞台**：空白新对话展示 20 张 2.0 真 `RGBA` 立绘与三组 4 幕访客网络（`DeepSeek` / `GPT` / `Claude`），左上角品牌头像实时 1:1 跟随当前场景切换；完全权限模式下切换为 5 层着色 7 幕异瞳星轨 ASCII 终端演出。
+   - **无损总开关**：在设置页关闭 `启用 Hakimi Orbit 皮肤` 后，页面瞬间还原为官方原生主题，同时侧边栏 `Hakimi Universe` 设置入口与 `Hakimi Boost` 六大功能不受任何影响。
 
 ---
 
-### 二、`Hakimi Boost` — 五大实用增强模块
+### 二、`Hakimi Boost` — 六大实用增强模块
 
 所有功能模块共享统一的事件总线（`src/features/shared.js`）与独立 `try/catch` 熔断器：任意模块可随时单独启停，单个模块异常不会牵连宿主 UI 或其他功能。
 
@@ -187,32 +192,37 @@
   - **实时生成速度（`tok/s`）**
   - **累计 Token 用量 & Prompt 缓存命中率（`%`）**
   - **上下文窗口占用进度环**（随占比自动绿 / 琥珀 / 红三段变色）与 **自动压缩次数徽章**
-- 点击统计条即可弹出详细拆解卡片：展示模型名称、新输入 / 缓存读取 / 输出拆解、首字延迟（**TTFT**）以及 `System Prompt`、`MCP 工具`、`子智能体`、`技能`、`插件`、`规则` 各分组 Token 占比。
+- 点击统计条即可弹出详细拆解卡片：展示模型名称、新输入 / 缓存读取 / 输出拆解、首字延迟（**TTFT**）以及 `System Prompt`、`MCP 工具`、`子智能体`、`技能`、`插件`、`规则` 各分组 Token 占比，并支持记忆 `1M / 512K` 上下文刻度上限。
+
+#### 6. 宇宙航行日志（`featChronicle`）
+- **零隐私采集、纯本地只读元数据**：仅统计本机首次点亮 Antigravity 的启航日期、本月真实活跃天数与常用工作区星球，不读取任何聊天正文内容。
+- **航行月报、6 枚静默成就徽章与纪念卡导出**：在左侧栏随时打开航行日志查看相伴天数、切换暂停/清空记录，并一键预览和导出本地航行纪念卡。
 
 ---
 
 ## English Product Guide
 
-**Hakimi Universe** unifies a full visual skin (**`Hakimi Orbit`**) and five modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
+**Hakimi Universe** unifies a full visual skin (**`Hakimi Orbit`**) and six modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
 
 ### `Hakimi Orbit` (Visual Skin)
 - **5 Palettes (incl. `[Px]` 1-Bit Pixel Ink & Archived `[Ar]`)**: `[Ne]` Neon Purple, `[H]` Hydrogen Ice, `[C]` Carbon Amber-Gold, `[Px]` 1-Bit Pixel Ink & Paper (strict monochrome Bayer dithering + System 7 headers + video-invert hover), and archived `[Ar]` Argon Cyan (`官方已下架`, kept at the end for manual pinning).
 - **Live Interactive Preview Stage & Workspace Pixel Sky**: Zero-exit live preview inside Settings with cursor-reactive pixel weather (starfield, rain, snow, clouds, storm, Open-Meteo auto), draggable 3D Dot-Matrix Orbital Planet, low-CPU adaptive timers (auto-pausing workspace sky during AI streaming), and dual Boot Intro styles (`4.2s CRT` / `3D Dot-Matrix`).
 - **Zero-Flash Composer & Optional CRT FX**: Crisp composer border geometry (`26×26` uniform action buttons), optional CRT glow & subtle scanlines engineered to keep all text and code strictly blur-free.
 - **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), velocity-stretched effort lens, pointer-tracking specular caustics, gliding tab lens, and palette sweep wave — strictly 0-RAF at rest.
-- **Hero Stage, Standby Mode & Status Bar**: Displays character stage art on empty sessions, optional guest network cards, and a live bottom telemetry status bar synchronized with conversation turns.
+- **Hero Stage, 2.0 RGBA Guest Network & 7-Scene FULL ACCESS Terminal**: Displays 8 Hakimi daily scenes + 12 guest acts (`DeepSeek` / `GPT` / `Claude`, 4 sequential acts each) in true RGBA WebP with 1:1 scene-following sidebar avatars, switching to a 5-layer colored 7-scene Twin-Eye ASCII terminal under Full Access.
 - **Non-Destructive Master Toggle**: Turn off the skin anytime to restore native Antigravity styling while keeping all `Hakimi Boost` utilities running.
 
-### `Hakimi Boost` (5 Isolated Feature Modules)
+### `Hakimi Boost` (6 Isolated Feature Modules)
 Each module runs behind an isolated error circuit-breaker and can be toggled individually from **Settings -> Hakimi Boost**:
 
 | Module | Setting Key | Summary |
 | :--- | :--- | :--- |
 | **Codex Two-Pane Model Picker** | `featModelPicker` | Instant Reasoning Effort pill slider + categorized Gemini / Orchestrator / Claude model switcher with dual-layer (localStorage + disk) per-model effort memory and zero-flash Base UI bridging. |
-| **Codex Multi-Annotation Quote** | `featCodexQuote` | Highlight text in replies to attach multi-item quote pills & review cards above the composer, with collapsible rendering in sent message bubbles. |
+| **Codex Multi-Annotation Quote** | `featCodexQuote` | Highlight text in replies to attach multi-item quote pills & review cards above the composer, with per-conversation isolation and collapsible rendering in sent bubbles. |
 | **Media Modal Avoidance** | `featMediaModalFix` | Shifts image preview top-right action controls clear of the Windows window titlebar and enlarges hit targets. |
 | **Local File Context Menu** | `featFileCtx` | Right-click chat file links or Brain Artifact cards to Reveal in Explorer, Open with Default App, or invoke Windows "Open With". |
-| **Input Context Telemetry Bar** | `featStatsBar` | Live turns, steps, generation speed (`tok/s`), cumulative tokens, cache hit %, color-coded context ring, compaction counter, TTFT, and prompt-group breakdown popover. |
+| **Input Context Telemetry Bar** | `featStatsBar` | Live turns, steps, generation speed (`tok/s`), cumulative tokens, cache hit %, persistent `1M / 512K` cap ring, compaction counter, TTFT, and prompt-group breakdown popover. |
+| **Orbital Chronicle** | `featChronicle` | Local-only voyage log using read-only filesystem metadata to track first-run departure date, monthly active days, 6 silent achievement badges, and exportable voyage cards. |
 
 ---
 
@@ -222,7 +232,7 @@ Each module runs behind an isolated error circuit-breaker and can be toggled ind
 ┌──────────────────────────────────────────────────────────────────────────┐
 │                        Antigravity Desktop Window                        │
 │  ┌────────────────────────────────┐  ┌────────────────────────────────┐  │
-│  │  Hakimi Orbit (CSS + Stage JS) │  │  Hakimi Boost (5 Isolated Mods)│  │
+│  │  Hakimi Orbit (CSS + Stage JS) │  │  Hakimi Boost (6 Isolated Mods)│  │
 │  │  • 5 Palettes, Pixel Sky & CRT │  │  • Shared Bus + Circuit Breaker│  │
 │  │  • Hero Stage / Status Bar     │  │  • Model Picker / Quote / Stats│  │
 │  └───────────────┬────────────────┘  └───────────────┬────────────────┘  │
@@ -250,26 +260,25 @@ Hakimi-Universe/
 │   ├── local-open.mjs                  # 本地文件路径 / Brain Artifact 解析与 Windows 外壳动作
 │   └── sidecar.json                    # Sidecar 描述符（安装时自动写入当前机器 Node 路径）
 ├── src/
-│   ├── skin-orbit/                     # Hakimi Orbit 皮肤源码（tokens, frame, crt, stage, standalone, copy, runtime）
-│   └── features/                       # Hakimi Boost 总线（shared, bootstrap）、五大功能模块与 liquid-glass.js 光学实验引擎
+│   ├── skin-orbit/                     # Hakimi Orbit 皮肤源码（tokens, frame, crt, stage, orbital-art, orbital-scenes, copy, runtime）
+│   └── features/                       # Hakimi Boost 总线（shared, bootstrap）、六大功能模块（含 chronicle.js）与 liquid-glass.js 光学实验引擎
 ├── LICENSE                             # PolyForm Noncommercial License 1.0.0
 ├── NOTICE.md                           # 上游衍生与第三方美术署名声明
 ├── .github/workflows/ci.yml            # GitHub Actions 自动化测试流水线
 ├── assets/
 │   ├── logo.svg                        # 插件图标
-│   ├── sprites/                        # 6 套轻量 WebP 情绪立绘（母版 PNG 仅留本地）
-│   ├── avatars/                        # 6 套特写头像（WebP）
-│   └── guests/                         # 可选串门访客配置示例
-├── docs/screenshots/                   # 产品预览截图
+│   ├── sprites/                        # 8 套 2.0 真 RGBA WebP 哈基米立绘（含 patrol / companion）
+│   ├── guests/                         # 12 张三组访客串门图（DeepSeek / GPT / Claude 各 4 幕）与配置示例
+│   ├── avatars/                        # 20 套 1:1 场景联动特写头像（RGBA WebP）
+│   └── archive/                        # v1.4 旧版立绘与头像轻量归档（不参与打包）
+├── docs/screenshots/                   # 产品预览截图与 v1.5.0 视觉展示图
 ├── scripts/
 │   ├── build-and-install.mjs           # 打包资源、生成 CSS/JS Bundle、安装并注册到插件目录
-│   ├── pack-assets.mjs                 # 静态图像打包器
+│   ├── pack-assets.mjs                 # 静态图像打包器（原生支持 guest-deepseek / guest-gpt / guest-claude 分组）
 │   ├── locator.mjs                     # Antigravity 路径与 DevToolsActivePort 定位器
+│   ├── release.mjs                     # SemVer 评估、84 项门禁校验与原子发版脚本
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康检查
-└── tests/
-    ├── regression.test.mjs             # 构建、配置 BOM 容错、状态迁移、HTTP 桥接与遥测回归测试
-    ├── model-picker-behavior.test.mjs  # 模型选择器双面板与 Base UI 异步行为集成测试（Node vm + 模拟 DOM）
-    └── orbital-redlines.test.mjs       # 6 条核心红线守卫（含 BUG-001 挖洞）、零重排性能基线、Canary 哨兵与许可/版本自检
+└── tests/                              # 7 个测试套件 · 84 项自动化测试（regression, model-picker, redlines, reliability, chronicle, quote, orbital-art）
 ```
 
 ---
@@ -321,7 +330,7 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 ```
 
 ### 自定义立绘、头像与访客 / Hot-Swapping Visual Assets
-1. 将你自己的 `.webp` 或 `.png` 图像放入 `assets/sprites/` 或 `assets/avatars/`（按 `default` / `happy` / `cheerful` / `serious` / `confused` / `sleepy` 命名，详见 [assets/sprites/README.md](assets/sprites/README.md)），或参照 [assets/guests/guests.example.json](assets/guests/guests.example.json) 配置访客角色。
+1. 将你自己的 `.webp` 或 `.png` 图像放入 `assets/sprites/`（`default` / `happy` / `cheerful` / `serious` / `confused` / `patrol` / `sleepy` / `companion`）、`assets/guests/`（`guest-deepseek*` / `guest-gpt*` / `guest-claude*`）或同名对应的 `assets/avatars/`（1:1 跟随立绘切换，详见 [assets/sprites/README.md](assets/sprites/README.md) 与 [assets/guests/README.md](assets/guests/README.md)）。
 2. 重新执行 `npm run build` 并执行一次 `--once` 热注入（或重启 Antigravity）即可生效，全程无需修改任何业务代码。
 
 ### 内置诊断浮层 / Built-in Diagnostics
@@ -333,8 +342,8 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 - **Q：Antigravity 客户端自动更新后插件会失效吗？**  
   不会。Hakimi Universe 从不修改 `resources/app.asar`，Sidecar 会在客户端启动后自动通过 CDP 幂等注入。
-- **Q：我只想用五大实用功能（模型选择器、统计条等），不想要皮肤怎么办？**  
-  打开左侧 **`Hakimi Universe`** 设置页，在「皮肤 · Hakimi Orbit」分页关闭总开关即可无损恢复官方原界面，`Hakimi Boost` 的 5 个功能会继续独立工作。
+- **Q：我只想用六大实用功能（模型选择器、统计条、航行日志等），不想要皮肤怎么办？**  
+  打开左侧 **`Hakimi Universe`** 设置页，在「皮肤 · Hakimi Orbit」分页关闭总开关即可无损恢复官方原界面，`Hakimi Boost` 的 6 个功能会继续独立工作。
 - **Q：如何查看或备份持久化配置？**  
   所有设置与分模型思考强度记忆均保存在 `~/.gemini/antigravity/hakimi-universe/state.json`。
 - **Q：之后如果用 nvm 切换了 Node 版本或挪动了 Node 安装路径，守护进程启动失败怎么办？**  
