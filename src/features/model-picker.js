@@ -1072,10 +1072,6 @@
         if (!document.contains(trigEl)) return;
         if (step === 1 || step === 3 || step === 7) fireHover(step + 1);
         if (step === 2 || step === 5 || step === 8) fireRight();
-        if (step === 6 && trigEl.getAttribute('aria-haspopup') === 'menu') {
-          try { trigEl.focus({ preventScroll: true }); } catch {}
-          trigEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-        }
       },
     );
     state.lastSubTrigger = sub ? trigEl : null;

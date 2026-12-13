@@ -442,14 +442,12 @@ html[data-agy-theme="orbital"] div[role="navigation"] [data-orb-entry-spacer="1"
   margin-top: var(--orb-projects-pull, 0px) !important;
 }
 
-html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"]) > [data-testid="section-header"] {
-  margin-top: var(--orb-subsec-pull, 0px) !important;
-}
-
-/* Compact the host virtualizer's 14px blank spacer between Pinned and Projects without detaching Projects from Gemini */
+/* Compact only the host virtualizer's 14px blank spacer between Pinned and Projects uniformly across
+ * Projects + all following sibling rows. Never pull inner [data-testid="section-header"] negatively
+ * (which shrinks ResizeObserver height and clips Gemini below Projects). */
 html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"],
 html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"] ~ [data-index] {
-  margin-top: -11px !important;
+  margin-top: -14px !important;
 }
 
 html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-orb-entry-spacer="1"] + div [class*="group/section-header"] {

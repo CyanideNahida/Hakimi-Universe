@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.3.4-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.3.5-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -349,6 +349,11 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.3.5 — 跨平台 CI 修复、分屏 Hero 与像素天空隔离及侧栏间距零裁切收紧 (2026-12-13 08:54)**
+  - **修复**：移除模型选择器悬停展开子菜单时在 216ms 误触发的 Enter 键逻辑，根治 Linux/macOS/Windows CI 上 E2E 4 因提前提交父行导致的 Medium 回退失败
+  - **修复**：将像素天空从高 z-index 框体层独立拆出为背景层 #agy-orbital-pixel-sky（z-index: 2），彻底解决像素云遮挡 Hero 面板文字的问题
+  - **修复**：为 Hero 舞台、加载提示与像素天空接入对话列水平裁切（conversation-view / composer 分栏容器），防止开启右侧 Powertools 等分屏时跨栏溢出覆盖
+  - **修复**：修复左侧边栏「已置顶」与「项目」之间的间距问题：移除内层 section-header 负拉导致的 Gemini 裁切，改为对「项目」及后续虚拟列表行统一上移 -14px，在 0px 重叠前提下严密收紧空档
 - **v1.3.4 — 守护进程 CDP/落盘可靠性五连修与统计条亚像素中线对齐 (2026-12-12 20:24)**
   - **修复**：根除 daemon/main.mjs 中 withCdpPage() 的超时与断线死锁：超时、close、error 与发送异常统一触发 abortAll 立即中断握手与挂起请求并彻底清理监听器，避免轮询链永久挂死
   - **修复**：修复 CDP Binding 备用通道（Runtime.bindingCalled）保存模型记忆时误调 saveDiskState() 导致皮肤设置与 lastSession 被清空的问题，现与 HTTP 接口共用同一合并路径并保留显式 lastSession:null 清空语义
@@ -363,11 +368,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **修复**：修复 hasBlockingHostModal() 因误调用 isPluginOverlayNode() 导致原生 [role=dialog][aria-modal=true] 宿主模态框被跳过、Hero 舞台未及时让位的隐蔽逻辑缺陷（由新升级的行为守卫测试当场捕获）
   - **优化**：重构模型选择器渲染与交互链路：移除 36px 面板毛玻璃模糊与文字离屏 blur、关闭态切为 display:none 零常驻图层、拖拽滑条升级为单 CSS 变量 144Hz 零回流快路径、22 个 CPU 布局粒子改为 10 个纯 GPU 合成粒子、打开前先测坐标消除同步回流、吸收快速子菜单触发与事件委托
   - **测试与工程**：发版脚本 scripts/release.mjs --apply 焊死测试与构建门禁并自动解析通过用例数；将滚动重排、紧凑顶栏与二级模态让位守卫升级为真实运行时行为测试；CI 扩展至 Ubuntu / Windows / macOS 三端矩阵；将 ORB_VERSION 兜底值改为 dev 并在 README 补充浅克隆 --depth 1 提示
-- **v1.3.2 — 天气停帧死锁修复、深度性能减负与底栏像素级对齐 / Weather Deadlock Fix, Deep Perf Pass & Status Bar Polish (2026-12-12 19:34)**
-  - **修复**：修复窗口最小化/切屏触发 document.hidden 后像素天幕与 3D 点阵星体永久停帧卡死的死锁问题（setActive 强制恢复调度并内置 visibilitychange 自动休眠与唤醒）。
-  - **优化**：深度性能优化：shared.js 全页 MutationObserver 由 60Hz rAF 改为 240ms 尾部节流并过滤自有节点，model-picker 新增 O(1) 按钮快路径消除流式回流；工作区像素天幕从 CRT 辉光框抽离为独立 4px GPU 合成层并新增滚动/流式自动停帧；彻底移除全文档 body:has() 改用 html[data-orb-settings-open] 属性；放宽统计条与兜底轮询频率。
-  - **优化**：底部状态栏右侧取消历史 152px 留白贴齐最右下角，将 SKY 按钮统一为无框仪表盘样式并补齐分割线与全分区等距对齐。
-  - **测试与工程**：新增禁止 universe-features.css 使用全文档 body:has() 的性能红线护栏测试（全量 28 / 28 项测试通过）。
 
 ---
 

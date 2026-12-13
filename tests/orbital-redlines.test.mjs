@@ -835,10 +835,26 @@ test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel S
 
   const frameOv = h.doc.getElementById('agy-orbital-frame-overlay');
   assert.ok(frameOv && frameOv.isConnected, 'Frame overlay must mount');
-  assert.match(frameOv.innerHTML, /orb-pixel-sky/, 'Frame overlay must host 2px Pixel Sky for both live chat and blank Hero');
+  const skyEl = h.doc.getElementById('agy-orbital-pixel-sky');
+  assert.ok(skyEl && skyEl.isConnected, 'Body-level #agy-orbital-pixel-sky must mount below Hero (never trapped inside z:65 frame overlay)');
+  assert.ok(!/orb-pixel-sky/.test(frameOv.innerHTML), 'Frame overlay (z:65) must not wrap .orb-pixel-sky above Hero stage');
 
+  // Split-pane overlap guard: when conversation-view occupies only left half (e.g. Powertools split right), Hero & Pixel Sky must stay clamped inside chat pane
+  const convView = h.doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView._rect = { left: 260, top: 46, width: 520, height: 780, right: 780, bottom: 826 };
+  h.rightPane.appendChild(convView);
+  h.win.__AGY_ORBITAL__.relayout();
+  h.flushRafs();
+  h.tickIntervals(2);
   const hero = h.doc.getElementById('agy-orbital-hero-stage');
   assert.ok(hero && hero.isConnected, 'Hero stage must mount');
+  const heroLeft = parseFloat(hero.style.left || hero.style.getPropertyValue('left')) || 0;
+  const heroW = parseFloat(hero.style.width || hero.style.getPropertyValue('width')) || 0;
+  const skyLeft = parseFloat(skyEl.style.left || skyEl.style.getPropertyValue('left')) || 0;
+  const skyW = parseFloat(skyEl.style.width || skyEl.style.getPropertyValue('width')) || 0;
+  assert.ok(heroLeft + heroW <= 780, `Hero Stage (${heroLeft}+${heroW}=${heroLeft + heroW}) must stay inside split chat pane (right=780)`);
+  assert.ok(skyLeft + skyW <= 780, `Pixel Sky (${skyLeft}+${skyW}=${skyLeft + skyW}) must stay inside split chat pane (right=780)`);
   assert.ok(!/orb-hero-now-dock/.test(hero.innerHTML), 'Hero stage must stay decluttered without cramped floating NOW dock');
 
   // Open Settings and verify zero-exit Interactive Live Preview Stage + 3D Dot-Matrix Planet

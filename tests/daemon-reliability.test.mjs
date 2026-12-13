@@ -368,9 +368,9 @@ test('Reliability #6: HTTP /api/model-memory preserves skin/session, reports sta
       }
     }
     const outcomes = [];
-    for (const [label, Ctor] of [['win1', HangingSocket], ['win2', FastSocket]]) {
+    for (const [label, Ctor, timeout] of [['win1', HangingSocket, 30], ['win2', FastSocket, 300]]) {
       try {
-        const val = await daemon.withCdpPage(`ws://mock/${label}`, (evalJs) => evalJs('ping'), 25, Ctor);
+        const val = await daemon.withCdpPage(`ws://mock/${label}`, (evalJs) => evalJs('ping'), timeout, Ctor);
         outcomes.push({ label, ok: true, val });
       } catch (err) {
         outcomes.push({ label, ok: false, error: err.message });

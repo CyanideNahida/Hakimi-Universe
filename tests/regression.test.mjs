@@ -285,6 +285,7 @@ test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, 
   assert.ok(mpJs.includes('fireArrivalBloom') && mpJs.includes('triggerPeakWarning'), 'Has arrival bloom and peak warning sweep');
   assert.ok(mpJs.includes('MP_MEMORY_STORE') && mpJs.includes('rememberModelEffort'), 'Persists and restores per-model effort memory on model switch');
   assert.ok(!mpJs.includes('fallbackToModel'), 'Never falls back to top-level model click that resets effort to Medium');
+  assert.ok(!/key:\s*['"]Enter['"]/.test(mpJs), 'hoverElementForSubmenu must never dispatch Enter (Base UI commits row at Medium)');
   assert.ok(mpJs.includes('reconcileIntent') && mpJs.includes('readTriggerState') && mpJs.includes('settleIntentFromTruth'), 'Verifies switches against the native trigger and adopts native truth');
   assert.ok(!mpJs.includes('if (mem) it.effortLabel = mem'), 'Never overrides native row efforts with remembered values');
 

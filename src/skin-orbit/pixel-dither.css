@@ -6,10 +6,10 @@
  * ============================================================================ */
 
 @layer orbital.stage {
-  /* ==================== A. PIXEL SKY BACKDROP (Isolated GPU Layer — Live Chat + Blank Hero) ==================== */
-  html[data-agy-theme="orbital"] #agy-orbital-frame-overlay > .orb-pixel-sky {
+  /* ==================== A. PIXEL SKY BACKDROP (Body-level GPU Layer z:2 — strictly below Hero z:15 & split panes) ==================== */
+  html[data-agy-theme="orbital"] #agy-orbital-pixel-sky {
     position: fixed;
-    z-index: 0;
+    z-index: 2;
     overflow: hidden;
     pointer-events: none;
     contain: strict;
@@ -18,15 +18,16 @@
     transition: opacity 220ms steps(3);
   }
 
-  html[data-agy-theme="orbital"][data-orb-empty="1"] #agy-orbital-frame-overlay > .orb-pixel-sky {
+  html[data-agy-theme="orbital"][data-orb-empty="1"] #agy-orbital-pixel-sky {
     opacity: 0.88;
   }
 
-  html[data-agy-theme="orbital"] #agy-orbital-frame-overlay > .orb-pixel-sky[data-hidden="1"] {
+  html[data-agy-theme="orbital"] #agy-orbital-pixel-sky[data-hidden="1"],
+  html[data-agy-theme="orbital"][data-agy-browser-hole="1"] #agy-orbital-pixel-sky {
     display: none !important;
   }
 
-  html[data-agy-theme="orbital"] #agy-orbital-frame-overlay > .orb-pixel-sky canvas {
+  html[data-agy-theme="orbital"] #agy-orbital-pixel-sky canvas {
     display: block;
     image-rendering: pixelated;
     image-rendering: crisp-edges;

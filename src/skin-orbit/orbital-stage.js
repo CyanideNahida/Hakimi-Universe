@@ -29,8 +29,9 @@
   };
 
   try {
-    const ORB_STAGE_VERSION = (typeof window !== 'undefined' && typeof window.__HAKIMI_UNIVERSE_VERSION__ === 'string' && window.__HAKIMI_UNIVERSE_VERSION__) || '1.0.0';
+    const ORB_STAGE_VERSION = (typeof window !== 'undefined' && typeof window.__HAKIMI_UNIVERSE_VERSION__ === 'string' && window.__HAKIMI_UNIVERSE_VERSION__) || 'dev';
     const FRAME_OVERLAY_ID = 'agy-orbital-frame-overlay';
+    const PIXEL_SKY_ID = 'agy-orbital-pixel-sky';
     const BRAND_CARD_ID = 'agy-orbital-brand-card';
     const SIDEBAR_ENTRY_ID = 'agy-orbital-sidebar-entry';
     const HERO_STAGE_ID = 'agy-orbital-hero-stage';
@@ -1278,6 +1279,7 @@
     let currentHostPageKind = 'chat';
 
     let frameOverlay = null;
+    let pixelSkyNode = null;
     let brandCard = null;
     let sidebarEntry = null;
     let heroStage = null;
@@ -1590,6 +1592,7 @@
 
     let lastTopToolbarBottom = TOP_TOOLBAR_SAFE_FLOOR;
     let lastRightBoxRect = null;
+    let lastChatPaneRect = null;
     let lastHeroVisible = false;
     let lastSidebarVisible = false;
     let lastBrandCardVisible = false;
@@ -2011,6 +2014,7 @@
       while (cur) {
         if (
           cur.id === FRAME_OVERLAY_ID ||
+          cur.id === PIXEL_SKY_ID ||
           cur.id === BRAND_CARD_ID ||
           cur.id === SIDEBAR_ENTRY_ID ||
           cur.id === HERO_STAGE_ID ||
@@ -4021,7 +4025,8 @@
       statusBarState = res.displayState;
       statusBlockedKind = res.displayState === 'blocked' ? (signals.blockedKind || 'approval') : 'none';
       if ((statusBarState === 'streaming') !== prevStreaming) {
-        syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+        const skyArea = lastChatPaneRect || lastRightBoxRect;
+        syncWorkspacePixelSky(Boolean(skyArea) && !settingsOpen && !hasActiveBrowserHole(), skyArea);
       }
 
       paintStatusBarFromContext(now);
@@ -4819,8 +4824,8 @@
                 if (rawAbove > 9.5) {
                   padTop = 0;
                   pullPx = -Math.min(18, Math.round(rawAbove - 9.5));
-                  // Compensate user-origin section-header margin/padding on non-first headers (virtualizer 14px spacer is compacted in CSS)
-                  subPullPx = -Math.min(18, Math.round(rawAbove - 9.5));
+                  // Never negatively pull internal virtualizer section headers (prevents clipping Projects/Gemini rows)
+                  subPullPx = 0;
                 } else {
                   padTop = Math.max(0, Math.min(8, Math.round(9.5 - rawAbove)));
                   pullPx = 0;
@@ -5181,7 +5186,52 @@
       lastRightBoxRect = rightBoxMetrics
         ? { left: rightBoxMetrics.left, top: rightBoxMetrics.top, width: rightBoxMetrics.width, height: rightBoxMetrics.height }
         : null;
-      syncWorkspacePixelSky(!holeHidden && !settingsOpen && Boolean(rightBoxMetrics), rightBoxMetrics);
+
+      // Clamp chat-scoped layers (Hero Stage & Pixel Sky) to the active conversation column so they NEVER bleed onto right split panes (e.g. Powertools, Editor)
+      const convViewEl = rightBoxMetrics && !holeHidden ? document.querySelector('[data-testid="conversation-view"]') : null;
+      const convRect = convViewEl ? readRect(convViewEl) : null;
+      let chatPaneMetrics = rightBoxMetrics ? { ...rightBoxMetrics } : null;
+      if (rightBoxMetrics && !holeHidden) {
+        const rightEnd = rightBoxMetrics.left + rightBoxMetrics.width;
+        let splitRect = convRect && convRect.width >= 200 && convRect.height >= 160 ? convRect : null;
+        if (!splitRect && composer) {
+          let anc = composer.parentElement;
+          let depth = 0;
+          while (anc && anc !== document.body && depth < 10) {
+            const ar = readRect(anc);
+            if (
+              ar &&
+              ar.width >= 260 &&
+              ar.width < rightBoxMetrics.width - 40 &&
+              ar.height >= Math.min(240, rightBoxMetrics.height * 0.5) &&
+              ar.left >= rightBoxMetrics.left - 16 &&
+              ar.right <= rightEnd - 24
+            ) {
+              splitRect = ar;
+              break;
+            }
+            anc = anc.parentElement;
+            depth += 1;
+          }
+        }
+        if (splitRect) {
+          const cLeft = Math.max(rightBoxMetrics.left, Math.round(splitRect.left) + 2);
+          const cRight = Math.min(rightEnd, Math.round(splitRect.right) - 2);
+          if (cRight - cLeft >= 200) {
+            chatPaneMetrics = {
+              left: cLeft,
+              top: rightBoxMetrics.top,
+              width: cRight - cLeft,
+              height: rightBoxMetrics.height,
+              bottom: rightBoxMetrics.bottom,
+            };
+          }
+        }
+      }
+      lastChatPaneRect = chatPaneMetrics
+        ? { left: chatPaneMetrics.left, top: chatPaneMetrics.top, width: chatPaneMetrics.width, height: chatPaneMetrics.height }
+        : null;
+      syncWorkspacePixelSky(!holeHidden && !settingsOpen && Boolean(chatPaneMetrics), chatPaneMetrics);
 
       // BUG-001 Unified Hole Guard + Wave 14 P0 #1 Collapse Guard: hide Brand Card & Sidebar Entry whenever sidebar is collapsed or browser hole is active
       const showBrand = Boolean(!holeHidden && sidebarVisible && leftBoxMetrics && sRect && sRect.width >= MIN_SIDEBAR_WIDTH);
@@ -5217,8 +5267,6 @@
 
       // Wave 16 P0 #1 Fix: Keep [data-testid="conversation-view"] scroll viewport >= 6px below `/ orbital.core` label bottom
       if (rightBoxMetrics && !holeHidden) {
-        const convViewEl = document.querySelector('[data-testid="conversation-view"]');
-        const convRect = convViewEl ? readRect(convViewEl) : null;
         // .orb-frame-right .orb-frame-label extends ~8-9px below rightBoxMetrics.top; +18px guarantees >= 9px clear gap
         const targetTop = rightBoxMetrics.top + 18;
         const inset = convRect && convRect.height > 0
@@ -5229,21 +5277,21 @@
         setConvTopInset(0);
       }
 
-      // Compute shared right-pane upper stage box (used by Hero Stage OR quiet History Loading Hint)
+      // Compute shared chat-pane upper stage box (clamped to chatPaneMetrics so Hero never overlaps right split panes)
       // Wave 14 P0 #2: Always clear composer AND its top context toolbar (`本机 / Gemini / Local Checkout`) by >= 12px
       let stageBox = null;
-      if (rightBoxMetrics && !holeHidden) {
-        const composerTopEdge = measureComposerTopEdge(composer, rightBoxMetrics, rightBoxMetrics.top + 20);
-        const heroLeft = rightBoxMetrics.left + 2;
-        const heroTop = rightBoxMetrics.top + 20;
-        const heroWidth = Math.max(0, rightBoxMetrics.width - 4);
-        const maxBoxH = Math.max(0, rightBoxMetrics.bottom - heroTop - 2);
+      if (chatPaneMetrics && !holeHidden) {
+        const composerTopEdge = measureComposerTopEdge(composer, chatPaneMetrics, chatPaneMetrics.top + 20);
+        const heroLeft = chatPaneMetrics.left + 2;
+        const heroTop = chatPaneMetrics.top + 20;
+        const heroWidth = Math.max(0, chatPaneMetrics.width - 4);
+        const maxBoxH = Math.max(0, chatPaneMetrics.bottom - heroTop - 2);
         let heroHeight;
         if (composerTopEdge !== null && composerTopEdge > heroTop + HERO_COMPOSER_CLEARANCE) {
           const availAboveComposer = Math.floor(composerTopEdge) - heroTop - HERO_COMPOSER_CLEARANCE;
           heroHeight = Math.min(maxBoxH, Math.max(0, availAboveComposer));
         } else {
-          heroHeight = Math.min(maxBoxH, Math.max(260, rightBoxMetrics.bottom - heroTop - 160));
+          heroHeight = Math.min(maxBoxH, Math.max(260, chatPaneMetrics.bottom - heroTop - 160));
         }
         stageBox = { left: heroLeft, top: heroTop, width: heroWidth, height: heroHeight };
       }
@@ -5328,13 +5376,13 @@
           applyRectDiff('heroStage', heroStage, stageBox);
           applyCssVarDiff('heroStageW', heroStage, '--orb-hero-stage-w', `${stageW}px`);
 
-          syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+          syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
           updateWelcomeAndTerminal(now);
         } else {
           stageDensity = 'normal';
           syncHeroDensityAttrs('normal');
           applyHiddenDiff('heroStage', heroStage, true);
-          syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+          syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
           stopWelcomeFrame();
           clearWelcomeGlitch();
           welcomePlaying = false;
@@ -5861,7 +5909,7 @@
         }
       }
       syncChromeMood();
-      syncWorkspacePixelSky(false, lastRightBoxRect);
+      syncWorkspacePixelSky(false, lastChatPaneRect || lastRightBoxRect);
       syncSettingsPreviewEngines();
       return true;
     };
@@ -5885,7 +5933,7 @@
       }
       syncSettingsPreviewEngines();
       syncChromeMood();
-      syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !hasActiveBrowserHole(), lastRightBoxRect);
+      syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
       return true;
     };
 
@@ -5923,7 +5971,7 @@
         markLayoutDirty(false);
         layoutAll();
         syncVisuals();
-        syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+        syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
         syncSettingsPreviewEngines();
         updateSettingsLiveStageUi();
       }
@@ -6191,26 +6239,18 @@
     };
 
     const ensureFrameOverlay = () => {
-      let ov = document.getElementById(FRAME_OVERLAY_ID);
-      if (!ov && document.body) {
-        ov = document.createElement('div');
-        ov.id = FRAME_OVERLAY_ID;
-        ov.className = 'notranslate';
-        ov.setAttribute('aria-hidden', 'true');
-        ov.innerHTML =
-          '<div class="orb-pixel-sky" data-hidden="1" aria-hidden="true"></div>' +
-          '<div class="orb-frame-box orb-frame-left" data-hidden="1">' +
-            '<span class="orb-frame-label">/ hakimi.nav</span>' +
-          '</div>' +
-          '<div class="orb-frame-box orb-frame-right" data-hidden="1">' +
-            '<span class="orb-frame-label">/ orbital.core : await input</span>' +
-          '</div>';
-        document.body.appendChild(ov);
+      let sky = document.getElementById(PIXEL_SKY_ID);
+      if (!sky && document.body) {
+        sky = document.createElement('div');
+        sky.id = PIXEL_SKY_ID;
+        sky.className = 'orb-pixel-sky notranslate';
+        sky.setAttribute('data-hidden', '1');
+        sky.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(sky);
         const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-        const skyHost = ov.querySelector('.orb-pixel-sky');
         const curS = getSettings();
-        if (engines && skyHost && typeof engines.createPixelSky === 'function') {
-          heroPixelSky = engines.createPixelSky(skyHost, {
+        if (engines && typeof engines.createPixelSky === 'function') {
+          heroPixelSky = engines.createPixelSky(sky, {
             mode: curS.pixelSkyMode || 'starfield',
             pixelSize: 4,
             interactive: false,
@@ -6220,6 +6260,23 @@
             },
           });
         }
+      }
+      pixelSkyNode = sky;
+
+      let ov = document.getElementById(FRAME_OVERLAY_ID);
+      if (!ov && document.body) {
+        ov = document.createElement('div');
+        ov.id = FRAME_OVERLAY_ID;
+        ov.className = 'notranslate';
+        ov.setAttribute('aria-hidden', 'true');
+        ov.innerHTML =
+          '<div class="orb-frame-box orb-frame-left" data-hidden="1">' +
+            '<span class="orb-frame-label">/ hakimi.nav</span>' +
+          '</div>' +
+          '<div class="orb-frame-box orb-frame-right" data-hidden="1">' +
+            '<span class="orb-frame-label">/ orbital.core : await input</span>' +
+          '</div>';
+        document.body.appendChild(ov);
       }
       frameOverlay = ov;
     };
@@ -6349,7 +6406,7 @@
       const skyAllowed = Boolean(workspaceVisible && skinActive && s.pixelSky !== false && motionOk);
       // Pause workspace sky animation while streaming AI tokens or scrolling so text & scroll stay locked at 60fps
       const skyRunning = Boolean(skyAllowed && statusBarState !== 'streaming' && !workspaceScrolling);
-      const skyHost = frameOverlay ? frameOverlay.querySelector('.orb-pixel-sky') : null;
+      const skyHost = pixelSkyNode || document.getElementById(PIXEL_SKY_ID);
       if (skyHost) {
         const wantHidden = skyAllowed ? '0' : '1';
         if (skyHost.getAttribute('data-hidden') !== wantHidden) skyHost.setAttribute('data-hidden', wantHidden);
@@ -7058,6 +7115,8 @@
       clearContextMeterGuard();
       removeNodeById(frameOverlay, FRAME_OVERLAY_ID);
       frameOverlay = null;
+      removeNodeById(pixelSkyNode, PIXEL_SKY_ID);
+      pixelSkyNode = null;
       removeNodeById(null, CRT_LAYER_ID);
       removeNodeById(brandCard, BRAND_CARD_ID);
       brandCard = null;
@@ -7612,6 +7671,7 @@
       // Clean any stale or hot-reloaded Orbital host nodes so hot-reload NEVER leaves orphans or unwired buttons
       const allHostIds = [
         FRAME_OVERLAY_ID,
+        PIXEL_SKY_ID,
         CRT_LAYER_ID,
         BRAND_CARD_ID,
         SIDEBAR_ENTRY_ID,
@@ -7677,7 +7737,7 @@
           if (!document.hidden) {
             tick();
             updateStatusBarTelemetry(Date.now());
-            syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+            syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
             syncSettingsPreviewEngines();
           }
         } catch (err) {
@@ -7834,7 +7894,7 @@
           scrollPauseTimer = null;
           workspaceScrolling = false;
           if (!mounted) return;
-          syncWorkspacePixelSky(Boolean(lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastRightBoxRect);
+          syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
         }, 280);
       };
       document.addEventListener('scroll', scrollPauseHandler, { capture: true, passive: true });
@@ -8142,6 +8202,8 @@
 
       removeNodeById(frameOverlay, FRAME_OVERLAY_ID);
       frameOverlay = null;
+      removeNodeById(pixelSkyNode, PIXEL_SKY_ID);
+      pixelSkyNode = null;
       removeNodeById(brandCard, BRAND_CARD_ID);
       brandCard = null;
       removeNodeById(sidebarEntry, SIDEBAR_ENTRY_ID);
