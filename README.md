@@ -58,8 +58,8 @@
   <img src="docs/screenshots/avatars-v150-grid.png" alt="Hakimi Universe v1.5.0 20 Scene-Following RGBA Avatars" width="96%" />
 </p>
 
-### Hero Stage · `ORBITAL / FULL ACCESS` 5 层着色 7 幕异瞳星轨终端
-> 完全权限模式下展示 5 层语义着色（霓虹紫 / 暖琥珀金 / 绯红主笔 / 暗调底噪 / 高光轨迹）的 7 幕异瞳星轨 ASCII 演出（含注意力星图 `[you]`、星轨记忆检索、解码分支树、每会话随机顺序、6 行动态日志与 21 条陪伴台词）。
+### Hero Stage · `ORBITAL / TURBO` 5 层着色异瞳星轨终端
+> Turbo 权限模式下（或双生舞台翻面 / 空闲巡航后）展示 5 层语义着色（霓虹紫 / 暖琥珀金 / 绯红主笔 / 暗调底噪 / 高光轨迹）的异瞳星轨 ASCII 演出，配合实时 `UPTIME` 计时、随机轨道扇区 `ORBIT XX-XX`、6 行动态日志与 21 条陪伴台词。
 
 <p align="center">
   <img src="docs/screenshots/hero-full-access-v150.png" alt="Hakimi Orbit v1.5.0 Full Access 7-Scene Twin-Eye ASCII Terminal" width="96%" />
@@ -73,7 +73,7 @@
 </p>
 
 ### Hakimi Orbit — 暗金星轨皮肤中枢 & 元素色板
-> 一体化右侧设置页，支持皮肤总开关零损还原、`[Ne]` 霓虹紫 / `[H]` 星白冰 / `[C]` 暗金星炭 / `[Px]` 像素墨纸 / `[Ar]` 氩光青（官方已下架置底）五张带独立空间底色预览的色卡一键切换、双生舞台与全权限警示风格配置、CRT 辉光与待机舞台控制。
+> 一体化右侧设置页，支持皮肤总开关零损还原、`[Ne]` 10 · 氖霓虹 / `[H]` 1 · 氢星白 / `[C]` 6 · 碳金晶 / `[Px]` 像素墨纸 / `[Ar]` 18 · 氩弧蓝（官方已下架置底）五张带独立空间底色预览的色卡一键切换、纯本地随机天幕与本地天气隐私授权、双生舞台与 Turbo 警示风格配置、CRT 辉光与待机舞台控制。
 
 <p align="center">
   <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel" width="92%" />
@@ -182,11 +182,11 @@
 **Hakimi Universe** unifies a full visual skin (**`Hakimi Orbit`**) and six modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
 
 ### `Hakimi Orbit` (Visual Skin)
-- **5 Palettes (incl. `[Px]` 1-Bit Pixel Ink & Archived `[Ar]`)**: `[Ne]` Neon Purple, `[H]` Hydrogen Ice, `[C]` Carbon Amber-Gold, `[Px]` 1-Bit Pixel Ink & Paper (strict monochrome Bayer dithering + System 7 headers + video-invert hover), and archived `[Ar]` Argon Cyan (`官方已下架`, kept at the end for manual pinning).
-- **Live Interactive Preview Stage & Workspace Pixel Sky**: Zero-exit live preview inside Settings with cursor-reactive pixel weather (starfield, rain, snow, clouds, storm, Open-Meteo auto), draggable 3D Dot-Matrix Orbital Planet, low-CPU adaptive timers (auto-pausing workspace sky during AI streaming), and dual Boot Intro styles (`4.2s CRT` / `3D Dot-Matrix`).
-- **Zero-Flash Composer & Optional CRT FX**: Crisp composer border geometry (`26×26` uniform action buttons), optional CRT glow & subtle scanlines engineered to keep all text and code strictly blur-free.
-- **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), gliding Settings tab lens, elastic switches, pointer-tracking specular caustics on palette cards, and palette sweep wave — strictly 0-RAF at rest (detached from the model picker slider since v1.3.3 for crisp 144Hz dragging).
-- **Hero Stage, 2.0 RGBA Guest Network & 7-Scene FULL ACCESS Terminal**: Displays 8 Hakimi daily scenes + 12 guest acts (`DeepSeek` / `GPT` / `Claude`, 4 sequential acts each) in true RGBA WebP with 1:1 scene-following sidebar avatars, switching to a 5-layer colored 7-scene Twin-Eye ASCII terminal under Full Access.
+- **5 Chemistry-Aligned Independent Palettes (incl. `[Px]` 1-Bit Ink & Archived `[Ar]`)**: `[Ne] 10 · Neon` (deep violet glow-discharge canvas), `[H] 1 · Hydrogen` (cool silver-frost Balmer slate `#0B1016`), `[C] 6 · Carbon` (warm graphite-gold lattice `#110F0B`), `[Px]` 1-Bit Pixel Ink & Paper (strict monochrome Bayer dithering + System 7 headers + video-invert hover), and archived `[Ar] 18 · Argon` (deep cobalt arc canvas `#080C24`, marked `官方已下架` at slot 5).
+- **Live Interactive Preview Stage, Organic Random Sky & Privacy-Gated Weather**: Zero-exit live preview inside Settings with cursor-reactive pixel weather (starfield, rain, snow, clouds, storm, local shuffle-bag **Random** with dynamic micro-climate & 2–4 min auto-shift, and opt-in **Local Weather** gated behind explicit privacy consent + one-click revoke & cache clear), draggable 3D Dot-Matrix Orbital Planet, low-CPU adaptive timers, and dual Boot Intro styles (`4.2s CRT` / `3D Dot-Matrix`).
+- **Zero-Flash Composer, Official `TURBO` Alignment & Optional CRT FX**: Crisp composer border geometry (`26×26` uniform action buttons), cool-crimson `TURBO` border-alert default (with classic full-canvas tint opt-in, strict monochrome under `[Px]`), deduplicated `ONLINE | TURBO` status bar, and optional CRT glow & scanlines strictly keeping text blur-free.
+- **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), gliding Settings tab lens, elastic switches, pointer-tracking specular caustics on palette cards, and palette sweep wave — strictly 0-RAF at rest.
+- **Twin Stage, Director-Weighted 2.0 RGBA Portraits & CRT Beam Retune**: Decoupled `Twin Cruise` / `Portrait Only` / `Terminal Only` stage modes (single-side modes lock & hide the flip button), time-of-day + recency + mood-affinity weighted curation across 20 true RGBA scenes & 1:1 scene-following avatars, 340ms GPU-only CRT beam retune flip animation, and `ORBITAL / TURBO` Twin-Eye ASCII terminal with live `UPTIME` & `ORBIT XX-XX` telemetry.
 - **Non-Destructive Master Toggle**: Turn off the skin anytime to restore native Antigravity styling while keeping all `Hakimi Boost` utilities running.
 
 ### `Hakimi Boost` (6 Isolated Feature Modules)
@@ -335,6 +335,15 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.6.1 — 元素化学命名与色相拉开、隐私知情同意与撤回、有机随机天气、导演权重、CRT 切台与官方 Turbo 对齐 (2026-12-13 23:10)**
+  - **新增**：宇宙航行日志与本地天气像素天幕新增隐私知情同意协议（未授权零扫描/零外网请求，已授权随时一键撤回并清空）；新增纯本地 5 象无重复袋装抽签 + 微气候 + 2–4 分钟自动流转的「随机」天幕
+  - **新增**：首页升级时段共鸣 + 主客 7:3 + 最近 4 张降权 + 主题亲和连戏的「星轨导演权重」编排；立绘 ↔ 终端新增 340ms 纯 GPU 合成层「CRT 电子束调谐」切台演出（`[Px]` 下 6 步纯白阶跃扫频，播完零常驻层）
+  - **优化**：五张元素色卡去数字零重词对齐化学特质，`[H]`（`#0B1016`）与 `[Ar]`（`#080C24`）彻底拉开色相；全面对齐官方 `TURBO` 命名并消除状态栏 `ONLINE | TURBO` 重复；「仅立绘 / 仅终端」隐藏翻面按钮严格锁死单舞台；统一侧栏选中态描边消除月牙阴影；航行日志去掉冗余 `05`/`06` 编号与「显示项目短名」、关闭按钮改为 `×`、成就图标默认暖金黄并随皮肤色板变色；终端改用实时 `UPTIME` 与随机 `ORBIT XX-XX`
+  - **修复**：根治新开空白页偶发露出原生欢迎页与反复点右下角「设置」偶发空白舞台的问题；清除 `orbital-runtime.js` / `model-picker.js` 跨域 `POST` 上的 `keepalive: true` 隐蔽坑；设置页撤回日志授权补齐二次确认防误清
+  - **测试与工程**：全量自动化测试增至 **106/106 全绿**，并通过 35 项真机 CDP 全场景压力验收
+- **v1.6.0 — 官方元素独立空间色板、边界警戒、双生舞台、54组双套台词与零闪屏瘦身 (2026-12-13 20:37)**
+  - **新增**：四套官方元素独立 10 级空间色板 + `[Ar]` 末位归档；推出「双生舞台」解耦权限与首屏舞台（默认首屏立绘 + 左上角一键翻面 + 45 秒空闲巡航）；推出默认冷绯红「边界警戒」并保留「整屏染红（经典）」选项
+  - **优化与性能**：全 27 张立绘卡片升级 54 组双套随机台词且命令/标牌零重复；收敛布局读写、移除全屏模糊阴影与 `tokens.css` `color-mix()`、扫描线关闭态 `display: none`、按需懒读 6.5MB Bundle 压降常驻内存，并修复航行日志 `POST` 预检失败与成就解锁说明
 - **v1.5.1 — 彻底根除设置同步样式表重挂与全屏滤镜闪屏、访客名规范展示 (2026-12-13 18:23)**
   - **修复**：封死 orbital-runtime.js 中 syncOrbitalBodyAttrs / pinOrbitalCssToHeadTail 与 daemon/main.mjs 全量注入路径对已挂载 256KB #agy-orbital-css 的二次 appendChild 拆装搬运，根除切设置或宿主插样式时的 1 帧整屏白闪
   - **修复**：移除全视口 #agy-orbital-frame-overlay .orb-frame-box::after / .orb-frame-right::after 上的 4 处 filter: drop-shadow 离屏 GPU 滤镜与 650ms 全屏 box-shadow 过渡，消除 Windows D3D11 合成层纹理逐出闪屏
