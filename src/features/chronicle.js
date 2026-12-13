@@ -98,8 +98,14 @@
     return changed;
   }
 
-  function report(s, names = false) {
-    const month = dateKey().slice(0, 7);
+  function validDate(value) {
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+  }
+
+  function report(s, hostFirstRunDate, names = false) {
+    const today = dateKey();
+    const month = today.slice(0, 7);
     const days = s.activeDates.filter(d => d.startsWith(month)).length;
     const planets = Object.values(s.projects).sort((a, b) => b.activeDays - a.activeDays);
     const active = planets.filter(p => p.lastDate.startsWith(month)).length;
@@ -110,11 +116,16 @@
     if (active) rows.push(['本月活跃星球', active + ' 颗']);
     if (top?.activeDays > 1) rows.push(['最常回访 · 累计', (names && top.labelHint || top.alias) + ' · ' + top.activeDays + ' 天']);
     if (revived) rows.push(['重燃休眠星球 · 累计', revived + ' 颗']);
-    if (s.firstSeenDate) rows.push(['哈基米手记', '第一次出航是 ' + s.firstSeenDate]);
+    const originDate = [hostFirstRunDate, s.firstSeenDate].filter(validDate).sort()[0];
+    if (originDate) {
+      const daysTogether = Math.floor((Date.parse(today) - Date.parse(originDate)) / 86400000) + 1;
+      const duration = daysTogether >= 1 ? ' · 已相伴 ' + daysTogether + ' 天' : '';
+      rows.push(['哈基米手记', '第一次出航是 ' + originDate + duration]);
+    }
     return rows;
   }
 
-  function draw(canvas, s, names) {
+  function draw(canvas, s, hostFirstRunDate, names) {
     canvas.width = 720;
     canvas.height = 420;
     const ctx = canvas.getContext('2d');
@@ -142,12 +153,13 @@
     ctx.font = 'bold 32px sans-serif';
     ctx.fillStyle = fg;
     ctx.fillText('宇宙航行日志', 44, 111);
-    report(s, names).forEach(([k, v], i) => {
+    report(s, hostFirstRunDate, names).forEach(([k, v], i) => {
       ctx.font = '16px sans-serif';
       ctx.fillStyle = accent;
       ctx.fillText(k, 46, 165 + i * 43);
       ctx.fillStyle = fg;
-      ctx.fillText(v, 216, 165 + i * 43, 242);
+      const x = k === '哈基米手记' ? 142 : 216;
+      ctx.fillText(v, x, 165 + i * 43, 458 - x);
     });
     ctx.font = '15px monospace';
     ctx.fillText('✦  ' + Object.keys(s.achievements).length + ' / 06     ·     LOCAL ORBIT', 46, 379);
@@ -165,6 +177,7 @@
 
   let dispose, scan;
   function mount() {
+    let hostFirstRunDate = '';
     let state, revision, fab, dialog, timer, dirty, busy, stopped, unread, queuedAction, attemptedBase;
     let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '';
     const off = [], pending = [];
@@ -176,7 +189,7 @@
       const selected = key => 'aria-pressed="' + (tab === key) + '"';
       let content = '';
       if (state && tab === 'report') {
-        content = report(state).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
+        content = report(state, hostFirstRunDate).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
           '<p>还没有航行记录。</p>';
         content += '<footer>' + button('pause', state.paused ? '恢复记录' : '暂停记录') +
           button('clear', '清空数据') + button('preview', '预览并导出纪念卡') + '</footer>';
@@ -192,7 +205,7 @@
       dialog.innerHTML = '<section><header><strong>✦　宇宙航行日志</strong>' + button('close','关闭') +
         '</header><nav>' + button('report','05　航行月报',selected('report')) + button('badges','06　隐藏成就',selected('badges')) +
         '</nav>' + content + (warning ? '<p role="status">' + warning + '</p>' : !state ? '<p>读取本地记录…</p>' : '') + '</section>';
-      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, false);
+      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, false);
     }
 
     function close() {
@@ -231,7 +244,7 @@
         tab = action;
         render();
       });
-      dialog.addEventListener('change', e => draw(dialog.querySelector('canvas'), state, e.target.checked));
+      dialog.addEventListener('change', e => draw(dialog.querySelector('canvas'), state, hostFirstRunDate, e.target.checked));
       render();
       dialog.showModal();
       if (!state) void sync('load');
@@ -293,6 +306,7 @@
         if (stopped) return;
         if (!data.ok && res.status !== 409) throw new Error();
         revision = data.revision;
+        hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
         if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
           state = data.state;

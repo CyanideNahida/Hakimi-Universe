@@ -463,6 +463,52 @@ export function clearChronicleState(file, io = fs) {
   return saveChronicleState({}, file, io);
 }
 
+let cachedFirstRunDate;
+
+export function detectAntigravityFirstRunDate(options = {}) {
+  const useCache = arguments.length === 0;
+  if (useCache && cachedFirstRunDate !== undefined) return cachedFirstRunDate;
+  const {
+    io = fs, homeDir = os.homedir(), platform = process.platform,
+    appData = process.env.APPDATA, xdgConfigHome = process.env.XDG_CONFIG_HOME,
+    nowMs = Date.now(),
+  } = options;
+  const root = path.join(homeDir, '.gemini', 'antigravity');
+  const brain = path.join(root, 'brain');
+  const config = platform === 'win32' ? appData || path.join(homeDir, 'AppData', 'Roaming')
+    : platform === 'darwin' ? path.join(homeDir, 'Library', 'Application Support')
+    : xdgConfigHome || path.join(homeDir, '.config');
+  const profile = path.join(config, 'Antigravity');
+  const candidates = options.candidates ?? [
+    root, brain, profile, path.join(profile, 'Local State'), path.join(profile, 'Preferences'),
+  ];
+  const valid = ms => Number.isFinite(ms) && ms >= Date.UTC(2024, 0, 1) && ms <= nowMs + 86400000;
+  let earliest = Infinity;
+  function inspect(file, directoryOnly = false) {
+    try {
+      const stat = io.statSync(file);
+      if (directoryOnly && !stat.isDirectory()) return;
+      const ms = valid(stat.birthtimeMs) ? stat.birthtimeMs : stat.mtimeMs;
+      if (valid(ms)) earliest = Math.min(earliest, ms);
+      return stat;
+    } catch { /* Missing or inaccessible metadata. */ }
+  }
+  for (const file of candidates) {
+    const stat = inspect(file);
+    if (file !== brain || !stat || stat.isDirectory?.() === false) continue;
+    try {
+      for (const name of io.readdirSync(brain).slice(0, 500)) {
+        inspect(path.join(brain, name), true);
+      }
+    } catch { /* Directory listing is optional. */ }
+  }
+  const d = new Date(earliest);
+  const result = earliest === Infinity ? '' : [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map(n => String(n).padStart(2, '0')).join('-');
+  if (useCache) cachedFirstRunDate = result;
+  return result;
+}
+
 export function startUnifiedBridgeServer(options = {}) {
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
@@ -487,25 +533,27 @@ export function startUnifiedBridgeServer(options = {}) {
         }
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
         if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
+        const hostFirstRunDate = day(options.hostFirstRunDate ?? detectAntigravityFirstRunDate());
+        const respond = (status, data) => send(status, { ...data, hostFirstRunDate });
         const file = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'chronicle.json');
         const body = req.method === 'POST' ? await readJsonBody(req) : null;
         // Read after the await so a different window's pause or reset wins.
         let result = req.method === 'DELETE' ? clearChronicleState(file) : loadChronicleState(file);
         const revision = state => crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex');
         if (result.ok && req.method === 'POST') {
-          if (!body || typeof body !== 'object' || typeof body.paused !== 'boolean') return send(400, { ok: false });
+          if (!body || typeof body !== 'object' || typeof body.paused !== 'boolean') return respond(400, { ok: false });
           if (result.state.paused) {
             if (body.paused === false && Object.keys(body).length === 1) {
               result = saveChronicleState({ ...result.state, paused: false }, file);
             } else result.status = 'paused';
           } else if (req.headers['if-match'] && req.headers['if-match'] !== revision(result.state)) {
-            return send(409, { ...result, ok: false, revision: revision(result.state) });
+            return respond(409, { ...result, ok: false, revision: revision(result.state) });
           } else {
             result = saveChronicleState({ ...result.state, ...body }, file);
           }
         }
         if (result.ok) result.revision = revision(result.state);
-        return send(result.ok ? 200 : 500, result);
+        return respond(result.ok ? 200 : 500, result);
       }
 
       if (trusted) {

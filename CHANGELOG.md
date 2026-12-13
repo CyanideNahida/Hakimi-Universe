@@ -8,6 +8,19 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.4.1 — 宇宙航行日志接入本机首次启航日期与相伴天数 (2026-12-13 10:07)
+
+### Added / 新增功能
+- 守护进程新增只读元数据检测 detectAntigravityFirstRunDate()（跨 Windows/macOS/Linux 仅调用 statSync，不读取任何配置文件或对话正文），在 /api/chronicle 响应中返回只读 hostFirstRunDate
+
+### Improved / 优化与加固
+- 航行月报与 720x420 Canvas 纪念卡的哈基米手记自动取本机首次运行日期与日志首日之更早者，并展示闭区间相伴天数（同时优化纪念卡文字排布防溢出）
+
+### Engineering & Tests / 测试加固
+- tests/chronicle.test.mjs 新增 5 项测试覆盖多平台日期探测、Linux mtime 回退、零文件内容读取断言、API 透传与前端展示，全量测试增至 49/49 通过
+
+---
+
 ## v1.4.0 — 前端减负、宇宙航行日志、隐藏成就与统计条 1M 跨重启记忆 (2026-12-13 09:42)
 
 ### Added / 新增功能

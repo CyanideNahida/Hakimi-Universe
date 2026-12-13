@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.4.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-44%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-49%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -349,6 +349,10 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.4.1 — 宇宙航行日志接入本机首次启航日期与相伴天数 (2026-12-13 10:07)**
+  - **新增**：守护进程新增只读元数据检测 detectAntigravityFirstRunDate()（跨 Windows/macOS/Linux 仅调用 statSync，不读取任何配置文件或对话正文），在 /api/chronicle 响应中返回只读 hostFirstRunDate
+  - **优化**：航行月报与 720x420 Canvas 纪念卡的哈基米手记自动取本机首次运行日期与日志首日之更早者，并展示闭区间相伴天数（同时优化纪念卡文字排布防溢出）
+  - **测试与工程**：tests/chronicle.test.mjs 新增 5 项测试覆盖多平台日期探测、Linux mtime 回退、零文件内容读取断言、API 透传与前端展示，全量测试增至 49/49 通过
 - **v1.4.0 — 前端减负、宇宙航行日志、隐藏成就与统计条 1M 跨重启记忆 (2026-12-13 09:42)**
   - **新增**：新增独立可关闭的 05 宇宙航行日志（src/features/chronicle.js）与守护进程隔离持久化文件 chronicle.json（GET/POST/DELETE /api/chronicle，严格 Bearer 鉴权、本机 Origin 限制、If-Match 并发保护与零正文隐私白名单），支持航行月报、暂停/恢复、二次确认清空与 720x420 Canvas 2D 纪念卡实时预览及默认脱敏 PNG 导出
   - **新增**：新增 06 隐藏成就（初次点火、元素收藏家、极简主义者、宇宙大爆炸、失落的文明、第四面墙），全部基于可确认本地信号静默解锁（含同会话 CHECKPOINT 精确压缩与 >=14 天休眠项目重燃），零打扰弹窗，并完整适配 1-Bit 像素墨纸黑白高对比主题
@@ -361,14 +365,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **修复**：将像素天空从高 z-index 框体层独立拆出为背景层 #agy-orbital-pixel-sky（z-index: 2），彻底解决像素云遮挡 Hero 面板文字的问题
   - **修复**：为 Hero 舞台、加载提示与像素天空接入对话列水平裁切（conversation-view / composer 分栏容器），防止开启右侧 Powertools 等分屏时跨栏溢出覆盖
   - **修复**：修复左侧边栏「已置顶」与「项目」之间的间距问题：移除内层 section-header 负拉导致的 Gemini 裁切，改为对「项目」及后续虚拟列表行统一上移 -14px，在 0px 重叠前提下严密收紧空档
-- **v1.3.4 — 守护进程 CDP/落盘可靠性五连修与统计条亚像素中线对齐 (2026-12-12 20:24)**
-  - **修复**：根除 daemon/main.mjs 中 withCdpPage() 的超时与断线死锁：超时、close、error 与发送异常统一触发 abortAll 立即中断握手与挂起请求并彻底清理监听器，避免轮询链永久挂死
-  - **修复**：修复 CDP Binding 备用通道（Runtime.bindingCalled）保存模型记忆时误调 saveDiskState() 导致皮肤设置与 lastSession 被清空的问题，现与 HTTP 接口共用同一合并路径并保留显式 lastSession:null 清空语义
-  - **修复**：修复守护进程重启后旧状态回写覆盖新配置及双窗口模型记忆互踩：持久化写入始终比对磁盘 _updatedAt 基线，前端改为单键增量提交并按 _memoryTimestamps 独立合并，互不阻塞皮肤更新
-  - **修复**：修复模型记忆与设置写盘/重命名 I/O 失败时仍误报 ok:true 的问题：明确区分 saved/unchanged/stale/invalid/io_error 五态，失败时清理临时文件并返回 HTTP 500，前端自动降级走 Binding 兜底
-  - **修复**：使用 Chromium 原生 text-box-trim / text-box-edge 与统一 10.5px 字号将底部统计条正文、百分比、1M 刻度芯片与压缩胶囊拉平至 0.00px 亚像素中线对齐
-  - **优化**：对齐 Node.js >=22.4.0 原生稳定 WebSocket 运行环境要求（补全 package.json engines 与 README 说明），守护进程启动与建连前显式校验 WebSocket 可用性并输出清晰指引
-  - **测试与工程**：新增 tests/daemon-reliability.test.mjs（6 项独立模拟 WebSocket/内存 I/O 可靠性测试）并接入 package.json 与发版门禁，自动化测试增至 34 项全通过
 
 ---
 

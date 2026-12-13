@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
-import { sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
+import { detectAntigravityFirstRunDate, sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
 import { parseTranscript } from '../daemon/telemetry.mjs';
 
 function temp(t) {
@@ -81,10 +81,81 @@ test('Atomic log save keeps original and removes failed temporary writes', t => 
   }
 });
 
+const localNoon = (year, month, day) => new Date(year, month - 1, day, 12).getTime();
+
+test('First run uses earliest local creation date across platform profiles without reading content', t => {
+  const readFileSync = t.mock.fn();
+  for (const [platform, base] of [
+    ['win32', 'roaming'], ['darwin', path.join('home', 'Library', 'Application Support')], ['linux', 'xdg'],
+  ]) {
+    const profile = path.join(base, 'Antigravity');
+    const files = new Map([
+      [path.join('home', '.gemini', 'antigravity'), localNoon(2025, 3, 1)],
+      [path.join(profile, 'Local State'), localNoon(2025, 2, 1)],
+      [path.join(profile, 'Preferences'), new Date(2025, 0, 2, 0, 15).getTime()],
+    ]);
+    const io = { readFileSync, statSync(file) {
+      if (!files.has(file)) throw Error('missing');
+      return { birthtimeMs: files.get(file), mtimeMs: localNoon(2024, 5, 1) };
+    } };
+    assert.equal(detectAntigravityFirstRunDate({ io, platform, homeDir: 'home', appData: 'roaming',
+      xdgConfigHome: 'xdg', nowMs: localNoon(2026, 1, 1) }), '2025-01-02');
+  }
+  assert.equal(readFileSync.mock.callCount(), 0);
+});
+
+test('Linux falls back to modification dates and checks at most 500 direct brain entries', t => {
+  const brain = path.join('home', '.gemini', 'antigravity', 'brain');
+  const io = {
+    readFileSync: t.mock.fn(),
+    readdirSync: t.mock.fn(() => Array.from({ length: 501 }, (_, i) => String(i))),
+    statSync: t.mock.fn(file => ({
+      isDirectory: () => path.basename(file) !== '0', birthtimeMs: 0,
+      mtimeMs: localNoon(2025, 1, file === brain ? 10 : ['0','500'].includes(path.basename(file)) ? 1 : 2),
+    })),
+  };
+  assert.equal(detectAntigravityFirstRunDate({ io, platform: 'linux', homeDir: 'home',
+    candidates: [brain], nowMs: localNoon(2026, 1, 1) }), '2025-01-02');
+  assert.equal(io.statSync.mock.callCount(), 501);
+  assert.equal(io.readdirSync.mock.callCount(), 1);
+  assert.equal(io.readFileSync.mock.callCount(), 0);
+});
+
+test('First run ignores invalid, pre-2024, future and missing timestamps', t => {
+  const nowMs = localNoon(2026, 1, 1);
+  const times = [NaN, Infinity, Date.UTC(2024, 0, 1) - 1, nowMs + 86400001];
+  const io = { readFileSync: t.mock.fn(), statSync(file) {
+    if (file === 'missing') throw Error('missing');
+    return { birthtimeMs: times[file], mtimeMs: times[file] };
+  } };
+  for (const candidates of [[], ['missing'], Object.keys(times)]) {
+    assert.equal(detectAntigravityFirstRunDate({ io, candidates, nowMs }), '');
+  }
+  assert.equal(io.readFileSync.mock.callCount(), 0);
+});
+
+test('Bridge keeps host first run read-only across pause and reset', async t => {
+  const dir = temp(t), hostFirstRunDate = '2025-01-02';
+  const bridge = await startUnifiedBridgeServer({ stateFile: path.join(dir, 'state.json'), hostFirstRunDate });
+  t.after(() => bridge.close());
+  const headers = { Authorization: 'Bearer ' + bridge.token, Origin: 'http://localhost' };
+  for (const method of ['GET', 'POST', 'GET', 'DELETE', 'GET']) {
+    const body = method === 'POST' ? JSON.stringify({ paused: true, hostFirstRunDate: '2024-02-01' }) : undefined;
+    const data = await (await fetch(bridge.baseUrl + '/api/chronicle', { method, headers, body })).json();
+    assert.ok(data.ok);
+    assert.equal(data.hostFirstRunDate, hostFirstRunDate);
+    assert.equal('hostFirstRunDate' in data.state, false);
+    if (method !== 'GET') {
+      assert.equal(data.state.paused, method === 'POST');
+      assert.doesNotMatch(fs.readFileSync(path.join(dir, 'chronicle.json'), 'utf8'), /hostFirstRunDate/);
+    }
+  }
+});
+
 test('Bridge authenticates every method, freezes paused counters and clears independently', async t => {
   const stateFile = path.join(temp(t), 'state.json');
   fs.writeFileSync(stateFile, '{"enabled":true}');
-  const bridge = await startUnifiedBridgeServer({ stateFile });
+  const bridge = await startUnifiedBridgeServer({ stateFile, hostFirstRunDate: '' });
   t.after(() => bridge.close());
   const url = bridge.baseUrl + '/api/chronicle';
   const headers = { Authorization: 'Bearer ' + bridge.token, Origin: 'http://localhost:1234' };
@@ -153,6 +224,45 @@ function harness() {
   return { modules, hub, timers, events, window, document, Date: Clock, AbortSignal, AbortController,
     advance(ms) { now += ms; } };
 }
+
+test('Monthly report and card share the earliest valid departure and inclusive local days', async () => {
+  for (const [hostFirstRunDate, firstSeenDate, expected] of [
+    ['2026-05-30', '2026-06-01', '2026-05-30 · 已相伴 3 天'],
+    [undefined, '2026-05-31', '2026-05-31 · 已相伴 2 天'],
+    ['2026-02-30', '2026-06-01', '2026-06-01 · 已相伴 1 天'],
+    ['2026-06-01', '2026-05-31', '2026-05-31 · 已相伴 2 天'],
+    ['2026-06-02', '', '2026-06-02'],
+  ]) {
+    const h = harness(), calls = [], handlers = {};
+    h.advance(localNoon(2026, 6, 1) - h.Date.now());
+    const state = sanitizeChronicleState({ paused: true, firstSeenDate });
+    h.fetch = async () => ({ json: async () => ({ ok: true, state, hostFirstRunDate }) });
+    h.hub.escHtml = String;
+    h.hub.getSettings = () => ({});
+    h.getComputedStyle = () => ({ getPropertyValue: () => '' });
+    const canvas = { getContext: () => ({
+      fillRect() {}, strokeRect() {}, beginPath() {}, ellipse() {}, stroke() {}, arc() {}, fill() {},
+      fillText(...args) { calls.push(args); },
+    }) };
+    const dialog = {
+      classList: { add() {} }, setAttribute() {}, showModal() {}, remove() {},
+      addEventListener(name, fn) { handlers[name] = fn; }, querySelector: () => canvas,
+    };
+    h.document.body = { appendChild() {} };
+    h.document.createElement = () => dialog;
+    vm.runInNewContext(source('chronicle'), h);
+    h.modules.chronicle.mount();
+    await tick();
+    h.hub.emit('chronicle:open');
+    const note = '第一次出航是 ' + expected;
+    assert.ok(dialog.innerHTML.includes('<span>哈基米手记</span><b>' + note + '</b>'));
+    handlers.click({ target: { closest: () => ({ dataset: { act: 'preview' } }) } });
+    assert.deepEqual([canvas.width, canvas.height], [720, 420]);
+    const row = calls.find(([text]) => text === note);
+    assert.ok(row && row[3] >= 300 && row[1] + row[3] <= 470);
+    h.modules.chronicle.unmount();
+  }
+});
 
 test('Chronicle fires exactly six silent badges, deduplicates days and throttles interaction', async () => {
   const h = harness();
