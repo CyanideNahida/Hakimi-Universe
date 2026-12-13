@@ -1012,3 +1012,95 @@ test('Chronicle obeys persisted false and removes all UI after toggle', () => {
   for (const id of ['hu-chronicle-fab','hu-chronicle-modal']) assert.ok(!h.doc.getElementById(id));
   api.teardownStandalone();
 });
+
+test('Cold-Start Empty Aux-Pane Guard: auto-collapses empty launcher once on restart without touching real tabs or manual opens', () => {
+  const attachSessionStore = (h) => {
+    const store = new Map();
+    h.win.sessionStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    return store;
+  };
+  const mountAuxPane = (h, { expanded = 'true', activeTabId = 'newTab__empty', withTab = false, withIframe = false, withInput = true } = {}) => {
+    let clicks = 0;
+    const toggleBtn = h.doc.createElement('button');
+    toggleBtn.setAttribute('data-testid', 'toggle-aux-sidebar');
+    toggleBtn.setAttribute('aria-expanded', expanded);
+    toggleBtn.click = () => {
+      clicks += 1;
+      toggleBtn.setAttribute('aria-expanded', toggleBtn.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+    };
+    h.titleBar.appendChild(toggleBtn);
+
+    const wrap = h.doc.createElement('div');
+    const strip = h.doc.createElement('div');
+    strip.setAttribute('data-side-panel-strip', 'true');
+    if (activeTabId) strip.setAttribute('data-active-tab-id', activeTabId);
+    const scroller = h.doc.createElement('div');
+    scroller.setAttribute('data-testid', 'side-panel-tab-strip-scroller');
+    if (withTab) {
+      const tab = h.doc.createElement('div');
+      tab.setAttribute('role', 'tab');
+      tab.textContent = 'Monitor';
+      scroller.appendChild(tab);
+    }
+    strip.appendChild(scroller);
+    wrap.appendChild(strip);
+
+    const sideBody = h.doc.createElement('div');
+    sideBody.setAttribute('data-side-panel-body', 'true');
+    sideBody._rect = { left: 780, top: 46, width: 650, height: 770, right: 1430, bottom: 816 };
+    if (withInput) {
+      const inp = h.doc.createElement('input');
+      inp.setAttribute('placeholder', '搜索或输入网址');
+      sideBody.appendChild(inp);
+    }
+    if (withIframe) {
+      const iframe = h.doc.createElement('iframe');
+      sideBody.appendChild(iframe);
+    }
+    wrap.appendChild(sideBody);
+    h.body.appendChild(wrap);
+    return { toggleBtn, strip, sideBody, getClicks: () => clicks };
+  };
+
+  // Case 1: Empty aux-pane launcher open on cold start -> auto-collapsed exactly once and persisted to sessionStorage
+  const h1 = createOrbitalDomHarness();
+  const s1 = attachSessionStore(h1);
+  const p1 = mountAuxPane(h1, { expanded: 'true', activeTabId: 'newTab__empty', withInput: true });
+  vm.runInContext(BUNDLE_JS, h1.ctx);
+  h1.flushRafs();
+  assert.equal(p1.getClicks(), 1, 'Empty aux-pane launcher must be auto-collapsed once on cold start');
+  assert.equal(p1.toggleBtn.getAttribute('aria-expanded'), 'false');
+  assert.equal(s1.get('agy-orbital-cold-aux-collapse-done:v1'), '1');
+  h1.win.__AGY_ORBITAL__.teardownStandalone();
+  assert.equal(h1.activeIntervals.size, 0);
+
+  // Case 2: Active tab / iframe in aux-pane -> MUST NOT collapse
+  const h2 = createOrbitalDomHarness();
+  attachSessionStore(h2);
+  const p2 = mountAuxPane(h2, { expanded: 'true', activeTabId: 'sidecar__monitor', withTab: true, withIframe: true, withInput: false });
+  vm.runInContext(BUNDLE_JS, h2.ctx);
+  h2.flushRafs();
+  assert.equal(p2.getClicks(), 0, 'Active side-panel tab with iframe must never be auto-collapsed');
+  assert.equal(p2.toggleBtn.getAttribute('aria-expanded'), 'true');
+  h2.win.__AGY_ORBITAL__.teardownStandalone();
+
+  // Case 3: Manual user pointerdown on toggle button cancels pending cold-start collapse immediately
+  const h3 = createOrbitalDomHarness();
+  const s3 = attachSessionStore(h3);
+  const p3 = mountAuxPane(h3, { expanded: 'false', activeTabId: 'newTab__empty', withInput: true });
+  vm.runInContext(BUNDLE_JS, h3.ctx);
+  h3.flushRafs();
+  // User manually opens the side pane via pointerdown + click
+  h3.doc.dispatchEvent({ type: 'pointerdown', target: p3.toggleBtn });
+  p3.toggleBtn.setAttribute('aria-expanded', 'true');
+  assert.equal(s3.get('agy-orbital-cold-aux-collapse-done:v1'), '1', 'Manual pointerdown must cancel cold-start collapse guard');
+  for (const [, entry] of [...h3.activeTimeouts.entries()]) {
+    try { entry.fn(); } catch {}
+  }
+  assert.equal(p3.getClicks(), 0, 'Guard must never collapse a pane opened manually by the user');
+  h3.win.__AGY_ORBITAL__.teardownStandalone();
+});

@@ -8,6 +8,16 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.4.4 — 冷启动空白右侧辅助栏自动收起守卫 (2026-12-13 12:17)
+
+### Fixed / 问题修复
+- 新增冷启动空白右侧辅助栏自动收起守卫：仅当重启后右侧辅助栏展开且处于无标签空白启动页（data-active-tab-id=newTab__empty 且无真实面板/iframe/终端内容）时单次自动收起，并同步兼容启动自动恢复会话，绝不误关真实标签或用户手动打开的侧栏
+
+### Engineering & Tests / 测试加固
+- tests/orbital-redlines.test.mjs 新增 3 路径回归测试覆盖冷启动自动收起、活跃面板防误关与手动点击立即取消守卫，同步对齐 README Node.js >= 22.4 口径，自动化测试增至 64/64 全通过
+
+---
+
 ## v1.4.3 — 内核性能深度减负与划词引用跨会话隔离加固 (2026-12-13 10:53)
 
 ### Fixed / 问题修复
