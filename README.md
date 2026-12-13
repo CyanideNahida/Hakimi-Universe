@@ -32,7 +32,7 @@
 > 新增 **`[Px] 像素墨纸`** 1-Bit 高对比色板（Bayer 4×4 抖动 + Mac System 7 条纹标题栏 + 阶跃反色悬停 + 严格零杂色纯黑白像素气象）；设置页顶部新增**「实时交互预览台」**与可拖拽 **3D 点阵星体**；全工作区上线低开销 **2px/3px 像素星轨天幕** 与 **3D 点阵开机演出**，并按官方模型策略将 **`[Ar] 氩光青`** 归档至末尾标注「官方已下架」（保留手动固定）。
 
 > **Beta · Liquid Glass 液态玻璃交互实验（默认关闭，一键体验）**  
-> 在左侧 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 中开启 **`液态玻璃交互实验 (Beta)`**，即可解锁零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散）、拖动速度拉伸的透明宽透镜滑块、指针跟随焦散高光与色板切换扫屏光波；静止 0 RAF 零开销，随时一键开关对比。
+> 在左侧 **`Hakimi Universe -> 皮肤 · Hakimi Orbit -> 03 / CRT FX`** 中开启 **`液态玻璃交互实验 (Beta)`**，即可解锁零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散），为设置页分页提供液态滑行透镜、为开关提供拉伸弹性，并为色板卡片带来指针跟随焦散高光、微倾与切页扫屏光波；静止 0 RAF 零开销，随时一键开关对比（模型选择器滑块已于 `v1.3.3` 剥离透镜拉伸以保持 144Hz 清晰零回流手感）。
 
 ---
 
@@ -80,48 +80,19 @@
   <img src="docs/screenshots/settings-boost.png" alt="Hakimi Boost Settings Panel" width="92%" />
 </p>
 
-### Codex 双面板模型选择器（Reasoning Effort + 分类模型列表）
-> 点击输入框模型触发器默认 0ms 秒开推理强度药丸滑条；点击顶部模型名钻入 Gemini / 其他模型分类面板，支持分模型思考强度记忆与 Orchestrator 三级子模型联动。
-
-<table>
-  <tr>
-    <td align="center" width="46%">
-      <b>Pane 1 · 推理强度快捷滑条</b><br />
-      <sub>Instant Reasoning Effort Slider (104px locked height)</sub><br /><br />
-      <img src="docs/screenshots/model-picker-effort.png" alt="Codex Model Picker Effort Pane" width="290" />
-    </td>
-    <td align="center" width="54%">
-      <b>Pane 2 · 分类模型面板</b><br />
-      <sub>Gemini / Orchestrator / Claude Categorized List</sub><br /><br />
-      <img src="docs/screenshots/model-picker-models.png" alt="Codex Model Picker Models Pane" width="290" />
-    </td>
-  </tr>
-</table>
-
 ### 零闪烁 CRT 输入框 + 上下文遥测统计条与拆解浮层
-> 输入框下方实时展示轮次、步数、生成速度（`tok/s`）、总 Token、缓存命中率、上下文占用环与压缩次数；点击弹出完整上下文拆解与首字延迟（TTFT）。
+> 输入框下方单行垂直居中展示轮次、步数、生成速度（`tok/s`）、总 Token、缓存命中率、上下文占用环（支持 `512K / 1M` 刻度切换与跨重启记忆）与压缩次数；点击弹出完整上下文拆解与首字延迟（TTFT）。
 
 <p align="center">
   <img src="docs/screenshots/composer-stats.png" alt="CRT Composer and Context Telemetry Popover" width="92%" />
 </p>
 
 ### Liquid Glass (Beta) — 液态玻璃光学实验（可选彩蛋开关）
-> 基于零依赖 Chromium SVG 凸透镜法线位移图与 RGB 色散滤镜：拖动模型推理强度时滑块膨胀为透亮宽光学透镜，设置页分页与开关具备液态滑行与拉伸弹性，色板卡片带指针焦散与 3D 微倾。
+> 基于零依赖 Chromium SVG 光学折射与 RGB 色散滤镜：为设置页分页提供液态滑行透镜、开关拉伸弹性、色板卡片指针跟随焦散高光与切页光波（静止 0 RAF 零开销，模型选择器保持 144Hz 锐利拖拽）。
 
-<table>
-  <tr>
-    <td align="center" width="38%">
-      <b>光学折射宽透镜滑块</b><br />
-      <sub>Refractive Wide-Lens Slider (Dragging)</sub><br /><br />
-      <img src="docs/screenshots/liquid-glass-lens.png" alt="Liquid Glass Wide-Lens Slider" width="300" />
-    </td>
-    <td align="center" width="62%">
-      <b>液态滑行分页 &amp; Beta 实时对比开关</b><br />
-      <sub>Gliding GlassTabs Lens &amp; Opt-In Beta Toggle (03 / CRT FX)</sub><br /><br />
-      <img src="docs/screenshots/liquid-glass-beta.png" alt="Liquid Glass Settings Toggle and Gliding Tabs" width="100%" />
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-beta.png" alt="Liquid Glass Settings Toggle and Gliding Tabs" width="92%" />
+</p>
 
 ---
 
@@ -130,9 +101,9 @@
 | 维度 | 官方原生体验 | 传统 `app.asar` 魔改补丁 | **Hakimi Universe** |
 | :--- | :--- | :--- | :--- |
 | **客户端升级抗性** | — | 官方每次自动更新直接覆写 `app.asar`，补丁全部消失 | **零修改 `app.asar`**，通过官方 Sidecar + CDP 热注入，升级无损续命 |
-| **模型与思考强度切换** | 多层嵌套悬停菜单，切换模型容易丢档位记忆，打开有挂载延迟 | 容易随前端打包哈希变化彻底失效 | **双面板秒开**：分模型独立记忆思考强度（本地 + 磁盘双持久）+ 零闪烁隐身桥接 |
-| **会话消耗与缓存可视化** | 缺少直观的实时速度、缓存命中率与上下文占比条 | 需外挂独立窗口或手工看日志 | **输入框下方紧凑统计条** + 一键展开 TTFT / Prompt 组成拆解 |
-| **视觉与沉浸感** | 单一常规界面 | 容易破坏层级、导致弹窗透明或正文发糊 | **四元素星轨终端皮肤**：层级隔离、正文严格零模糊、一键无损还原原界面 |
+| **模型与思考强度切换** | 多层嵌套悬停菜单，切换模型容易丢档位记忆，打开有挂载延迟 | 容易随前端打包哈希变化彻底失效 | **单屏双 Tab 一体面板**：`316px` 零跳转切换 + 底部常驻 144Hz 药丸滑条 + 分模型双持久记忆 |
+| **会话消耗与缓存可视化** | 缺少直观的实时速度、缓存命中率与上下文占比条 | 需外挂独立窗口或手工看日志 | **输入框下方紧凑统计条** + 一键展开 TTFT / Prompt 组成拆解与 `512K / 1M` 记忆 |
+| **视觉与沉浸感** | 单一常规界面 | 容易破坏层级、导致弹窗透明或正文发糊 | **五套色板星轨终端皮肤**：层级隔离、正文严格零模糊、一键无损还原原界面 |
 | **依赖与安装复杂度** | — | 常需 Python / Electron 解包重打包 | **0 第三方依赖**，纯 Node.js >= 22.4 原生 ESM，一条命令构建热注入 |
 
 ---
@@ -156,7 +127,7 @@
 2. **克制而锐利的视觉工程**
    - **零闪烁输入框框架**：彻底消除焦点切换时的双层描边与错位重影，语音按钮/发送/停止按钮统一 `26×26` 几何对齐。
    - **CRT 显像管质感（可选）**：支持独立开关「静态扫描线与暗角」与「增强 CRT 辉光」，严格保证聊天正文、代码块与弹窗文字 **0 像素模糊**。
-   - **液态玻璃交互实验（Beta，默认关闭）**：基于零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散），为模型滑块、浮层、统计卡片及设置页分页/开关提供透镜折射、速度拉伸、指针跟随焦散与切页光波，静止零开销，可随时在 `03 / CRT FX` 一键开关对比。
+   - **液态玻璃交互实验（Beta，默认关闭）**：基于零依赖 Chromium SVG 光学折射滤镜（`feDisplacementMap` + RGB 三通道色散），为设置页分页提供液态滑行透镜、开关拉伸弹性、色板卡片指针跟随焦散与切页光波，静止零开销，可随时在 `03 / CRT FX` 一键开关对比。
    - **Hero Stage 与待机舞台**：空白新对话展示 20 张 2.0 真 `RGBA` 立绘与三组 4 幕访客网络（`DeepSeek` / `GPT` / `Claude`），左上角品牌头像实时 1:1 跟随当前场景切换；完全权限模式下切换为 5 层着色 7 幕异瞳星轨 ASCII 终端演出。
    - **无损总开关**：在设置页关闭 `启用 Hakimi Orbit 皮肤` 后，页面瞬间还原为官方原生主题，同时侧边栏 `Hakimi Universe` 设置入口与 `Hakimi Boost` 六大功能不受任何影响。
 
@@ -166,10 +137,10 @@
 
 所有功能模块共享统一的事件总线（`src/features/shared.js`）与独立 `try/catch` 熔断器：任意模块可随时单独启停，单个模块异常不会牵连宿主 UI 或其他功能。
 
-#### 1. Codex 分类模型选择器（`featModelPicker`）
-- **双面板设计**：默认打开紧凑型 **Reasoning Effort 药丸滑条面板**（锁定 `104px` 高度，支持拖拽、点击刻度、高档光效反馈），一键进入 **分类模型面板**（`Gemini` / `Orchestrator` / `Claude` 分组清晰展示）。
+#### 1. Codex 单屏双 Tab 模型选择器（`featModelPicker`）
+- **单屏双 Tab 一体设计（`316px`）**：`Gemini` / `其他模型` 滑块 Tab 与底部常驻 **Reasoning Effort 药丸滑条** 同屏展示，零页面跳转；附带一键闪电切换、重置均衡档（`Medium`）按钮与零依赖触感滴答音效，拖拽走单 CSS 变量 144Hz 零回流快路径。
 - **分模型思考强度记忆**：切换不同模型时自动记住每个模型上次使用的思考强度（`Low` / `Medium` / `High` / `Extra High`），同时写入 `localStorage` 与 `~/.gemini/antigravity/hakimi-universe/state.json`，重启客户端也不丢失。
-- **Orchestrator 三级联动**：自动探测编排器下属子模型及其各自的三级思考强度。
+- **Orchestrator 原地内联子模型胶囊**：选中 Orchestrator 时直接在面板内展开子模型胶囊，并记住各自的三级思考强度。
 - **Base UI 零闪烁隐身桥接**：针对 Antigravity 2.38+ Base UI 菜单做 0 帧隐身捕获，彻底屏蔽原生菜单闪烁；点击菜单右上角按钮可随时一键临时切回原生菜单。
 
 #### 2. Codex 划词多条批注（`featCodexQuote`）
@@ -208,7 +179,7 @@
 - **5 Palettes (incl. `[Px]` 1-Bit Pixel Ink & Archived `[Ar]`)**: `[Ne]` Neon Purple, `[H]` Hydrogen Ice, `[C]` Carbon Amber-Gold, `[Px]` 1-Bit Pixel Ink & Paper (strict monochrome Bayer dithering + System 7 headers + video-invert hover), and archived `[Ar]` Argon Cyan (`官方已下架`, kept at the end for manual pinning).
 - **Live Interactive Preview Stage & Workspace Pixel Sky**: Zero-exit live preview inside Settings with cursor-reactive pixel weather (starfield, rain, snow, clouds, storm, Open-Meteo auto), draggable 3D Dot-Matrix Orbital Planet, low-CPU adaptive timers (auto-pausing workspace sky during AI streaming), and dual Boot Intro styles (`4.2s CRT` / `3D Dot-Matrix`).
 - **Zero-Flash Composer & Optional CRT FX**: Crisp composer border geometry (`26×26` uniform action buttons), optional CRT glow & subtle scanlines engineered to keep all text and code strictly blur-free.
-- **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), velocity-stretched effort lens, pointer-tracking specular caustics, gliding tab lens, and palette sweep wave — strictly 0-RAF at rest.
+- **Liquid Glass Experimental Toggle (Beta, opt-in)**: Zero-dependency Chromium SVG Snell-law optical refraction (`feDisplacementMap` + RGB chromatic dispersion), gliding Settings tab lens, elastic switches, pointer-tracking specular caustics on palette cards, and palette sweep wave — strictly 0-RAF at rest (detached from the model picker slider since v1.3.3 for crisp 144Hz dragging).
 - **Hero Stage, 2.0 RGBA Guest Network & 7-Scene FULL ACCESS Terminal**: Displays 8 Hakimi daily scenes + 12 guest acts (`DeepSeek` / `GPT` / `Claude`, 4 sequential acts each) in true RGBA WebP with 1:1 scene-following sidebar avatars, switching to a 5-layer colored 7-scene Twin-Eye ASCII terminal under Full Access.
 - **Non-Destructive Master Toggle**: Turn off the skin anytime to restore native Antigravity styling while keeping all `Hakimi Boost` utilities running.
 
@@ -217,7 +188,7 @@ Each module runs behind an isolated error circuit-breaker and can be toggled ind
 
 | Module | Setting Key | Summary |
 | :--- | :--- | :--- |
-| **Codex Two-Pane Model Picker** | `featModelPicker` | Instant Reasoning Effort pill slider + categorized Gemini / Orchestrator / Claude model switcher with dual-layer (localStorage + disk) per-model effort memory and zero-flash Base UI bridging. |
+| **Codex Single-Screen Model Picker** | `featModelPicker` | `316px` single-screen dual-tab (`Gemini` / `Other`) panel with persistent 144Hz Reasoning Effort pill slider, Bolt/Reset shortcuts, inline Orchestrator sub-model pills, dual-layer per-model effort memory, and zero-flash Base UI bridging. |
 | **Codex Multi-Annotation Quote** | `featCodexQuote` | Highlight text in replies to attach multi-item quote pills & review cards above the composer, with per-conversation isolation and collapsible rendering in sent bubbles. |
 | **Media Modal Avoidance** | `featMediaModalFix` | Shifts image preview top-right action controls clear of the Windows window titlebar and enlarges hit targets. |
 | **Local File Context Menu** | `featFileCtx` | Right-click chat file links or Brain Artifact cards to Reveal in Explorer, Open with Default App, or invoke Windows "Open With". |
