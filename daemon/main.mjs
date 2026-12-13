@@ -934,8 +934,10 @@ async function injectIntoTarget(target, bundle, bridge = null) {
       const fst = document.getElementById('hakimi-universe-features-css');
       const api = window.__AGY_ORBITAL__;
       const hasSidebarEntry = Boolean(document.getElementById('agy-orbital-sidebar-entry'));
-      const headStyles = document.head.querySelectorAll('style');
-      const lastHeadStyle = headStyles.length > 0 ? headStyles[headStyles.length - 1] : null;
+      let lastHeadStyle = document.head.lastElementChild;
+      while (lastHeadStyle && lastHeadStyle.localName !== 'style') {
+        lastHeadStyle = lastHeadStyle.previousElementSibling;
+      }
       return {
         ready: true,
         skinCssHash: st ? st.getAttribute('data-orb-css-hash') : null,

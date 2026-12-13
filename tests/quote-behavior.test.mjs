@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const source = fs.readFileSync(new URL('../src/features/codex-quote.js', import.meta.url), 'utf8');
+
+function harness() {
+  const ids = new Map(), handlers = {}, timers = new Map(), history = [];
+  const counts = { queries: 0, reads: 0, bindings: 0 };
+  let mod, notify, conv = 'A', now = 0, seq = 0;
+  class Element {
+    isConnected = true;
+    nodeType = 1;
+    style = {};
+    events = {};
+    children = [];
+    value = '';
+    textContent = '';
+    classList = { add() {}, remove() {}, contains: () => false };
+    set innerHTML(html) {
+      for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) ids.set(id, new Element());
+    }
+    appendChild(el) { if (el.id) ids.set(el.id, el); }
+    insertBefore(el, ref) { this.appendChild(el); el.parentElement = this; el.nextElementSibling = ref; }
+    querySelector(sel) { return ids.get(sel.slice(1)); }
+    closest() { return null; }
+    addEventListener(type, fn) {
+      if (this.className === 'hu-cq-sent-pill') counts.bindings++;
+      this.events[type] = fn;
+    }
+    focus() {}
+    getAttribute(name) { return this[name]; }
+    setAttribute(name, value) { this[name] = value; }
+  }
+  function pane() {
+    const composer = new Element(), editor = new Element(), button = new Element();
+    composer.parentElement = new Element();
+    composer.querySelector = sel => sel.startsWith('button') ? button : editor;
+    composer.contains = el => el === button || el === editor;
+    button.closest = sel => sel.includes(' button') ? button : composer;
+    editor.closest = sel => sel.includes('lexical') ? editor : composer;
+    button.clicks = 0;
+    button.click = () => button.clicks++;
+    editor.dispatchEvent = event => {
+      if (event.type === 'paste' && !editor.ignorePaste) editor.textContent += event.clipboardData.text;
+    };
+    return { editor, button };
+  }
+  const first = pane(), second = pane();
+  const document = {
+    body: new Element(), createElement: () => new Element(),
+    getElementById: id => ids.get(id),
+    querySelector: () => first.editor.closest('.surface-composer'),
+    querySelectorAll(sel) {
+      assert.match(sel, /user-message-bubble/);
+      counts.queries++;
+      return history;
+    },
+    addEventListener(type, fn) { handlers[type] = fn; }, removeEventListener() {},
+  };
+  const anchor = new Element();
+  anchor.closest = sel => sel.includes('data-quotable') ? anchor : null;
+  const window = {
+    __HAKIMI_UNIVERSE_HUB__: { getConvId: () => conv, registerModule(_, m) { mod = m; } },
+    getSelection: () => ({ anchorNode: anchor, focusNode: anchor, rangeCount: 1, toString: () => '原文 ' + conv,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 30, top: 120, width: 60, height: 20 }) }) }),
+    addEventListener() {}, removeEventListener() {},
+    setTimeout(fn, delay) { timers.set(++seq, { fn, at: now + delay }); return seq; },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  function advance(ms) {
+    const until = now + ms;
+    while (timers.size) {
+      const [id, task] = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
+      if (task.at > until) break;
+      timers.delete(id);
+      now = task.at;
+      task.fn();
+    }
+    now = until;
+  }
+  function annotate() {
+    handlers.mouseup({ target: anchor });
+    advance(16);
+    ids.get('hu-cq-sel-pop').events.click({ target: { closest: () => ({ getAttribute: () => 'quote' }) } });
+    advance(0);
+    ids.get('hu-cq-note-input').value = '批注 ' + conv;
+    ids.get('hu-cq-note-ok').events.click();
+  }
+  function bubble(raw) {
+    const el = new Element();
+    el.matches = sel => sel.includes('user-message-bubble');
+    Object.defineProperty(el, 'textContent', { get() { counts.reads++; return raw; } });
+    history.push(el);
+    return el;
+  }
+  vm.runInNewContext(source, { document, window, Element, Date: { now: () => now },
+    MutationObserver: class { constructor(fn) { notify = fn; } observe() {} disconnect() {} },
+    DataTransfer: class { setData(_, text) { this.text = text; } },
+    ClipboardEvent: class { constructor(type, opts) { Object.assign(this, { type }, opts); } },
+  });
+  function submit(target, type = 'keydown') {
+    let blocked = false;
+    handlers[type]({ target, key: 'Enter', preventDefault() { blocked = true; }, stopImmediatePropagation() {} });
+    return blocked;
+  }
+  return { mod, first, second, advance, annotate, timers, submit, bubble, counts,
+    append: el => notify([{ target: document.body, addedNodes: [el] }]),
+    switchTo(id) { conv = id; mod.onDomMutation(); },
+    label: () => ids.get('hu-cq-pill-txt').textContent };
+}
+
+test('Steady batches skip history and bind only newly added quote pills', () => {
+  const h = harness();
+  for (let i = 0; i < 300; i++) h.bubble('ordinary');
+  const raw = '[引用注释]\n1. 引用：“内容”';
+  h.bubble(raw);
+  h.mod.mount();
+  for (let i = 0; i < 100; i++) h.mod.onDomMutation();
+  assert.deepEqual(h.counts, { queries: 1, reads: 301, bindings: 1 });
+  h.append(h.bubble(raw));
+  h.mod.onDomMutation();
+  assert.deepEqual(h.counts, { queries: 1, reads: 302, bindings: 2 });
+});
+
+test('Switching conversations cancels pending sends and restores separate drafts', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  h.submit(h.first.editor);
+  h.switchTo('B');
+  assert.equal(h.label(), '0 条注释');
+  assert.equal(h.submit(h.first.editor), false);
+  h.advance(600);
+  assert.equal(h.first.editor.textContent, '');
+  assert.equal(h.first.button.clicks, 0);
+  h.annotate();
+  h.submit(h.first.editor);
+  h.advance(600);
+  assert.match(h.first.editor.textContent, /批注 B/);
+  assert.doesNotMatch(h.first.editor.textContent, /批注 A/);
+  h.switchTo('A');
+  assert.equal(h.label(), '1 条注释');
+});
+
+test('Ignored paste times out without sending or losing the draft', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  h.first.editor.ignorePaste = true;
+  h.submit(h.first.editor);
+  h.advance(600);
+  assert.equal(h.first.button.clicks, 0);
+  assert.equal(h.label(), '1 条注释');
+  assert.equal(h.timers.size, 0);
+});
+
+test('Unmount after paste cancels delayed send and preserves the draft', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  h.submit(h.first.editor);
+  h.advance(20);
+  assert.match(h.first.editor.textContent, /原文 A/);
+  h.mod.unmount();
+  assert.equal(h.timers.size, 0);
+  h.advance(600);
+  assert.equal(h.first.button.clicks, 0);
+  h.mod.mount();
+  assert.equal(h.label(), '1 条注释');
+});
+
+for (const type of ['click', 'keydown']) test(type + ' submits only the originating composer', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  h.second.editor.textContent = '正文';
+  const target = type === 'click' ? h.second.button : h.second.editor;
+  assert.ok(h.submit(target, type));
+  h.advance(20);
+  assert.equal(h.label(), '1 条注释');
+  assert.ok(h.submit(target, type));
+  h.advance(600);
+  assert.match(h.second.editor.textContent, /^正文\n\n\[引用注释\].*批注 A/s);
+  assert.equal(h.first.editor.textContent, '');
+  assert.equal(h.first.button.clicks, 0);
+  assert.equal(h.second.button.clicks, 1);
+  assert.equal(h.label(), '0 条注释');
+});
+
+test('A reused editor cannot replay an unconfirmed block in another conversation', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  h.submit(h.first.editor);
+  h.advance(20);
+  h.switchTo('B');
+  h.advance(600);
+  assert.ok(h.submit(h.first.button, 'click'));
+  assert.equal(h.first.button.clicks, 0);
+  h.switchTo('A');
+  h.submit(h.first.editor);
+  h.advance(600);
+  assert.equal(h.first.button.clicks, 1);
+  assert.equal(h.first.editor.textContent.match(/原文 A/g).length, 1);
+  assert.equal(h.label(), '0 条注释');
+});

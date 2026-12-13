@@ -67,6 +67,18 @@ function expandOrbitSelectors(cssText, includeStandaloneOnSettings = true) {
     .join('\n');
 }
 
+// Preserve strings, escapes and descendant combinators. Keep a token boundary
+// for comments between adjacent tokens (e.g. a/**/b).
+function compactCss(css) {
+  return css.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+/g,
+    (token, i) => {
+      if (token.startsWith('/*')) {
+        return !i || /\s/.test(css[i - 1]) || /\s/.test(css[i + token.length]) ? '' : '/**/';
+      }
+      return /^\s/.test(token) ? ' ' : token;
+    }).trim();
+}
+
 export function buildOrbitSkinCss() {
   const parts = [
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'tokens.css'), 'utf8'),
@@ -79,9 +91,9 @@ export function buildOrbitSkinCss() {
   const standaloneCss = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'standalone.css'), 'utf8');
   return [
     `/* Hakimi Universe — Orbit Skin CSS Bundle (v${UNIVERSE_VERSION}) */`,
-    expanded.trimEnd(),
+    compactCss(expanded),
     '',
-    standaloneCss.trimEnd(),
+    compactCss(standaloneCss),
     '',
   ].join('\n');
 }
@@ -115,7 +127,7 @@ export function buildStandbyCss() {
 }
 
 export function buildFeaturesCss() {
-  return fs.readFileSync(path.join(FEATURES_SRC_DIR, 'universe-features.css'), 'utf8');
+  return compactCss(fs.readFileSync(path.join(FEATURES_SRC_DIR, 'universe-features.css'), 'utf8'));
 }
 
 function buildInlineCoreSnippet() {

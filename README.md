@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.2-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.4.3-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-52%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-63%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -349,6 +349,11 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.4.3 — 内核性能深度减负与划词引用跨会话隔离加固 (2026-12-13 10:53)**
+  - **修复**：修复划词引用（codex-quote.js）两项高优可靠性缺陷：引用草稿按 convId 分桶隔离并绑定触发事件所属 Composer 防止跨会话/多分屏串发；发送改为带 500ms 注入校验的可取消事务，粘贴未生效、切会话或卸载时保留草稿并取消延迟发送
+  - **优化**：优化状态栏热路径 DOM 采集缓存（稳态与流式查询降幅 93%、耗时降幅 67%-69%）、像素星空输入 280ms 静默暂缓与长对话/推理期自适应降频（持续打字上传归零）、液态玻璃读前写后回流消除、安全 CSS 注释空白压缩（体积减少 53.8 KB / 15.1%）与 CDP 探活零列表分配
+  - **优化**：全面消除功能模块 240ms 高频全表扫描：codex-quote.js 升级为 MutationObserver 增量气泡维护（稳态历史气泡扫描与 textContent 读取降幅 100%），chronicle.js 升级为会话/路由/跨日/侧栏变化驱动（稳态导航查询归零）
+  - **测试与工程**：新增 tests/quote-behavior.test.mjs 及回归性能守卫，同步接入 package.json 与发版门禁，自动化测试增至 63/63 全通过
 - **v1.4.2 — 侧栏入口零重叠防跳动、本月真实活跃天数回填与间距保底 (2026-12-13 10:31)**
   - **新增**：守护进程新增只读元数据扫描 detectAntigravityActiveDates()（仅对 ~/.gemini/antigravity/brain 目录与日志调用 statSync，零内容读取），通过 /api/chronicle 返回 hostActiveDates 并在月报与纪念卡中回填本月真实活跃天数（清空数据时仍可归零）
   - **修复**：根治重启水合或插件折叠时侧栏 Hakimi Universe 入口与自动化重叠并上下跳动的问题：候选扫描结构化锁死在顶部导航容器内、彻底排除底部页脚、移除易抖动的 headerRect.top 误裁、补齐 ResizeObserver/transitionend/topNavObs 属性失效链并提前为分割线占位
@@ -357,13 +362,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **新增**：守护进程新增只读元数据检测 detectAntigravityFirstRunDate()（跨 Windows/macOS/Linux 仅调用 statSync，不读取任何配置文件或对话正文），在 /api/chronicle 响应中返回只读 hostFirstRunDate
   - **优化**：航行月报与 720x420 Canvas 纪念卡的哈基米手记自动取本机首次运行日期与日志首日之更早者，并展示闭区间相伴天数（同时优化纪念卡文字排布防溢出）
   - **测试与工程**：tests/chronicle.test.mjs 新增 5 项测试覆盖多平台日期探测、Linux mtime 回退、零文件内容读取断言、API 透传与前端展示，全量测试增至 49/49 通过
-- **v1.4.0 — 前端减负、宇宙航行日志、隐藏成就与统计条 1M 跨重启记忆 (2026-12-13 09:42)**
-  - **新增**：新增独立可关闭的 05 宇宙航行日志（src/features/chronicle.js）与守护进程隔离持久化文件 chronicle.json（GET/POST/DELETE /api/chronicle，严格 Bearer 鉴权、本机 Origin 限制、If-Match 并发保护与零正文隐私白名单），支持航行月报、暂停/恢复、二次确认清空与 720x420 Canvas 2D 纪念卡实时预览及默认脱敏 PNG 导出
-  - **新增**：新增 06 隐藏成就（初次点火、元素收藏家、极简主义者、宇宙大爆炸、失落的文明、第四面墙），全部基于可确认本地信号静默解锁（含同会话 CHECKPOINT 精确压缩与 >=14 天休眠项目重燃），零打扰弹窗，并完整适配 1-Bit 像素墨纸黑白高对比主题
-  - **新增**：底部输入统计条 512K 压缩线 / 1M 物理窗刻度切换（statsCapMode）接入 state.json 跨重启持久化链路，重启换端口清空 localStorage 后仍自动恢复上次选择
-  - **修复**：基于宿主实测动态补偿 user 源 section-header 顶距，并将非吸顶态项目标题顶区设为透明点击穿透，把置顶胶囊与项目之间的空档从 20px 精准收紧至 9px（纯原生环境自动回落 -14px），且保持 Gemini 零裁切
-  - **优化**：全面推进前端减负：在 shared.js 建立异常隔离事件总线、挂载失败自动回滚不误标、无 DOM 监听模块启用时主动断开共享 MutationObserver；orbital-stage.js 缓存会话/输入框 DOM 锚点并控制净增仅 15 行；四个核心舞台浮层在对应 @layer 内补齐 CSS contain: layout style 隔离；daemon/telemetry.mjs 升级为字节偏移 + 原始 Buffer 尾行增量解析，消除长会话轮询阻塞
-  - **测试与工程**：新增 tests/chronicle.test.mjs 等 10 项自动化测试覆盖事件总线、隐私清洗、鉴权/并发/暂停、6 项成就精确触发、增量日志解析与 1M 跨重启恢复，同步接入发版门禁，自动化测试增至 44/44 全通过
 
 ---
 

@@ -144,6 +144,7 @@
       const input = notePop.querySelector('#hu-cq-note-input');
       const okBtn = notePop.querySelector('#hu-cq-note-ok');
       const commit = () => {
+        if (syncConversation()) return;
         const q = cqState.pendingQuote;
         const n = input ? input.value.trim() : '';
         hideNotePop();
@@ -220,10 +221,46 @@
     const pos = clampPos(r.left + (r.width || 0) / 2 - w / 2, top, w, h);
     notePop.style.left = `${pos.left}px`;
     notePop.style.top = `${pos.top}px`;
-    window.setTimeout(() => { if (input) input.focus(); }, 0);
+    later(() => { if (input) input.focus(); }, 0);
   }
 
-  const scannedBubbleLen = new WeakMap();
+  const composerSelector = '.surface-composer, [data-testid="agent-input-box"]';
+  const editorSelector = '[data-lexical-editor="true"], [contenteditable="true"], textarea';
+  const drafts = new Map();
+  const timers = new Set();
+  let currentId, submitting = false;
+
+  function later(fn, delay) {
+    const timer = window.setTimeout(() => {
+      timers.delete(timer);
+      if (mounted && !syncConversation()) fn();
+    }, delay);
+    timers.add(timer);
+  }
+
+  function cancelPending() {
+    for (const timer of timers) window.clearTimeout(timer);
+    timers.clear();
+    submitting = false;
+    cqState.replaying = false;
+  }
+
+  function syncConversation() {
+    const id = hub.getConvId() || window.location?.href || '';
+    if (currentId === id) return false;
+    cancelPending();
+    if (cqState.items.length) drafts.set(currentId, cqState.items);
+    currentId = id;
+    cqState.items = drafts.get(id) || [];
+    drafts.delete(id);
+    if (drafts.size >= 20) drafts.delete(drafts.keys().next().value);
+    hideSelPop();
+    hideNotePop();
+    closeCard();
+    closeSentPop();
+    syncBarUI();
+    return true;
+  }
 
   function syncBarUI() {
     const bar = document.getElementById('hu-cq-bar');
@@ -244,7 +281,7 @@
 
   function mountBar() {
     if (!mounted) return null;
-    const composer = document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
+    const composer = document.querySelector(composerSelector);
     if (!composer || !composer.parentElement) return null;
     let bar = document.getElementById('hu-cq-bar');
     if (!bar) {
@@ -314,7 +351,7 @@
     positionCard();
     if (cqState.editingId !== null) {
       const ta = card.querySelector(`textarea[data-edit-id="${cqState.editingId}"]`);
-      if (ta) window.setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+      if (ta) later(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
     }
   }
 
@@ -361,15 +398,7 @@
     syncBarUI();
   }
 
-  function findEditor() {
-    const composer = document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
-    if (!composer) return null;
-    return composer.querySelector('[data-lexical-editor="true"], [contenteditable="true"], textarea');
-  }
-
-  function findSendButton() {
-    const composer = document.querySelector('.surface-composer, [data-testid="agent-input-box"]');
-    if (!composer) return null;
+  function findSendButton(composer) {
     const direct = composer.querySelector('button[data-testid="input-send-button"]');
     if (direct && !direct.disabled) return direct;
     const btns = Array.from(composer.querySelectorAll('button'));
@@ -413,7 +442,6 @@
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         return true;
       }
-      moveCaretToEditorEnd(editor);
       if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
         const dt = new DataTransfer();
         dt.setData('text/plain', fullText);
@@ -425,51 +453,82 @@
     } catch { return false; }
   }
 
-  function flushAndSubmit(triggerType, originTarget) {
-    if (!mounted || !cqState.items.length || cqState.replaying) return false;
-    const editor = findEditor();
-    if (!editor) return false;
-    const existing = (editor.tagName === 'TEXTAREA' ? editor.value : editor.innerText || editor.textContent || '').trim();
-    const block = formatPrompt(cqState.items, false).trimEnd();
-    if (!block) return false;
-    const payload = editor.tagName === 'TEXTAREA'
-      ? (existing.length > 0 ? `${existing}\n\n${block}` : block)
-      : (existing.length > 0 ? `\n\n${block}` : block);
+  function editorText(editor) {
+    return editor.tagName === 'TEXTAREA' ? editor.value : editor.innerText || editor.textContent || '';
+  }
 
-    cqState.replaying = true;
+  // A host may keep the same editor alive across routes or feature toggles.
+  const unconfirmed = new WeakMap();
+  const normalize = text => text.replace(/\s+/g, ' ').trim();
 
-    const doPasteAndSend = () => {
-      const ok = injectEditorText(editor, payload);
-      if (!ok) {
-        cqState.replaying = false;
+  function interceptSubmit(event, composer, editor, button) {
+    syncConversation();
+    const prior = unconfirmed.get(editor);
+    const retained = prior && normalize(editorText(editor)).includes(normalize(prior.block));
+    if (!cqState.items.length && !retained) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (submitting || !editor || !cqState.items.length) return;
+    const snapshot = cqState.items.map(item => ({ ...item }));
+    const block = formatPrompt(snapshot, false).trimEnd();
+    if (retained && (prior.id !== currentId || prior.block !== block)) return;
+    const before = editorText(editor);
+    const textarea = editor.tagName === 'TEXTAREA';
+    const payload = (textarea ? before : '') + (before.trim() ? '\n\n' : '') + block;
+    const deadline = Date.now() + 500;
+    const id = currentId;
+    const sameDraft = () => mounted && !syncConversation() && currentId === id &&
+      snapshot.length === cqState.items.length && snapshot.every(({ id, quote, note }, i) => {
+        const item = cqState.items[i];
+        return id === item.id && quote === item.quote && note === item.note;
+      });
+    // Lexical can represent line breaks as separate paragraphs.
+    const valid = () => sameDraft() && Date.now() <= deadline && editor.isConnected && composer.contains(editor);
+    const expected = retained ? normalize(before) : normalize(before + (before.trim() ? '\n\n' : '') + block);
+    submitting = true;
+
+    function confirm() {
+      if (!valid()) { submitting = false; return; }
+      const actual = editorText(editor);
+      if (!retained && actual === before && Date.now() + 55 <= deadline) {
+        later(confirm, 55);
         return;
       }
-      clearAnnotations();
-      // Wait for Lexical to flush pasted state before triggering native send
-      window.setTimeout(() => {
-        try {
-          const sendBtn = triggerType === 'click' && originTarget && originTarget.isConnected && !originTarget.disabled
-            ? originTarget
-            : findSendButton();
-          if (sendBtn) sendBtn.click();
-          else {
-            editor.focus();
-            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-          }
-        } finally {
-          window.setTimeout(() => { cqState.replaying = false; }, 260);
+      try {
+        if (normalize(actual) !== expected) return;
+        const send = button || findSendButton(composer);
+        if (send && (!send.isConnected || send.disabled || !composer.contains(send))) return;
+        cqState.replaying = true;
+        if (send) send.click();
+        else {
+          editor.focus();
+          if (!valid()) return;
+          editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
         }
-      }, 55);
-    };
-
-    if (editor.tagName === 'TEXTAREA') {
-      doPasteAndSend();
-    } else {
-      // Collapse DOM selection to absolute end first and yield 1 frame so Lexical syncs selectionchange
-      moveCaretToEditorEnd(editor);
-      window.setTimeout(doPasteAndSend, 18);
+        unconfirmed.delete(editor);
+        if (sameDraft()) clearAnnotations();
+      } finally {
+        cqState.replaying = false;
+        submitting = false;
+      }
     }
-    return true;
+
+    function paste() {
+      if (!valid() || editorText(editor) !== before) { submitting = false; return; }
+      unconfirmed.set(editor, { id, block });
+      if (!injectEditorText(editor, payload) || !valid()) {
+        submitting = false;
+        return;
+      }
+      later(confirm, 55);
+    }
+    if (retained) later(confirm, 55);
+    else if (textarea) paste();
+    else {
+      moveCaretToEditorEnd(editor);
+      if (valid()) later(paste, 18);
+      else submitting = false;
+    }
   }
 
   function isQuotableNode(node) {
@@ -590,25 +649,26 @@
     pop.style.top = `${Math.max(48, Math.round(top))}px`;
   }
 
+  const bubbleSelector = '[data-testid="user-message-bubble"]';
+  const pendingBubbles = new Set();
+  let bubbleObserver;
+
+  function collectBubbles(root) {
+    if (root.matches?.(bubbleSelector)) pendingBubbles.add(root);
+    else for (const bubble of root.querySelectorAll(bubbleSelector)) pendingBubbles.add(bubble);
+  }
+
   function enhanceSentBubbles() {
     if (!mounted) return;
-    const bubbles = document.querySelectorAll('[data-testid="user-message-bubble"]');
+    const bubbles = Array.from(pendingBubbles);
+    pendingBubbles.clear();
     for (let i = 0; i < bubbles.length; i += 1) {
       const bubble = bubbles[i];
-      if (!bubble || bubble.getAttribute('data-hu-cq-sent') === '1' || bubble.getAttribute('data-agy-cq-sent') === '1') continue;
-      // Zero-reflow pre-check via textContent + WeakMap cache before touching layout-forcing innerText
+      if (!bubble.isConnected || bubble.getAttribute('data-hu-cq-sent') === '1' || bubble.getAttribute('data-agy-cq-sent') === '1') continue;
       const tc = bubble.textContent || '';
-      if (scannedBubbleLen.get(bubble) === tc.length) continue;
-      if (!tc.includes('[引用注释]')) {
-        scannedBubbleLen.set(bubble, tc.length);
-        continue;
-      }
-      const raw = (bubble.innerText || tc).trim();
-      const parsed = parseSentQuoteText(raw);
-      if (!parsed) {
-        scannedBubbleLen.set(bubble, tc.length);
-        continue;
-      }
+      if (!tc.includes('[引用注释]')) continue;
+      const parsed = parseSentQuoteText((bubble.innerText || tc).trim());
+      if (!parsed) continue;
 
       bubble.setAttribute('data-hu-cq-sent', '1');
       Array.from(bubble.children).forEach((ch) => {
@@ -645,7 +705,8 @@
   const onMouseUp = (e) => {
     if (!mounted) return;
     if (e.target && e.target.closest && e.target.closest('#hu-cq-sel-pop, #hu-cq-note-pop, #hu-cq-card, #hu-cq-bar')) return;
-    window.setTimeout(handleSelectionRelease, 16);
+    syncConversation();
+    later(handleSelectionRelease, 16);
   };
   const onMouseDown = (e) => {
     const t = e.target;
@@ -660,28 +721,27 @@
     }
   };
   const onKeyDown = (e) => {
-    if (!mounted || !cqState.items.length || cqState.replaying) return;
+    if (!mounted || cqState.replaying) return;
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.isComposing || e.keyCode === 229) return;
     const t = e.target;
     if (!(t instanceof Element)) return;
-    const editor = t.closest('[data-lexical-editor="true"], .surface-composer [contenteditable="true"], .surface-composer textarea, [data-testid="agent-input-box"] [contenteditable="true"]');
-    if (!editor) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    flushAndSubmit('enter', null);
+    const editor = t.closest(editorSelector);
+    const composer = editor?.closest(composerSelector);
+    if (!composer) return;
+    interceptSubmit(e, composer, editor);
   };
   const onClick = (e) => {
-    if (!mounted || !cqState.items.length || cqState.replaying) return;
+    if (!mounted || cqState.replaying) return;
     const t = e.target;
     if (!(t instanceof Element)) return;
     const btn = t.closest('.surface-composer button, [data-testid="agent-input-box"] button');
     if (!btn || btn.disabled) return;
-    const sendBtn = findSendButton();
+    const composer = btn.closest(composerSelector);
+    if (!composer) return;
+    const sendBtn = findSendButton(composer);
     if (!sendBtn || (btn !== sendBtn && !sendBtn.contains(btn))) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    flushAndSubmit('click', sendBtn);
+    interceptSubmit(e, composer, composer.querySelector(editorSelector), sendBtn);
   };
   const onResize = () => { if (cqState.cardOpen) positionCard(); };
 
@@ -692,6 +752,17 @@
       mounted = true;
       if (document.documentElement) document.documentElement.setAttribute('data-hu-codex-quote', '1');
       ensureElements();
+      syncConversation();
+      bubbleObserver = new MutationObserver(records => {
+        for (const { target, addedNodes } of records) {
+          const parent = target.nodeType === 1 ? target : target.parentElement;
+          const bubble = parent?.closest(bubbleSelector);
+          if (bubble) pendingBubbles.add(bubble);
+          else for (const node of addedNodes) if (node.nodeType === 1) collectBubbles(node);
+        }
+      });
+      bubbleObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+      collectBubbles(document);
       mountBar();
       enhanceSentBubbles();
       document.addEventListener('mouseup', onMouseUp, true);
@@ -701,11 +772,16 @@
       window.addEventListener('resize', onResize);
     },
     onDomMutation() {
+      if (!mounted) return;
+      if (syncConversation()) collectBubbles(document);
       mountBar();
       enhanceSentBubbles();
     },
     unmount() {
       mounted = false;
+      cancelPending();
+      bubbleObserver?.disconnect();
+      pendingBubbles.clear();
       if (document.documentElement) document.documentElement.removeAttribute('data-hu-codex-quote');
       document.removeEventListener('mouseup', onMouseUp, true);
       document.removeEventListener('mousedown', onMouseDown, true);

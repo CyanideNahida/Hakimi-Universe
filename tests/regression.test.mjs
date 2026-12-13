@@ -306,3 +306,81 @@ test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, 
   assert.ok(skinCss.includes(':not(#hu-model-picker)'), 'Orbit CSS excludes #hu-model-picker dialog');
   assert.ok(skinCss.includes(':not(.hu-mp-mlist):not(.hu-mp-orch-list)'), 'Orbit CSS excludes internal model lists');
 });
+
+test('Performance: CSS bundles stay within budget and retain layer and glass contracts', () => {
+  const skin = buildOrbitSkinCss();
+  const features = buildFeaturesCss();
+  assert.ok(Buffer.byteLength(skin) < 265000);
+  assert.ok(Buffer.byteLength(features) < 53000);
+  assert.match(skin, /@layer orbital\.tokens, orbital\.stage, orbital\.crt, orbital\.frame/);
+  assert.match(skin, /backdrop-filter: url\(#hu-lg-lens\)/);
+});
+
+test('Performance: status cache reads pending mutations before reuse and releases old scopes', () => {
+  const stage = fs.readFileSync(path.join(REPO_ROOT, 'src/skin-orbit/orbital-stage.js'), 'utf8');
+  const snippet = stage.slice(stage.indexOf('let statusObserver;'), stage.indexOf('const countConversationTurns'));
+  let queries = 0, pending = [], connected = false, notify;
+  class Observer {
+    constructor(cb) { notify = cb; }
+    observe(target, opts) {
+      assert.ok(opts.attributeFilter.includes('data-streaming'));
+      assert.ok(opts.attributeFilter.includes('class'));
+      connected = true;
+    }
+    takeRecords() { return pending.splice(0); }
+    disconnect() { connected = false; }
+  }
+  const doc = { querySelector: () => ++queries };
+  const [read, reset] = new Function('document', 'MutationObserver',
+    snippet + 'return [statusQuery, resetStatusNodes]')(doc, Observer);
+  assert.equal(read(doc, '.streaming'), 1);
+  notify([{ type: 'childList', addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
+  assert.equal(read(doc, '.streaming'), 1);
+  pending.push({ type: 'attributes' });
+  assert.equal(read(doc, '.streaming'), 2);
+  notify([{ type: 'childList', addedNodes: [], removedNodes: [{ nodeType: 1 }] }]);
+  assert.equal(connected, false);
+  assert.equal(read(doc, '.streaming'), 3);
+  assert.equal(read({ ...doc }, '.streaming'), 4);
+  reset();
+  assert.equal(connected, false);
+});
+
+test('Performance: typing defers sky uploads, resumes and preserves preview and meteor cadence', async () => {
+  const { runInNewContext } = await import('node:vm');
+  let now = 1, uploads = 0, task, delay;
+  const ctx = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() { uploads++; },
+  };
+  const window = { setTimeout(cb, ms) { task = cb; delay = ms; return 1; }, clearTimeout() { task = null; } };
+  const document = { createElement: () => ({ style: {}, setAttribute() {}, getContext: () => ctx }) };
+  runInNewContext(fs.readFileSync(path.join(REPO_ROOT, 'src/skin-orbit/pixel-engines.js'), 'utf8'),
+    { window, document, performance: { now: () => now } });
+  const make = (interactive) => {
+    const sky = window.__AGY_PIXEL_ENGINES__.createPixelSky({ appendChild() {} }, {
+      pixelSize: 4, interactive, getMinDelayMs: () => 420, inputDelay: t => 280 - t,
+    });
+    sky.setSize(1262, 326);
+    sky.setActive(true);
+    return sky;
+  };
+  const sky = make(false);
+  now = 100;
+  task();
+  assert.equal(uploads, 0);
+  assert.equal(delay, 180);
+  now = 280;
+  task();
+  assert.equal(uploads, 1);
+  assert.equal(delay, 420);
+  now = 5000;
+  task();
+  assert.equal(delay, 60);
+  sky.destroy();
+  assert.equal(task, null);
+  const preview = make(true);
+  task();
+  assert.equal(delay, 110);
+  preview.destroy();
+});

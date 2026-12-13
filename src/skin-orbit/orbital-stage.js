@@ -1248,6 +1248,8 @@
     let settingsEnterTimer = null;
     let windowFocusHandler = null;
     let lastWindowFocusAt = 0;
+    let skyInputUntil = 0;
+    const deferSkyInput = () => { skyInputUntil = performance.now() + 280; };
     let scrollPauseHandler = null;
     let scrollPauseTimer = null;
     let workspaceScrolling = false;
@@ -3545,16 +3547,52 @@
       return true;
     };
 
+    // Cache selector results only. Text, disabled state, overlay ancestry and hub rounds
+    // are read live. Disconnect on first invalidation until the next sample.
+    let statusObserver;
+    const statusNodes = new Map();
+    const resetStatusNodes = () => {
+      statusObserver?.disconnect();
+      statusNodes.clear();
+    };
+    const invalidateStatusNodes = (records) => {
+      for (const rec of records) {
+        if (rec.type === 'attributes' || rec.addedNodes.length > 1 || rec.removedNodes.length > 1 ||
+            rec.addedNodes[0]?.nodeType === 1 || rec.removedNodes[0]?.nodeType === 1) {
+          resetStatusNodes();
+          return;
+        }
+      }
+    };
+    const statusQuery = (scope, selector, all = false) => {
+      const read = () => all ? scope.querySelectorAll(selector) : scope.querySelector(selector);
+      if (typeof MutationObserver !== 'function' || !MutationObserver.prototype.takeRecords) return read();
+      if (!statusObserver) statusObserver = new MutationObserver(invalidateStatusNodes);
+      if (statusNodes.size) invalidateStatusNodes(statusObserver.takeRecords());
+      if (!statusNodes.size) {
+        statusObserver.observe(document, {
+          subtree: true, childList: true, attributes: true,
+          attributeFilter: ['data-testid', 'data-quotable', 'role', 'aria-label', 'data-state',
+            'data-active', 'data-streaming', 'class'],
+        });
+      }
+      const hit = statusNodes.get(selector);
+      if (hit && hit.scope === scope && hit.all === all) return hit.value;
+      const value = read();
+      statusNodes.set(selector, { scope, all, value });
+      return value;
+    };
+
     const countConversationTurns = () => {
       try {
         let domCount = 0;
         if (typeof document.querySelectorAll === 'function') {
-          const userSteps = document.querySelectorAll('[data-testid="user-input-step"]');
+          const userSteps = statusQuery(document, '[data-testid="user-input-step"]', true);
           let uCount = 0;
           for (let i = 0; i < userSteps.length; i += 1) {
             if (userSteps[i] && !isOrbitalOwnedNode(userSteps[i]) && !isPluginOverlayNode(userSteps[i])) uCount += 1;
           }
-          const navTurns = document.querySelectorAll('[data-testid="conversation-navigator-turn"]');
+          const navTurns = statusQuery(document, '[data-testid="conversation-navigator-turn"]', true);
           let navCount = 0;
           for (let i = 0; i < navTurns.length; i += 1) {
             if (navTurns[i] && !isOrbitalOwnedNode(navTurns[i]) && !isPluginOverlayNode(navTurns[i])) navCount += 1;
@@ -3563,7 +3601,7 @@
           if (maxPrimary > 0) {
             domCount = maxPrimary;
           } else {
-            const respSteps = document.querySelectorAll('[data-testid="planner-response-text"], [data-testid="agent-response"], [data-quotable="true"]');
+            const respSteps = statusQuery(document, '[data-testid="planner-response-text"], [data-testid="agent-response"], [data-quotable="true"]', true);
             let rCount = 0;
             for (let i = 0; i < respSteps.length; i += 1) {
               if (respSteps[i] && !isOrbitalOwnedNode(respSteps[i]) && !isPluginOverlayNode(respSteps[i])) rCount += 1;
@@ -3740,8 +3778,8 @@
     const measureLastReplyTextLength = () => {
       try {
         if (typeof document.querySelectorAll !== 'function') return 0;
-        const convScope = document.querySelector('[data-testid="conversation-view"]') || document;
-        const agentResps = convScope.querySelectorAll('[data-testid="agent-response"]');
+        const convScope = statusQuery(document, '[data-testid="conversation-view"]') || document;
+        const agentResps = statusQuery(convScope, '[data-testid="agent-response"]', true);
         let lastResp = null;
         for (let i = agentResps.length - 1; i >= 0; i -= 1) {
           const n = agentResps[i];
@@ -3755,7 +3793,7 @@
           if (typeof lastResp.querySelectorAll === 'function') {
             const excludedSel =
               'h6.sr-only, [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="step-plan"], [data-testid="turn-cards-container"]';
-            const excluded = lastResp.querySelectorAll(excludedSel);
+            const excluded = statusQuery(lastResp, excludedSel, true);
             for (let i = 0; i < excluded.length; i += 1) {
               const ex = excluded[i];
               if (!ex) continue;
@@ -3766,14 +3804,14 @@
           }
           return Math.max(0, len);
         }
-        const plannerResps = document.querySelectorAll('[data-testid="planner-response-text"]');
+        const plannerResps = statusQuery(document, '[data-testid="planner-response-text"]', true);
         for (let i = plannerResps.length - 1; i >= 0; i -= 1) {
           const n = plannerResps[i];
           if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n)) {
             return (n.textContent || '').length;
           }
         }
-        const quotables = document.querySelectorAll('[data-quotable="true"]');
+        const quotables = statusQuery(document, '[data-quotable="true"]', true);
         for (let i = quotables.length - 1; i >= 0; i -= 1) {
           const n = quotables[i];
           if (
@@ -3794,7 +3832,7 @@
     const findExternalBusyNode = () => {
       try {
         if (typeof document.querySelectorAll === 'function') {
-          const nodes = document.querySelectorAll(STOP_BUSY_SELECTOR);
+          const nodes = statusQuery(document, STOP_BUSY_SELECTOR, true);
           for (let i = 0; i < nodes.length; i += 1) {
             const n = nodes[i];
             if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideSidebarNav(n)) continue;
@@ -3802,7 +3840,7 @@
             return n;
           }
         } else {
-          const n = document.querySelector(STOP_BUSY_SELECTOR);
+          const n = statusQuery(document, STOP_BUSY_SELECTOR);
           if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n) && !isInsideSidebarNav(n) && !n.disabled) {
             return n;
           }
@@ -3813,13 +3851,13 @@
       return null;
     };
 
-    const findExternalErrorNode = () => {
+    const findExternalErrorNode = (pageKind = detectHostPageKind()) => {
       try {
-        if (settingsOpen || detectHostPageKind() === 'module') return null;
-        const scope = document.querySelector('[data-testid="conversation-view"]');
+        if (settingsOpen || pageKind === 'module') return null;
+        const scope = statusQuery(document, '[data-testid="conversation-view"]');
         if (!scope || typeof scope.querySelectorAll !== 'function') return null;
         const sel = '[role="alert"], [data-testid*="error"], [class*="text-destructive"]';
-        const nodes = scope.querySelectorAll(sel);
+        const nodes = statusQuery(scope, sel, true);
         for (let i = 0; i < nodes.length; i += 1) {
           const n = nodes[i];
           if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideComposerBanner(n)) continue;
@@ -3834,7 +3872,7 @@
 
     let statusView, statusComposer;
     const collectStatusSignals = () => {
-      if (!statusView?.isConnected) statusView = document.querySelector('[data-testid="conversation-view"]');
+      statusView = statusQuery(document, '[data-testid="conversation-view"]');
       if (!statusComposer?.isConnected) statusComposer = findComposer();
       const hostPageKind = detectHostPageKind({ hasComposer: !!statusComposer, hasMessages: !!statusView, hasConvView: !!statusView });
       currentHostPageKind = hostPageKind;
@@ -3856,7 +3894,7 @@
         return signals;
       }
       try {
-        const errNode = findExternalErrorNode();
+        const errNode = findExternalErrorNode(hostPageKind);
         if (errNode) {
           const errTxt = (errNode.textContent || '').trim();
           if (errTxt && (OFFLINE_ERROR_RX.test(errTxt) || consecutiveErrorCount >= 2)) {
@@ -3865,7 +3903,7 @@
           }
         }
 
-        const blockedNode = document.querySelector(BLOCKED_DIALOG_SELECTOR);
+        const blockedNode = statusQuery(document, BLOCKED_DIALOG_SELECTOR);
         if (
           blockedNode &&
           !isOrbitalOwnedNode(blockedNode) &&
@@ -3882,7 +3920,7 @@
           return signals;
         }
 
-        const streamingNode = document.querySelector(
+        const streamingNode = statusQuery(document,
           '[data-streaming="true"], [data-testid="planner-response-text"][data-state="streaming"], .streaming',
         );
         if (streamingNode && !isOrbitalOwnedNode(streamingNode) && !isPluginOverlayNode(streamingNode)) {
@@ -3896,7 +3934,7 @@
         const shimmerScope = statusView || document;
         const activeShimmer =
           shimmerScope && typeof shimmerScope.querySelector === 'function'
-            ? shimmerScope.querySelector('[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"]')
+            ? statusQuery(shimmerScope, '[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"]')
             : null;
         const hasActiveShimmer = Boolean(
           activeShimmer && !isOrbitalOwnedNode(activeShimmer) && !isPluginOverlayNode(activeShimmer) && !isInsideSidebarNav(activeShimmer),
@@ -3908,7 +3946,7 @@
 
           const reasoningNode =
             shimmerScope && typeof shimmerScope.querySelector === 'function'
-              ? shimmerScope.querySelector(THINKING_SELECTOR)
+              ? statusQuery(shimmerScope, THINKING_SELECTOR)
               : null;
           const hasReasoningNode = Boolean(
             reasoningNode && !isOrbitalOwnedNode(reasoningNode) && !isPluginOverlayNode(reasoningNode) && !isInsideSidebarNav(reasoningNode),
@@ -3961,7 +3999,7 @@
       }
     };
 
-    const paintStatusBarFromContext = (now = Date.now()) => {
+    const paintStatusBarFromContext = (now = Date.now(), turns) => {
       const chrome = resolveCurrentViewChrome();
       paintRightHeaderLabel(chrome);
       if (!statusBar) return;
@@ -4002,7 +4040,7 @@
         }
       } else {
         if (turnEl) {
-          const nextTurnText = `TURN ${String(countConversationTurns()).padStart(3, '0')}`;
+          const nextTurnText = `TURN ${String(turns ?? countConversationTurns()).padStart(3, '0')}`;
           const prevTurnText = turnEl.textContent;
           setText(turnEl, nextTurnText);
           if (prevTurnText && prevTurnText !== nextTurnText && prevTurnText !== 'TURN 000' && turnEl.classList) {
@@ -4033,7 +4071,7 @@
         syncWorkspacePixelSky(Boolean(skyArea) && !settingsOpen && !hasActiveBrowserHole(), skyArea);
       }
 
-      paintStatusBarFromContext(now);
+      paintStatusBarFromContext(now, signals.userStepCount);
 
       if (currentMood === 'error' && errorActiveSince > 0 && now - errorActiveSince > ERROR_FOLLOWUP_MS && !errorFollowupActive) {
         paintErrorPersona(now);
@@ -4065,7 +4103,7 @@
       const steps = countConversationTurns();
       statusCtx = coreApplyUserSubmit(statusCtx, now, steps);
       statusBarState = statusCtx.state === 'pending' ? 'reasoning' : statusCtx.state;
-      paintStatusBarFromContext(now);
+      paintStatusBarFromContext(now, steps);
     };
 
     const attachSubmitListeners = () => {
@@ -6270,6 +6308,8 @@
             mode: curS.pixelSkyMode || 'starfield',
             pixelSize: 4,
             interactive: false,
+            getMinDelayMs: () => !lastHeroVisible && lastProbeHasMessages ? (statusBarState === 'reasoning' ? 420 : 260) : 0,
+            inputDelay: (now) => skyInputUntil - now,
             onLabelChange: () => {
               syncStatusBarSkyBtn();
               updateSettingsLiveStageUi();
@@ -7926,6 +7966,7 @@
           syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
         }, 280);
       };
+      document.addEventListener('input', deferSkyInput, true);
       document.addEventListener('scroll', scrollPauseHandler, { capture: true, passive: true });
 
       keydownHandler = (event) => {
@@ -8033,6 +8074,10 @@
     };
 
     const unmount = () => {
+      resetStatusNodes();
+      statusView = statusComposer = null;
+      document.removeEventListener('input', deferSkyInput, true);
+      skyInputUntil = 0;
       mounted = false;
       isEmptyScreen = false;
       effectiveFullAccess = false;

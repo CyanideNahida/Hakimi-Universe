@@ -420,3 +420,47 @@ test('detectAntigravityActiveDates scans brain metadata without readFileSync and
   const dates = detectAntigravityActiveDates({ io: mockIo, brainDir: dir, nowMs: t3 });
   assert.deepEqual(dates, ['2026-12-02', '2026-12-08', '2026-12-13']);
 });
+
+test('Chronicle skips steady navigation scans and refreshes on context and selection changes', async () => {
+  const h = harness();
+  let id = 'A', label = 'First', notify, state = sanitizeChronicleState();
+  const counts = { nav: 0, headers: 0, selected: 0 };
+  h.window.location = { href: '/a' };
+  h.hub.getConvId = () => id;
+  h.MutationObserver = class { constructor(fn) { notify = fn; } observe() {} disconnect() {} };
+  h.document.querySelector = sel => {
+    if (sel.includes('navigation')) counts.nav++;
+    if (sel.includes('data-selected')) counts.selected++;
+  };
+  h.document.querySelectorAll = () => { counts.headers++; return [{ textContent: label }]; };
+  h.fetch = async (_, opts) => {
+    if (opts.body) state = JSON.parse(opts.body);
+    return { json: async () => ({ ok: true, state: structuredClone(state) }) };
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  const m = h.modules.chronicle;
+  m.mount();
+  await tick();
+  for (let i = 0; i < 100; i++) m.onDomMutation();
+  assert.deepEqual(counts, { nav: 1, headers: 1, selected: 1 });
+  id = 'B';
+  label = 'Second';
+  m.onDomMutation();
+  assert.equal(counts.nav, 2);
+  h.advance(86400000);
+  m.onDomMutation();
+  assert.equal(counts.nav, 3);
+  h.window.location.href = '/b';
+  m.onDomMutation();
+  assert.equal(counts.nav, 4);
+  label = 'Third';
+  const target = { matches: () => false, hasAttribute: () => true, getAttribute: () => 'true' };
+  notify([{ type: 'attributes', target, attributeName: 'data-selected', oldValue: 'false' }]);
+  m.onDomMutation();
+  assert.equal(counts.nav, 5);
+  h.timers.get(1600)();
+  await tick();
+  assert.deepEqual(Object.values(state.projects).map(p => [p.labelHint, p.activeDays]),
+    [['First', 1], ['Second', 2], ['Third', 1]]);
+  m.unmount();
+});

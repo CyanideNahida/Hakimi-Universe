@@ -15,8 +15,7 @@
     return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   }
 
-  function activeProject() {
-    const nav = document.querySelector('[role="navigation"]') || document;
+  function activeProject(nav) {
     const sel = '[data-testid="project-header"]';
     const active = nav.querySelector(sel + '[aria-current="true"],' + sel + '[data-active="true"],' + sel + '[data-active="1"]');
     const headers = active ? [active] : nav.querySelectorAll(sel);
@@ -313,6 +312,7 @@
         hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
         hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
+        const wasPaused = state?.paused;
         if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
           state = data.state;
           dirty = false;
@@ -320,7 +320,8 @@
         if (action === 'load') {
           for (const args of pending.splice(0)) record(...args);
         }
-        if (action === 'pause' && !state.paused) {
+        if (wasPaused && !state.paused) {
+          lastContext = null;
           lastVisit = '';
           scan();
         }
@@ -362,11 +363,45 @@
       if (!fromEvent) record('hero-visible');
     }
 
+    let lastContext = null, nav = null;
+    const header = '[data-testid="project-header"]';
+    const relevant = header + ', [data-cascade-id][data-selected="true"], [role="navigation"]';
+    // Attribute changes alone do not wake the shared child-list observer.
+    const observer = typeof MutationObserver === 'function' && new MutationObserver(records => {
+      if (stopped || state?.paused) return;
+      const changed = records.some(({ type, target, addedNodes, removedNodes, oldValue, attributeName }) => {
+        if (type === 'attributes') {
+          if (target.getAttribute(attributeName) === oldValue) return false;
+          return target.matches(header) || (target.hasAttribute('data-cascade-id') &&
+            (attributeName === 'data-selected' || target.matches(relevant)));
+        }
+        if (target.closest?.(header)) return true;
+        return [addedNodes, removedNodes].some(nodes => Array.from(nodes).some(node =>
+          node.matches?.(relevant) || node.querySelector?.(relevant)));
+      });
+      if (changed) {
+        lastContext = null;
+        scan();
+      }
+    });
     scan = () => {
       if (!state && attemptedBase !== hub.getApiBase()) void sync('load');
       if (document.hidden || state?.paused) return;
-      const project = activeProject();
-      const key = dateKey() + (project?.id || '');
+      const day = dateKey();
+      const context = [day, hub.getConvId?.(), window.location?.href].join('|');
+      if (lastContext === context && nav?.isConnected !== false) return;
+      lastContext = context;
+      const root = document.querySelector('[role="navigation"]') || document;
+      if (nav !== root) {
+        nav = root;
+        if (observer) {
+          observer.disconnect();
+          observer.observe(nav, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
+            attributeFilter: ['data-selected', 'data-cascade-id', 'aria-current', 'data-active', 'data-project-label', 'aria-expanded'] });
+        }
+      }
+      const project = activeProject(nav);
+      const key = day + (project?.id || '');
       if (key === lastVisit) return;
       lastVisit = key;
       record('visit', project);
@@ -374,6 +409,7 @@
     dispose = () => {
       if (dirty && !busy) void sync('save');
       stopped = true;
+      if (observer) observer.disconnect();
       window.clearTimeout(timer);
       for (const unsubscribe of off) unsubscribe();
       window.removeEventListener('keydown', key, true);

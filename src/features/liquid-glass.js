@@ -151,6 +151,8 @@
 
     // Pointer-tracking live specular caustic & micro 3D tilt on glass surfaces
     const target = e.target instanceof Element ? e.target.closest(CAUSTIC_SEL) : null;
+    // Read geometry before clearing the previous surface's hover styles.
+    const rc = target?.getBoundingClientRect();
     if (lastTrackedEl && lastTrackedEl !== target) {
       lastTrackedEl.style.removeProperty('--lg-rx');
       lastTrackedEl.style.removeProperty('--lg-ry');
@@ -158,13 +160,12 @@
       lastTrackedEl = null;
     }
     if (!target) return;
-    const rc = target.getBoundingClientRect();
     if (rc.width <= 0 || rc.height <= 0) return;
     const rx = Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width));
     const ry = Math.max(0, Math.min(1, (e.clientY - rc.top) / rc.height));
     target.style.setProperty('--lg-mx', `${(rx * 100).toFixed(1)}%`);
     target.style.setProperty('--lg-my', `${(ry * 100).toFixed(1)}%`);
-    target.setAttribute('data-lg-hover', '1');
+    if (target.getAttribute('data-lg-hover') !== '1') target.setAttribute('data-lg-hover', '1');
     if (target.classList.contains('orb-element-card')) {
       target.style.setProperty('--lg-rx', `${((0.5 - ry) * 7).toFixed(2)}deg`);
       target.style.setProperty('--lg-ry', `${((rx - 0.5) * 9).toFixed(2)}deg`);

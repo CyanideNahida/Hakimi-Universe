@@ -518,6 +518,11 @@
     const tick = () => {
       timerId = 0;
       if (!active || document.hidden) { lastDraw = 0; return; }
+      const inputDelay = opts.inputDelay?.(performance.now()) || 0;
+      if (inputDelay > 0) {
+        scheduleNext(Math.ceil(inputDelay));
+        return;
+      }
       if (!resize()) {
         scheduleNext(140);
         return;
@@ -526,7 +531,8 @@
       const dt = lastDraw ? Math.min(0.12, (now - lastDraw) / 1000) : 0.05;
       lastDraw = now;
       draw(now, dt);
-      scheduleNext(getStepDelayMs());
+      const floor = effectiveMode === 'starfield' && !isInteractive && !meteors.length ? opts.getMinDelayMs?.() : 0;
+      scheduleNext(Math.max(getStepDelayMs(), floor || 0));
     };
 
     const stop = () => {

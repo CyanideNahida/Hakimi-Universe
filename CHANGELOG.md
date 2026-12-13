@@ -8,6 +8,20 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.4.3 — 内核性能深度减负与划词引用跨会话隔离加固 (2026-12-13 10:53)
+
+### Fixed / 问题修复
+- 修复划词引用（codex-quote.js）两项高优可靠性缺陷：引用草稿按 convId 分桶隔离并绑定触发事件所属 Composer 防止跨会话/多分屏串发；发送改为带 500ms 注入校验的可取消事务，粘贴未生效、切会话或卸载时保留草稿并取消延迟发送
+
+### Improved / 优化与加固
+- 优化状态栏热路径 DOM 采集缓存（稳态与流式查询降幅 93%、耗时降幅 67%-69%）、像素星空输入 280ms 静默暂缓与长对话/推理期自适应降频（持续打字上传归零）、液态玻璃读前写后回流消除、安全 CSS 注释空白压缩（体积减少 53.8 KB / 15.1%）与 CDP 探活零列表分配
+- 全面消除功能模块 240ms 高频全表扫描：codex-quote.js 升级为 MutationObserver 增量气泡维护（稳态历史气泡扫描与 textContent 读取降幅 100%），chronicle.js 升级为会话/路由/跨日/侧栏变化驱动（稳态导航查询归零）
+
+### Engineering & Tests / 测试加固
+- 新增 tests/quote-behavior.test.mjs 及回归性能守卫，同步接入 package.json 与发版门禁，自动化测试增至 63/63 全通过
+
+---
+
 ## v1.4.2 — 侧栏入口零重叠防跳动、本月真实活跃天数回填与间距保底 (2026-12-13 10:31)
 
 ### Added / 新增功能
