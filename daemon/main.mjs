@@ -988,13 +988,14 @@ async function injectIntoTarget(target, bundle, bridge = null) {
     }
 
     const isStandbyNow = Boolean(probe.settings && probe.settings.enabled === false);
-    if (jsIntact && cssIntact && (probe.cssIsLast || isStandbyNow)) {
+    if (jsIntact && cssIntact) {
       return { action: 'intact', version: probe.version };
     }
 
-    if (jsIntact && (!cssIntact || (!probe.cssIsLast && !isStandbyNow))) {
+    if (jsIntact && !cssIntact) {
       const cssOnly = await evalJs(`((skinCss, featCss, version, hash, skinCssHash, featCssHash, keepDisabled) => {
         let st = document.getElementById('agy-orbital-css');
+        const stNew = !st;
         if (!st) { st = document.createElement('style'); st.id = 'agy-orbital-css'; }
         if (st.getAttribute('data-orb-css-hash') !== skinCssHash) {
           st.textContent = skinCss;
@@ -1002,17 +1003,18 @@ async function injectIntoTarget(target, bundle, bridge = null) {
           st.setAttribute('data-orb-hash', hash);
           st.setAttribute('data-orb-css-hash', skinCssHash);
         }
-        if (!keepDisabled) document.head.appendChild(st);
-        else st.disabled = true;
+        if (stNew || !st.isConnected) document.head.appendChild(st);
+        if (keepDisabled) st.disabled = true;
 
         let fst = document.getElementById('hakimi-universe-features-css');
+        const fstNew = !fst;
         if (!fst) { fst = document.createElement('style'); fst.id = 'hakimi-universe-features-css'; }
         if (fst.getAttribute('data-hu-css-hash') !== featCssHash) {
           fst.textContent = featCss;
           fst.setAttribute('data-hu-css-hash', featCssHash);
         }
         fst.disabled = false;
-        document.head.appendChild(fst);
+        if (fstNew || !fst.isConnected) document.head.appendChild(fst);
 
         window.__AGY_ORBITAL_BUNDLE_HASH__ = hash;
         return { cssUpdated: true, version };

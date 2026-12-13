@@ -1104,3 +1104,48 @@ test('Cold-Start Empty Aux-Pane Guard: auto-collapses empty launcher once on res
   assert.equal(p3.getClicks(), 0, 'Guard must never collapse a pane opened manually by the user');
   h3.win.__AGY_ORBITAL__.teardownStandalone();
 });
+
+test('Head Observer Zero-Flash Guard: dynamic <head> additions never detach/re-append #agy-orbital-css while competing skins stay disabled in place', () => {
+  const h = createOrbitalDomHarness();
+  const head = h.doc.head;
+  const orbCss = h.doc.createElement('style');
+  orbCss.id = 'agy-orbital-css';
+  head.appendChild(orbCss);
+
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+
+  let orbCssReappends = 0;
+  const origAppend = head.appendChild.bind(head);
+  head.appendChild = (node) => {
+    if (node === orbCss) orbCssReappends += 1;
+    return origAppend(node);
+  };
+
+  const headObsEntry = h.observers.find((o) => o.target === head);
+  assert.ok(headObsEntry, 'Head priority MutationObserver must be attached');
+
+  // 1. Benign host/plugin additions (styles & scripts) must never re-append #agy-orbital-css
+  const hostStyle = h.doc.createElement('style');
+  hostStyle.textContent = '.shiki { color: inherit; }';
+  const featStyle = h.doc.createElement('style');
+  featStyle.id = 'hakimi-universe-features-css';
+  const dynScript = h.doc.createElement('script');
+  origAppend(hostStyle);
+  origAppend(featStyle);
+  origAppend(dynScript);
+  headObsEntry.observer.cb([{ type: 'childList', addedNodes: [hostStyle, featStyle, dynScript] }]);
+  assert.equal(orbCssReappends, 0, 'Benign <head> additions must never detach/re-append #agy-orbital-css');
+  assert.notEqual(hostStyle.disabled, true);
+  assert.notEqual(featStyle.disabled, true);
+
+  // 2. Competing third-party skin must be disabled in place without moving #agy-orbital-css
+  const rivalSkin = h.doc.createElement('style');
+  rivalSkin.id = 'theme-canvas-override';
+  origAppend(rivalSkin);
+  headObsEntry.observer.cb([{ type: 'childList', addedNodes: [rivalSkin] }]);
+  assert.equal(rivalSkin.disabled, true, 'Competing third-party skin must be disabled in place');
+  assert.equal(orbCssReappends, 0, 'Suppressing a competing skin must not detach/re-append #agy-orbital-css');
+
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});

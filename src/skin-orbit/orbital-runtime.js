@@ -602,16 +602,39 @@
     let repinWindowStart = 0;
     let repinWindowCount = 0;
 
+    const hasActiveNonCoexistStyleAfter = (orbCssEl) => {
+      if (!orbCssEl || !document.head) return false;
+      let cur = orbCssEl.nextElementSibling;
+      while (cur) {
+        const tag = cur.tagName;
+        const isStyle =
+          tag === 'STYLE' ||
+          (tag === 'LINK' && String(cur.getAttribute('rel') || '').toLowerCase() === 'stylesheet');
+        if (isStyle && !cur.disabled && !isCompetingSkinStyleNode(cur)) {
+          const id = String(cur.id || '');
+          const isSafe =
+            (id && SAFE_COEXIST_STYLE_RX.test(id)) ||
+            cur.hasAttribute('data-orb-standby-css') ||
+            cur.hasAttribute('data-agy-density-style') ||
+            cur.hasAttribute('data-agy-panel-style');
+          if (!isSafe) return true;
+        }
+        cur = cur.nextElementSibling;
+      }
+      return false;
+    };
+
     const pinOrbitalCssToHeadTail = () => {
       if (repinningHead || !document.head) return;
       const orbCssEl = document.getElementById('agy-orbital-css');
       if (!orbCssEl || orbCssEl.parentNode !== document.head || document.head.lastElementChild === orbCssEl) return;
+      if (!hasActiveNonCoexistStyleAfter(orbCssEl)) return;
       const now = Date.now();
       if (now - repinWindowStart > 1000) {
         repinWindowStart = now;
         repinWindowCount = 0;
       }
-      if (repinWindowCount >= 8) return;
+      if (repinWindowCount >= 4) return;
       repinWindowCount += 1;
       repinningHead = true;
       try {
@@ -623,21 +646,25 @@
       }
     };
 
-    const suppressCompetingSkins = () => {
-      if (!document.head) return;
+    const suppressCompetingSkinNode = (el) => {
+      if (!isCompetingSkinStyleNode(el)) return false;
       const suppressed = getSuppressedSkinMap();
+      if (!suppressed.has(el)) {
+        suppressed.set(el, Boolean(el.disabled));
+      }
+      if (!el.disabled) {
+        try { el.disabled = true; } catch (err) { orbCatch('skin.suppress', err); }
+      }
+      return true;
+    };
+
+    const suppressCompetingSkins = (allowInitialRepin = true) => {
+      if (!document.head) return;
       const children = document.head.children;
       for (let i = 0; i < children.length; i += 1) {
-        const el = children[i];
-        if (!isCompetingSkinStyleNode(el)) continue;
-        if (!suppressed.has(el)) {
-          suppressed.set(el, Boolean(el.disabled));
-        }
-        if (!el.disabled) {
-          try { el.disabled = true; } catch (err) { orbCatch('skin.suppress', err); }
-        }
+        suppressCompetingSkinNode(children[i]);
       }
-      pinOrbitalCssToHeadTail();
+      if (allowInitialRepin) pinOrbitalCssToHeadTail();
     };
 
     const restoreCompetingSkins = () => {
@@ -666,16 +693,15 @@
       if (window.__AGY_ORBITAL_HEAD_OBSERVER__) return;
       const obs = new MutationObserver((records) => {
         if (repinningHead || !isOrbitalActive()) return;
-        let sawAddition = false;
-        for (let i = 0; i < records.length; i += 1) {
-          if (records[i] && records[i].addedNodes && records[i].addedNodes.length > 0) {
-            sawAddition = true;
-            break;
-          }
-        }
-        if (!sawAddition) return;
         try {
-          suppressCompetingSkins();
+          for (let i = 0; i < records.length; i += 1) {
+            const added = records[i] && records[i].addedNodes;
+            if (!added || !added.length) continue;
+            for (let j = 0; j < added.length; j += 1) {
+              // Suppress competing skins strictly in place without detaching/re-appending 253KB #agy-orbital-css (prevents 1-frame full-screen CSSOM flash)
+              suppressCompetingSkinNode(added[j]);
+            }
+          }
         } catch (err) {
           orbCatch('headObserver.sync', err);
         }

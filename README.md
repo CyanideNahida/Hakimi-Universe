@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.4-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.4.5-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-64%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-65%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -349,6 +349,9 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.4.5 — 根除253KB样式表重复搬运引发的偶发闪屏 (2026-12-13 13:46)**
+  - **修复**：修复 orbital-runtime.js 中 head 监听器与 daemon/main.mjs 轮询探活在宿主或其它插件动态插入 style/script 时反复对 253KB #agy-orbital-css 执行 appendChild 拆装搬运导致的偶发全屏闪屏：竞品皮肤改为原地 disabled 禁用，守护进程仅在哈希变化或节点缺失时同步样式
+  - **测试与工程**：tests/orbital-redlines.test.mjs 新增 Head Observer 零闪屏回归测试覆盖良性 head 写入与竞品皮肤原地禁用，自动化测试增至 65/65 全通过
 - **v1.4.4 — 冷启动空白右侧辅助栏自动收起守卫 (2026-12-13 12:17)**
   - **修复**：新增冷启动空白右侧辅助栏自动收起守卫：仅当重启后右侧辅助栏展开且处于无标签空白启动页（data-active-tab-id=newTab__empty 且无真实面板/iframe/终端内容）时单次自动收起，并同步兼容启动自动恢复会话，绝不误关真实标签或用户手动打开的侧栏
   - **测试与工程**：tests/orbital-redlines.test.mjs 新增 3 路径回归测试覆盖冷启动自动收起、活跃面板防误关与手动点击立即取消守卫，同步对齐 README Node.js >= 22.4 口径，自动化测试增至 64/64 全通过
@@ -357,10 +360,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **优化**：优化状态栏热路径 DOM 采集缓存（稳态与流式查询降幅 93%、耗时降幅 67%-69%）、像素星空输入 280ms 静默暂缓与长对话/推理期自适应降频（持续打字上传归零）、液态玻璃读前写后回流消除、安全 CSS 注释空白压缩（体积减少 53.8 KB / 15.1%）与 CDP 探活零列表分配
   - **优化**：全面消除功能模块 240ms 高频全表扫描：codex-quote.js 升级为 MutationObserver 增量气泡维护（稳态历史气泡扫描与 textContent 读取降幅 100%），chronicle.js 升级为会话/路由/跨日/侧栏变化驱动（稳态导航查询归零）
   - **测试与工程**：新增 tests/quote-behavior.test.mjs 及回归性能守卫，同步接入 package.json 与发版门禁，自动化测试增至 63/63 全通过
-- **v1.4.2 — 侧栏入口零重叠防跳动、本月真实活跃天数回填与间距保底 (2026-12-13 10:31)**
-  - **新增**：守护进程新增只读元数据扫描 detectAntigravityActiveDates()（仅对 ~/.gemini/antigravity/brain 目录与日志调用 statSync，零内容读取），通过 /api/chronicle 返回 hostActiveDates 并在月报与纪念卡中回填本月真实活跃天数（清空数据时仍可归零）
-  - **修复**：根治重启水合或插件折叠时侧栏 Hakimi Universe 入口与自动化重叠并上下跳动的问题：候选扫描结构化锁死在顶部导航容器内、彻底排除底部页脚、移除易抖动的 headerRect.top 误裁、补齐 ResizeObserver/transitionend/topNavObs 属性失效链并提前为分割线占位
-  - **测试与工程**：tests/orbital-redlines.test.mjs 与 tests/chronicle.test.mjs 新增 3 项回归测试覆盖侧栏水合防跳动、页脚隔离与活跃日期只读元数据扫描，全量测试增至 52/52 通过
 
 ---
 
