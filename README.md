@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.6.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.6.2-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-106%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-107%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#whats-new--最新更新) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,7 +22,10 @@
 
 ## What's New / 最新更新
 
-> **New · v1.6.1 隐私知情同意与撤回、元素化学命名去重、`[H]`/`[Ar]` 色相拉开、状态栏去重、单舞台锁定与官方 `Turbo` 对齐**  
+> **New · v1.6.2 首页 5 套 CRT/光学立绘转场 + 9 套纯数学终端星轨转场全量轮演**  
+> 空白首页立绘轮播升级为 5 格洗牌袋无重复光学转场（`scan` 18 步电子束 / `shutter` 水平光圈 / `wipe` 星轨横向扫频 / `iris` 径向聚焦 / `prism` 异瞳棱镜定焦，`[Px]` 下 10 步纯黑白阶跃）；ASCII 终端新增 `vortex` 双臂星轨漩涡、`matrixRain` 星尘矩阵瀑布、`irisShutter` 双瞳虹膜开合与 `horizonSplit` 反重力百叶交错共 9 套纯字符转场并在全 7 幕间均匀轮播，严守 `265 KB` CSS 预算线。
+
+> **v1.6.1 隐私知情同意与撤回、元素化学命名去重、`[H]`/`[Ar]` 色相拉开、状态栏去重、单舞台锁定与官方 `Turbo` 对齐**  
 > 为「宇宙航行日志」与「本地天气像素天幕」新增隐私知情同意协议（未授权前零扫描/零外网请求，已授权后随时一键撤回并清空本地数据/缓存）；五张元素色卡简介零数字零重词且贴近化学特质，`[H]`（星白钛灰底 `#0B1016`）与 `[Ar]`（深钴蓝底 `#080C24`）一眼分明；全面对齐官方 **`TURBO` / `Turbo`** 命名并消除状态栏 `TURBO | AUTO · TURBO` 重复（改为 `ONLINE | TURBO`）；「仅立绘 / 仅终端」隐藏翻面按钮严格锁定单舞台；移除航行日志冗余 `05`/`06` 编号与「显示项目短名」，成就图标默认暖金黄并随皮肤变色；统一侧栏选中态描边消除月牙阴影，终端改用 `UPTIME MM:SS` 与随机 `ORBIT XX-XX`。
 
 > **v1.6.0 官方元素独立空间色板、边界警戒、「双生舞台」、54 组双套立绘台词与深度性能优化**  
@@ -335,6 +338,9 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.6.2 — 首页 5 套 CRT/光学立绘转场与 9 套纯数学终端星轨转场全量轮演 (2026-12-13 23:37)**
+  - **新增**：立绘轮播升级为 5 套无重复洗牌转场（`scan` / `shutter` / `wipe` / `iris` / `prism`，`[Px]` 自动 10 步阶跃）；终端新增 `vortex` / `matrixRain` / `irisShutter` / `horizonSplit` 共 9 套纯数学字符转场并在全 7 幕均匀轮演
+  - **测试与工程**：新增全 9 套终端转场与 5 套立绘洗牌袋自动化守卫，全量测试增至 **107/107 全绿**
 - **v1.6.1 — 元素化学命名与色相拉开、隐私知情同意与撤回、有机随机天气、导演权重、CRT 切台与官方 Turbo 对齐 (2026-12-13 23:10)**
   - **新增**：宇宙航行日志与本地天气像素天幕新增隐私知情同意协议（未授权零扫描/零外网请求，已授权随时一键撤回并清空）；新增纯本地 5 象无重复袋装抽签 + 微气候 + 2–4 分钟自动流转的「随机」天幕
   - **新增**：首页升级时段共鸣 + 主客 7:3 + 最近 4 张降权 + 主题亲和连戏的「星轨导演权重」编排；立绘 ↔ 终端新增 340ms 纯 GPU 合成层「CRT 电子束调谐」切台演出（`[Px]` 下 6 步纯白阶跃扫频，播完零常驻层）

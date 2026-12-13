@@ -1,18 +1,4 @@
-/* ============================================================================
- * Orbital Terminal (antigravity-orbital-terminal / agy--orbital)
- * Wave 8 — 1:1 Living-Persona CRT Reveal, Grid Centering, 160x160 Retina Avatars
- *          & CRT Monitor Power-On/Off Beam Terminal Takeover
- *
- * Cascade Guardrail : Wave 19 Author-origin `@layer orbital.stage` governance.
- *                     Outranks Tailwind v4 `@layer base / utilities` without redundant overrides.
- * Mount Strategy    : Body-mounted (#agy-orbital-brand-card, #agy-orbital-hero-stage),
- *                     NEVER mutating React-managed sidebar or workspace DOM trees.
- * Layer Hierarchy   : Antigravity 2.37 Sidebar z: 10 < Hero/Loading z: 15 <
- *                     Frame z: 25 < Brand Card z: 26 < Topbar z: 30 <
- *                     Row-2 Toolbar z: 50 < Settings View z: 60 < Sidebar Entry & StatusBar z: 80 <
- *                     CRT z: 900000 < Context-Meter z: 950000 < Radix 999999 <
- *                     Control Center 9999994 < Neko 2147482800.
- * ============================================================================ */
+/* Orbital Terminal — @layer orbital.stage (Hero, Brand Card, CRT Terminal & Settings) */
 
 @layer orbital.stage {
   #agy-orbital-brand-card,
@@ -459,14 +445,15 @@
     display: block;
   }
 
-  /* 18-step CRT vertical scan materialize — alternates animation name via data-reveal="a"|"b" (ZERO layout flush) */
-  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-has-sprite="1"] .orb-portrait-front {
-    animation: orb-materialize 0.85s steps(18, end) both;
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-has-sprite="1"] .orb-portrait-front{animation:orb-materialize var(--md,.85s) var(--me,steps(18,end)) both}
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-has-sprite="1"] .orb-portrait-front[data-reveal="b"]{animation-name:orb-materialize-next}
+  #agy-orbital-hero-stage .orb-portrait-front{
+    &[data-reveal-fx="shutter"]{--mc:inset(50% 0);--md:.72s;--me:steps(14,end)}
+    &[data-reveal-fx="wipe"]{--mc:inset(0 100% 0 0);--mt:translateX(10px);--md:.76s;--me:steps(16,end)}
+    &[data-reveal-fx="iris"]{--mc:circle(4% at 50% 50%);--mct:circle(78% at 50% 50%);--mt:scale(1.04);--md:.76s;--me:cubic-bezier(.16,1,.3,1)}
+    &[data-reveal-fx="prism"]{--mc:inset(8% 0);--mt:scale(1.06,.94);--mo:.12;--md:.68s;--me:cubic-bezier(.22,1,.36,1)}
   }
-
-  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-has-sprite="1"] .orb-portrait-front[data-reveal="b"] {
-    animation-name: orb-materialize-next;
-  }
+  html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-portrait-front[data-reveal-fx]{--me:steps(10,end)}
 
   /* Seamless Vertical Roll Track for Sync Glitch (1:1 deepsea surfaces.css:242-244) */
   html[data-agy-theme="orbital"] #agy-orbital-hero-stage .orb-roll-track {
@@ -1293,15 +1280,8 @@
     to   { opacity: 1; transform: translateY(0); }
   }
 
-  @keyframes orb-materialize {
-    from { clip-path: inset(0 0 100%); }
-    to   { clip-path: inset(0); }
-  }
-
-  @keyframes orb-materialize-next {
-    from { clip-path: inset(0 0 100%); }
-    to   { clip-path: inset(0); }
-  }
+  @keyframes orb-materialize{from{clip-path:var(--mc,inset(0 0 100%));transform:var(--mt,none);opacity:var(--mo,1)}to{clip-path:var(--mct,inset(0));transform:none;opacity:1}}
+  @keyframes orb-materialize-next{from{clip-path:var(--mc,inset(0 0 100%));transform:var(--mt,none);opacity:var(--mo,1)}to{clip-path:var(--mct,inset(0));transform:none;opacity:1}}
 
   @keyframes orb-caret-blink {
     0%, 45%  { opacity: 1; }
@@ -3117,27 +3097,29 @@
     border-radius: 0;
     opacity: 1;
   }
-  #agy-orbital-settings-view .orb-consent-box { margin: 10px 0 2px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--orb-border-l3, #655297); background: var(--orb-bg-layer-1, rgba(255,255,255,.04)); display: flex; flex-direction: column; gap: 8px; }
-  #agy-orbital-settings-view :is(.orb-consent-box, .orb-consent-revoke)[data-hidden="1"] { display: none !important; }
-  #agy-orbital-settings-view .orb-consent-title { font-size: 12.5px; font-weight: 600; color: var(--orb-text-primary); }
-  #agy-orbital-settings-view .orb-consent-desc { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--orb-text-secondary); }
-  #agy-orbital-settings-view .orb-consent-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  #agy-orbital-settings-view .orb-consent-revoke { appearance: none; background: transparent; border: 1px dashed var(--orb-border-l3, #655297); border-radius: 6px; color: var(--orb-text-secondary); font-size: 11.5px; padding: 3px 9px; cursor: pointer; margin-left: 6px; }
-  #agy-orbital-settings-view .orb-consent-revoke:hover { color: var(--orb-danger, #ff4d6d); border-color: var(--orb-danger, #ff4d6d); }
-  html[data-orbital-element="pixel"] #agy-orbital-settings-view :is(.orb-consent-box, .orb-consent-revoke) { border-radius: 0; }
-  @keyframes orb-signal-scan { from { opacity: .25; } to { opacity: 1; } }
-  @keyframes orb-beam-lock-in { 0% { opacity: .08; transform: scale(1.018, .91); } 46% { opacity: .94; transform: scale(.996, 1.012); } 100% { opacity: 1; transform: scale(1, 1); } }
-  @keyframes orb-flip-beam-flash { 0% { opacity: 0; transform: translateY(-50%) scaleX(.06) scaleY(3.4); } 24% { opacity: 1; transform: translateY(-50%) scaleX(1.02) scaleY(1.2); } 62% { opacity: .72; transform: translateY(-50%) scaleX(.96) scaleY(.8); } 100% { opacity: 0; transform: translateY(-50%) scaleX(.18) scaleY(.4); } }
-  @keyframes orb-flip-scan-sweep { 0% { opacity: 0; transform: translateY(var(--flip-y0, -18%)); } 16% { opacity: .92; } 82% { opacity: .48; } 100% { opacity: 0; transform: translateY(var(--flip-y1, 108%)); } }
-  #agy-orbital-hero-stage :is(.orb-flip-beam, .orb-flip-scan) { display: none; position: absolute; pointer-events: none; z-index: 18; }
-  @media (prefers-reduced-motion: no-preference) {
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping] .orb-flip-beam { display: block; left: 6%; right: 6%; top: 50%; height: 2px; background: linear-gradient(90deg, transparent 0%, var(--orb-purple) 18%, #fff 50%, var(--orb-neon-gold) 82%, transparent 100%); transform-origin: center; animation: orb-flip-beam-flash 340ms cubic-bezier(.22,1,.36,1) forwards; }
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping] .orb-flip-scan { display: block; left: 4%; right: 4%; top: 0; height: 44px; background: linear-gradient(180deg, transparent 0%, var(--orb-purple-soft) 36%, var(--orb-purple-ring) 52%, var(--orb-gold-soft) 68%, transparent 100%); animation: orb-flip-scan-sweep 340ms cubic-bezier(.22,1,.36,1) forwards; }
-    #agy-orbital-hero-stage[data-flipping="to-persona"] .orb-flip-scan { --flip-y0: 108%; --flip-y1: -18%; }
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping="to-terminal"] .orb-root-terminal,
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping="to-persona"] .orb-hero-inner { transform-origin: center; animation: orb-beam-lock-in 320ms cubic-bezier(.22,1,.36,1); }
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-hero-mode="terminal"]:not([data-flipping]) .orb-root-terminal,
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-hero-mode="persona"]:not([data-flipping]) .orb-hero-inner { animation: orb-signal-scan 180ms ease-out; }
+  #agy-orbital-settings-view{
+    & .orb-consent-box{margin:10px 0 2px;padding:12px 14px;border-radius:8px;border:1px solid var(--orb-border-l3,#655297);background:var(--orb-bg-layer-1,rgba(255,255,255,.04));display:flex;flex-direction:column;gap:8px}
+    & :is(.orb-consent-box,.orb-consent-revoke)[data-hidden="1"]{display:none!important}
+    & .orb-consent-title{font-size:12.5px;font-weight:600;color:var(--orb-text-primary)}
+    & .orb-consent-desc{margin:0;font-size:11.5px;line-height:1.55;color:var(--orb-text-secondary)}
+    & .orb-consent-actions{display:flex;gap:8px;flex-wrap:wrap}
+    & .orb-consent-revoke{appearance:none;background:0;border:1px dashed var(--orb-border-l3,#655297);border-radius:6px;color:var(--orb-text-secondary);font-size:11.5px;padding:3px 9px;cursor:pointer;margin-left:6px}
+    & .orb-consent-revoke:hover{color:var(--orb-danger,#ff4d6d);border-color:var(--orb-danger,#ff4d6d)}
+  }
+  html[data-orbital-element="pixel"] #agy-orbital-settings-view :is(.orb-consent-box,.orb-consent-revoke){border-radius:0}
+  @keyframes orb-signal-scan{from{opacity:.25}to{opacity:1}}
+  @keyframes orb-beam-lock-in{0%{opacity:.08;transform:scale(1.018,.91)}46%{opacity:.94;transform:scale(.996,1.012)}100%{opacity:1;transform:scale(1)}}
+  @keyframes orb-flip-beam-flash{0%{opacity:0;transform:translateY(-50%) scaleX(.06) scaleY(3.4)}24%{opacity:1;transform:translateY(-50%) scaleX(1.02) scaleY(1.2)}62%{opacity:.72;transform:translateY(-50%) scaleX(.96) scaleY(.8)}100%{opacity:0;transform:translateY(-50%) scaleX(.18) scaleY(.4)}}
+  @keyframes orb-flip-scan-sweep{0%{opacity:0;transform:translateY(var(--fy0,-18%))}16%{opacity:.92}82%{opacity:.48}100%{opacity:0;transform:translateY(var(--fy1,108%))}}
+  #agy-orbital-hero-stage :is(.orb-flip-beam,.orb-flip-scan){display:none;position:absolute;pointer-events:none;z-index:18}
+  @media (prefers-reduced-motion:no-preference){
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage{
+      &[data-flipping] .orb-flip-beam{display:block;left:6%;right:6%;top:50%;height:2px;background:linear-gradient(90deg,transparent,var(--orb-purple) 18%,#fff 50%,var(--orb-neon-gold) 82%,transparent);transform-origin:center;animation:orb-flip-beam-flash 340ms cubic-bezier(.22,1,.36,1) forwards}
+      &[data-flipping] .orb-flip-scan{display:block;left:4%;right:4%;top:0;height:44px;background:linear-gradient(180deg,transparent,var(--orb-purple-soft) 36%,var(--orb-purple-ring) 52%,var(--orb-gold-soft) 68%,transparent);animation:orb-flip-scan-sweep 340ms cubic-bezier(.22,1,.36,1) forwards}
+      &[data-flipping="to-persona"] .orb-flip-scan{--fy0:108%;--fy1:-18%}
+      &[data-flipping="to-terminal"] .orb-root-terminal,&[data-flipping="to-persona"] .orb-hero-inner{transform-origin:center;animation:orb-beam-lock-in 320ms cubic-bezier(.22,1,.36,1)}
+      &[data-hero-mode="terminal"]:not([data-flipping]) .orb-root-terminal,&[data-hero-mode="persona"]:not([data-flipping]) .orb-hero-inner{animation:orb-signal-scan 180ms ease-out}
+    }
   }
   html[data-orb-access="full"] #agy-orbital-hero-stage[data-hero-mode="persona"] .orb-stage-warning {
     position: absolute;

@@ -563,6 +563,34 @@ test('Rapidly toggling Settings on an empty page always restores Hero without bl
   }
 });
 
+test('All 9 terminal ASCII transitions and 5 portrait reveal FX preserve strict invariants', t => {
+  const fA = render(0, 1).art;
+  const fB = render(14000, 1).art;
+  const styles = ['starRelay', 'vortex', 'matrixRain', 'orbitalReveal', 'irisShutter', 'horizonSplit', 'scan', 'shift', 'decode'];
+  for (const style of styles) {
+    assert.equal(transition(fA, fB, 0, style), fA);
+    assert.equal(transition(fA, fB, 1, style), fB);
+    for (const p of [0.2, 0.45, 0.55, 0.8]) {
+      const out = transition(fA, fB, p, style);
+      for (let i = 0; i < 870; i += 1) {
+        if (!out.glyphs[i]) assert.equal(out.inks[i], 0, `${style}@${p} orphan ink at ${i}`);
+        else assert.ok(out.glyphs[i] >= 33 && out.glyphs[i] <= 126 && out.inks[i] >= 1 && out.inks[i] <= 5, `${style}@${p} invalid cell`);
+      }
+    }
+  }
+  const {api, doc} = mount(t);
+  api.updateSettings({heroStageMode: 'auto', motion: true});
+  const front = doc.querySelector('.orb-portrait-front');
+  const seenFx = new Set();
+  if (front.getAttribute('data-reveal-fx')) seenFx.add(front.getAttribute('data-reveal-fx'));
+  for (let i = 0; i < 4; i += 1) {
+    doc.querySelector('.orb-stage-flip').click();
+    doc.querySelector('.orb-stage-flip').click();
+    seenFx.add(front.getAttribute('data-reveal-fx'));
+  }
+  assert.equal(seenFx.size, 5, 'expected all 5 portrait reveal FX in one shuffle bag: ' + [...seenFx].join(','));
+});
+
 test('Settings controls persist separately and block cruise while open', t => {
   const {api, doc, step} = mount(t);
   api.updateSettings({heroStageMode: 'auto', fullAccessTint: 'border'});

@@ -2937,6 +2937,35 @@
       return { key: sp.key, baseToken: sp.key, guestId: '', assetKey: sp.key, uri: sp.uri, isGuest: false };
     };
 
+    const PORTRAIT_REVEAL_FX = ['scan', 'shutter', 'wipe', 'iris', 'prism'];
+    let portraitFxBag = [];
+    let lastPortraitFx = '';
+    const nextPortraitRevealFx = () => {
+      if (!portraitFxBag.length) {
+        portraitFxBag = PORTRAIT_REVEAL_FX.slice();
+        for (let i = portraitFxBag.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [portraitFxBag[i], portraitFxBag[j]] = [portraitFxBag[j], portraitFxBag[i]];
+        }
+        if (lastPortraitFx && portraitFxBag[0] === lastPortraitFx && portraitFxBag.length > 1) {
+          const k = 1 + Math.floor(Math.random() * (portraitFxBag.length - 1));
+          [portraitFxBag[0], portraitFxBag[k]] = [portraitFxBag[k], portraitFxBag[0]];
+        }
+      }
+      lastPortraitFx = portraitFxBag.shift() || 'scan';
+      return lastPortraitFx;
+    };
+
+    const TERMINAL_TRANSITION_FX = ['starRelay', 'vortex', 'matrixRain', 'orbitalReveal', 'irisShutter', 'horizonSplit', 'scan', 'shift', 'decode'];
+    let lastTerminalFx = '';
+    const pickTerminalTransitionFx = (seed, idx, stepTick) => {
+      const n = TERMINAL_TRANSITION_FX.length;
+      let pickIdx = Math.abs((seed >>> 0) + idx * 5 + stepTick * 3) % n;
+      if (TERMINAL_TRANSITION_FX[pickIdx] === lastTerminalFx) pickIdx = (pickIdx + 1) % n;
+      lastTerminalFx = TERMINAL_TRANSITION_FX[pickIdx];
+      return lastTerminalFx;
+    };
+
     const syncHeroPortrait = (moodOrToken, entryRef) => {
       if (!heroStage) return;
       const isNewEntry = portraitEntry !== entryRef;
@@ -2976,10 +3005,11 @@
         }
       }
 
-      // Alternate animation name once per entry: zero layout flush, triggers 18-step CRT scan reveal
+      // Alternate animation name once per entry + rotate 5 CRT/optical reveal effects (ZERO layout flush)
       if (isNewEntry && portraitFront) {
         portraitEntry = entryRef;
         portraitScan = !portraitScan;
+        portraitFront.setAttribute('data-reveal-fx', nextPortraitRevealFx());
         portraitFront.setAttribute('data-reveal', portraitScan ? 'a' : 'b');
       }
       return resolved;
@@ -3258,11 +3288,10 @@
           if (!canTransition) {
             terminalTransition = undefined;
           } else if (terminalPrevious && terminalPrevious.fault === 'none' && terminalPrevious.title !== scene.title) {
-            const choice = (terminalSeed + Math.floor(elapsed / loopMs)) % 3;
             terminalTransition = {
               from: terminalPrevious.art,
               since: now,
-              style: ['starRelay', ['decode', 'scan', 'shift'][choice], 'orbitalReveal', 'starRelay'][scene.index],
+              style: pickTerminalTransitionFx(terminalSeed, scene.index, Math.floor(elapsed / 8000)),
             };
           }
           terminalPrevious = scene;

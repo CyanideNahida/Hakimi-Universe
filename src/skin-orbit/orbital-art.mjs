@@ -24,13 +24,22 @@ export function trace(f,x,y,u,v,c,ink,p=1) {
 
 const ellipse = Float32Array.from({length:N},(_,i) =>
   Math.hypot((i%W-28.5)/29,(Math.floor(i/W)-7)/7.5)/Math.SQRT2);
+const spiralWave = Float32Array.from({length:N},(_,i) => {
+  const dx = (i%W - 28.5) / 29, dy = (Math.floor(i/W) - 7) / 7.5;
+  const r = Math.min(1, Math.hypot(dx, dy) / Math.SQRT2);
+  const a = ((Math.atan2(dy, dx) + Math.PI) / Math.PI) % 1;
+  return (r * 0.72 + a * 0.28);
+});
+const rainColDelay = Float32Array.from({length:W},(_,x) => ((x * 29 + (x * x * 7)) % 37) / 62);
+const SPARK_GLYPHS = [42, 43, 46, 58, 35]; // * + . : #
+
 export function transition(a,b,p,style) {
   if (p<=0) return a;
   if (p>=1) return b;
   const f=canvas();
   for (let i=0;i<N;i++) {
     const x=i%W,y=Math.floor(i/W);
-    let j=i, next;
+    let j=i, next=false, edgeGlyph=0, edgeInk=0;
     switch(style) {
       case 'shift':
         j+=Math.floor(p*W);
@@ -45,11 +54,69 @@ export function transition(a,b,p,style) {
         if (x===23 && y===7 || x===34 && y===7) next=p>=0.5;
         break;
       }
+      case 'vortex': {
+        const wave = spiralWave[i];
+        next = wave < p;
+        if (Math.abs(wave - p) < 0.055) {
+          edgeGlyph = SPARK_GLYPHS[(x + y) % SPARK_GLYPHS.length];
+          edgeInk = ((x + y) & 1) ? 5 : 3;
+        }
+        break;
+      }
+      case 'matrixRain': {
+        const head = (p * 1.62 - rainColDelay[x]) * (H + 2);
+        if (y < head - 1.4) {
+          next = true;
+        } else if (y <= head + 0.6 && head >= 0) {
+          edgeGlyph = y > head - 0.5 ? 35 : 58;
+          edgeInk = y > head - 0.5 ? 5 : 3;
+        }
+        break;
+      }
+      case 'irisShutter': {
+        const dy = Math.abs(y - 7) / 7.5;
+        if (p < 0.45) {
+          const closeEdge = 1 - (p / 0.45);
+          if (dy > closeEdge) { edgeGlyph = dy - closeEdge < 0.14 ? 61 : 0; edgeInk = edgeGlyph ? 5 : 0; }
+        } else {
+          const openEdge = (p - 0.45) / 0.55;
+          if (dy < openEdge) {
+            next = true;
+          } else {
+            edgeGlyph = dy - openEdge < 0.14 ? 61 : 0;
+            edgeInk = edgeGlyph ? 3 : 0;
+          }
+        }
+        if (edgeGlyph === 0 && ((p < 0.45 && dy > 1 - p / 0.45) || (p >= 0.45 && dy >= (p - 0.45) / 0.55))) {
+          f.glyphs[i] = 0; f.inks[i] = 0; continue;
+        }
+        break;
+      }
+      case 'horizonSplit': {
+        const dir = (y & 1) === 0 ? 1 : -1;
+        const shiftPx = Math.floor(p * W);
+        const srcX = x + dir * shiftPx;
+        if (srcX >= 0 && srcX < W) {
+          j = y * W + srcX;
+          next = false;
+        } else {
+          j = y * W + ((srcX % W) + W) % W;
+          next = true;
+        }
+        const seam = dir > 0 ? W - 1 - shiftPx : shiftPx;
+        if (x === seam) { edgeGlyph = 124; edgeInk = 3; }
+        break;
+      }
       default: next=(x*37+y*61)%101<101*p;
     }
-    const source=next?b:a;
-    f.glyphs[i]=source.glyphs[j];
-    f.inks[i]=source.inks[j];
+    if (edgeGlyph) {
+      f.glyphs[i] = edgeGlyph;
+      f.inks[i] = edgeInk;
+    } else {
+      const source=next?b:a;
+      f.glyphs[i]=source.glyphs[j];
+      f.inks[i]=source.inks[j];
+    }
   }
   return f;
 }
