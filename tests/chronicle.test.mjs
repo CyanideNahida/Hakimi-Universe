@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
-import { detectAntigravityFirstRunDate, sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
+import { detectAntigravityActiveDates, detectAntigravityFirstRunDate, sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
 import { parseTranscript } from '../daemon/telemetry.mjs';
 
 function temp(t) {
@@ -400,4 +400,23 @@ test('Cap chip persists physical via settings and restores 1M on a fresh origin'
     const reboot = await start(disk, local);
     assert.match(reboot.bar.innerHTML, />1M<\/button>/);
   }
+});
+
+test('detectAntigravityActiveDates scans brain metadata without readFileSync and unions into monthly active days', () => {
+  const dir = path.join('X:', 'mock-brain');
+  const t1 = new Date(2026, 11, 2, 10, 0, 0).getTime();
+  const t2 = new Date(2026, 11, 8, 15, 0, 0).getTime();
+  const t3 = new Date(2026, 11, 13, 9, 0, 0).getTime();
+  const mockIo = {
+    readdirSync: () => ['c1', 'c2'],
+    statSync: (p) => {
+      if (p.endsWith('c1')) return { isDirectory: () => true, birthtimeMs: t1, mtimeMs: t1 };
+      if (p.endsWith('c2')) return { isDirectory: () => true, birthtimeMs: t2, mtimeMs: t3 };
+      if (p.endsWith('transcript.jsonl')) return { isDirectory: () => false, birthtimeMs: t2, mtimeMs: t3 };
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    },
+    readFileSync: () => { throw new Error('must never read file contents'); },
+  };
+  const dates = detectAntigravityActiveDates({ io: mockIo, brainDir: dir, nowMs: t3 });
+  assert.deepEqual(dates, ['2026-12-02', '2026-12-08', '2026-12-13']);
 });

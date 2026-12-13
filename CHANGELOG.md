@@ -8,6 +8,19 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.4.2 — 侧栏入口零重叠防跳动、本月真实活跃天数回填与间距保底 (2026-12-13 10:31)
+
+### Added / 新增功能
+- 守护进程新增只读元数据扫描 detectAntigravityActiveDates()（仅对 ~/.gemini/antigravity/brain 目录与日志调用 statSync，零内容读取），通过 /api/chronicle 返回 hostActiveDates 并在月报与纪念卡中回填本月真实活跃天数（清空数据时仍可归零）
+
+### Fixed / 问题修复
+- 根治重启水合或插件折叠时侧栏 Hakimi Universe 入口与自动化重叠并上下跳动的问题：候选扫描结构化锁死在顶部导航容器内、彻底排除底部页脚、移除易抖动的 headerRect.top 误裁、补齐 ResizeObserver/transitionend/topNavObs 属性失效链并提前为分割线占位
+
+### Engineering & Tests / 测试加固
+- tests/orbital-redlines.test.mjs 与 tests/chronicle.test.mjs 新增 3 项回归测试覆盖侧栏水合防跳动、页脚隔离与活跃日期只读元数据扫描，全量测试增至 52/52 通过
+
+---
+
 ## v1.4.1 — 宇宙航行日志接入本机首次启航日期与相伴天数 (2026-12-13 10:07)
 
 ### Added / 新增功能

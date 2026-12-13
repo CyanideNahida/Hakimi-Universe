@@ -158,6 +158,7 @@ function createOrbitalDomHarness() {
     get parentElement() { return this.parentNode; }
     get firstChild() { return this.children[0] || null; }
     get firstElementChild() { return this.children[0] || null; }
+    get nextElementSibling() { return this.nextSibling; }
     get nextSibling() {
       if (!this.parentNode) return null;
       const idx = this.parentNode.children.indexOf(this);
@@ -338,9 +339,14 @@ function createOrbitalDomHarness() {
     dispatchEvent: (e) => body.dispatchEvent(e),
   };
 
+  const observers = [];
   class FakeObserver {
     constructor(cb) { this.cb = cb; this.connected = false; }
-    observe() { this.connected = true; }
+    observe(target, options) { this.connected = true; observers.push({ observer: this, target, options }); }
+    unobserve(target) {
+      const index = observers.findIndex(o => o.observer === this && o.target === target);
+      if (index >= 0) observers.splice(index, 1);
+    }
     disconnect() { this.connected = false; }
   }
 
@@ -435,6 +441,7 @@ function createOrbitalDomHarness() {
     titleBar,
     ctx,
     warnings,
+    observers,
     activeIntervals,
     activeTimeouts,
     activeRafs,
@@ -717,6 +724,90 @@ test('Scroll & Streaming Reflow Guard: zero forced-sync rect reads during scroll
   const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
   assert.match(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*translateZ\(0\)/, 'frame overlay must stay isolated on its own GPU compositor layer');
   assert.ok(!/main:not\(\[data-agy-has-hole="1"\]\)\s*\{\s*box-shadow:\s*var\(--orb-crt-box-glow\)/.test(frameCss), 'CRT glow box-shadow must not be applied directly onto scrolling <main>');
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Flat sidebar excludes footer controls before the navigation wrapper hydrates', () => {
+  const h = createOrbitalDomHarness();
+  const link = h.doc.createElement('a');
+  link.setAttribute('data-testid', 'new-conversation-button');
+  link._rect = { left: 8, right: 252, width: 244, top: 160, height: 32, bottom: 192 };
+  h.sidebar.appendChild(link);
+  const footer = h.doc.createElement('div');
+  h.sidebar.appendChild(footer);
+  for (const id of ['agy-account-switcher-trigger', 'settings-button', 'footer-action']) {
+    const button = h.doc.createElement('button');
+    button.setAttribute('data-testid', id);
+    button._rect = { ...link._rect, top: 830, height: 49, bottom: 879 };
+    footer.appendChild(button);
+  }
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  const entry = h.doc.getElementById('agy-orbital-sidebar-entry');
+  assert.equal(parseFloat(entry.style.top || entry.style.getPropertyValue('top')), 198);
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Sidebar hydration keeps the entry below the last visible plugin despite transient header positions', () => {
+  const h = createOrbitalDomHarness();
+  const add = (parent, id, top, height = 32, tag = 'div') => {
+    const el = h.doc.createElement(tag);
+    if (id) el.setAttribute('data-testid', id);
+    el._rect = { left: 8, right: 252, width: 244, top, height, bottom: top + height };
+    parent.appendChild(el);
+    return el;
+  };
+  add(h.sidebar, null, 0, 46);
+  const nav = add(h.sidebar, null, 160);
+  add(nav, 'new-conversation-button', 160, 32, 'a');
+  const divider = add(h.sidebar, null, 204, 1);
+  const scroll = add(h.sidebar, null, 205, 600);
+  const list = add(scroll, 'conversation-list-sidebar', 205, 600);
+  add(h.sidebar, null, 820, 1);
+  const footer = add(h.sidebar, null, 830, 70);
+  add(footer, 'agy-account-switcher-trigger', 830, 49, 'button');
+  add(footer, 'settings-button', 840, 32, 'button');
+
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const check = (expected) => {
+    h.flushRafs();
+    const entry = h.doc.getElementById('agy-orbital-sidebar-entry');
+    assert.equal(parseFloat(entry.style.top || entry.style.getPropertyValue('top')), expected);
+    assert.equal(entry.hasAttribute('data-hidden'), false);
+    assert.equal(divider.getAttribute('data-orb-entry-spacer'), '1');
+  };
+  check(198);
+  const resize = h.observers.find(o => o.target === nav && !o.options).observer;
+  const mutation = h.observers.find(o => o.target === nav && o.options?.attributes);
+  const appendRow = (id) => {
+    const row = add(nav, id, nav._rect.bottom + 4, 32, 'button');
+    nav._rect.bottom = row._rect.bottom;
+    nav._rect.height += 36;
+    resize.cb([{ target: nav }]);
+    return row;
+  };
+  appendRow('automations-button');
+  check(234);
+  appendRow('plugins-button');
+  check(268);
+  const header = add(list, null, 190);
+  header.className = 'group/section-header';
+  appendRow('agy-management-trigger');
+  check(304);
+  const monitor = appendRow('plugin-sidebar-mcp-app-item');
+  check(340);
+  for (const top of [420, 155, 390, 180]) {
+    Object.assign(header._rect, { top, bottom: top + 32 });
+    resize.cb([{ target: h.sidebar }]);
+    check(340);
+  }
+  assert.ok(mutation.options.attributeFilter.includes('hidden'));
+  monitor.setAttribute('hidden', '');
+  mutation.observer.cb([{ type: 'attributes', target: monitor, attributeName: 'hidden' }]);
+  check(304);
+  monitor.removeAttribute('hidden');
+  h.doc.dispatchEvent({ type: 'transitionend', target: nav });
+  check(340);
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 

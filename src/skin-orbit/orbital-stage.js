@@ -4289,15 +4289,6 @@
       if (!sidebar || typeof sidebar.querySelectorAll !== 'function') {
         return { anchor: null, sectionHeader: null, topNavContainer: null };
       }
-      if (
-        !sidebarAnchorDirty &&
-        cachedAnchorSidebar === sidebar &&
-        cachedAnchorResult.anchor &&
-        cachedAnchorResult.anchor.isConnected !== false &&
-        (!cachedAnchorResult.sectionHeader || cachedAnchorResult.sectionHeader.isConnected !== false)
-      ) {
-        return cachedAnchorResult;
-      }
 
       let sectionHeader = sidebar.querySelector('[class*="group/section-header"]');
       if (!sectionHeader) {
@@ -4312,42 +4303,51 @@
           }
         }
       }
-      const headerRect = readRect(sectionHeader);
+      const newConvBtn = sidebar.querySelector('[data-testid="new-conversation-button"]');
+      const seed = newConvBtn || sidebar.querySelector('[data-testid="automations-button"], [data-testid="plugins-button"]');
+      const sidebarChild = (node) => {
+        while (node && node.parentNode !== sidebar) node = node.parentNode;
+        return node;
+      };
+      const footerSelector = 'footer, [role="contentinfo"], [data-testid="agy-account-switcher-trigger"], [data-testid="settings-button"]';
+      const excluded = footerSelector + ', [data-testid="conversation-list-sidebar"]';
+      const container = sidebarChild(seed);
+      const topNavContainer = container && container !== seed &&
+        !(sectionHeader && container.contains(sectionHeader)) &&
+        !container.matches(excluded) && !container.querySelector(excluded)
+        ? container : null;
 
+      // Both structural boundaries can arrive after the initial layout.
+      if (
+        !sidebarAnchorDirty && cachedAnchorSidebar === sidebar &&
+        cachedAnchorResult.sectionHeader === sectionHeader &&
+        cachedAnchorResult.topNavContainer === topNavContainer &&
+        cachedAnchorResult.anchor && (topNavContainer || sidebar).contains(cachedAnchorResult.anchor)
+      ) {
+        return cachedAnchorResult;
+      }
+
+      const headerRect = topNavContainer ? null : readRect(sectionHeader);
+      const newConvRect = readRect(newConvBtn);
       let lastTopNavBtn = null;
       let lastTopNavBottom = -1;
-      const newConvBtn = sidebar.querySelector('a[data-testid="new-conversation-button"]');
-      const newConvRect = readRect(newConvBtn);
-      const autoBtn = sidebar.querySelector('[data-testid="automations-button"]');
-      const pluginsBtn = sidebar.querySelector('[data-testid="plugins-button"]');
-      const topNavSeed = autoBtn || newConvBtn || pluginsBtn;
-
-      // Resolve the compact top-nav container holding top-nav items (NEVER document.body or conversation-list-sidebar)
-      let topNavContainer = null;
-      if (topNavSeed) {
-        let cur = topNavSeed.parentNode;
-        while (cur && cur.nodeType === 1 && cur !== sidebar && cur !== document.body) {
-          const containsSection = Boolean(sectionHeader && cur.contains && cur.contains(sectionHeader));
-          const containsConvList = Boolean(
-            typeof cur.querySelector === 'function' && cur.querySelector('[data-testid="conversation-list-sidebar"]'),
-          );
-          if (containsSection || containsConvList) break;
-          topNavContainer = cur;
-          cur = cur.parentNode;
-        }
-      }
 
       const seenCandidates = new Set();
       const considerCandidate = (el) => {
         if (!el || seenCandidates.has(el) || isOrbitalOwnedNode(el)) return;
         seenCandidates.add(el);
+        if (matchClosest(el, '[hidden]') || el.checkVisibility?.({ visibilityProperty: true }) === false) return;
+        if (!topNavContainer) {
+          const block = sidebarChild(el);
+          if (matchClosest(el, footerSelector) || (block && block !== container && block.querySelector(footerSelector))) return;
+        }
         if (matchClosest(el, '[data-testid="conversation-row-sidebar"]')) return;
         if (matchClosest(el, '[data-testid="conversation-list-sidebar"]')) return;
         if (sectionHeader && (el === sectionHeader || (el.contains && el.contains(sectionHeader)))) return;
         const r = readRect(el);
         if (!r || r.width < 60 || r.height < 18 || r.height > 56) return;
         // Skip Row-2 top icon bar above new-conversation button
-        if (newConvRect && r.bottom < newConvRect.top - 4) return;
+        if (newConvRect && newConvRect.height > 0 && r.top < newConvRect.top - 2) return;
         // Skip anything positioned at or below the first section header (projects / conversations)
         if (headerRect && headerRect.top > 0 && r.top >= headerRect.top - 2) return;
         if (r.bottom > lastTopNavBottom) {
@@ -4356,7 +4356,7 @@
         }
       };
 
-      const items = sidebar.querySelectorAll('a, button, [role="button"], [tabindex="0"]');
+      const items = (topNavContainer || sidebar).querySelectorAll('a, button, [role="button"], [tabindex="0"]');
       for (let i = 0; i < items.length; i += 1) {
         considerCandidate(items[i]);
       }
@@ -4375,7 +4375,7 @@
 
       cachedAnchorSidebar = sidebar;
       cachedAnchorResult = {
-        anchor: lastTopNavBtn || newConvBtn || null,
+        anchor: lastTopNavBtn,
         sectionHeader: sectionHeader || null,
         topNavContainer: topNavContainer || null,
       };
@@ -4409,7 +4409,10 @@
           stageOrbCatch('topNavObs.callback', err);
         }
       });
-      topNavObs.observe(container, { childList: true, subtree: true });
+      topNavObs.observe(container, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: ['hidden', 'style', 'class', 'aria-expanded', 'data-state'],
+      });
       if (resizeObs) {
         try { resizeObs.observe(container); } catch (err) { stageOrbCatch('resizeObs.observeTopNav', err); }
       }
@@ -4653,7 +4656,14 @@
       return topEdge < Infinity ? topEdge : null;
     };
 
-    const resolveSidebarSpacerTarget = (sidebar, anchor, sectionHeader) => {
+    const resolveSidebarSpacerTarget = (sidebar, anchor, sectionHeader, topNavContainer) => {
+      // Reserve the divider before the virtualized section header hydrates.
+      const nextSib = topNavContainer?.nextElementSibling;
+      const listSelector = '[data-testid="conversation-list-sidebar"]';
+      if (nextSib && !nextSib.contains(anchor) && !nextSib.matches(listSelector) && !nextSib.querySelector(listSelector)) {
+        const rect = readRect(nextSib);
+        if (rect && rect.height >= 0 && rect.height <= 6) return { target: nextSib, mode: 'divider' };
+      }
       if (!sectionHeader) return { target: null, mode: 'none' };
       if (!sidebar || !anchor) return { target: sectionHeader, mode: 'header' };
       // Wave 15 P0: NEVER attach margin-top spacer inside TanStack Virtualizer ([data-testid="conversation-list-sidebar"] / [data-index]).
@@ -4791,7 +4801,7 @@
 
       // Wave 23 P0 #3: Tight dual-mode divider spacer (divider.top - entry.bottom = 4-6px) and
       // adaptive post-divider compensation so real "Projects" text sits 8-12px below divider (12-18px below Hakimi Orbit)
-      const spacerInfo = resolveSidebarSpacerTarget(sidebar, anchor, sectionHeader);
+      const spacerInfo = resolveSidebarSpacerTarget(sidebar, anchor, sectionHeader, topNavContainer);
       const spacerTarget = spacerInfo.target;
       if (spacerTarget) {
         if (spacedSectionHeader && spacedSectionHeader !== spacerTarget) {
@@ -7727,8 +7737,12 @@
       }
 
       if (typeof ResizeObserver === 'function') {
-        resizeObs = new ResizeObserver(() => {
-          try { scheduleLayout(true); } catch (err) { stageOrbCatch('resizeObs.callback', err); }
+        resizeObs = new ResizeObserver((entries) => {
+          try {
+            const sidebarChanged = entries.some(({ target }) =>
+              target === observedTopNavContainer || target === observedSidebar || target === observedSidebarEntryAnchor);
+            scheduleLayout(sidebarChanged);
+          } catch (err) { stageOrbCatch('resizeObs.callback', err); }
         });
         if (document.documentElement) {
           try { resizeObs.observe(document.documentElement); } catch (err) { stageOrbCatch('resizeObs.observeRoot', err); }
@@ -7950,14 +7964,9 @@
           if (!mounted) return;
           const target = event && event.target;
           if (!target || target.nodeType !== 1 || isOrbitalOwnedNode(target) || isPluginOverlayNode(target)) return;
-          if (
-            matchClosest(
-              target,
-              '[data-testid="sidebar-split"] > div:first-child, div[role="navigation"], [data-testid="agent-input-box"], .surface-composer',
-            )
-          ) {
-            markLayoutDirty(false);
-            scheduleLayout(false);
+          const sidebarTransition = matchClosest(target, '[data-testid="sidebar-split"] > div:first-child, div[role="navigation"]');
+          if (sidebarTransition || matchClosest(target, '[data-testid="agent-input-box"], .surface-composer')) {
+            scheduleLayout(Boolean(sidebarTransition));
           }
         } catch (err) {
           stageOrbCatch('transitionEndHandler', err);

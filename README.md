@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.4.2-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-49%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-52%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -349,6 +349,10 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.4.2 — 侧栏入口零重叠防跳动、本月真实活跃天数回填与间距保底 (2026-12-13 10:31)**
+  - **新增**：守护进程新增只读元数据扫描 detectAntigravityActiveDates()（仅对 ~/.gemini/antigravity/brain 目录与日志调用 statSync，零内容读取），通过 /api/chronicle 返回 hostActiveDates 并在月报与纪念卡中回填本月真实活跃天数（清空数据时仍可归零）
+  - **修复**：根治重启水合或插件折叠时侧栏 Hakimi Universe 入口与自动化重叠并上下跳动的问题：候选扫描结构化锁死在顶部导航容器内、彻底排除底部页脚、移除易抖动的 headerRect.top 误裁、补齐 ResizeObserver/transitionend/topNavObs 属性失效链并提前为分割线占位
+  - **测试与工程**：tests/orbital-redlines.test.mjs 与 tests/chronicle.test.mjs 新增 3 项回归测试覆盖侧栏水合防跳动、页脚隔离与活跃日期只读元数据扫描，全量测试增至 52/52 通过
 - **v1.4.1 — 宇宙航行日志接入本机首次启航日期与相伴天数 (2026-12-13 10:07)**
   - **新增**：守护进程新增只读元数据检测 detectAntigravityFirstRunDate()（跨 Windows/macOS/Linux 仅调用 statSync，不读取任何配置文件或对话正文），在 /api/chronicle 响应中返回只读 hostFirstRunDate
   - **优化**：航行月报与 720x420 Canvas 纪念卡的哈基米手记自动取本机首次运行日期与日志首日之更早者，并展示闭区间相伴天数（同时优化纪念卡文字排布防溢出）
@@ -360,11 +364,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **修复**：基于宿主实测动态补偿 user 源 section-header 顶距，并将非吸顶态项目标题顶区设为透明点击穿透，把置顶胶囊与项目之间的空档从 20px 精准收紧至 9px（纯原生环境自动回落 -14px），且保持 Gemini 零裁切
   - **优化**：全面推进前端减负：在 shared.js 建立异常隔离事件总线、挂载失败自动回滚不误标、无 DOM 监听模块启用时主动断开共享 MutationObserver；orbital-stage.js 缓存会话/输入框 DOM 锚点并控制净增仅 15 行；四个核心舞台浮层在对应 @layer 内补齐 CSS contain: layout style 隔离；daemon/telemetry.mjs 升级为字节偏移 + 原始 Buffer 尾行增量解析，消除长会话轮询阻塞
   - **测试与工程**：新增 tests/chronicle.test.mjs 等 10 项自动化测试覆盖事件总线、隐私清洗、鉴权/并发/暂停、6 项成就精确触发、增量日志解析与 1M 跨重启恢复，同步接入发版门禁，自动化测试增至 44/44 全通过
-- **v1.3.5 — 跨平台 CI 修复、分屏 Hero 与像素天空隔离及侧栏间距零裁切收紧 (2026-12-13 08:54)**
-  - **修复**：移除模型选择器悬停展开子菜单时在 216ms 误触发的 Enter 键逻辑，根治 Linux/macOS/Windows CI 上 E2E 4 因提前提交父行导致的 Medium 回退失败
-  - **修复**：将像素天空从高 z-index 框体层独立拆出为背景层 #agy-orbital-pixel-sky（z-index: 2），彻底解决像素云遮挡 Hero 面板文字的问题
-  - **修复**：为 Hero 舞台、加载提示与像素天空接入对话列水平裁切（conversation-view / composer 分栏容器），防止开启右侧 Powertools 等分屏时跨栏溢出覆盖
-  - **修复**：修复左侧边栏「已置顶」与「项目」之间的间距问题：移除内层 section-header 负拉导致的 Gemini 裁切，改为对「项目」及后续虚拟列表行统一上移 -14px，在 0px 重叠前提下严密收紧空档
 
 ---
 

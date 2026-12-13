@@ -509,6 +509,45 @@ export function detectAntigravityFirstRunDate(options = {}) {
   return result;
 }
 
+let cachedActiveDates = { ts: 0, dates: [] };
+
+export function detectAntigravityActiveDates(options = {}) {
+  const useCache = arguments.length === 0;
+  const nowMs = options.nowMs ?? Date.now();
+  if (useCache && nowMs - cachedActiveDates.ts < 60000 && cachedActiveDates.dates.length) {
+    return cachedActiveDates.dates;
+  }
+  const { io = fs, homeDir = os.homedir(), brainDir } = options;
+  const brain = brainDir || path.join(homeDir, '.gemini', 'antigravity', 'brain');
+  const valid = ms => Number.isFinite(ms) && ms >= Date.UTC(2024, 0, 1) && ms <= nowMs + 86400000;
+  const dates = new Set();
+  const addMs = (ms) => {
+    if (!valid(ms)) return;
+    const d = new Date(ms);
+    dates.add([d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'));
+  };
+  try {
+    for (const name of io.readdirSync(brain).slice(0, 500)) {
+      const dir = path.join(brain, name);
+      try {
+        const st = io.statSync(dir);
+        if (!st.isDirectory()) continue;
+        addMs(st.birthtimeMs);
+        addMs(st.mtimeMs);
+      } catch { continue; }
+      try {
+        const tp = path.join(dir, '.system_generated', 'logs', 'transcript.jsonl');
+        const ts = io.statSync(tp);
+        addMs(ts.birthtimeMs);
+        addMs(ts.mtimeMs);
+      } catch { /* Transcript log is optional. */ }
+    }
+  } catch { /* Missing or inaccessible brain directory. */ }
+  const out = [...dates].sort().slice(-400);
+  if (useCache) cachedActiveDates = { ts: nowMs, dates: out };
+  return out;
+}
+
 export function startUnifiedBridgeServer(options = {}) {
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
@@ -534,7 +573,11 @@ export function startUnifiedBridgeServer(options = {}) {
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
         if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
         const hostFirstRunDate = day(options.hostFirstRunDate ?? detectAntigravityFirstRunDate());
-        const respond = (status, data) => send(status, { ...data, hostFirstRunDate });
+        const rawHostActiveDates = Array.isArray(options.hostActiveDates)
+          ? options.hostActiveDates
+          : detectAntigravityActiveDates(brainDirOverride ? { brainDir: brainDirOverride } : undefined);
+        const hostActiveDates = [...new Set(rawHostActiveDates.filter(day))].sort().slice(-400);
+        const respond = (status, data) => send(status, { ...data, hostFirstRunDate, hostActiveDates });
         const file = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'chronicle.json');
         const body = req.method === 'POST' ? await readJsonBody(req) : null;
         // Read after the await so a different window's pause or reset wins.

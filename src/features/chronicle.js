@@ -103,10 +103,13 @@
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
   }
 
-  function report(s, hostFirstRunDate, names = false) {
+  function report(s, hostFirstRunDate, hostActiveDates = [], names = false) {
     const today = dateKey();
     const month = today.slice(0, 7);
-    const days = s.activeDates.filter(d => d.startsWith(month)).length;
+    const mergedDates = s.activeDates.length
+      ? [...new Set([...s.activeDates, ...(Array.isArray(hostActiveDates) ? hostActiveDates.filter(validDate) : [])])]
+      : [];
+    const days = mergedDates.filter(d => d.startsWith(month)).length;
     const planets = Object.values(s.projects).sort((a, b) => b.activeDays - a.activeDays);
     const active = planets.filter(p => p.lastDate.startsWith(month)).length;
     const revived = planets.filter(p => p.revivedCount).length;
@@ -125,7 +128,7 @@
     return rows;
   }
 
-  function draw(canvas, s, hostFirstRunDate, names) {
+  function draw(canvas, s, hostFirstRunDate, hostActiveDates, names) {
     canvas.width = 720;
     canvas.height = 420;
     const ctx = canvas.getContext('2d');
@@ -153,7 +156,7 @@
     ctx.font = 'bold 32px sans-serif';
     ctx.fillStyle = fg;
     ctx.fillText('宇宙航行日志', 44, 111);
-    report(s, hostFirstRunDate, names).forEach(([k, v], i) => {
+    report(s, hostFirstRunDate, hostActiveDates, names).forEach(([k, v], i) => {
       ctx.font = '16px sans-serif';
       ctx.fillStyle = accent;
       ctx.fillText(k, 46, 165 + i * 43);
@@ -178,6 +181,7 @@
   let dispose, scan;
   function mount() {
     let hostFirstRunDate = '';
+    let hostActiveDates = [];
     let state, revision, fab, dialog, timer, dirty, busy, stopped, unread, queuedAction, attemptedBase;
     let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '';
     const off = [], pending = [];
@@ -189,7 +193,7 @@
       const selected = key => 'aria-pressed="' + (tab === key) + '"';
       let content = '';
       if (state && tab === 'report') {
-        content = report(state, hostFirstRunDate).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
+        content = report(state, hostFirstRunDate, hostActiveDates).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
           '<p>还没有航行记录。</p>';
         content += '<footer>' + button('pause', state.paused ? '恢复记录' : '暂停记录') +
           button('clear', '清空数据') + button('preview', '预览并导出纪念卡') + '</footer>';
@@ -205,7 +209,7 @@
       dialog.innerHTML = '<section><header><strong>✦　宇宙航行日志</strong>' + button('close','关闭') +
         '</header><nav>' + button('report','05　航行月报',selected('report')) + button('badges','06　隐藏成就',selected('badges')) +
         '</nav>' + content + (warning ? '<p role="status">' + warning + '</p>' : !state ? '<p>读取本地记录…</p>' : '') + '</section>';
-      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, false);
+      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, false);
     }
 
     function close() {
@@ -244,7 +248,7 @@
         tab = action;
         render();
       });
-      dialog.addEventListener('change', e => draw(dialog.querySelector('canvas'), state, hostFirstRunDate, e.target.checked));
+      dialog.addEventListener('change', e => draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, e.target.checked));
       render();
       dialog.showModal();
       if (!state) void sync('load');
@@ -307,6 +311,7 @@
         if (!data.ok && res.status !== 409) throw new Error();
         revision = data.revision;
         hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
+        hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
         if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
           state = data.state;
