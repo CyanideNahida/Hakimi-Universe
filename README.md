@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.5-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.5.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-65%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-84%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -349,17 +349,19 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.5.0 — 2.0全新立绘与三组访客轮播、全场景联动头像与7幕异瞳星轨终端 (2026-12-13 17:46)**
+  - **新增**：全新 20 张真 RGBA 无毛边 16:9 首页立绘与访客串门图（哈基米日常 8 张 + DeepSeek / GPT / Claude 三组各 4 幕），配合 27 条润色中文标语与相邻同图防连播机制
+  - **新增**：全套 20 张 256x256 RGBA 侧栏特写头像，空白首页轮播时左上角品牌头像实时 1:1 跟随当前哈基米或访客画面同步切换（旧版立绘与头像已隔离归档至 assets/archive/）
+  - **新增**：FULL ACCESS 终端升级为 5 层着色 7 幕异瞳星轨 ASCII 演出（含注意力星图 [you]、星轨记忆检索、解码分支树、每会话随机顺序、6 行动态日志与 21 条陪伴台词），并新增设置页实时预览自动演示与事件脉冲
+  - **修复**：修复访客进度达到第 4 幕后被 Math.min 锁死在第一幕无法循环演进的问题，并为 DeepSeek 补齐独立 4 幕进度轨道；移除旧半身立绘 1.1x 强制缩放偏移使 16:9 全场景图无裁切展示
+  - **优化**：新增跨窗口剧情进度前向合并与独立重置代次保护，pack-assets.mjs 原生兼容 guest-deepseek* / guest-gpt* / guest-claude* 访客分组
+  - **测试与工程**：新增 tests/orbital-art.test.mjs 与 tests/orbital-dom.mjs（覆盖 7 幕 ASCII 渲染、RGBA 通道校验、20 头像与 3x4 访客打包门禁及跨窗口进度合并），全量自动化测试增至 84/84 全通过
 - **v1.4.5 — 根除253KB样式表重复搬运引发的偶发闪屏 (2026-12-13 13:46)**
   - **修复**：修复 orbital-runtime.js 中 head 监听器与 daemon/main.mjs 轮询探活在宿主或其它插件动态插入 style/script 时反复对 253KB #agy-orbital-css 执行 appendChild 拆装搬运导致的偶发全屏闪屏：竞品皮肤改为原地 disabled 禁用，守护进程仅在哈希变化或节点缺失时同步样式
   - **测试与工程**：tests/orbital-redlines.test.mjs 新增 Head Observer 零闪屏回归测试覆盖良性 head 写入与竞品皮肤原地禁用，自动化测试增至 65/65 全通过
 - **v1.4.4 — 冷启动空白右侧辅助栏自动收起守卫 (2026-12-13 12:17)**
   - **修复**：新增冷启动空白右侧辅助栏自动收起守卫：仅当重启后右侧辅助栏展开且处于无标签空白启动页（data-active-tab-id=newTab__empty 且无真实面板/iframe/终端内容）时单次自动收起，并同步兼容启动自动恢复会话，绝不误关真实标签或用户手动打开的侧栏
   - **测试与工程**：tests/orbital-redlines.test.mjs 新增 3 路径回归测试覆盖冷启动自动收起、活跃面板防误关与手动点击立即取消守卫，同步对齐 README Node.js >= 22.4 口径，自动化测试增至 64/64 全通过
-- **v1.4.3 — 内核性能深度减负与划词引用跨会话隔离加固 (2026-12-13 10:53)**
-  - **修复**：修复划词引用（codex-quote.js）两项高优可靠性缺陷：引用草稿按 convId 分桶隔离并绑定触发事件所属 Composer 防止跨会话/多分屏串发；发送改为带 500ms 注入校验的可取消事务，粘贴未生效、切会话或卸载时保留草稿并取消延迟发送
-  - **优化**：优化状态栏热路径 DOM 采集缓存（稳态与流式查询降幅 93%、耗时降幅 67%-69%）、像素星空输入 280ms 静默暂缓与长对话/推理期自适应降频（持续打字上传归零）、液态玻璃读前写后回流消除、安全 CSS 注释空白压缩（体积减少 53.8 KB / 15.1%）与 CDP 探活零列表分配
-  - **优化**：全面消除功能模块 240ms 高频全表扫描：codex-quote.js 升级为 MutationObserver 增量气泡维护（稳态历史气泡扫描与 textContent 读取降幅 100%），chronicle.js 升级为会话/路由/跨日/侧栏变化驱动（稳态导航查询归零）
-  - **测试与工程**：新增 tests/quote-behavior.test.mjs 及回归性能守卫，同步接入 package.json 与发版门禁，自动化测试增至 63/63 全通过
 
 ---
 

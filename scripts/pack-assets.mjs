@@ -13,7 +13,7 @@ export const DEFAULT_AVATARS_DIR = path.join(REPO_ROOT, 'assets', 'avatars');
 export const DEFAULT_GUESTS_DIR = path.join(REPO_ROOT, 'assets', 'guests');
 export const DEFAULT_COPY_PATH = path.join(REPO_ROOT, 'src', 'copy.json');
 export const CORE_SLOTS = ['default', 'cheerful', 'confused', 'serious'];
-export const OPTIONAL_SLOTS = ['happy', 'shy', 'angry', 'sleepy', 'avatar'];
+export const OPTIONAL_SLOTS = ['default-r02', 'happy', 'patrol', 'companion', 'shy', 'angry', 'sleepy', 'avatar'];
 export const KNOWN_SLOTS = [...CORE_SLOTS, ...OPTIONAL_SLOTS];
 
 export const MAX_SINGLE_BYTES = 600 * 1024;
@@ -126,11 +126,30 @@ function groupGuestSlots(sortedSlots) {
   const groups = Object.create(null);
   for (const slot of sortedSlots) {
     let groupId = null;
-    if (slot === 'claude-code' || slot.startsWith('claude-code-') || slot === 'claude' || slot.startsWith('claude-')) {
+    if (
+      slot === 'claude-code' ||
+      slot.startsWith('claude-code-') ||
+      slot === 'claude' ||
+      slot.startsWith('claude-') ||
+      slot === 'guest-claude' ||
+      slot.startsWith('guest-claude-')
+    ) {
       groupId = 'claude-code';
-    } else if (slot === 'codex' || slot.startsWith('codex-')) {
+    } else if (
+      slot === 'codex' ||
+      slot.startsWith('codex-') ||
+      slot === 'gpt' ||
+      slot.startsWith('gpt-') ||
+      slot === 'guest-gpt' ||
+      slot.startsWith('guest-gpt-')
+    ) {
       groupId = 'codex';
-    } else if (slot === 'deepseek' || slot.startsWith('deepseek-')) {
+    } else if (
+      slot === 'deepseek' ||
+      slot.startsWith('deepseek-') ||
+      slot === 'guest-deepseek' ||
+      slot.startsWith('guest-deepseek-')
+    ) {
       groupId = 'deepseek';
     } else {
       const dashIdx = slot.indexOf('-');

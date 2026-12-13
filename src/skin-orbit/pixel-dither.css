@@ -686,4 +686,33 @@
     padding: 1px 6px;
     font-weight: 700;
   }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal {
+    color: #fff !important;
+    transition: none !important;
+    --orb-art-far: #fff;
+    --orb-art-body: #fff;
+    --orb-art-primary: #fff;
+    --orb-art-secondary: #fff;
+    --orb-art-highlight: #fff;
+    background: #000 !important;
+    border-color: #fff !important;
+    box-shadow: 4px 4px #fff !important;
+  }
+  html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal *,
+  html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-grid::after {
+    background: #000 !important;
+    color: #fff !important;
+    border-color: #fff !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+  html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal .orb-art-plane {
+    background: transparent !important;
+  }
+  html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal::before {
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  html[data-orbital-element="pixel"] #agy-orbital-hero-stage .orb-root-terminal::after { content: none !important; }
 }

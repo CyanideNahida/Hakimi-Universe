@@ -189,7 +189,11 @@ export function buildUniverseBundleJs(options = {}) {
     '',
     pixelEnginesSrc.trimEnd(),
     '',
+    '(() => {',
+    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-art.mjs'), 'utf8').replace(/^export /gm, ''),
+    'const scenes = ' + JSON.stringify(JSON.parse(fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-scenes.json'), 'utf8'))) + ';',
     stageSrc.trimEnd(),
+    '})();',
     '',
     ...featureSources.flatMap((s) => [s, '']),
   ].join('\n');

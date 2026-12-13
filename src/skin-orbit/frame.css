@@ -1480,7 +1480,7 @@ html[data-agy-theme="orbital"] a[href^="http"]:hover {
 }
 
 /* Wave 21 P0 #5 + Micro-Craft: Calm prose code blocks & user bubbles with whisper-thin 1px wet-glass top edge (exclude Hero ASCII terminal <pre>) */
-html[data-agy-theme="orbital"] pre:not(.orb-root-art):not(.orb-root-status):not(.orb-root-log) {
+html[data-agy-theme="orbital"] pre:not(.orb-art-plane):not(.orb-root-art):not(.orb-root-status):not(.orb-root-log) {
   background: var(--orb-bg-input) !important;
   border: 1px solid rgba(255, 255, 255, 0.09) !important;
   border-left: 2px solid rgba(255, 255, 255, 0.22) !important;
@@ -1493,7 +1493,7 @@ html[data-agy-theme="orbital"] [data-testid="user-input-step"] :is(.rounded-xl, 
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 
-html[data-agy-theme="orbital"][data-orb-access="full"] pre:not(.orb-root-art):not(.orb-root-status):not(.orb-root-log),
+html[data-agy-theme="orbital"][data-orb-access="full"] pre:not(.orb-art-plane):not(.orb-root-art):not(.orb-root-status):not(.orb-root-log),
 html[data-agy-theme="orbital"][data-orb-access="full"] [data-testid="user-input-step"] :is(.rounded-xl, .rounded-2xl) {
   box-shadow: inset 0 1px rgba(231, 195, 132, 0.14) !important;
 }
@@ -1856,7 +1856,7 @@ html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] main:no
 /* Reading surfaces strictly stay zero-glow even when CRT is enabled */
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] [data-quotable="true"] .markdown-body,
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] [data-testid="planner-response-text"],
-html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] pre,
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] pre:not(.orb-art-plane),
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] code {
   text-shadow: none !important;
 }

@@ -565,4 +565,32 @@ body[data-agy-orbital] ::selection {
     transition-duration: 0.001ms !important;
   }
 }
+  html[data-agy-theme="orbital"] {
+    --orb-art-far: #827599;
+    --orb-art-body: #d1c6eb;
+    --orb-art-primary: #b084ff;
+    --orb-art-secondary: #ffba52;
+    --orb-art-highlight: #ffffff;
+  }
+  html[data-agy-theme="orbital"][data-orbital-element="hydrogen"] {
+    --orb-art-far: #678ea7;
+    --orb-art-body: #c8e2ff;
+    --orb-art-primary: #66e6ff;
+    --orb-art-secondary: #a99bff;
+    --orb-art-highlight: #ffffff;
+  }
+  html[data-agy-theme="orbital"][data-orbital-element="carbon"] {
+    --orb-art-far: #838d91;
+    --orb-art-body: #dadcda;
+    --orb-art-primary: #f0b85b;
+    --orb-art-secondary: #ff7a45;
+    --orb-art-highlight: #ffffff;
+  }
+  html[data-agy-theme="orbital"][data-orbital-element="argon"] {
+    --orb-art-far: #89749f;
+    --orb-art-body: #e9caff;
+    --orb-art-primary: #779cff;
+    --orb-art-secondary: #5ce1e6;
+    --orb-art-highlight: #ffffff;
+  }
 }

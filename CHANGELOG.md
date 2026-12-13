@@ -8,6 +8,24 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.5.0 — 2.0全新立绘与三组访客轮播、全场景联动头像与7幕异瞳星轨终端 (2026-12-13 17:46)
+
+### Added / 新增功能
+- 全新 20 张真 RGBA 无毛边 16:9 首页立绘与访客串门图（哈基米日常 8 张 + DeepSeek / GPT / Claude 三组各 4 幕），配合 27 条润色中文标语与相邻同图防连播机制
+- 全套 20 张 256x256 RGBA 侧栏特写头像，空白首页轮播时左上角品牌头像实时 1:1 跟随当前哈基米或访客画面同步切换（旧版立绘与头像已隔离归档至 assets/archive/）
+- FULL ACCESS 终端升级为 5 层着色 7 幕异瞳星轨 ASCII 演出（含注意力星图 [you]、星轨记忆检索、解码分支树、每会话随机顺序、6 行动态日志与 21 条陪伴台词），并新增设置页实时预览自动演示与事件脉冲
+
+### Fixed / 问题修复
+- 修复访客进度达到第 4 幕后被 Math.min 锁死在第一幕无法循环演进的问题，并为 DeepSeek 补齐独立 4 幕进度轨道；移除旧半身立绘 1.1x 强制缩放偏移使 16:9 全场景图无裁切展示
+
+### Improved / 优化与加固
+- 新增跨窗口剧情进度前向合并与独立重置代次保护，pack-assets.mjs 原生兼容 guest-deepseek* / guest-gpt* / guest-claude* 访客分组
+
+### Engineering & Tests / 测试加固
+- 新增 tests/orbital-art.test.mjs 与 tests/orbital-dom.mjs（覆盖 7 幕 ASCII 渲染、RGBA 通道校验、20 头像与 3x4 访客打包门禁及跨窗口进度合并），全量自动化测试增至 84/84 全通过
+
+---
+
 ## v1.4.5 — 根除253KB样式表重复搬运引发的偶发闪屏 (2026-12-13 13:46)
 
 ### Fixed / 问题修复
