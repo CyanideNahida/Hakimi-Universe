@@ -1030,6 +1030,7 @@ async function injectIntoTarget(target, bundle, bridge = null) {
       }
 
       let st = document.getElementById('agy-orbital-css');
+      const stNew = !st;
       if (!st) { st = document.createElement('style'); st.id = 'agy-orbital-css'; }
       const startStandby = Boolean(diskSettings && diskSettings.enabled === false);
       if (startStandby) st.disabled = true;
@@ -1039,17 +1040,18 @@ async function injectIntoTarget(target, bundle, bridge = null) {
         st.setAttribute('data-orb-hash', hash);
         st.setAttribute('data-orb-css-hash', skinCssHash);
       }
-      document.head.appendChild(st);
+      if (stNew || !st.isConnected) document.head.appendChild(st);
       if (startStandby) st.disabled = true;
 
       let fst = document.getElementById('hakimi-universe-features-css');
+      const fstNew = !fst;
       if (!fst) { fst = document.createElement('style'); fst.id = 'hakimi-universe-features-css'; }
       if (fst.getAttribute('data-hu-css-hash') !== featCssHash) {
         fst.textContent = featCss;
         fst.setAttribute('data-hu-css-hash', featCssHash);
       }
       fst.disabled = false;
-      document.head.appendChild(fst);
+      if (fstNew || !fst.isConnected) document.head.appendChild(fst);
 
       if (diskSettings && typeof diskSettings === 'object') {
         window.__AGY_ORBITAL_DISK_SETTINGS__ = diskSettings;

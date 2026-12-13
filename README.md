@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.5.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.5.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -329,6 +329,11 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.5.1 — 彻底根除设置同步样式表重挂与全屏滤镜闪屏、访客名规范展示 (2026-12-13 18:23)**
+  - **修复**：封死 orbital-runtime.js 中 syncOrbitalBodyAttrs / pinOrbitalCssToHeadTail 与 daemon/main.mjs 全量注入路径对已挂载 256KB #agy-orbital-css 的二次 appendChild 拆装搬运，根除切设置或宿主插样式时的 1 帧整屏白闪
+  - **修复**：移除全视口 #agy-orbital-frame-overlay .orb-frame-box::after / .orb-frame-right::after 上的 4 处 filter: drop-shadow 离屏 GPU 滤镜与 650ms 全屏 box-shadow 过渡，消除 Windows D3D11 合成层纹理逐出闪屏
+  - **优化**：设置页访客网络列表改为展示人类可读名称（Claude / ChatGPT / DeepSeek），替代内部键名 claude-code / codex / deepseek
+  - **测试与工程**：tests/orbital-redlines.test.mjs 扩展 Head Observer 零闪屏守卫覆盖设置更新、themeObserver 同步与 frame.css 全视口 ::after 禁用 drop-shadow 滤镜门禁，全量 84/84 测试通过
 - **v1.5.0 — 2.0全新立绘与三组访客轮播、全场景联动头像与7幕异瞳星轨终端 (2026-12-13 17:46)**
   - **新增**：全新 20 张真 RGBA 无毛边 16:9 首页立绘与访客串门图（哈基米日常 8 张 + DeepSeek / GPT / Claude 三组各 4 幕），配合 27 条润色中文标语与相邻同图防连播机制
   - **新增**：全套 20 张 256x256 RGBA 侧栏特写头像，空白首页轮播时左上角品牌头像实时 1:1 跟随当前哈基米或访客画面同步切换（旧版立绘与头像已隔离归档至 assets/archive/）
@@ -339,9 +344,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 - **v1.4.5 — 根除253KB样式表重复搬运引发的偶发闪屏 (2026-12-13 13:46)**
   - **修复**：修复 orbital-runtime.js 中 head 监听器与 daemon/main.mjs 轮询探活在宿主或其它插件动态插入 style/script 时反复对 253KB #agy-orbital-css 执行 appendChild 拆装搬运导致的偶发全屏闪屏：竞品皮肤改为原地 disabled 禁用，守护进程仅在哈希变化或节点缺失时同步样式
   - **测试与工程**：tests/orbital-redlines.test.mjs 新增 Head Observer 零闪屏回归测试覆盖良性 head 写入与竞品皮肤原地禁用，自动化测试增至 65/65 全通过
-- **v1.4.4 — 冷启动空白右侧辅助栏自动收起守卫 (2026-12-13 12:17)**
-  - **修复**：新增冷启动空白右侧辅助栏自动收起守卫：仅当重启后右侧辅助栏展开且处于无标签空白启动页（data-active-tab-id=newTab__empty 且无真实面板/iframe/终端内容）时单次自动收起，并同步兼容启动自动恢复会话，绝不误关真实标签或用户手动打开的侧栏
-  - **测试与工程**：tests/orbital-redlines.test.mjs 新增 3 路径回归测试覆盖冷启动自动收起、活跃面板防误关与手动点击立即取消守卫，同步对齐 README Node.js >= 22.4 口径，自动化测试增至 64/64 全通过
 
 ---
 

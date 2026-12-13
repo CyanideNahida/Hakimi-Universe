@@ -8,6 +8,20 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.5.1 — 彻底根除设置同步样式表重挂与全屏滤镜闪屏、访客名规范展示 (2026-12-13 18:23)
+
+### Fixed / 问题修复
+- 封死 orbital-runtime.js 中 syncOrbitalBodyAttrs / pinOrbitalCssToHeadTail 与 daemon/main.mjs 全量注入路径对已挂载 256KB #agy-orbital-css 的二次 appendChild 拆装搬运，根除切设置或宿主插样式时的 1 帧整屏白闪
+- 移除全视口 #agy-orbital-frame-overlay .orb-frame-box::after / .orb-frame-right::after 上的 4 处 filter: drop-shadow 离屏 GPU 滤镜与 650ms 全屏 box-shadow 过渡，消除 Windows D3D11 合成层纹理逐出闪屏
+
+### Improved / 优化与加固
+- 设置页访客网络列表改为展示人类可读名称（Claude / ChatGPT / DeepSeek），替代内部键名 claude-code / codex / deepseek
+
+### Engineering & Tests / 测试加固
+- tests/orbital-redlines.test.mjs 扩展 Head Observer 零闪屏守卫覆盖设置更新、themeObserver 同步与 frame.css 全视口 ::after 禁用 drop-shadow 滤镜门禁，全量 84/84 测试通过
+
+---
+
 ## v1.5.0 — 2.0全新立绘与三组访客轮播、全场景联动头像与7幕异瞳星轨终端 (2026-12-13 17:46)
 
 ### Added / 新增功能

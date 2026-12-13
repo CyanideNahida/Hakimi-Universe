@@ -627,15 +627,9 @@
     const pinOrbitalCssToHeadTail = () => {
       if (repinningHead || !document.head) return;
       const orbCssEl = document.getElementById('agy-orbital-css');
-      if (!orbCssEl || orbCssEl.parentNode !== document.head || document.head.lastElementChild === orbCssEl) return;
-      if (!hasActiveNonCoexistStyleAfter(orbCssEl)) return;
-      const now = Date.now();
-      if (now - repinWindowStart > 1000) {
-        repinWindowStart = now;
-        repinWindowCount = 0;
-      }
-      if (repinWindowCount >= 4) return;
-      repinWindowCount += 1;
+      // Never detach/re-append an already-connected 256KB stylesheet in <head>:
+      // moving a connected <style> triggers a 1-frame CSSOM teardown/rebuild full-screen flash in Chromium.
+      if (!orbCssEl || orbCssEl.parentNode === document.head) return;
       repinningHead = true;
       try {
         document.head.appendChild(orbCssEl);

@@ -292,7 +292,7 @@
     },
     "codex": {
       "id": "codex",
-      "name": "GPT",
+      "name": "ChatGPT",
       "prefix": "guest-gpt",
       "aliases": ["codex", "gpt"],
       "primaryKeys": ["guest-gpt", "guest-gpt-arrival", "guest-gpt-cloud", "guest-gpt-jacket", "codex-1", "codex-2", "codex-3", "codex", "codex-visit", "codex-default"],
@@ -466,7 +466,7 @@
     "bootIntroName": "开机星轨点火动画",
     "bootIntroHint": "冷启动播放开机演出，播完彻底销毁零开销（支持「4.2s CRT 五幕」与「3D 点阵星体」双风格，点击或按 Esc 秒跳）",
     "guestNetworkName": "访客网络",
-    "guestNetworkDefaultHint": "DeepSeek / GPT / Claude 串门剧情（关闭将重置访客进度）",
+    "guestNetworkDefaultHint": "Claude / ChatGPT / DeepSeek 串门剧情（关闭将重置访客进度）",
     "guestLoadedPrefix": "已载入 ",
     "guestLoadedMid": " 组访客（",
     "guestLoadedSuffix": "）",

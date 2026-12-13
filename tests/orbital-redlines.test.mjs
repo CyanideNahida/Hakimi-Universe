@@ -728,5 +728,23 @@ test('Head Observer Zero-Flash Guard: dynamic <head> additions never detach/re-a
   assert.equal(rivalSkin.disabled, true, 'Competing third-party skin must be disabled in place');
   assert.equal(orbCssReappends, 0, 'Suppressing a competing skin must not detach/re-append #agy-orbital-css');
 
+  // 3. Settings updates & html attribute observer syncs must ALSO never detach/re-append #agy-orbital-css
+  h.win.__AGY_ORBITAL__.updateSettings({ crtScanlines: true });
+  h.win.__AGY_ORBITAL__.updateSettings({ crtScanlines: false });
+  const themeObsEntry = h.observers.find((o) => o.target === h.doc.documentElement);
+  if (themeObsEntry) {
+    h.doc.documentElement.setAttribute('data-agy-theme', 'native-test');
+    themeObsEntry.observer.cb([{ type: 'attributes', attributeName: 'data-agy-theme' }]);
+  }
+  assert.equal(orbCssReappends, 0, 'Settings/theme syncs must never detach/re-append connected #agy-orbital-css');
+
+  // 4. Full-viewport frame overlay ::after must never allocate a drop-shadow GPU filter pass
+  const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
+  assert.doesNotMatch(
+    frameCss,
+    /#agy-orbital-frame-overlay\s+\.orb-frame-(?:box|right)::after\s*\{[^}]*filter:\s*(?:drop-shadow|var\()/,
+    'Full-viewport frame overlay ::after must not use active filter: drop-shadow (causes Windows D3D11 tile-eviction flashes)',
+  );
+
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });

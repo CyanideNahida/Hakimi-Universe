@@ -3326,11 +3326,12 @@
       const guestHint = settingsView.querySelector('[data-guest-hint="1"]');
       if (guestHint) {
         const avail = getAvailableGuests();
+        const availLabels = avail.map((id) => (GUEST_CATALOG[id] && GUEST_CATALOG[id].name) || id);
         setText(
           guestHint,
           avail.length > 0
-            ? `${SETTINGS_COPY.guestLoadedPrefix || ''}${avail.length}${SETTINGS_COPY.guestLoadedMid || ' ('}${avail.join(' / ')}${SETTINGS_COPY.guestLoadedSuffix || ')'}`
-            : String(SETTINGS_COPY.guestEmptyHint || 'Drop claude-code-*.webp / codex-*.webp into assets/guests/'),
+            ? `${SETTINGS_COPY.guestLoadedPrefix || ''}${avail.length}${SETTINGS_COPY.guestLoadedMid || ' ('}${availLabels.join(' / ')}${SETTINGS_COPY.guestLoadedSuffix || ')'}`
+            : String(SETTINGS_COPY.guestEmptyHint || 'Drop guest-claude*.webp / guest-gpt*.webp / guest-deepseek*.webp into assets/guests/'),
         );
       }
 
