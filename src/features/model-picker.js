@@ -431,7 +431,6 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Universe-Token': apiToken },
           body: JSON.stringify({ memory: patch, _updatedAt: updatedAt }),
-          keepalive: true,
         })
           .then((res) => (res && res.ok ? res.json().catch(() => null) : null))
           .then((data) => {

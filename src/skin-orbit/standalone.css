@@ -50,8 +50,11 @@ html[data-orb-active="1"][data-orb-access="full"][data-orb-access-tint="classic"
 }
 
 /* Bridge unscoped user-origin community-kit theme.css variables on sidebar & composer controls */
-html[data-orb-active="1"] a[data-testid="new-conversation-button"] {
+html[data-orb-active="1"] a[data-testid="new-conversation-button"],
+html[data-orb-active="1"] button[data-testid="new-conversation-button"] {
   --gs-side-elev: var(--orb-bg-layer-2);
+  --gs-side-border: var(--orb-border-l3);
+  --gs-line: var(--orb-border-l3);
   --gs-edge-soft: linear-gradient(var(--orb-border-l3), var(--orb-border-l3));
   --gs-edge-focus: linear-gradient(var(--orb-corner-a), var(--orb-corner-a));
   --gs-accent: var(--orb-text-primary);
@@ -59,30 +62,31 @@ html[data-orb-active="1"] a[data-testid="new-conversation-button"] {
   --gs-edge-w: 1px;
 }
 
-html[data-orb-active="1"] a[data-testid="new-conversation-button"]:hover {
+html[data-orb-active="1"] a[data-testid="new-conversation-button"]:hover,
+html[data-orb-active="1"] button[data-testid="new-conversation-button"]:hover {
   --gs-side-elev: var(--orb-bg-layer-3);
+  --gs-side-border: var(--orb-corner-a);
+  --gs-line: var(--orb-corner-a);
   --gs-accent: var(--orb-purple-bright);
-}
-
-html[data-orb-active="1"] a[data-testid="new-conversation-button"]::after {
-  content: '' !important;
-  position: absolute !important;
-  left: 0 !important;
-  top: 0 !important;
-  bottom: 0 !important;
-  width: 2px !important;
-  background: var(--orb-corner-a) !important;
-  pointer-events: none !important;
-  transition: background-color 0.18s ease !important;
-}
-
-html[data-orb-active="1"] a[data-testid="new-conversation-button"]:hover::after {
-  background: var(--orb-corner-b) !important;
 }
 
 html[data-orb-active="1"] div[data-testid="conversation-row-sidebar"] {
   --gs-side-elev: var(--orb-bg-layer-1);
   --gs-accent-strong: var(--orb-purple-bright);
+}
+
+/* Match selected sidebar row border & eliminate curved 3px left inset crescent from user-origin bridge */
+html[data-orb-active="1"] div[data-testid="conversation-row-sidebar"][data-selected="true"],
+html[data-orb-active="1"] div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary {
+  --gs-accent: transparent;
+  --gs-row-selected: var(--orb-bg-layer-2);
+  --gs-row-selected-border: var(--orb-border-l3);
+}
+
+html[data-orb-active="1"] div[data-testid="conversation-row-sidebar"][data-selected="true"]:hover,
+html[data-orb-active="1"] div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary:hover {
+  --gs-accent: transparent;
+  --gs-row-selected-border: var(--orb-corner-a);
 }
 
 html[data-orb-active="1"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [class*="group/section-header"] {

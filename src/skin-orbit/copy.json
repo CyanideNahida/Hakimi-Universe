@@ -151,29 +151,29 @@
       "default": {
         "normal": {
           "neon": "紫金异瞳待命中，星轨频道清澈稳定。",
-          "argon": "氩光青冷寂轨面已展开，随时准备起航。",
-          "hydrogen": "星白冰电离轨道通畅，静候你的第一条指令。",
-          "carbon": "暗金星炭余温正好，控制台已预热完毕。",
+          "argon": "氩弧蓝冷寂轨面已展开，随时准备起航。",
+          "hydrogen": "氢星白电离轨道通畅，静候你的第一条指令。",
+          "carbon": "碳金晶余温正好，控制台已预热完毕。",
           "pixel": "1-Bit 像素墨纸已对齐 2px 栅格，Bayer 抖动待命中。"
         },
         "full": {
-          "neon": "霓虹全权限直通已解锁，双子星棱镜全程护航。",
-          "argon": "氩光全权限通道已开启，高速链路低噪稳定。",
-          "hydrogen": "星白冰高能直连就绪，反重力推进全速待命。",
-          "carbon": "熔金星炭全功率武装完毕，随时直奔目标。",
-          "pixel": "1-Bit 高对比全权限通道已锁死，干脆利落直奔结果。"
+          "neon": "氖霓虹 Turbo 直通已解锁，双子星棱镜全程护航。",
+          "argon": "氩弧蓝 Turbo 通道已开启，高速链路低噪稳定。",
+          "hydrogen": "氢星白高能直连就绪，反重力推进全速待命。",
+          "carbon": "碳金晶全功率武装完毕，随时直奔目标。",
+          "pixel": "1-Bit 高对比 Turbo 通道已锁死，干脆利落直奔结果。"
         }
       },
       "cheerful": {
         "normal": {
           "neon": "任务顺顺当当收尾啦，紫金星光为你打了个勾！",
-          "argon": "干净利落过关，氩青指示灯全线亮绿！",
+          "argon": "干净利落过关，氩弧蓝指示灯全线亮绿！",
           "hydrogen": "星白轨道闪过一道清爽回波，这一步真漂亮。",
           "carbon": "炉火纯青，暗金轨道上又点亮一颗里程碑！",
           "pixel": "像素计数器翻牌过关，黑白分明零拖泥带水。"
         },
         "full": {
-          "neon": "全权限高速通关完成，哈基米晃晃尾巴给你点赞！",
+          "neon": "Turbo 高速通关完成，哈基米晃晃尾巴给你点赞！",
           "argon": "全自动高能链路一口气跑通，干脆又利索！",
           "hydrogen": "冰蓝高能态圆满落盘，下一颗星标交给我吧。",
           "carbon": "全功率推进零失误收官，要不要趁热打铁？",
@@ -183,28 +183,28 @@
       "serious": {
         "normal": {
           "neon": "双瞳对焦推演中，正在逐行校验每一条边界。",
-          "argon": "氩光逻辑矩阵高速扫描中，请稍候片刻。",
+          "argon": "氩弧蓝逻辑矩阵高速扫描中，请稍候片刻。",
           "hydrogen": "冷白射线锁定关键依赖，正在收敛最优方案。",
-          "carbon": "星炭核心沉稳演算中，细节绝不放过。",
+          "carbon": "碳晶核心沉稳演算中，细节绝不放过。",
           "pixel": "1-Bit 像素栅格逐帧推演中，每处边界都对齐到位。"
         },
         "full": {
-          "neon": "全权限核心高负载运转中，严格守护你的基线。",
-          "argon": "氩青直连管线密集调度中，实时校准上下文。",
+          "neon": "Turbo 核心高负载运转中，严格守护你的基线。",
+          "argon": "氩弧蓝直连管线密集调度中，实时校准上下文。",
           "hydrogen": "电青全速推理链拉满，正在逐帧落地改动。",
-          "carbon": "熔金全权限引擎满载推进，每步改动皆有迹可循。",
+          "carbon": "熔金 Turbo 引擎满载推进，每步改动皆有迹可循。",
           "pixel": "1-Bit 全功率矩阵锁死主线，干脆利落直推到底。"
         }
       },
       "confused": {
         "normal": {
           "neon": "猫耳天线捕捉到一丝异常回波，本猫先凑近看看。",
-          "argon": "氩青频段出现轻微相位偏移，正在定位源头。",
+          "argon": "氩弧蓝频段出现轻微相位偏移，正在定位源头。",
           "hydrogen": "冰白信号里混进一点杂波，容我抽丝剥茧查一查。",
-          "carbon": "星炭仪表微微跳动，先稳住节奏看清报错上下文。"
+          "carbon": "碳晶仪表微微跳动，先稳住节奏看清报错上下文。"
         },
         "full": {
-          "neon": "全权限巡检嗅到异常波动，已自动收紧安全护栏。",
+          "neon": "Turbo 巡检嗅到异常波动，已自动收紧安全护栏。",
           "argon": "高能通道检测到意外回执，正在隔离风险范围。",
           "hydrogen": "全速轨道捕捉到偏航信号，先停半拍把现场核准。",
           "carbon": "熔金警戒雷达发出提示，先把异常根因钉死再推进。"
@@ -213,12 +213,12 @@
       "error": {
         "normal": {
           "neon": "哎呀，紫金信号刚才打了个小猫结，我马上理顺它。",
-          "argon": "氩青频段闪了一下雪花，容我轻轻拍两下天线。",
-          "hydrogen": "星白冰频道偶发抖动，马上帮你把连接接回来。",
+          "argon": "氩弧蓝频段闪了一下雪花，容我轻轻拍两下天线。",
+          "hydrogen": "氢星白频道偶发抖动，马上帮你把连接接回来。",
           "carbon": "暗金线路略微过热啦，喘口气咱立刻重新校准。"
         },
         "full": {
-          "neon": "全权限频段遇上硬茬报错了，稳住别慌，本猫在现场。",
+          "neon": "Turbo 频段遇上硬茬报错了，稳住别慌，本猫在现场。",
           "argon": "全自动信道遭遇异常回包，已刹住车等你定夺。",
           "hydrogen": "高能链路触发保护回弹，先看眼日志咱马上复原。",
           "carbon": "熔金警戒线拦截了一次故障，随时待命陪你重试。"
@@ -498,7 +498,7 @@
       "streaming": "STREAM",
       "blocked": "WAIT",
       "signal_lost": "LOST",
-      "full": "FULL"
+      "full": "TURBO"
     },
     "settingsButton": "⚙ 设置",
     "settingsButtonTitle": "打开 Hakimi Universe 设置页",
@@ -530,22 +530,22 @@
     "masterHint": "零改 app.asar 独立运行；关闭皮肤后自动还原原界面，左侧 Hakimi Universe 入口与功能分区持续生效",
     "paletteSecTitle": "实时预览与色板天幕",
     "palettes": {
-      "neon": { "name": "[Ne] 霓虹紫", "desc": "紫金异瞳" },
+      "neon": { "name": "[Ne] 10 · 氖霓虹", "desc": "辉光放电 · 紫金" },
       "argon": {
-        "name": "[Ar] 氩光青",
-        "desc": "蓝紫冰青",
+        "name": "[Ar] 18 · 氩弧蓝",
+        "desc": "深蓝电弧",
         "badge": "官方已下架",
         "title": "官方已下架该模型，仅保留色板供手动固定"
       },
-      "hydrogen": { "name": "[H] 星白冰", "desc": "极地冰川" },
-      "carbon": { "name": "[C] 暗金星炭", "desc": "黑曜熔金" },
-      "pixel": { "name": "[Px] 像素墨纸", "desc": "1-Bit 抖动" }
+      "hydrogen": { "name": "[H] 1 · 氢星白", "desc": "巴尔末系 · 冰白" },
+      "carbon": { "name": "[C] 6 · 碳金晶", "desc": "石墨晶格 · 熔金" },
+      "pixel": { "name": "[Px] 像素墨纸", "desc": "黑白栅格 · 抖动" }
     },
     "stageSecTitle": "显示与演出",
     "showHeroName": "空白会话角色画面",
     "showHeroHint": "在新建空白会话中展示哈基米星轨立绘与动态终端舞台（保持首页清爽不堆砌）",
     "pixelSkyName": "2px 像素星轨天幕",
-    "pixelSkyHint": "直接点选即可在上方预览台与实时对话顶部同步生效；选「本地天气」实时映射当前气象",
+    "pixelSkyHint": "直接点选即可在上方预览台与实时对话顶部同步生效；选「本地天气」需经隐私授权后按大致位置匹配实时气象",
     "bootIntroName": "开机星轨点火动画",
     "bootIntroHint": "冷启动播放开机演出，播完彻底销毁零开销（支持「4.2s CRT 五幕」与「3D 点阵星体」双风格，点击或按 Esc 秒跳）",
     "guestNetworkName": "访客网络",
@@ -561,16 +561,16 @@
     "resumeLastSessionName": "启动自动恢复上次会话",
     "resumeLastSessionHint": "冷启动打开首页时自动回到上次浏览的会话；同一窗口手动新建会话或点头像不会误拉回",
     "heroStageModeName": "首页双生舞台",
-    "heroStageModeHint": "双生巡航首屏展示 20 张立绘，空白页空闲 45 秒自动切入 7 幕异瞳 ASCII 终端；右上角随时可手动翻面",
-    "fullAccessTintName": "全权限警示风格",
-    "fullAccessTintHint": "边界警戒保留当前元素底色，仅以绯红边框、铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布",
+    "heroStageModeHint": "双生巡航首屏展示随机立绘，空闲 45 秒自动切入异瞳终端且左上角可手动翻面；选「仅立绘」或「仅终端」则锁定单一舞台",
+    "fullAccessTintName": "Turbo 警示风格",
+    "fullAccessTintHint": "边界警戒保留当前元素底色，仅以绯红边框、Turbo 铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布",
     "accessModeName": "权限联动模式",
     "accessModeDefaultHint": "切换原生 Default ↔ Auto / Turbo 时自动联动转场",
     "accessDetectedPrefix": "已侦测原生权限「",
     "accessDetectedSuffix": "」→ ",
     "accessAuto": "跟随原生",
     "accessStd": "强制标准",
-    "accessFull": "强制警戒",
+    "accessFull": "强制 Turbo",
     "crtSecTitle": "CRT 显像管效果",
     "crtScanlinesName": "静态扫描线与暗角",
     "crtScanlinesHint": "轻度显像管网格与暗角覆盖层，穿透点击、零阅读干扰",
@@ -678,7 +678,7 @@
         ]
       ]
     ],
-    "ariaLabel": "完全权限终端演出；日志与系统状态为虚构画面",
+    "ariaLabel": "Turbo 终端演出；日志与系统状态为虚构画面",
     "footerWait": "等待输入 ▍",
     "footerSync": "重新同步 ▍",
     "captions": [

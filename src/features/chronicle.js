@@ -5,7 +5,7 @@
   const aliases = '白昼海 星炭港 折光湾 弦月岛 流萤谷 冰环城 曙光原 云帆座 银砂洲 潮汐井 长夜塔 雾蓝礁 星雨湖 暮光庭 琥珀岭 极光屿 霜花港 远星湾 夏至海 琉璃丘 风铃谷 双子桥 余晖原 深空岬'.split(' ');
   const badges = {
     first_ignition: ['✦', '初次点火', '旅途从一张空白的星图开始。', '打开空白新建会话，点亮星轨首页'],
-    element_collector: ['⬡', '元素收藏家', '让四组光谱在轨道上相逢。', '体验霓虹紫 / 星白冰 / 暗金星炭 / 像素墨纸 4 套色板'],
+    element_collector: ['⬡', '元素收藏家', '让四组光谱在轨道上相逢。', '体验氖霓虹 / 氢星白 / 碳金晶 / 像素墨纸 4 套色板'],
     minimalist: ['▦', '极简主义者', '当世界只剩下墨与纸。', '切换至 [Px] 像素墨纸 1-Bit 色板'],
     big_bang: ['✺', '宇宙大爆炸', '漫长的对话也会坍缩成一颗星。', '在单次会话中触发上下文自动压缩'],
     lost_civilization: ['◈', '失落的文明', '两周以后，旧港口仍留着灯。', '间隔 14 天以上重访同一工作区星球'],
@@ -102,7 +102,7 @@
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
   }
 
-  function report(s, hostFirstRunDate, hostActiveDates = [], names = false) {
+  function report(s, hostFirstRunDate, hostActiveDates = []) {
     const today = dateKey();
     const month = today.slice(0, 7);
     const mergedDates = s.activeDates.length
@@ -114,20 +114,20 @@
     const revived = planets.filter(p => p.revivedCount).length;
     const top = planets[0];
     const rows = [];
-    if (days) rows.push(['本月活跃', days + ' 天']);
-    if (active) rows.push(['本月活跃星球', active + ' 颗']);
-    if (top?.activeDays > 1) rows.push(['最常回访 · 累计', (names && top.labelHint || top.alias) + ' · ' + top.activeDays + ' 天']);
-    if (revived) rows.push(['重燃休眠星球 · 累计', revived + ' 颗']);
+    if (days) rows.push(['本月活跃', days + ' 天', '']);
+    if (active) rows.push(['本月活跃星球', active + ' 颗', '按本月打开过会话的不同工作区 / 项目目录计数']);
+    if (top?.activeDays > 1) rows.push(['最常回访 · 累计', top.alias + ' · ' + top.activeDays + ' 天', '以匿名星域代号展示，不记录原始路径']);
+    if (revived) rows.push(['重燃休眠星球 · 累计', revived + ' 颗', '间隔 14 天以上重新造访的工作区数']);
     const originDate = [hostFirstRunDate, s.firstSeenDate].filter(validDate).sort()[0];
     if (originDate) {
       const daysTogether = Math.floor((Date.parse(today) - Date.parse(originDate)) / 86400000) + 1;
       const duration = daysTogether >= 1 ? ' · 已相伴 ' + daysTogether + ' 天' : '';
-      rows.push(['哈基米手记', '第一次出航是 ' + originDate + duration]);
+      rows.push(['哈基米手记', '第一次出航是 ' + originDate + duration, '']);
     }
     return rows;
   }
 
-  function draw(canvas, s, hostFirstRunDate, hostActiveDates, names) {
+  function draw(canvas, s, hostFirstRunDate, hostActiveDates) {
     canvas.width = 720;
     canvas.height = 420;
     const ctx = canvas.getContext('2d');
@@ -137,6 +137,7 @@
     const color = (key, fallback) => css.getPropertyValue('--orb-' + key).trim() || fallback;
     const fg = ink ? '#161616' : color('text-primary', '#f7efff');
     const accent = ink ? fg : color('purple-bright', '#cfafff');
+    const gold = ink ? fg : color('neon-gold', '#FFD16A');
     ctx.fillStyle = ink ? '#fff' : color('bg-base', '#090816');
     ctx.fillRect(0, 0, 720, 420);
     ctx.strokeStyle = ctx.fillStyle = accent;
@@ -151,11 +152,11 @@
     ctx.arc(577, 211, 37, 0, Math.PI * 2);
     ctx.fill();
     ctx.font = 'bold 16px monospace';
-    ctx.fillText('05 / HAKIMI UNIVERSE     ' + dateKey().slice(0, 7), 46, 60);
+    ctx.fillText('HAKIMI UNIVERSE  ·  ' + dateKey().slice(0, 7), 46, 60);
     ctx.font = 'bold 32px sans-serif';
     ctx.fillStyle = fg;
     ctx.fillText('宇宙航行日志', 44, 111);
-    report(s, hostFirstRunDate, hostActiveDates, names).forEach(([k, v], i) => {
+    report(s, hostFirstRunDate, hostActiveDates).forEach(([k, v], i) => {
       ctx.font = '16px sans-serif';
       ctx.fillStyle = accent;
       ctx.fillText(k, 46, 165 + i * 43);
@@ -164,9 +165,11 @@
       ctx.fillText(v, x, 165 + i * 43, 458 - x);
     });
     ctx.font = '15px monospace';
-    ctx.fillText('✦  ' + Object.keys(s.achievements).length + ' / 06     ·     LOCAL ORBIT', 46, 379);
+    ctx.fillStyle = gold;
+    ctx.fillText('✦  ' + Object.keys(s.achievements).length + ' / 6     ·     LOCAL ORBIT', 46, 379);
     if (s.achievements.big_bang) {
       ctx.font = '48px sans-serif';
+      ctx.fillStyle = gold;
       ctx.fillText('✺', 630, 85);
     }
     if (ink) {
@@ -183,7 +186,21 @@
     let hostActiveDates = [];
     let state, revision, fab, dialog, timer, dirty, busy, inFlightSave, stopped, unread, queuedAction, attemptedKey;
     let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '', failed = false, retryDelay = 0;
+    let localConsentFallback = null;
     const off = [], pending = [];
+    const isConsented = () => {
+      const settings = hub.getSettings?.();
+      if (settings && Object.prototype.hasOwnProperty.call(settings, 'chronicleConsent')) {
+        return settings.chronicleConsent === true;
+      }
+      return localConsentFallback === true;
+    };
+    const persistConsent = (val) => {
+      localConsentFallback = Boolean(val);
+      try {
+        window.__AGY_ORBITAL_INTERNAL__?.updateSettings?.({ chronicleConsent: Boolean(val) });
+      } catch {}
+    };
     const apiKey = () => (hub.getApiBase() || '') + '|' + (hub.getApiToken() || '');
     const syncAction = () => (state && (dirty || inFlightSave) ? 'save' : 'load');
     const subscribe = (event, fn) => off.push(hub.on('chronicle:' + event, fn));
@@ -191,40 +208,82 @@
 
     function render() {
       if (!dialog) return;
+      if (!isConsented()) {
+        const consentHtml =
+          '<div class="hc-consent">' +
+            '<h3>隐私与本地数据知情同意</h3>' +
+            '<p>「宇宙航行日志」用于为你生成纯本地的活跃月报与隐藏成就。开启前请确认以下数据范围：</p>' +
+            '<ul>' +
+              '<li>仅在本地读取 Antigravity 安装与会话目录时间戳、本月活跃天数及打开过的不同工作区数量（即「活跃星球」数）。</li>' +
+              '<li>绝不读取任何聊天正文、代码内容或具体本地路径，所有统计仅保存在本机 <code>chronicle.json</code>，永不上传网络。</li>' +
+              '<li>开启后你随时可在此弹窗底部或设置页一键「撤回授权」，撤回将立即清空本机全部日志记录并停止统计。</li>' +
+            '</ul>' +
+            '<footer>' + button('close', '暂不开启') + button('consent-accept', '同意并开启航行日志') + '</footer>' +
+          '</div>';
+        dialog.innerHTML = '<section><header><strong><span class="hc-head-star">✦</span>宇宙航行日志</strong>' +
+          button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
+          '</header>' + consentHtml + '</section>';
+        return;
+      }
       const selected = key => 'aria-pressed="' + (tab === key) + '"';
       let content = '';
       if (state && tab === 'report') {
-        content = report(state, hostFirstRunDate, hostActiveDates).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
-          '<p>还没有航行记录。</p>';
+        content = report(state, hostFirstRunDate, hostActiveDates).map(([k, v, tip]) => {
+          const tipAttr = tip ? ' title="' + hub.escHtml(tip) + '"' : '';
+          const sub = k === '本月活跃星球' ? '<span class="hc-sub-tag">不同工作区</span>' : '';
+          return '<div class="hc-line"' + tipAttr + '><span>' + k + sub + '</span><b>' + hub.escHtml(v) + '</b></div>';
+        }).join('') || '<p>还没有航行记录。</p>';
         if (state.paused) {
           content += '<p class="hc-paused-note">已暂停记录：不再统计新的活跃天数与隐藏成就，已有数据完好保留。</p>';
         }
         content += '<footer>' + button('pause', state.paused ? '恢复记录' : '暂停记录',
           'title="' + (state.paused ? '恢复统计活跃天数与隐藏成就' : '暂停统计新的活跃天数与隐藏成就，已有记录不受影响') + '"') +
-          button('clear', '清空数据') + button('preview', '预览并导出纪念卡') + '</footer>';
+          button('clear', '清空数据') +
+          button('revoke', '撤回授权', 'title="撤回隐私同意、清空全部本地日志记录并停止统计"') +
+          button('preview', '预览并导出纪念卡') + '</footer>';
       } else if (state && tab === 'badges') {
         content = '<div class="hc-grid">' + Object.entries(badges).map(([id, [icon, title, hint, how]]) => {
           const at = state.achievements[id]?.unlockedAt;
           return '<article class="' + (at ? 'lit' : '') + '"><i>' + icon + '</i><b>' +
-            (at ? title + ' ✦' : '未解锁') + '</b>' +
+            (at ? title + ' <span class="hc-star">✦</span>' : '未解锁') + '</b>' +
             (at ? '<p class="hc-how">' + how + '</p><small>' + dateKey(new Date(at)) + '</small>' : '<small>' + hint + '</small>') +
             '</article>';
         }).join('') + '</div>';
       } else if (state) {
-        content = '<canvas></canvas><footer><label><input type="checkbox"> 显示项目短名</label>' + button('download','导出 PNG') + '</footer>';
+        content = '<canvas></canvas><footer>' + button('report', '返回月报') + button('download', '导出 PNG') + '</footer>';
       }
       const statusHtml = warning
         ? '<p role="status"><span>' + warning + '</span>' + (failed ? button('retry', '立即重试') : '') + '</p>'
         : !state ? '<p>读取本地记录…</p>' : '';
-      dialog.innerHTML = '<section><header><strong>✦　宇宙航行日志</strong>' + button('close','关闭') +
-        '</header><nav>' + button('report','05　航行月报',selected('report')) + button('badges','06　隐藏成就',selected('badges')) +
+      dialog.innerHTML = '<section><header><strong><span class="hc-head-star">✦</span>宇宙航行日志</strong>' +
+        button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
+        '</header><nav>' + button('report', '航行月报', selected('report')) + button('badges', '隐藏成就', selected('badges')) +
         '</nav>' + content + statusHtml + '</section>';
-      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, false);
+      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates);
     }
 
     function close() {
       dialog?.remove();
       dialog = null;
+    }
+
+    function revokeConsent() {
+      window.clearTimeout(timer);
+      timer = 0;
+      dirty = false;
+      pending.length = 0;
+      unread = false;
+      warning = '';
+      failed = false;
+      fab?.removeAttribute('data-unread');
+      persistConsent(false);
+      state = null;
+      lastContext = null;
+      lastVisit = '';
+      if (hub.getApiBase() && hub.getApiToken()) {
+        void sync('revoke-clear');
+      }
+      render();
     }
 
     function open() {
@@ -241,6 +300,15 @@
         const btn = e.target.closest('[data-act]');
         const action = btn?.dataset.act;
         if (e.target === dialog || action === 'close') return close();
+        if (action === 'consent-accept') {
+          persistConsent(true);
+          tab = 'report';
+          render();
+          void sync('load');
+          scan();
+          heroVisible(false);
+          return;
+        }
         if (action === 'retry') return void sync(syncAction());
         if (!state || !action) return;
         if (action === 'clear') {
@@ -248,6 +316,12 @@
           btn.textContent = '再次点击确认清空';
           return;
         }
+        if (action === 'revoke') {
+          btn.dataset.act = 'confirm-revoke';
+          btn.textContent = '再次点击撤回并清空';
+          return;
+        }
+        if (action === 'confirm-revoke') return void revokeConsent();
         if (action === 'pause' || action === 'confirm') return void sync(action);
         if (action === 'download') {
           const a = document.createElement('a');
@@ -259,11 +333,12 @@
         tab = action;
         render();
       });
-      dialog.addEventListener('change', e => draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, e.target.checked));
       render();
       dialog.showModal();
-      if (!state) void sync('load');
-      else if (failed || attemptedKey !== apiKey()) void sync(syncAction());
+      if (isConsented()) {
+        if (!state) void sync('load');
+        else if (failed || attemptedKey !== apiKey()) void sync(syncAction());
+      }
     }
 
     function key(e) {
@@ -275,11 +350,13 @@
     }
 
     function schedule(delayMs = 1600, action = 'save') {
+      if (!isConsented()) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void sync(action), delayMs);
     }
 
     function record(event, value, now = Date.now()) {
+      if (!isConsented()) return;
       if (!state) {
         if (pending.length < 64) pending.push([event, value, now]);
         return;
@@ -297,13 +374,14 @@
 
     async function sync(action) {
       if (stopped || !hub.getApiBase() || !hub.getApiToken()) return;
+      if (action !== 'revoke-clear' && !isConsented()) return;
       if (busy) {
-        if (action === 'pause' || action === 'confirm' || !queuedAction) queuedAction = action;
+        if (action === 'pause' || action === 'confirm' || action === 'revoke-clear' || !queuedAction) queuedAction = action;
         return;
       }
       attemptedKey = apiKey();
       if (action === 'save' && !dirty) return;
-      const method = action === 'load' ? 'GET' : action === 'confirm' ? 'DELETE' : 'POST';
+      const method = action === 'load' ? 'GET' : (action === 'confirm' || action === 'revoke-clear') ? 'DELETE' : 'POST';
       const headers = { Authorization: 'Bearer ' + hub.getApiToken() };
       let body;
       if (method === 'POST') {
@@ -330,6 +408,15 @@
         retryDelay = 0;
         window.clearTimeout(timer);
         timer = 0;
+        if (action === 'revoke-clear' || !isConsented()) {
+          state = null;
+          dirty = false;
+          unread = false;
+          warning = '';
+          fab?.removeAttribute('data-unread');
+          render();
+          return;
+        }
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
         const wasPaused = state?.paused;
         if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
@@ -351,6 +438,7 @@
         if (action !== 'save' || warning || hadWarning) render();
       } catch {
         if (stopped) return;
+        if (action === 'revoke-clear' || !isConsented()) return;
         dirty ||= wasDirty;
         failed = true;
         warning = '本地日志暂时不可用，请稍后重试。';
@@ -362,9 +450,9 @@
           const next = queuedAction;
           queuedAction = null;
           void sync(next);
-        } else if (!stopped && dirty && !failed) {
+        } else if (!stopped && isConsented() && dirty && !failed) {
           schedule();
-        } else if (!stopped && failed && (dirty || !state) && retryDelay < 30000) {
+        } else if (!stopped && isConsented() && failed && (dirty || !state) && retryDelay < 30000) {
           retryDelay = retryDelay ? Math.min(30000, retryDelay * 3) : 5000;
           schedule(retryDelay, state && dirty ? 'save' : 'load');
         }
@@ -394,7 +482,7 @@
     const relevant = header + ', [data-cascade-id][data-selected="true"], [role="navigation"]';
     // Attribute changes alone do not wake the shared child-list observer.
     const observer = typeof MutationObserver === 'function' && new MutationObserver(records => {
-      if (stopped || state?.paused) return;
+      if (stopped || !isConsented() || state?.paused) return;
       const changed = records.some(({ type, target, addedNodes, removedNodes, oldValue, attributeName }) => {
         if (type === 'attributes') {
           if (target.getAttribute(attributeName) === oldValue) return false;
@@ -411,6 +499,7 @@
       }
     });
     scan = () => {
+      if (!isConsented()) return;
       const curKey = apiKey();
       if (curKey !== '|' && attemptedKey !== curKey && (!state || failed || dirty || inFlightSave)) {
         void sync(syncAction());
@@ -436,7 +525,7 @@
       record('visit', project);
     };
     dispose = () => {
-      if (dirty && !busy) void sync('save');
+      if (isConsented() && dirty && !busy) void sync('save');
       stopped = true;
       if (observer) observer.disconnect();
       window.clearTimeout(timer);
@@ -448,24 +537,27 @@
     };
     window.addEventListener('keydown', key, true);
     off.push(hub.on('bridge:updated', () => {
-      if (stopped) return;
+      if (stopped || !isConsented()) return;
       if (!state || failed || dirty || inFlightSave) {
         retryDelay = 0;
         void sync(syncAction());
       }
     }));
     subscribe('open', open);
+    subscribe('revoke', revokeConsent);
     subscribe('hero-visible', () => heroVisible(true));
     subscribe('element-change', ({ element }) => record('element-change', element));
     subscribe('compaction', () => record('compaction'));
     subscribe('interaction', () => {
       const now = Date.now();
-      if (now - lastInteraction < 800 || state?.paused) return;
+      if (now - lastInteraction < 800 || !isConsented() || state?.paused) return;
       lastInteraction = now;
       record('interaction', null, now);
     });
-    void sync('load');
-    scan();
+    if (isConsented()) {
+      void sync('load');
+      scan();
+    }
     heroVisible();
   }
 

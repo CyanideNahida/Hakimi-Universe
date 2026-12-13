@@ -763,6 +763,11 @@ test('Frame and CRT stay blur-free and inherited palette tokens are precomputed'
   assert.doesNotMatch(css('stage.css') + css('pixel-dither.css'), /\.orb-stage-warning::before/);
   assert.match(css('stage.css'), /\.orb-stage-flip\s*\{[^}]*top: 10px;\s*left: 12px;\s*right: auto;/);
   assert.match(css('stage.css'), /\.orb-element-grid\s*\{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
+  // Chromium/Electron rejects CORS preflighted POST/DELETE requests with keepalive: true.
+  for (const rel of ['skin-orbit/orbital-runtime.js', 'features/chronicle.js', 'features/model-picker.js']) {
+    const src = fs.readFileSync(path.join(REPO_ROOT, 'src', rel), 'utf8');
+    assert.doesNotMatch(src, /keepalive\s*:\s*true/, `${rel} must not use keepalive: true on cross-origin bridge fetch`);
+  }
 });
 
 test('Streaming composer mutations and hover transitions skip geometry until a real resize', t => {

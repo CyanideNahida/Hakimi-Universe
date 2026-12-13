@@ -75,7 +75,7 @@
     const VALID_ELEMENTS = new Set(['neon', 'argon', 'hydrogen', 'carbon', 'pixel']);
     const VALID_CRT = new Set(['on', 'off']);
     const VALID_ACCESS = new Set(['auto', 'standard', 'full']);
-    const VALID_PIXEL_SKY_MODES = new Set(['starfield', 'rain', 'snow', 'cloudy', 'storm', 'auto']);
+    const VALID_PIXEL_SKY_MODES = new Set(['starfield', 'rain', 'snow', 'cloudy', 'storm', 'random', 'auto']);
     const VALID_BOOT_INTRO_STYLES = new Set(['crt', 'pixel-globe']);
 
     const DEFAULT_SETTINGS = Object.freeze({
@@ -96,6 +96,7 @@
       bootIntroStyle: 'crt',
       pixelSky: true,
       pixelSkyMode: 'starfield',
+      weatherConsent: false,
       featModelPicker: true,
       featCodexQuote: true,
       featMediaModalFix: true,
@@ -103,6 +104,7 @@
       featStatsBar: true,
       statsCapMode: 'compact',
       featChronicle: true,
+      chronicleConsent: false,
     });
 
     const SKIN_SETTINGS_DEFAULTS = Object.freeze({
@@ -213,12 +215,14 @@
       bootIntroStyle: normalizeBootIntroStyle(obj.bootIntroStyle),
       pixelSky: normalizeBool(obj.pixelSky, DEFAULT_SETTINGS.pixelSky),
       pixelSkyMode: normalizePixelSkyMode(obj.pixelSkyMode),
+      weatherConsent: normalizeBool(obj.weatherConsent, DEFAULT_SETTINGS.weatherConsent),
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
       featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
       featFileCtx: normalizeBool(obj.featFileCtx, DEFAULT_SETTINGS.featFileCtx),
       statsCapMode: obj.statsCapMode === 'physical' ? 'physical' : 'compact',
       featChronicle: normalizeBool(obj.featChronicle, DEFAULT_SETTINGS.featChronicle),
+      chronicleConsent: normalizeBool(obj.chronicleConsent, DEFAULT_SETTINGS.chronicleConsent),
       featStatsBar: normalizeBool(obj.featStatsBar, DEFAULT_SETTINGS.featStatsBar),
     });
 
@@ -337,7 +341,6 @@
             'X-Orbital-Token': String(syncToken),
           },
           body: JSON.stringify(payload),
-          keepalive: true,
         }).catch(() => {});
       } catch {
         // CDP daemon probe will still sync settings to disk as fallback
@@ -808,6 +811,7 @@
           setOrCleanAttr(body, 'data-agy-orbital', '1');
           setOrCleanAttr(body, 'data-orbital-element', settings.element);
           setOrCleanAttr(html, 'data-orbital-element', settings.element);
+          setOrCleanAttr(html, 'data-orb-hero', settings.showHero !== false ? '1' : '0');
           setOrCleanAttr(html, 'data-orb-access-tint', settings.fullAccessTint);
           setOrCleanAttr(body, 'data-agy-crt', settings.crtEnhanced ? 'on' : 'off');
           setOrCleanAttr(body, 'data-agy-crt-scanlines', settings.crtScanlines ? 'on' : 'off');
@@ -826,6 +830,7 @@
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(html, 'data-orbital-element', null);
+          setOrCleanAttr(html, 'data-orb-hero', null);
           setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
@@ -924,6 +929,14 @@
         const v = normalizePixelSkyMode(patch.pixelSkyMode);
         if (v !== next.pixelSkyMode) { next.pixelSkyMode = v; changed.push('pixelSkyMode'); }
       }
+      if (Object.prototype.hasOwnProperty.call(patch, 'weatherConsent')) {
+        const v = normalizeBool(patch.weatherConsent, next.weatherConsent);
+        if (v !== next.weatherConsent) { next.weatherConsent = v; changed.push('weatherConsent'); }
+        if (!v && next.pixelSkyMode === 'auto') {
+          next.pixelSkyMode = 'starfield';
+          if (!changed.includes('pixelSkyMode')) changed.push('pixelSkyMode');
+        }
+      }
       if (Object.prototype.hasOwnProperty.call(patch, 'statsCapMode')) {
         const mode = patch.statsCapMode === 'physical' ? 'physical' : 'compact';
         if (next.statsCapMode !== mode) {
@@ -931,7 +944,7 @@
           changed.push('statsCapMode');
         }
       }
-      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
+      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'chronicleConsent']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
           const v = normalizeBool(patch[fk], next[fk]);
           if (v !== next[fk]) { next[fk] = v; changed.push(fk); }
@@ -1173,6 +1186,7 @@
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(html, 'data-orbital-element', null);
+          setOrCleanAttr(html, 'data-orb-hero', null);
           setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);

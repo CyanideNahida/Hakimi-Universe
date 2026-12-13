@@ -169,7 +169,7 @@
                   : sb === 'blocked'
                     ? (blockedKind === 'choice' ? 'await choice' : 'approval')
                     : full
-                      ? 'FULL ACCESS'
+                      ? 'TURBO'
                       : 'standby';
       const headerTone = !open && (isOff || err) ? 'alert' : 'theme';
       const sbStateKey = isOff
@@ -184,7 +184,7 @@
       const sbBadgeKey = isOff
         ? 'signal_lost'
         : open || pageKind === 'module' || sbStateKey === 'idle'
-          ? (full ? 'full' : 'idle')
+          ? 'idle'
           : sbStateKey;
       const waitBorder =
         !open && pageKind !== 'module' && !isOff && !full && sb === 'blocked'
@@ -676,6 +676,9 @@
         bootIntroStyle: 'crt',
         pixelSky: true,
         pixelSkyMode: 'starfield',
+        weatherConsent: false,
+        featChronicle: true,
+        chronicleConsent: false,
       };
     };
 
@@ -733,7 +736,7 @@
       [375, '> SHARD [############....] 120/161'],
       [1000, '> SHARD [################] VERIFY'],
       [750, '[ OK ] weights verified / LOAD complete'],
-      [750, '> TRUST_KEY: FULL_ACCESS_GRANTED'],
+      [750, '> TRUST_KEY: TURBO_GRANTED'],
       [750, '> world = Orbit(dim=3, eyes=2, exit=null)'],
       [1000, '> world.population = 2  (hakimi, you)'],
     ];
@@ -790,8 +793,8 @@
     const loopLogs = events.map((_, i) => Array.from({length: 6}, (_, j) =>
       events[(i + j - 5 + events.length) % events.length]));
     const orbitalTerminalScene = (elapsed, seed = 0, reduced = false) => {
-      const poweringOn = elapsed < TERMINAL_POWER_ON_MS;
-      const runElapsed = Math.max(0, elapsed - TERMINAL_POWER_ON_MS);
+      const poweringOn = !reduced && elapsed < TERMINAL_POWER_ON_MS;
+      const runElapsed = reduced ? 0 : Math.max(0, elapsed - TERMINAL_POWER_ON_MS);
       const compact = heroStage?.getAttribute('data-stage-compact') === '1';
       const px = document.documentElement.getAttribute('data-orbital-element') === 'pixel';
       const { index, sceneTime, scene, art: clean } = renderVoyage(runElapsed, seed, compact, px, reduced);
@@ -997,6 +1000,12 @@
 
       const meter = (n) => '[' + '#'.repeat(n) + '.'.repeat(Math.max(0, 12 - n)) + ']';
       const seconds = Math.floor(sceneTime / 1000);
+      const uptimeSeconds = Math.floor(elapsed / 1000);
+      const uptime = fault === 'none'
+        ? [Math.floor(uptimeSeconds / 60), uptimeSeconds % 60].map(n => String(n).padStart(2, '0')).join(':')
+        : '--:--';
+      const sector = (random(index) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+      const telemetry = `UPTIME ${uptime}\nORBIT  ${sector.slice(0, 2)}-${sector.slice(2)}`;
 
       return {
         fault,
@@ -1011,7 +1020,7 @@
               ? '0RB//IT_AL / SIGNAL LOST'
               : fault === 'recovering'
                 ? 'ORBITAL / REASSEMBLING...'
-                : effectiveFullAccess ? 'ORBITAL / FULL ACCESS' : 'ORBITAL / TWIN-EYE',
+                : effectiveFullAccess ? 'ORBITAL / TURBO' : 'ORBITAL / TWIN-EYE',
         footer:
           fault === 'broken'
             ? 'NO CARRIER / ? ? ?'
@@ -1025,13 +1034,13 @@
               ? '?? / FRAME ADDRESS: NULL / ??'
               : fault === 'recovering'
                 ? 'SYNC / REBUILDING DISPLAY'
-                : ('0' + (index + 1) + ' / ' + scene.title),
+                : `◈ ${scene.title}`,
         art, index,
         logs,
         status:
           fault === 'broken'
-            ? `ACCESS   ?!?\nCHANNEL  FAULT\n\nLINK [//??##%!!]\nFLUX [NULL/NaN]\n\nSCENE --/0${scenes.length}\nMODE  VISUAL SIM`
-            : `ACCESS   FULL\nCHANNEL  ${channel}\n\nLINK ${meter(12)}\nFLUX ${meter(Math.floor(seconds * 12000 / scene.ms))}\n\nSCENE 0${index + 1}/0${scenes.length}\nMODE  VISUAL SIM`,
+            ? `ACCESS   ?!?\nCHANNEL  FAULT\n\nLINK [//??##%!!]\nFLUX [NULL/NaN]\n\n${telemetry}`
+            : `ACCESS   ${effectiveFullAccess ? 'TURBO' : 'STD'}\nCHANNEL  ${channel}\n\nLINK ${meter(12)}\nFLUX ${meter(Math.floor(seconds * 12000 / scene.ms))}\n\n${telemetry}`,
         caption: fault === 'none'
           ? choose((Array.isArray(TERMINAL_COPY.captions) && Array.isArray(TERMINAL_COPY.captions[index]) && TERMINAL_COPY.captions[index].length)
             ? TERMINAL_COPY.captions[index]
@@ -1092,7 +1101,7 @@
     let lastNativePermission = {
       detected: savedNativePermTier !== 'unknown',
       tier: savedNativePermTier,
-      label: savedNativePermTier === 'full' ? 'FULL' : savedNativePermTier === 'standard' ? 'STD' : '',
+      label: savedNativePermTier === 'full' ? 'TURBO' : savedNativePermTier === 'standard' ? 'STD' : '',
       source: savedNativePermTier !== 'unknown' ? 'cached' : 'none',
     };
     let lastConfirmedNativePermission = { ...lastNativePermission };
@@ -1128,6 +1137,8 @@
     let errorJitterTimer = null;
     let diagPanelOpen = false;
     let lastShownCardId = '';
+    const recentHeroIds = [];
+    let flipAnimTimer = null;
     let transitionRaf = 0;
     let perfAsciiSkipCount = 0;
     let lastAsciiSnapshot = null;
@@ -2288,7 +2299,7 @@
         const explicitFull = document.querySelector(EXPLICIT_FULL_PERM_SELECTOR);
         if (explicitFull && !isOrbitalOwnedNode(explicitFull)) {
           const lbl = `${explicitFull.textContent || ''} ${explicitFull.getAttribute('aria-label') || ''}`.replace(/\s+/g, ' ').trim();
-          return { detected: true, tier: 'full', label: lbl || 'FULL', source: 'explicit-attr' };
+          return { detected: true, tier: 'full', label: lbl || 'TURBO', source: 'explicit-attr' };
         }
 
         // 2. Fast-path: Antigravity explicit permissions-selector-trigger button
@@ -2535,6 +2546,60 @@
       return STORY_ACTS[idx] || null;
     };
 
+    const HERO_AFFINITY_MAP = {
+      'backlog.weigh()': ['bug.radar()', 'guest:codex'],
+      'bug.radar()': ['prism.split()', 'guest:codex', 'guest:deepseek'],
+      'prism.split()': ['bug.radar()', 'twin_optics.lock()', 'guest:deepseek'],
+      'twin_optics.lock()': ['prism.split()', 'guest:deepseek'],
+      'milk.warm()': ['headset.share()', 'night_cruise.engage()', 'guest:claude-code'],
+      'headset.share()': ['milk.warm()', 'night_cruise.engage()', 'guest:claude-code'],
+      'night_cruise.engage()': ['headset.share()', 'milk.warm()', 'guest:claude-code'],
+      'gravity.invert()': ['antenna.listen()', 'guest:codex', 'guest:claude-code'],
+      'helmet.salute()': ['antigravity.boot()', 'guest:deepseek', 'headset.share()'],
+    };
+
+    const computeHeroCardWeight = (entry, hour, recentSet) => {
+      if (!entry) return 0.5;
+      const cmd = String(entry[0] || '');
+      const mood = String(entry[7] || '');
+      const cardId = String(entry[8] || '');
+      const isGuest = mood.startsWith('guest:');
+      let w = isGuest ? 0.85 : 1.15;
+
+      // Time-of-day resonance (local clock only, zero privacy impact)
+      if (hour >= 23 || hour < 6) {
+        if (mood === 'sleepy') w *= 2.8;
+        else if (mood === 'companion') w *= 2.4;
+        else if (mood === 'patrol') w *= 1.9;
+      } else if (hour >= 6 && hour < 12) {
+        if (mood === 'default') w *= 2.1;
+        else if (mood === 'cheerful') w *= 2.2;
+        else if (mood === 'happy') w *= 2.0;
+      } else if (hour >= 12 && hour < 19) {
+        if (mood === 'serious') w *= 2.0;
+        else if (mood === 'confused') w *= 1.9;
+        else if (isGuest) w *= 1.45;
+      } else {
+        if (mood === 'companion' || mood === 'happy') w *= 1.8;
+        else if (mood === 'patrol') w *= 1.6;
+        else if (isGuest) w *= 1.35;
+      }
+
+      if (cmd === 'antigravity.boot()' && hour >= 6 && hour < 12) w *= 1.2;
+      if (recentSet.has(cardId)) w *= 0.25;
+      return Math.max(0.1, w);
+    };
+
+    const hasHeroAffinity = (prevEntry, candEntry) => {
+      if (!prevEntry || !candEntry) return false;
+      const prevCmd = String(prevEntry[0] || '');
+      const links = HERO_AFFINITY_MAP[prevCmd];
+      if (!links) return false;
+      const candCmd = String(candEntry[0] || '');
+      const candMood = String(candEntry[7] || '');
+      return links.some((tag) => candCmd === tag || candMood.startsWith(tag));
+    };
+
     const shuffleWelcome = ({ allowGuestFirst = false } = {}) => {
       const spriteGroupKey = (entry) => {
         const tok = entry && typeof entry[7] === 'string' ? entry[7] : '';
@@ -2551,73 +2616,69 @@
       if (storyCard && !activeScriptPool.some((item) => item && item[8] === storyCard[8])) {
         activeScriptPool.unshift(storyCard);
       }
-      welcomeOrder = activeScriptPool.map((_, i) => i);
-      for (let i = welcomeOrder.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [welcomeOrder[i], welcomeOrder[j]] = [welcomeOrder[j], welcomeOrder[i]];
-      }
-      // Prioritize unseen current story act when not repeating immediately
-      if (storyCard && storyCard[8] !== previousCardId && !storyState.seen.includes(storyCard[8])) {
-        const storyPos = welcomeOrder.findIndex((idx) => activeScriptPool[idx] && activeScriptPool[idx][8] === storyCard[8]);
-        if (storyPos > 0) {
-          [welcomeOrder[0], welcomeOrder[storyPos]] = [welcomeOrder[storyPos], welcomeOrder[0]];
+
+      // Director-weighted sequencing: time-of-day resonance + recency decay + thematic affinity + zero consecutive duplicates
+      const hour = new Date().getHours();
+      const recentSet = new Set(recentHeroIds);
+      const remaining = activeScriptPool.map((_, i) => i);
+      const baseWeights = activeScriptPool.map((entry) => computeHeroCardWeight(entry, hour, recentSet));
+      const pickWeightedFrom = (candidates, prevEntry = null) => {
+        let total = 0;
+        const weights = candidates.map((idx) => {
+          let w = baseWeights[idx] || 1;
+          if (prevEntry && hasHeroAffinity(prevEntry, activeScriptPool[idx])) w *= 1.65;
+          total += w;
+          return w;
+        });
+        let r = Math.random() * (total || 1);
+        for (let k = 0; k < candidates.length; k += 1) {
+          r -= weights[k];
+          if (r <= 0) return candidates[k];
         }
-      } else if (!allowGuestFirst) {
-        // Keep first greeting on Hakimi when possible so initial empty screen opens with core mascot
-        const firstIsGuest =
-          activeScriptPool[welcomeOrder[0]] &&
-          typeof activeScriptPool[welcomeOrder[0]][7] === 'string' &&
-          activeScriptPool[welcomeOrder[0]][7].startsWith('guest:');
-        if (firstIsGuest) {
-          const nonGuestPos = welcomeOrder.findIndex(
-            (idx) => !(typeof activeScriptPool[idx][7] === 'string' && activeScriptPool[idx][7].startsWith('guest:')),
-          );
-          if (nonGuestPos > 0) {
-            [welcomeOrder[0], welcomeOrder[nonGuestPos]] = [welcomeOrder[nonGuestPos], welcomeOrder[0]];
+        return candidates[candidates.length - 1];
+      };
+
+      welcomeOrder = [];
+      while (remaining.length > 0) {
+        const isFirst = welcomeOrder.length === 0;
+        const prevEntry = isFirst ? null : activeScriptPool[welcomeOrder[welcomeOrder.length - 1]];
+        const prevKey = isFirst ? previousSpriteKey : spriteGroupKey(prevEntry);
+        let chosenIdx = -1;
+
+        if (isFirst && storyCard && storyCard[8] !== previousCardId && !storyState.seen.includes(storyCard[8])) {
+          const storyIdx = remaining.find((idx) => activeScriptPool[idx] && activeScriptPool[idx][8] === storyCard[8]);
+          if (storyIdx !== undefined) chosenIdx = storyIdx;
+        }
+
+        if (chosenIdx < 0) {
+          let candidates = remaining;
+          if (isFirst && !allowGuestFirst) {
+            const nonGuest = candidates.filter(
+              (idx) => !(typeof activeScriptPool[idx][7] === 'string' && activeScriptPool[idx][7].startsWith('guest:')),
+            );
+            if (nonGuest.length) candidates = nonGuest;
           }
-        }
-      }
-      // Guarantee no consecutive repeat of same card ID or identical sprite group when flipping/shuffling
-      if (
-        welcomeOrder.length > 1 &&
-        activeScriptPool[welcomeOrder[0]] &&
-        ((previousCardId && activeScriptPool[welcomeOrder[0]][8] === previousCardId) ||
-          (previousSpriteKey && spriteGroupKey(activeScriptPool[welcomeOrder[0]]) === previousSpriteKey))
-      ) {
-        const altPos = welcomeOrder.findIndex(
-          (idx, pos) =>
-            pos > 0 &&
-            activeScriptPool[idx] &&
-            (!previousCardId || activeScriptPool[idx][8] !== previousCardId) &&
-            (!previousSpriteKey || spriteGroupKey(activeScriptPool[idx]) !== previousSpriteKey),
-        );
-        const fallbackPos =
-          altPos > 0
-            ? altPos
-            : welcomeOrder.findIndex(
-                (idx, pos) => pos > 0 && activeScriptPool[idx] && activeScriptPool[idx][8] !== previousCardId,
-              );
-        if (fallbackPos > 0) {
-          [welcomeOrder[0], welcomeOrder[fallbackPos]] = [welcomeOrder[fallbackPos], welcomeOrder[0]];
-        }
-      }
-      // Spread out cards sharing the same artwork token (e.g. default/default or confused/confused) so consecutive slides always change visuals
-      for (let i = 1; i < welcomeOrder.length; i += 1) {
-        const prevKey = spriteGroupKey(activeScriptPool[welcomeOrder[i - 1]]);
-        const curKey = spriteGroupKey(activeScriptPool[welcomeOrder[i]]);
-        if (prevKey && prevKey === curKey) {
-          let swapPos = -1;
-          for (let j = i + 1; j < welcomeOrder.length; j += 1) {
-            const candKey = spriteGroupKey(activeScriptPool[welcomeOrder[j]]);
-            if (candKey !== prevKey) {
-              swapPos = j;
-              break;
+          if (isFirst && (previousCardId || previousSpriteKey)) {
+            const fresh = candidates.filter(
+              (idx) =>
+                (!previousCardId || activeScriptPool[idx][8] !== previousCardId) &&
+                (!previousSpriteKey || spriteGroupKey(activeScriptPool[idx]) !== previousSpriteKey),
+            );
+            if (fresh.length) candidates = fresh;
+            else {
+              const diffId = candidates.filter((idx) => !previousCardId || activeScriptPool[idx][8] !== previousCardId);
+              if (diffId.length) candidates = diffId;
             }
+          } else if (!isFirst && prevKey) {
+            const diffSprite = candidates.filter((idx) => spriteGroupKey(activeScriptPool[idx]) !== prevKey);
+            if (diffSprite.length) candidates = diffSprite;
           }
-          if (swapPos > i) {
-            [welcomeOrder[i], welcomeOrder[swapPos]] = [welcomeOrder[swapPos], welcomeOrder[i]];
-          }
+          chosenIdx = pickWeightedFrom(candidates, prevEntry);
         }
+
+        welcomeOrder.push(chosenIdx);
+        const rmPos = remaining.indexOf(chosenIdx);
+        if (rmPos >= 0) remaining.splice(rmPos, 1);
       }
       welcomeIndex = 0;
     };
@@ -2950,6 +3011,10 @@
       }
       if (phase === 'hold' && entryCardId && entryCardId !== lastShownCardId) {
         lastShownCardId = entryCardId;
+        const dup = recentHeroIds.indexOf(entryCardId);
+        if (dup >= 0) recentHeroIds.splice(dup, 1);
+        recentHeroIds.push(entryCardId);
+        if (recentHeroIds.length > 4) recentHeroIds.shift();
         markStoryCardSeen(entryCardId);
       }
       heroStage.setAttribute('data-mood', displayMood);
@@ -3068,8 +3133,11 @@
       idleSince = Date.now();
     };
     const resolveHeroMode = () => {
+      const stageMode = getSettings().heroStageMode;
+      if (stageMode === 'persona') return 'persona';
+      if (stageMode === 'terminal') return 'terminal';
       if (heroSource === 'manual') return manualStage;
-      return heroSource === 'idle' || getSettings().heroStageMode === 'terminal' ? 'terminal' : 'persona';
+      return heroSource === 'idle' ? 'terminal' : 'persona';
     };
     const wakeHero = () => {
       idleSince = Date.now();
@@ -3081,6 +3149,7 @@
       if (matchClosest(event.target, '.surface-composer, [data-testid="agent-input-box"]')) wakeHero();
     };
     const flipStage = () => {
+      if (getSettings().heroStageMode !== 'auto') return;
       if (heroSource === 'idle') {
         shuffleWelcome({ allowGuestFirst: true });
         return wakeHero();
@@ -3121,11 +3190,26 @@
       const rootTerminal = terminalNode;
       const reduced = isReducedMotion();
 
+      const stageModeAttr = getSettings().heroStageMode || 'auto';
+      if (heroStage.getAttribute('data-stage-mode') !== stageModeAttr) {
+        heroStage.setAttribute('data-stage-mode', stageModeAttr);
+      }
       const mode = resolveHeroMode();
-      const flipping = heroStage.getAttribute('data-hero-mode') !== mode;
+      const prevMode = heroStage.getAttribute('data-hero-mode');
+      const flipping = prevMode !== mode;
       if (flipping) {
         heroStage.setAttribute('data-hero-mode', mode);
         setText(heroStage.querySelector('.orb-stage-flip'), mode === 'terminal' ? '◇ 立绘' : '>_ 终端');
+        if (prevMode && !reduced && getSettings().motion !== false) {
+          heroStage.removeAttribute('data-flipping');
+          void heroStage.offsetWidth;
+          heroStage.setAttribute('data-flipping', mode === 'terminal' ? 'to-terminal' : 'to-persona');
+          flipAnimTimer = clearTimer(flipAnimTimer, false);
+          flipAnimTimer = window.setTimeout(() => {
+            flipAnimTimer = null;
+            if (heroStage) heroStage.removeAttribute('data-flipping');
+          }, 380);
+        }
       }
       if (mode === 'terminal') {
         syncBrandAvatar('default');
@@ -3150,14 +3234,14 @@
           lastAsciiSnapshot = null;
         }
 
-        const elapsed = reduced ? TERMINAL_POWER_ON_MS : now - terminalSince;
-        const frame = Math.floor(elapsed / TERMINAL_FRAME_MS);
+        const elapsed = Math.max(0, now - terminalSince);
+        const frame = Math.floor(elapsed / (reduced ? 1000 : TERMINAL_FRAME_MS));
         if (frame !== terminalFrame && rootTerminal) {
           terminalFrame = frame;
-          const badge = effectiveFullAccess ? 'FULL' : 'STD';
+          const badge = effectiveFullAccess ? 'TURBO' : 'STD';
           if (rootTerminal.getAttribute('data-permission') !== badge) {
             rootTerminal.setAttribute('data-permission', badge);
-            rootTerminal.setAttribute('aria-label', `ORBITAL / ${effectiveFullAccess ? 'FULL ACCESS' : 'TWIN-EYE'} · ${badge} · 终端模拟`);
+            rootTerminal.setAttribute('aria-label', `ORBITAL / ${effectiveFullAccess ? 'TURBO' : 'TWIN-EYE'} · ${badge} · 终端模拟`);
             setText(rootTerminal.querySelector('.orb-root-header small'), badge);
           }
           let scene = orbitalTerminalScene(elapsed, terminalSeed, reduced);
@@ -3370,6 +3454,10 @@
         masterBadge.setAttribute('data-online', on ? '1' : '0');
       }
 
+      const getEffectiveSkyMode = (cfg) => {
+        const raw = (cfg && cfg.pixelSkyMode) || 'starfield';
+        return raw === 'auto' && !(cfg && cfg.weatherConsent === true) ? 'starfield' : raw;
+      };
       const segBtns = settingsView.querySelectorAll('.orb-seg-btn[data-setting]');
       for (let i = 0; i < segBtns.length; i += 1) {
         const btn = segBtns[i];
@@ -3378,13 +3466,19 @@
           ['accessMode', 'heroStageMode', 'fullAccessTint'].includes(key)
             ? s[key]
             : key === 'pixelSkyCombined'
-              ? (s.pixelSky === false ? 'off' : (s.pixelSkyMode || 'starfield'))
+              ? (s.pixelSky === false ? 'off' : getEffectiveSkyMode(s))
               : key === 'bootIntroStyle'
                 ? (s.bootIntroStyle === 'pixel-globe' ? 'pixel-globe' : 'crt')
                 : '';
         const want = btn.getAttribute('data-val') === curVal ? '1' : '0';
         if (btn.getAttribute('data-active') !== want) btn.setAttribute('data-active', want);
       }
+      const revokeWeatherBtn = settingsView.querySelector('[data-revoke-weather="1"]');
+      if (revokeWeatherBtn) revokeWeatherBtn.setAttribute('data-hidden', s.weatherConsent === true ? '0' : '1');
+      const weatherConsentBox = settingsView.querySelector('[data-consent="weather"]');
+      if (weatherConsentBox && s.weatherConsent === true) weatherConsentBox.setAttribute('data-hidden', '1');
+      const revokeChronicleBtn = settingsView.querySelector('[data-revoke-chronicle="1"]');
+      if (revokeChronicleBtn) revokeChronicleBtn.setAttribute('data-hidden', s.chronicleConsent === true ? '0' : '1');
 
       updateSettingsLiveStageUi();
 
@@ -3392,7 +3486,7 @@
       if (permHint) {
         const np = lastNativePermission;
         const nativeText = np.detected
-          ? `${SETTINGS_COPY.accessDetectedPrefix || 'Detected: '}${np.label}${SETTINGS_COPY.accessDetectedSuffix || ' -> '}${np.tier === 'full' ? 'FULL ACCESS' : 'STD'}`
+          ? `${SETTINGS_COPY.accessDetectedPrefix || 'Detected: '}${np.label}${SETTINGS_COPY.accessDetectedSuffix || ' -> '}${np.tier === 'full' ? 'TURBO' : 'STD'}`
           : String(SETTINGS_COPY.accessModeDefaultHint || 'Auto-syncs with native permission mode');
         setText(permHint, nativeText);
       }
@@ -3441,7 +3535,7 @@
             streaming: 'STREAM',
             blocked: 'WAIT',
             signal_lost: 'LOST',
-            full: 'FULL',
+            full: 'TURBO',
           };
 
     const isNavigatorOffline = () => {
@@ -4022,7 +4116,7 @@
       if (!rightLabel) return;
       const prefix = '/ orbital.core : ';
       const hasBadge = effectiveFullAccess && (getSettings().fullAccessTint !== 'classic' || getSettings().element === 'pixel');
-      const label = hasBadge && chrome.headerSuffix === 'FULL ACCESS' ? '/ orbital.core' : `${prefix}${chrome.headerSuffix}`;
+      const label = hasBadge && chrome.headerSuffix === 'TURBO' ? '/ orbital.core' : `${prefix}${chrome.headerSuffix}`;
       startChromeDecode('header', rightLabel, label, Math.min(prefix.length, label.length));
       if (chrome.headerTone === 'alert') {
         if (rightLabel.getAttribute('data-orb-label-tone') !== 'alert') {
@@ -4285,7 +4379,7 @@
 
         const sbPerm = statusBar.querySelector('.orb-sb-perm');
         if (sbPerm) {
-          const permTag = effectiveFullAccess ? 'AUTO · FULL' : 'STD';
+          const permTag = effectiveFullAccess ? (accessMode === 'full' ? 'LOCK · TURBO' : 'TURBO') : 'STD';
           setText(sbPerm, permTag);
           const tip = lastNativePermission.detected
             ? `${STATUSBAR_COPY.permAutoPrefix || 'Native permission: '}${lastNativePermission.label}${STATUSBAR_COPY.permAutoSuffix || ''}`
@@ -5115,11 +5209,14 @@
       const hostPageKindNow = detectHostPageKind(probe);
       currentHostPageKind = hostPageKindNow;
       const isExplicitNew = now < explicitNewSessionUntil;
+      const hasHomeGreeting = Boolean(!probe.hasMessages && document.querySelector('[data-testid="home-greeting"]'));
       if (hostPageKindNow === 'module') {
         if (historyLoadingActive) exitHistoryLoading();
       } else if (probe.hasMessages) {
         // Only clear explicitNewSession window when messages newly arrive (false -> true)
         if (!lastProbeHasMessages) explicitNewSessionUntil = 0;
+        if (historyLoadingActive) exitHistoryLoading();
+      } else if (hasHomeGreeting) {
         if (historyLoadingActive) exitHistoryLoading();
       } else if (!isExplicitNew && (selRowChanged || (droppedFromMessages && !probe.isHole) || (locChanged && selRowKey))) {
         enterHistoryLoading(now, HISTORY_LOADING_SWITCH_MS);
@@ -5135,6 +5232,9 @@
         shuffleWelcome();
         portraitEntry = null;
         heroBootPlayed = false;
+        if (getSettings().pixelSkyMode === 'random' && heroPixelSky && typeof heroPixelSky.rerollRandom === 'function') {
+          heroPixelSky.rerollRandom();
+        }
       }
 
       const nextFullAccess = resolveEffectiveFullAccess();
@@ -5694,7 +5794,17 @@
         }
         return;
       }
-      if (!lastHeroVisible) return;
+      if (!lastHeroVisible) {
+        const probe = probeScreenState();
+        const locChanged = getLocationKey() !== lastLocationKey;
+        const hasGreeting = Boolean(!probe.hasMessages && document.querySelector('[data-testid="home-greeting"]'));
+        if (probe.isEmptyScreen !== isEmptyScreen || locChanged || hasGreeting) {
+          markLayoutDirty(false);
+          layoutAll();
+          syncChromeMood();
+        }
+        if (!lastHeroVisible) return;
+      }
       checkCruise(now);
       updateWelcomeAndTerminal(now);
     };
@@ -6031,9 +6141,9 @@
         const holeNow = Boolean(document.documentElement && document.documentElement.getAttribute('data-agy-browser-hole') === '1');
         if (lastRightBoxRect) {
           syncSettingsViewRect(lastRightBoxRect, holeNow);
-        } else {
-          layoutAll();
         }
+        markLayoutDirty(false);
+        layoutAll();
         const scrollEl = settingsView.querySelector('.orb-sv-scroll');
         if (scrollEl) {
           scrollEl.scrollTop = 0;
@@ -6072,6 +6182,8 @@
         settingsView.setAttribute('aria-hidden', 'true');
         applyHiddenDiff('settingsView', settingsView, true);
       }
+      markLayoutDirty(false);
+      layoutAll();
       if (skinActive && !lastHeroVisible && brandCard && brandCard.getAttribute('data-mood') !== 'default') {
         syncBrandAvatar('default');
       }
@@ -6087,7 +6199,10 @@
       if (!nextSettings) return;
       accessMode = normalizeAccessMode(nextSettings.accessMode);
       const changedSet = new Set(Array.isArray(changedKeys) ? changedKeys : []);
-      if (changedSet.has('heroStageMode')) resetHeroSession();
+      if (changedSet.has('heroStageMode')) {
+        resetHeroSession();
+        if (heroStage) heroStage.setAttribute('data-stage-mode', nextSettings.heroStageMode || 'auto');
+      }
       if (changedSet.has('motion')) wakeHero();
       if (changedSet.has('element') || changedSet.has('motion')) {
         terminalFrame = terminalPrevious = terminalTransition = undefined;
@@ -6112,8 +6227,10 @@
         if (svPreviewSky && typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
         if (svPreviewGlobe && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
       }
-      if (changedSet.has('pixelSkyMode')) {
-        const nextMode = nextSettings.pixelSkyMode || 'starfield';
+      if (changedSet.has('pixelSkyMode') || changedSet.has('weatherConsent')) {
+        const nextMode = nextSettings.pixelSkyMode === 'auto' && nextSettings.weatherConsent !== true
+          ? 'starfield'
+          : (nextSettings.pixelSkyMode || 'starfield');
         if (heroPixelSky && typeof heroPixelSky.setMode === 'function') heroPixelSky.setMode(nextMode);
         if (svPreviewSky && typeof svPreviewSky.setMode === 'function') svPreviewSky.setMode(nextMode);
       }
@@ -6405,7 +6522,8 @@
         const curS = getSettings();
         if (engines && typeof engines.createPixelSky === 'function') {
           heroPixelSky = engines.createPixelSky(sky, {
-            mode: curS.pixelSkyMode || 'starfield',
+            mode: curS.pixelSkyMode === 'auto' && curS.weatherConsent !== true ? 'starfield' : (curS.pixelSkyMode || 'starfield'),
+            canFetchWeather: () => getSettings().weatherConsent === true,
             pixelSize: 4,
             interactive: false,
             getMinDelayMs: () => !lastHeroVisible && lastProbeHasMessages ? (statusBarState === 'reasoning' ? 420 : 260) : 0,
@@ -6511,7 +6629,7 @@
     let stopDemo = () => {};
     let svPreviewSky = null;
     let svPreviewGlobe = null;
-    const PIXEL_SKY_CYCLE = ['starfield', 'rain', 'snow', 'cloudy', 'storm', 'auto'];
+    const PIXEL_SKY_CYCLE = ['starfield', 'rain', 'snow', 'cloudy', 'storm', 'random', 'auto'];
 
     const destroyWorkspacePixelSky = () => {
       if (heroPixelSky && typeof heroPixelSky.destroy === 'function') {
@@ -6548,8 +6666,9 @@
 
     const cyclePixelSkyMode = () => {
       const st = getSettings();
-      const curMode = st.pixelSkyMode || 'starfield';
-      const nextMode = PIXEL_SKY_CYCLE[(PIXEL_SKY_CYCLE.indexOf(curMode) + 1) % PIXEL_SKY_CYCLE.length];
+      const allowedCycle = st.weatherConsent === true ? PIXEL_SKY_CYCLE : PIXEL_SKY_CYCLE.filter(m => m !== 'auto');
+      const curMode = st.pixelSkyMode === 'auto' && st.weatherConsent !== true ? 'starfield' : (st.pixelSkyMode || 'starfield');
+      const nextMode = allowedCycle[(allowedCycle.indexOf(curMode) + 1) % allowedCycle.length];
       const bridge = getInternalBridge();
       if (bridge && typeof bridge.updateSettings === 'function') {
         bridge.updateSettings({ pixelSky: true, pixelSkyMode: nextMode });
@@ -6600,15 +6719,9 @@
       const s = getSettings();
       const skyOff = s.pixelSky === false;
       stage.setAttribute('data-sky-off', skyOff ? '1' : '0');
-      const palMap = {
-        neon: '[Ne] 霓虹紫',
-        hydrogen: '[H] 星白冰',
-        carbon: '[C] 暗金星炭',
-        pixel: '[Px] 1-BIT 像素墨纸',
-        argon: '[Ar] 氩光青',
-      };
+      const palMap = SETTINGS_COPY.palettes || {};
       const palEl = stage.querySelector('[data-sv-live-palette="1"]');
-      if (palEl) setText(palEl, palMap[s.element] || '[Ne] 霓虹紫');
+      if (palEl) setText(palEl, palMap[s.element]?.name || '[Ne] 10 · 氖霓虹');
       const skyEl = stage.querySelector('[data-sv-live-sky="1"]');
       if (skyEl) {
         const skyLabel = skyOff
@@ -6656,10 +6769,12 @@
         hero.setAttribute('data-mood', currentMood);
         hero.setAttribute('data-has-sprite', '0');
         hero.setAttribute('data-hero-mode', 'persona');
+        hero.setAttribute('data-stage-mode', getSettings().heroStageMode || 'auto');
         hero.setAttribute('data-orb-motif', 'signal');
         hero.setAttribute('data-welcome-phase', 'hold');
         hero.innerHTML =
           '<button type="button" class="orb-stage-flip">&gt;_ 终端</button><span class="orb-stage-warning" aria-hidden="true"></span>' +
+          '<div class="orb-flip-beam" aria-hidden="true"></div><div class="orb-flip-scan" aria-hidden="true"></div>' +
           '<div class="orb-hero-inner">' +
             `<div class="orb-hero-head">/ ${escapeHtml(initScript[0])}</div>` +
             '<div class="orb-hero-viewport">' +
@@ -6682,7 +6797,7 @@
             '<div class="orb-root-screen">' +
               '<header class="orb-root-header"><span>ORBITAL / TWIN-EYE</span><small>STD</small></header>' +
               '<div class="orb-root-grid">' +
-                '<div><div class="orb-root-scene">01 / 异瞳初醒</div><div class="orb-root-art" aria-hidden="true">' +
+                '<div><div class="orb-root-scene">◈ 异瞳初醒</div><div class="orb-root-art" aria-hidden="true">' +
                   inks.map(ink => `<pre class="orb-art-plane" data-ink="${ink}"></pre>`).join('') + '</div></div>' +
                 '<pre class="orb-root-status" aria-hidden="true"></pre>' +
               '</div>' +
@@ -6867,7 +6982,7 @@
                   '<div class="orb-sv-live-sky" aria-hidden="true"></div>' +
                   '<div class="orb-sv-live-hud">' +
                     '<div class="orb-sv-live-badges">' +
-                      '<span class="orb-sv-live-pill" data-sv-live-palette="1">[Ne] 霓虹紫</span>' +
+                      '<span class="orb-sv-live-pill" data-sv-live-palette="1">[Ne] 10 · 氖霓虹</span>' +
                       '<span class="orb-sv-live-pill" data-accent="b" data-sv-live-sky="1">SKY: STARFIELD</span>' +
                       '<span class="orb-sv-live-meter" aria-hidden="true"></span>' +
                     '</div>' +
@@ -6896,7 +7011,7 @@
                   }).join('') +
                 '</div>' +
                 '<div class="orb-setting-row orb-setting-row-wrap">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelSkyName || '2px Pixel Sky')}</span><span class="orb-setting-hint">${escapeHtml(sc.pixelSkyHint || 'Updates the live preview above and workspace sky in real time')}</span></div>` +
+                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelSkyName || '2px Pixel Sky')}<button type="button" class="orb-consent-revoke" data-revoke-weather="1" data-hidden="1">撤回天气权限</button></span><span class="orb-setting-hint">${escapeHtml(sc.pixelSkyHint || 'Updates the live preview above and workspace sky in real time')}</span></div>` +
                   '<div class="orb-seg-group">' +
                     '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="off">关闭</button>' +
                     '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="starfield">星雨</button>' +
@@ -6904,7 +7019,16 @@
                     '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="snow">像素雪</button>' +
                     '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="cloudy">像素云</button>' +
                     '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="storm">雷暴</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="random">随机</button>' +
                     '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="auto">本地天气</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="orb-consent-box" data-consent="weather" data-hidden="1">' +
+                  '<span class="orb-consent-title">本地天气网络与位置授权说明</span>' +
+                  '<p class="orb-consent-desc">启用「本地天气」后，将通过本机出口 IP 向 ipwho.is 查询大致城市经纬度，并向 api.open-meteo.com 获取实时气象驱动像素天幕（结果仅在本地缓存 30 分钟，不上传任何个人身份或对话内容）。你随时可点击上方「撤回天气权限」立即停止请求并清除本地缓存。</p>' +
+                  '<div class="orb-consent-actions">' +
+                    '<button type="button" class="orb-sv-btn" data-weather-consent="accept">同意并启用本地天气</button>' +
+                    '<button type="button" class="orb-sv-btn" data-weather-consent="cancel">暂不启用</button>' +
                   '</div>' +
                 '</div>' +
               '</section>' +
@@ -6931,8 +7055,8 @@
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="resumeLastSession" aria-checked="true" aria-label="${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
                 [
-                  ['heroStageMode', sc.heroStageModeName || '首页双生舞台', sc.heroStageModeHint || '双生巡航首屏展示 20 张立绘，空白页空闲 45 秒自动切入 7 幕异瞳 ASCII 终端；右上角随时可手动翻面', [['auto', '双生巡航'], ['persona', '仅立绘'], ['terminal', '仅终端']]],
-                  ['fullAccessTint', sc.fullAccessTintName || '全权限警示风格', sc.fullAccessTintHint || '边界警戒保留当前元素底色，仅以绯红边框、铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布', [['border', '边界警戒'], ['classic', '整屏染红']]],
+                  ['heroStageMode', sc.heroStageModeName || '首页双生舞台', sc.heroStageModeHint || '双生巡航首屏展示随机立绘，空闲 45 秒自动切入异瞳终端且左上角可手动翻面；选「仅立绘」或「仅终端」则锁定单一舞台', [['auto', '双生巡航'], ['persona', '仅立绘'], ['terminal', '仅终端']]],
+                  ['fullAccessTint', sc.fullAccessTintName || 'Turbo 警示风格', sc.fullAccessTintHint || '边界警戒保留当前元素底色，仅以绯红边框、Turbo 铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布', [['border', '边界警戒'], ['classic', '整屏染红']]],
                 ].map(([key, label, hint, choices]) =>
                   `<div class="orb-setting-row orb-setting-row-wrap"><div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(label)}</span><span class="orb-setting-hint">${escapeHtml(hint)}</span></div><div class="orb-seg-group">` +
                   choices.map(([value, name]) => `<button type="button" class="orb-seg-btn" data-setting="${key}" data-val="${value}">${name}</button>`).join('') +
@@ -6943,7 +7067,7 @@
                   '<div class="orb-seg-group">' +
                     `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="auto">${escapeHtml(sc.accessAuto || 'Auto')}</button>` +
                     `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="standard">${escapeHtml(sc.accessStd || 'Standard')}</button>` +
-                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="full">${escapeHtml(sc.accessFull || 'Full')}</button>` +
+                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="full">${escapeHtml(sc.accessFull || '强制 Turbo')}</button>` +
                   '</div>' +
                 '</div>' +
               '</section>' +
@@ -7026,7 +7150,7 @@
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featStatsBar" aria-checked="true" aria-label="${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                   '</div>' +
                   '<div class="orb-setting-row">' +
-                    '<div class="orb-setting-info"><span class="orb-setting-name">宇宙航行日志</span><span class="orb-setting-hint">仅在本机记录活跃日期、项目短名与成就</span></div>' +
+                    '<div class="orb-setting-info"><span class="orb-setting-name">宇宙航行日志<button type="button" class="orb-consent-revoke" data-revoke-chronicle="1" data-hidden="1">撤回日志授权</button></span><span class="orb-setting-hint">仅在本机记录活跃日期、工作区数量与成就（首次需同意隐私说明，可随时撤回并清空）</span></div>' +
                     '<button type="button" data-chronicle-open>打开航行日志</button>' +
                     '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featChronicle" aria-label="宇宙航行日志" aria-checked="true"><span class="orb-toggle-thumb"></span></button>' +
                   '</div>' +
@@ -7036,6 +7160,60 @@
           '</div>';
 
         view.querySelector('[data-chronicle-open]')?.addEventListener('click', () => window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:open'));
+        const revokeChronBtn = view.querySelector('[data-revoke-chronicle="1"]');
+        let revokeChronArmTimer = null;
+        revokeChronBtn?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (revokeChronBtn.getAttribute('data-armed') !== '1') {
+            revokeChronBtn.setAttribute('data-armed', '1');
+            setText(revokeChronBtn, '再次点击撤回并清空');
+            revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
+            revokeChronArmTimer = window.setTimeout(() => {
+              revokeChronArmTimer = null;
+              if (revokeChronBtn) {
+                revokeChronBtn.removeAttribute('data-armed');
+                setText(revokeChronBtn, '撤回日志授权');
+              }
+            }, 4000);
+            return;
+          }
+          revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
+          revokeChronBtn.removeAttribute('data-armed');
+          setText(revokeChronBtn, '撤回日志授权');
+          window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:revoke');
+        });
+        view.querySelector('[data-revoke-weather="1"]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const bridge = getInternalBridge();
+          const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+          if (engines && typeof engines.clearWeatherCache === 'function') engines.clearWeatherCache();
+          const cur = getSettings();
+          if (bridge && typeof bridge.updateSettings === 'function') {
+            bridge.updateSettings({
+              weatherConsent: false,
+              ...(cur.pixelSkyMode === 'auto' ? { pixelSkyMode: 'starfield' } : {}),
+            });
+          }
+          const box = view.querySelector('[data-consent="weather"]');
+          if (box) box.setAttribute('data-hidden', '1');
+        });
+        view.querySelector('[data-weather-consent="accept"]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const bridge = getInternalBridge();
+          const box = view.querySelector('[data-consent="weather"]');
+          if (box) box.setAttribute('data-hidden', '1');
+          if (bridge && typeof bridge.updateSettings === 'function') {
+            bridge.updateSettings({ weatherConsent: true, pixelSky: true, pixelSkyMode: 'auto' });
+          }
+          const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
+          if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(0.55, 0.36);
+          if (engines && typeof engines.playPixelMicroSound === 'function') engines.playPixelMicroSound('tick');
+        });
+        view.querySelector('[data-weather-consent="cancel"]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const box = view.querySelector('[data-consent="weather"]');
+          if (box) box.setAttribute('data-hidden', '1');
+        });
         const switchUniverseTab = (tabId) => {
           const targetTab = tabId === 'features' ? 'features' : 'skin';
           view.setAttribute('data-hu-active-tab', targetTab);
@@ -7113,10 +7291,23 @@
             if (!key || !bridge || typeof bridge.updateSettings !== 'function') return;
             const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
             if (key === 'pixelSkyCombined') {
+              const consentBox = view.querySelector('[data-consent="weather"]');
+              if (val === 'auto' && getSettings().weatherConsent !== true) {
+                if (consentBox) consentBox.setAttribute('data-hidden', '0');
+                return;
+              }
+              if (consentBox) consentBox.setAttribute('data-hidden', '1');
               if (val === 'off') {
                 bridge.updateSettings({ pixelSky: false });
               } else {
+                const alreadyRandom = val === 'random' && getSettings().pixelSky !== false && getSettings().pixelSkyMode === 'random';
                 bridge.updateSettings({ pixelSky: true, pixelSkyMode: val });
+                if (alreadyRandom) {
+                  const rolled = svPreviewSky && typeof svPreviewSky.rerollRandom === 'function' ? svPreviewSky.rerollRandom() : '';
+                  if (heroPixelSky && typeof heroPixelSky.rerollRandom === 'function') heroPixelSky.rerollRandom(rolled);
+                } else if (val === 'random' && svPreviewSky && heroPixelSky && typeof svPreviewSky.getEffectiveMode === 'function' && typeof heroPixelSky.rerollRandom === 'function') {
+                  heroPixelSky.rerollRandom(svPreviewSky.getEffectiveMode());
+                }
                 if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') {
                   svPreviewSky.triggerBurst(0.55, 0.36);
                 }
@@ -7168,7 +7359,8 @@
         if (engines && liveSkyHost && typeof engines.createPixelSky === 'function') {
           const curS = getSettings();
           svPreviewSky = engines.createPixelSky(liveSkyHost, {
-            mode: curS.pixelSkyMode || 'starfield',
+            mode: curS.pixelSkyMode === 'auto' && curS.weatherConsent !== true ? 'starfield' : (curS.pixelSkyMode || 'starfield'),
+            canFetchWeather: () => getSettings().weatherConsent === true,
             pixelSize: 2,
             interactive: true,
             onLabelChange: () => updateSettingsLiveStageUi(),

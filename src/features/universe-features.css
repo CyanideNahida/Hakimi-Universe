@@ -1658,17 +1658,35 @@ html[data-hu-liquid="on"] #hu-toast {
   flex-wrap: wrap;
 }
 #hu-chronicle-modal header { font-size: 18px; }
+#hu-chronicle-modal header .hc-head-star { color: var(--orb-neon-gold, #FFD16A); margin-right: 4px; }
+#hu-chronicle-modal header .hc-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  border-radius: 8px;
+}
 #hu-chronicle-modal nav { margin: 22px 0 12px; justify-content: flex-start; }
 #hu-chronicle-modal footer { margin-top: 24px; }
 #hu-chronicle-modal .hc-line { padding: 13px 0; border-bottom: 1px solid #8883; }
 #hu-chronicle-modal .hc-line span { opacity: .78; }
+#hu-chronicle-modal .hc-line .hc-sub-tag { font-size: 11px; opacity: .65; margin-left: 6px; }
 #hu-chronicle-modal .hc-paused-note { margin: 12px 0 0; padding: 8px 10px; border: 1px dashed var(--orb-stroke, #56458f); border-radius: 8px; font-size: 12px; opacity: .85; }
-#hu-chronicle-fab:hover, #hu-chronicle-modal button:is(:hover,[aria-pressed="true"],[data-act="preview"]) {
+#hu-chronicle-modal .hc-consent { margin-top: 18px; padding: 16px; border: 1px solid var(--orb-border-l3, #655297); border-radius: 10px; background: var(--orb-bg-layer-1, #191333); }
+#hu-chronicle-modal .hc-consent h3 { margin: 0 0 10px; font-size: 15px; color: var(--orb-text-primary, #f0eeff); }
+#hu-chronicle-modal .hc-consent p { margin: 0 0 10px; font-size: 13px; line-height: 1.6; opacity: .88; }
+#hu-chronicle-modal .hc-consent ul { margin: 0 0 12px; padding-left: 18px; font-size: 12.5px; line-height: 1.65; opacity: .84; }
+#hu-chronicle-fab:hover, #hu-chronicle-modal button:is(:hover,[aria-pressed="true"],[data-act="preview"],[data-act="consent-accept"]) {
   color: var(--orb-purple-bright, #d7bcff);
   border-color: currentColor;
   opacity: 1;
 }
-#hu-chronicle-modal [data-act="confirm"] { color: #ff927e; }
+#hu-chronicle-modal [data-act="confirm"],
+#hu-chronicle-modal [data-act="confirm-revoke"] { color: var(--orb-danger, #ff927e); border-color: currentColor; }
 #hu-chronicle-modal .hc-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 10px; }
 #hu-chronicle-modal article {
   display: flex;
@@ -1679,8 +1697,12 @@ html[data-hu-liquid="on"] #hu-toast {
   text-align: center;
   border-radius: 10px;
 }
+#hu-chronicle-modal article.lit {
+  border-color: var(--orb-border-l3, #655297);
+}
 #hu-chronicle-modal article i { display: block; font: 36px/1.4 system-ui; opacity: .24; }
-#hu-chronicle-modal article.lit i { opacity: 1; color: var(--orb-neon-gold, #ffba52); }
+#hu-chronicle-modal article.lit i { opacity: 1; color: var(--orb-neon-gold, #FFD16A); }
+#hu-chronicle-modal article.lit .hc-star { color: var(--orb-neon-gold, #FFD16A); }
 #hu-chronicle-modal article .hc-how { margin: 6px 0 0; font-size: 12px; line-height: 1.45; opacity: .84; }
 #hu-chronicle-modal small { display: block; opacity: .76; margin-top: 6px; }
 #hu-chronicle-modal article.lit small { margin-top: auto; padding-top: 8px; font-size: 11px; opacity: .62; }
@@ -1702,7 +1724,7 @@ html[data-orbital-element="pixel"] :is(#hu-chronicle-modal, #hu-chronicle-fab, [
   font-family: var(--orb-font-mono, monospace);
 }
 html[data-orbital-element="pixel"] #hu-chronicle-modal::backdrop { background: #0009; }
-html[data-orbital-element="pixel"] #hu-chronicle-modal :is(article, button, .hc-line) {
+html[data-orbital-element="pixel"] #hu-chronicle-modal :is(article, button, .hc-line, .hc-consent) {
   border-color: #000;
   border-radius: 0;
   font-family: inherit;
@@ -1714,7 +1736,7 @@ html[data-orbital-element="pixel"] #hu-chronicle-modal article:not(.lit) i {
   color: transparent;
   -webkit-text-stroke: 1px #000;
 }
-html[data-orbital-element="pixel"] #hu-chronicle-modal button:is(:hover, :focus-visible, [aria-pressed="true"], [data-act="confirm"]),
+html[data-orbital-element="pixel"] #hu-chronicle-modal button:is(:hover, :focus-visible, [aria-pressed="true"], [data-act="confirm"], [data-act="confirm-revoke"]),
 html[data-orbital-element="pixel"] #hu-chronicle-fab:hover {
   background: #000;
   color: #fff;

@@ -255,6 +255,15 @@
   }
 
   /* ==================== D. 1-BIT PIXEL DITHER PALETTE ([Px] element="pixel") ==================== */
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] [data-testid="new-conversation-button"],
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] div[data-testid="conversation-row-sidebar"][data-selected="true"],
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary {
+    border-radius: 0 !important;
+  }
+
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-hero-stage[data-flipping] .orb-flip-beam { background: #fff !important; animation-timing-function: steps(6) !important; }
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"] #agy-orbital-hero-stage[data-flipping] .orb-flip-scan { background: linear-gradient(180deg, transparent 0%, rgba(255,255,255,.32) 48%, #fff 50%, rgba(255,255,255,.32) 52%, transparent 100%) !important; animation-timing-function: steps(6) !important; }
+
   html[data-agy-theme="orbital"][data-orbital-element="pixel"],
   body[data-agy-orbital][data-orbital-element="pixel"] {
     --orb-dither-50: repeating-conic-gradient(#f0f0f0 0 25%, #0c0c0e 0 50%) 0 0 / 4px 4px;
@@ -713,7 +722,7 @@
       background: repeating-linear-gradient(45deg, #fff 0 4px, #000 4px 8px) !important;
     }
     & #agy-orbital-frame-overlay .orb-frame-right .orb-frame-label::after {
-      content: "! FULL ACCESS !" !important;
+      content: "! TURBO !" !important;
       color: #fff !important;
       background: #000 !important;
     }

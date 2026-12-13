@@ -215,6 +215,7 @@ function harness() {
     registerModule(name, mod) { modules[name] = mod; },
     on(name, fn) { events.set(name, fn); return () => events.delete(name); },
     emit(name, data) { events.get(name)?.(data); },
+    getSettings: () => ({ chronicleConsent: true }),
     getApiBase: () => 'http://localhost', getApiToken: () => 'secret',
   };
   const document = { getElementById() {}, querySelector() {}, querySelectorAll: () => [{ textContent: 'Project' }],
@@ -238,7 +239,7 @@ test('Monthly report and card share the earliest valid departure and inclusive l
     const state = sanitizeChronicleState({ paused: true, firstSeenDate });
     h.fetch = async () => ({ json: async () => ({ ok: true, state, hostFirstRunDate }) });
     h.hub.escHtml = String;
-    h.hub.getSettings = () => ({});
+    h.hub.getSettings = () => ({ chronicleConsent: true });
     h.getComputedStyle = () => ({ getPropertyValue: () => '' });
     const canvas = { getContext: () => ({
       fillRect() {}, strokeRect() {}, beginPath() {}, ellipse() {}, stroke() {}, arc() {}, fill() {},
@@ -475,7 +476,7 @@ test('Chronicle badges show unlock condition once unlocked and keep riddle when 
   });
   h.fetch = async () => ({ json: async () => ({ ok: true, state, revision: 'r1' }) });
   h.hub.escHtml = String;
-  h.hub.getSettings = () => ({});
+  h.hub.getSettings = () => ({ chronicleConsent: true });
   const dialog = {
     classList: { add() {} }, setAttribute() {}, showModal() {}, remove() {},
     addEventListener(name, fn) { handlers[name] = fn; },
@@ -487,10 +488,11 @@ test('Chronicle badges show unlock condition once unlocked and keep riddle when 
   await tick();
   h.hub.emit('chronicle:open');
   handlers.click({ target: { closest: () => ({ dataset: { act: 'badges' } }) } });
-  assert.match(dialog.innerHTML, /初次点火 ✦<\/b><p class="hc-how">打开空白新建会话，点亮星轨首页<\/p><small>2026-12-13<\/small>/);
-  assert.match(dialog.innerHTML, /元素收藏家 ✦<\/b><p class="hc-how">体验霓虹紫 \/ 星白冰 \/ 暗金星炭 \/ 像素墨纸 4 套色板<\/p><small>2026-12-13<\/small>/);
+  assert.match(dialog.innerHTML, /初次点火 <span class="hc-star">✦<\/span><\/b><p class="hc-how">打开空白新建会话，点亮星轨首页<\/p><small>2026-12-13<\/small>/);
+  assert.match(dialog.innerHTML, /元素收藏家 <span class="hc-star">✦<\/span><\/b><p class="hc-how">体验氖霓虹 \/ 氢星白 \/ 碳金晶 \/ 像素墨纸 4 套色板<\/p><small>2026-12-13<\/small>/);
   assert.match(dialog.innerHTML, /未解锁<\/b><small>两周以后，旧港口仍留着灯。<\/small>/);
   assert.doesNotMatch(dialog.innerHTML, /间隔 14 天以上重访同一工作区星球/);
+  assert.doesNotMatch(dialog.innerHTML, /05　航行月报|06　隐藏成就|显示项目短名/);
   h.modules.chronicle.unmount();
 });
 
@@ -501,7 +503,7 @@ test('Chronicle recovers from transient bridge failure on reopen and bridge rota
   h.hub.getApiBase = () => apiBase;
   h.hub.getApiToken = () => apiToken;
   h.hub.escHtml = String;
-  h.hub.getSettings = () => ({});
+  h.hub.getSettings = () => ({ chronicleConsent: true });
   h.fetch = async (url, opts) => {
     if (failNext) throw new TypeError('Failed to fetch');
     assert.equal(url, apiBase + '/api/chronicle');
@@ -549,4 +551,55 @@ test('Chronicle recovers from transient bridge failure on reopen and bridge rota
   assert.equal(Boolean(serverState.achievements.big_bang), true);
   h.modules.chronicle.unmount();
   assert.equal(h.events.size + h.timers.size, 0);
+});
+
+test('Chronicle requires explicit privacy consent before scanning and deletes data on revoke', async () => {
+  const h = harness(), handlers = {};
+  let consent = false;
+  const calls = [];
+  let serverState = sanitizeChronicleState({ interactionsCount: 5 });
+  h.hub.escHtml = String;
+  h.hub.getSettings = () => ({ chronicleConsent: consent });
+  h.window.__AGY_ORBITAL_INTERNAL__ = {
+    updateSettings(patch) {
+      if (Object.hasOwn(patch, 'chronicleConsent')) consent = patch.chronicleConsent === true;
+    },
+  };
+  h.fetch = async (url, opts = {}) => {
+    calls.push(opts.method || 'GET');
+    if (opts.method === 'DELETE') serverState = sanitizeChronicleState();
+    return { status: 200, json: async () => ({ ok: true, state: structuredClone(serverState), revision: 'rev-c' }) };
+  };
+  const dialog = {
+    classList: { add() {} }, setAttribute() {}, showModal() {}, remove() {},
+    addEventListener(name, fn) { handlers[name] = fn; },
+  };
+  h.document.body = { appendChild() {} };
+  h.document.createElement = () => dialog;
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  h.modules.chronicle.onDomMutation();
+  h.hub.emit('chronicle:interaction');
+  await tick();
+  assert.deepEqual(calls, []);
+  h.hub.emit('chronicle:open');
+  assert.match(dialog.innerHTML, /隐私与本地数据知情同意/);
+  assert.match(dialog.innerHTML, /class="hc-close" aria-label="关闭" title="关闭">×<\/button>/);
+  assert.match(dialog.innerHTML, /data-act="consent-accept"/);
+  assert.doesNotMatch(dialog.innerHTML, /航行月报/);
+  handlers.click({ target: { closest: () => ({ dataset: { act: 'consent-accept' } }) } });
+  await tick();
+  assert.equal(consent, true);
+  assert.equal(calls[0], 'GET');
+  assert.match(dialog.innerHTML, /航行月报/);
+  assert.doesNotMatch(dialog.innerHTML, /05　航行月报|06　隐藏成就|显示项目短名/);
+  const revokeBtn = { dataset: { act: 'revoke' }, textContent: '撤回授权' };
+  handlers.click({ target: { closest: () => revokeBtn } });
+  assert.equal(revokeBtn.dataset.act, 'confirm-revoke');
+  handlers.click({ target: { closest: () => revokeBtn } });
+  await tick();
+  assert.equal(consent, false);
+  assert.ok(calls.includes('DELETE'));
+  assert.match(dialog.innerHTML, /隐私与本地数据知情同意/);
+  h.modules.chronicle.unmount();
 });

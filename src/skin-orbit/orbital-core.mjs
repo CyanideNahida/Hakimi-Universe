@@ -330,20 +330,20 @@ export function resolveViewChrome(input) {
   } else if (sbState === 'blocked') {
     headerSuffix = blockedKind === 'choice' ? 'await choice' : 'approval';
   } else if (effectiveFullAccess) {
-    headerSuffix = 'FULL ACCESS';
+    headerSuffix = 'TURBO';
   }
 
   let sbStateKey = 'idle';
-  let sbBadgeKey = effectiveFullAccess ? 'full' : 'idle';
+  let sbBadgeKey = 'idle';
   if (isOffline) {
     sbStateKey = 'signal_lost';
     sbBadgeKey = 'signal_lost';
   } else if (settingsOpen) {
     sbStateKey = 'settings';
-    sbBadgeKey = effectiveFullAccess ? 'full' : 'idle';
+    sbBadgeKey = 'idle';
   } else if (pageKind === 'module') {
     sbStateKey = 'module';
-    sbBadgeKey = effectiveFullAccess ? 'full' : 'idle';
+    sbBadgeKey = 'idle';
   } else if (sbState === 'blocked' || sbState === 'streaming' || sbState === 'reasoning' || sbState === 'working') {
     sbStateKey = sbState;
     sbBadgeKey = sbState;

@@ -307,7 +307,8 @@
   /* Wave 14 P0 Fix: Transparent stage background (inherits unified full-height right-pane canvas, ZERO horizontal color seam)
    * + suppress native [data-testid="home-greeting"] watermark underneath while Hero is visible. */
 
-  html[data-agy-theme="orbital"][data-orb-empty="1"] [data-testid="home-greeting"] {
+  html[data-agy-theme="orbital"][data-orb-empty="1"] [data-testid="home-greeting"],
+  html[data-agy-theme="orbital"][data-orb-hero="1"]:not([data-agy-browser-hole="1"]) [data-testid="home-greeting"] {
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
@@ -1781,6 +1782,20 @@
   }
 
   /* 5-Column Horizontal Element Palette Cards (auto-wraps cleanly on narrow panes) */
+  /* Standby omits tokens.css and loads legacy standalone swatches in a later layer. */
+  html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-settings-view .orb-element-card[data-el="hydrogen"] {
+    --orb-bg-base: #0B1016 !important;
+    --orb-bg-layer-3: #2B3B4D !important;
+    --orb-purple: #E8F4FF !important;
+    --orb-neon-gold: #7FD8FF !important;
+  }
+  html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-settings-view .orb-element-card[data-el="argon"] {
+    --orb-bg-base: #080C24 !important;
+    --orb-bg-layer-3: #283A82 !important;
+    --orb-purple: #7898FF !important;
+    --orb-neon-gold: #3FE8E0 !important;
+  }
+
   #agy-orbital-settings-view .orb-element-card[data-el] {
     --orb-corner-a: var(--orb-purple);
     --orb-corner-b: var(--orb-neon-gold);
@@ -3090,6 +3105,9 @@
       top: 44px;
     }
   }
+  #agy-orbital-hero-stage:is([data-stage-mode="persona"], [data-stage-mode="terminal"]) .orb-stage-flip {
+    display: none !important;
+  }
   #agy-orbital-hero-stage .orb-stage-flip:is(:hover, :focus-visible) {
     opacity: 1;
     border-color: var(--orb-purple);
@@ -3099,15 +3117,27 @@
     border-radius: 0;
     opacity: 1;
   }
-  @keyframes orb-signal-scan {
-    from { opacity: 0.25; }
-    to { opacity: 1; }
-  }
+  #agy-orbital-settings-view .orb-consent-box { margin: 10px 0 2px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--orb-border-l3, #655297); background: var(--orb-bg-layer-1, rgba(255,255,255,.04)); display: flex; flex-direction: column; gap: 8px; }
+  #agy-orbital-settings-view :is(.orb-consent-box, .orb-consent-revoke)[data-hidden="1"] { display: none !important; }
+  #agy-orbital-settings-view .orb-consent-title { font-size: 12.5px; font-weight: 600; color: var(--orb-text-primary); }
+  #agy-orbital-settings-view .orb-consent-desc { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--orb-text-secondary); }
+  #agy-orbital-settings-view .orb-consent-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  #agy-orbital-settings-view .orb-consent-revoke { appearance: none; background: transparent; border: 1px dashed var(--orb-border-l3, #655297); border-radius: 6px; color: var(--orb-text-secondary); font-size: 11.5px; padding: 3px 9px; cursor: pointer; margin-left: 6px; }
+  #agy-orbital-settings-view .orb-consent-revoke:hover { color: var(--orb-danger, #ff4d6d); border-color: var(--orb-danger, #ff4d6d); }
+  html[data-orbital-element="pixel"] #agy-orbital-settings-view :is(.orb-consent-box, .orb-consent-revoke) { border-radius: 0; }
+  @keyframes orb-signal-scan { from { opacity: .25; } to { opacity: 1; } }
+  @keyframes orb-beam-lock-in { 0% { opacity: .08; transform: scale(1.018, .91); } 46% { opacity: .94; transform: scale(.996, 1.012); } 100% { opacity: 1; transform: scale(1, 1); } }
+  @keyframes orb-flip-beam-flash { 0% { opacity: 0; transform: translateY(-50%) scaleX(.06) scaleY(3.4); } 24% { opacity: 1; transform: translateY(-50%) scaleX(1.02) scaleY(1.2); } 62% { opacity: .72; transform: translateY(-50%) scaleX(.96) scaleY(.8); } 100% { opacity: 0; transform: translateY(-50%) scaleX(.18) scaleY(.4); } }
+  @keyframes orb-flip-scan-sweep { 0% { opacity: 0; transform: translateY(var(--flip-y0, -18%)); } 16% { opacity: .92; } 82% { opacity: .48; } 100% { opacity: 0; transform: translateY(var(--flip-y1, 108%)); } }
+  #agy-orbital-hero-stage :is(.orb-flip-beam, .orb-flip-scan) { display: none; position: absolute; pointer-events: none; z-index: 18; }
   @media (prefers-reduced-motion: no-preference) {
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-hero-mode="terminal"] .orb-root-terminal,
-    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-hero-mode="persona"] .orb-hero-inner {
-      animation: orb-signal-scan 180ms ease-out;
-    }
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping] .orb-flip-beam { display: block; left: 6%; right: 6%; top: 50%; height: 2px; background: linear-gradient(90deg, transparent 0%, var(--orb-purple) 18%, #fff 50%, var(--orb-neon-gold) 82%, transparent 100%); transform-origin: center; animation: orb-flip-beam-flash 340ms cubic-bezier(.22,1,.36,1) forwards; }
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping] .orb-flip-scan { display: block; left: 4%; right: 4%; top: 0; height: 44px; background: linear-gradient(180deg, transparent 0%, var(--orb-purple-soft) 36%, var(--orb-purple-ring) 52%, var(--orb-gold-soft) 68%, transparent 100%); animation: orb-flip-scan-sweep 340ms cubic-bezier(.22,1,.36,1) forwards; }
+    #agy-orbital-hero-stage[data-flipping="to-persona"] .orb-flip-scan { --flip-y0: 108%; --flip-y1: -18%; }
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping="to-terminal"] .orb-root-terminal,
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-flipping="to-persona"] .orb-hero-inner { transform-origin: center; animation: orb-beam-lock-in 320ms cubic-bezier(.22,1,.36,1); }
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-hero-mode="terminal"]:not([data-flipping]) .orb-root-terminal,
+    html:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-hero-mode="persona"]:not([data-flipping]) .orb-hero-inner { animation: orb-signal-scan 180ms ease-out; }
   }
   html[data-orb-access="full"] #agy-orbital-hero-stage[data-hero-mode="persona"] .orb-stage-warning {
     position: absolute;

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.6.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.6.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-98%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-106%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#whats-new--最新更新) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,7 +22,10 @@
 
 ## What's New / 最新更新
 
-> **New · v1.6.0 官方元素独立空间色板、全权限边界警戒、「双生舞台」、54 组双套立绘台词与深度性能优化**  
+> **New · v1.6.1 隐私知情同意与撤回、元素化学命名去重、`[H]`/`[Ar]` 色相拉开、状态栏去重、单舞台锁定与官方 `Turbo` 对齐**  
+> 为「宇宙航行日志」与「本地天气像素天幕」新增隐私知情同意协议（未授权前零扫描/零外网请求，已授权后随时一键撤回并清空本地数据/缓存）；五张元素色卡简介零数字零重词且贴近化学特质，`[H]`（星白钛灰底 `#0B1016`）与 `[Ar]`（深钴蓝底 `#080C24`）一眼分明；全面对齐官方 **`TURBO` / `Turbo`** 命名并消除状态栏 `TURBO | AUTO · TURBO` 重复（改为 `ONLINE | TURBO`）；「仅立绘 / 仅终端」隐藏翻面按钮严格锁定单舞台；移除航行日志冗余 `05`/`06` 编号与「显示项目短名」，成就图标默认暖金黄并随皮肤变色；统一侧栏选中态描边消除月牙阴影，终端改用 `UPTIME MM:SS` 与随机 `ORBIT XX-XX`。
+
+> **v1.6.0 官方元素独立空间色板、边界警戒、「双生舞台」、54 组双套立绘台词与深度性能优化**  
 > 彻底告别「多套色板共用紫黑底色」：严格对齐官方 Gemini 4 元素模型谱系，`[Ne] 霓虹紫`（深空紫晶）、`[H] 星白冰`（极地冰川蓝钢）、`[C] 暗金星炭`（纯暖炭黑曜石 × 琥珀香槟金）与 `[Px] 像素墨纸` 现各自拥有独立 10 级背景底色、WCAG 达标文字与像素天幕配色（已下架 `[Ar] 氩光青` 标记归档置底）；推出**「双生舞台」**彻底解耦权限与舞台——无论 Standard 还是 `FULL ACCESS`，新开空白会话默认首屏亮出 20 张真 RGBA 立绘与联动头像，左上角支持 300ms 一键翻面至 7 幕异瞳 ASCII 终端（切终端头像自动回正、回切按权重随机抽新图），空白页空闲 45 秒自动巡航切入终端且首字零吞键唤醒；全 27 张立绘卡片升级 **54 组双套随机台词**且顶部命令/标牌零重复；`FULL ACCESS` 默认升级为**冷绯红「边界警戒」**保留当前元素画布底色（设置页同步保留「整屏染红（经典）」切换开关，`[Px]` 下双模式严守纯黑白 1-Bit）；同步完成流式零冗余布局、移除全屏模糊阴影与 `tokens.css` 零 `color-mix()` 继承链性能优化，并修复航行日志 `POST` 暂停/保存与成就解锁说明。
 
 > **v1.5.0 2.0 全新真 RGBA 立绘与三组访客串门、20 套全场景联动头像与 7 幕异瞳星轨终端**  
@@ -121,11 +124,11 @@
 
    | 元素代号 | 主题名称 | 视觉风格与主色调 |
    | :---: | :--- | :--- |
-   | **`[Ne]`** | 霓虹紫 | 紫金异瞳 · 深夜紫底配霓虹电紫与暖金高光 |
-   | **`[H]`** | 星白冰 | 星白电青 · 高清高亮冰银与电青终端刻度 |
-   | **`[C]`** | 暗金星炭 | 熔琥珀金 · 深炭黑底配熔金/绯红 CRT 辉光 |
-   | **`[Px]`** | 像素墨纸 | 1-Bit 抖动 · 黑曜墨底配纯白硬边、Bayer 4×4 抖动、System 7 条纹与纯黑白气象 |
-   | **`[Ar]`** | 氩光青 `官方已下架` | 蓝紫冰青 · 按官方模型策略归档至末位，保留色板供手动固定 |
+   | **`[Ne]`** | 10 · 氖霓虹 | 辉光放电 · 紫金（深空紫晶底配霓虹电紫与暖金高光） |
+   | **`[H]`** | 1 · 氢星白 | 巴尔末系 · 冰白（星白钛灰冷银底配氢白与冰青刻度） |
+   | **`[C]`** | 6 · 碳金晶 | 石墨晶格 · 熔金（纯暖炭黑曜石底配琥珀香槟金高光） |
+   | **`[Px]`** | 像素墨纸 | 黑白栅格 · 抖动（黑曜墨底配纯白硬边、Bayer 抖动与纯黑白气象） |
+   | **`[Ar]`** | 18 · 氩弧蓝 `官方已下架` | 深蓝电弧 · 深钴蓝放电空间配电钴蓝与弧光青（归档末位保留手动固定） |
 
 2. **克制而锐利的视觉工程**
    - **零闪烁输入框框架**：彻底消除焦点切换时的双层描边与错位重影，语音按钮/发送/停止按钮统一 `26×26` 几何对齐。

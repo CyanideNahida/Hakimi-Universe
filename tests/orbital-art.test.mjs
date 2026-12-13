@@ -122,6 +122,8 @@ test('ART-09 faults cancel handoff, restore rows and freeze through blackout',t=
     for(let ms=14500;ms<27000;ms+=250) {
       const s=probe.orbitalTerminalScene(ms,seed);
       seen.add(s.fault);
+      assert.doesNotMatch(s.title + s.status, /\/07|SCENE |\d+ \/ /);
+      if (s.fault !== 'none') assert.match(s.status, /UPTIME --:--/);
       if(s.fault==='recovering') {
         const clean=render(ms-1500,seed).art;
         let n=0;
@@ -168,21 +170,33 @@ test('ART-11 reduced motion remains a static original portrait',t=>{
   assert.equal(first.length,5);
   step(30000);
   assert.deepEqual(snapshot(),first);
+  assert.match(root.querySelector('.orb-root-status').textContent,/UPTIME 00:32/);
   assert.equal(root.getAttribute('data-art-transition'),'none');
 });
+test('Terminal telemetry keeps the voyage order private and tracks session time', t => {
+  const {probe} = mount(t);
+  for (const ms of [0, 14000, 28000, 40000, 52000, 62000, 76000]) {
+    const scene = probe.orbitalTerminalScene(ms, 0);
+    assert.match(scene.title, /^◈ /);
+    assert.doesNotMatch(scene.title + scene.status, /\/07|SCENE |\d+ \/ /);
+    assert.match(scene.status, /UPTIME \d\d:\d\d\nORBIT  [A-F0-9]{2}-[A-F0-9]{2}/);
+    if (ms === 62000) assert.match(scene.status, /UPTIME 01:02/);
+  }
+});
+
 test('ART-12 visibility resume samples current scene without replay',t=>{
   const {root,doc,step,probe}=mount(t);
   probe.seed(0);
   step(125);
   const beforeScene=root.querySelector('.orb-root-status').textContent;
-  assert.match(beforeScene,/SCENE 01\/07/);
+  assert.match(beforeScene,/UPTIME 00:02/);
   doc.hidden=true;
   doc.dispatchEvent({type:'visibilitychange'});
   step(28000);
-  assert.match(root.querySelector('.orb-root-status').textContent,/SCENE 01\/07/);
+  assert.match(root.querySelector('.orb-root-status').textContent,/UPTIME 00:02/);
   doc.hidden=false;
   doc.dispatchEvent({type:'visibilitychange'});
-  assert.match(root.querySelector('.orb-root-status').textContent,/SCENE 03\/07/);
+  assert.match(root.querySelector('.orb-root-status').textContent,/UPTIME 00:30/);
   assert.equal(root.getAttribute('data-art-transition'),'none');
 });
 test('ART-13 repeated cycles preserve plane and Text identities',t=>{
@@ -194,13 +208,13 @@ test('ART-13 repeated cycles preserve plane and Text identities',t=>{
   for(let ms=125;ms<80000;ms+=125) render(ms,0);
   assert.equal(first.art,render(80010,0).art);
 });
-test('ART-14 FULL ACCESS steady heartbeat performs zero additional layout reads',t=>{
+test('ART-14 TURBO steady heartbeat performs zero additional layout reads',t=>{
   const {api,step,root}=mount(t);
   assert.ok(api.status().fullAccessActive);
   const before=api.status().perf;
   for(let i=0;i<32;i++) step(125);
   assert.equal(api.status().perf.rectReadCount,before.rectReadCount);
-  assert.match(root.querySelector('.orb-root-status').textContent,/SCENE/);
+  assert.match(root.querySelector('.orb-root-status').textContent,/UPTIME 00:06/);
   assert.ok(api.status().perf.terminalFrame>before.terminalFrame);
 });
 test('demo cycles only in preview, cancels on interaction and close',t=>{
@@ -263,7 +277,7 @@ test('Hakimi & Me scenes, warm 21 captions, 6-line boot/bond logs and constellat
   // Startup + runtime 6-line scrolling terminal logs carry Hakimi & Me bond entries
   const bootEnd=probe.orbitalTerminalScene(14000,0);
   assert.equal(bootEnd.logs.length,6);
-  assert.ok(bootEnd.logs.some(l=>/world\.population = 2|FULL_ACCESS_GRANTED|ORBITAL/.test(l.text)));
+  assert.ok(bootEnd.logs.some(l=>/world\.population = 2|TURBO_GRANTED|ORBITAL/.test(l.text)));
   // Warm Chinese Hakimi & Me captions restored on Scene 0 and Scenes 4..6
   const s0=probe.orbitalTerminalScene(2000,0);
   assert.match(s0.caption,/深空|最高权限|星轨/);
@@ -317,10 +331,13 @@ test('Twin Stage defaults, session-local flip and real permission header', t => 
   assert.equal(api.status().heroSource, 'manual');
   assert.equal(api.status().heroStageMode, 'auto');
   assert.equal(api.status().accessMode, 'full');
-  assert.equal(root.getAttribute('data-permission'), 'FULL');
+  assert.equal(root.getAttribute('data-permission'), 'TURBO');
+  assert.equal(probe.orbitalTerminalScene(2000, 1).header, 'ORBITAL / TURBO');
+  assert.match(probe.orbitalTerminalScene(2000, 1).status, /ACCESS   TURBO/);
   api.updateSettings({accessMode: 'standard', fullAccessTint: 'classic'});
   assert.equal(doc.documentElement.getAttribute('data-orb-access-tint'), 'classic');
   assert.equal(root.getAttribute('data-permission'), 'STD');
+  assert.match(probe.orbitalTerminalScene(2000, 1).status, /ACCESS   STD/);
   assert.equal(probe.orbitalTerminalScene(2000, 1).header, 'ORBITAL / TWIN-EYE');
   doc.dispatchEvent({type: 'keydown', key: 'x', target: doc.body});
   step(50000);
@@ -331,10 +348,14 @@ test('Twin Stage defaults, session-local flip and real permission header', t => 
   api.updateSettings({heroStageMode: 'persona'});
   step(50000);
   assert.equal(api.status().heroMode, 'persona');
-  api.updateSettings({heroStageMode: 'terminal'});
-  assert.equal(api.status().heroMode, 'terminal');
+  assert.equal(doc.getElementById('agy-orbital-hero-stage').getAttribute('data-stage-mode'), 'persona');
   flip.click();
   assert.equal(api.status().heroMode, 'persona');
+  api.updateSettings({heroStageMode: 'terminal'});
+  assert.equal(api.status().heroMode, 'terminal');
+  assert.equal(doc.getElementById('agy-orbital-hero-stage').getAttribute('data-stage-mode'), 'terminal');
+  flip.click();
+  assert.equal(api.status().heroMode, 'terminal');
   assert.equal(api.status().heroStageMode, 'terminal');
 });
 
@@ -395,7 +416,8 @@ test('Each preview shares its surface, accents and readable ink with the live pa
   }, 0);
   const palettes = {
     neon: ['0C081B', 'C199FF', 'FFD16A'],
-    hydrogen: ['051521', '52E4FF', 'D1F6FF'],
+    hydrogen: ['0B1016', 'E8F4FF', '7FD8FF'],
+    argon: ['080C24', '7898FF', '3FE8E0'],
     carbon: ['110F0B', 'FFCC40', 'FFE9A8'],
     pixel: ['0C0C0E', 'F0F0F0', 'D6D6DC'],
   };
@@ -409,9 +431,29 @@ test('Each preview shares its surface, accents and readable ink with the live pa
     const contrast = (luminance(ink('text-dimmed')) + 0.05) / (luminance(ink('bg-layer-3')) + 0.05);
     assert.ok(contrast >= 5.5, id + ' dimmed contrast ' + contrast);
   }
-  assert.match(css, /data-orbital-element="argon"[^{}]+data-orbital-element="hydrogen"[^{}]+\{[^}]*--orb-bg-base: #051521/);
   assert.doesNotMatch(css, /#ff7a45|#ff5c5c/i);
   for (const token of ['primary', 'secondary', 'star']) assert.ok(read('pixel-engines.js').includes('--orb-sky-' + token));
+});
+
+test('New and selected conversations share one flat border and square Pixel corners', () => {
+  const selectors = ['[data-testid="new-conversation-button"]',
+    'div[data-testid="conversation-row-sidebar"][data-selected="true"]',
+    'div[data-testid="conversation-row-sidebar"].bg-sidebar-secondary'];
+  const sharedRule = (file, suffix = '') => {
+    const rule = read(file).split('}').find(part => {
+      const head = part.split('{')[0];
+      return selectors.every(selector => head.includes(selector + suffix));
+    });
+    assert.ok(rule, file + ' shared sidebar rule ' + suffix);
+    return rule;
+  };
+  const base = sharedRule('frame.css');
+  assert.match(base, /border-radius: 6px !important/);
+  assert.match(base, /border: 1px solid var\(--orb-border-l3\) !important/);
+  assert.match(base, /background: var\(--orb-bg-layer-2\) !important/);
+  assert.match(base, /box-shadow: none !important/);
+  assert.match(sharedRule('frame.css', ':hover'), /border-color: var\(--orb-corner-a\) !important/);
+  assert.match(sharedRule('pixel-dither.css'), /data-orbital-element="pixel"[^}]+border-radius: 0 !important/);
 });
 
 test('Full canvas and CRT red are classic-only, Pixel retains monochrome perimeter in either mode', () => {
@@ -426,8 +468,99 @@ test('Full canvas and CRT red are classic-only, Pixel retains monochrome perimet
   const pixel = read('pixel-dither.css').split('[data-orbital-element="pixel"][data-orb-access="full"]')[1];
   assert.match(pixel, /4px double #fff/);
   assert.match(pixel, /45deg, #fff 0 4px, #000 4px 8px/);
-  assert.match(pixel, /! FULL ACCESS !/);
+  assert.match(pixel, /! TURBO !/);
+  assert.match(read('frame.css'), /content: "TURBO"/);
+  assert.match(read('orbital-stage.js'), /LOCK · TURBO/);
   assert.match(pixel, /orb-sb-led[^}]*border-radius: 0/);
+});
+
+test('Status bar avoids duplicate TURBO badges and palette descriptions avoid digits and repeated words', () => {
+  const copy = JSON.parse(read('copy.json'));
+  const palettes = copy.settings.palettes;
+  const seen = new Set();
+  for (const [id, entry] of Object.entries(palettes)) {
+    assert.doesNotMatch(entry.desc, /\d/, `${id} desc should not contain digits: ${entry.desc}`);
+    const parts = entry.desc.split(/[·\s]+/).filter(Boolean);
+    for (const part of parts) {
+      assert.equal(seen.has(part), false, `repeated palette desc token "${part}" in ${id}`);
+      seen.add(part);
+    }
+  }
+  assert.doesNotMatch(read('orbital-core.mjs'), /sbBadgeKey = effectiveFullAccess \? 'full'/);
+  assert.match(read('stage.css'), /#agy-orbital-hero-stage:is\(\[data-stage-mode="persona"\], \[data-stage-mode="terminal"\]\) \.orb-stage-flip/);
+});
+
+test('Weather consent gates local weather mode and supports one-click revoke', t => {
+  const {api, doc} = mount(t);
+  api.openSettings();
+  const autoBtn = doc.querySelector('[data-setting="pixelSkyCombined"][data-val="auto"]');
+  const consentBox = doc.querySelector('[data-consent="weather"]');
+  const acceptBtn = doc.querySelector('[data-weather-consent="accept"]');
+  const revokeBtn = doc.querySelector('[data-revoke-weather="1"]');
+  assert.equal(api.getSettings().weatherConsent, false);
+  assert.equal(consentBox.getAttribute('data-hidden'), '1');
+  autoBtn.click();
+  assert.equal(api.getSettings().weatherConsent, false);
+  assert.equal(consentBox.getAttribute('data-hidden'), '0');
+  acceptBtn.click();
+  assert.equal(api.getSettings().weatherConsent, true);
+  assert.equal(api.getSettings().pixelSkyMode, 'auto');
+  assert.equal(revokeBtn.getAttribute('data-hidden'), '0');
+  revokeBtn.click();
+  assert.equal(api.getSettings().weatherConsent, false);
+  assert.equal(api.getSettings().pixelSkyMode, 'starfield');
+  assert.equal(revokeBtn.getAttribute('data-hidden'), '1');
+  const randomBtn = doc.querySelector('[data-setting="pixelSkyCombined"][data-val="random"]');
+  assert.ok(randomBtn);
+  randomBtn.click();
+  assert.equal(api.getSettings().pixelSkyMode, 'random');
+  assert.equal(api.getSettings().weatherConsent, false);
+});
+
+test('Blank page home-greeting recovers Hero even after loaded conversation observer scoping', t => {
+  const {api, doc} = mount(t);
+  assert.equal(doc.documentElement.getAttribute('data-orb-hero'), '1');
+  api.updateSettings({showHero: false});
+  assert.equal(doc.documentElement.getAttribute('data-orb-hero'), '0');
+  api.updateSettings({showHero: true});
+  assert.equal(doc.documentElement.getAttribute('data-orb-hero'), '1');
+  assert.match(read('stage.css'), /\[data-orb-hero="1"\]:not\(\[data-agy-browser-hole="1"\]\) \[data-testid="home-greeting"\]/);
+});
+
+test('CRT beam retune flip effect activates transiently without clip-path and cleans up after 380ms', t => {
+  const {api, doc, activeTimeouts} = mount(t);
+  const flushFlipTimers = () => {
+    for (const [id, entry] of Array.from(activeTimeouts.entries())) {
+      if (entry.ms === 380) { activeTimeouts.delete(id); entry.fn(); }
+    }
+  };
+  api.updateSettings({heroStageMode: 'auto', motion: true});
+  const stage = doc.getElementById('agy-orbital-hero-stage');
+  const flip = doc.querySelector('.orb-stage-flip');
+  assert.ok(stage.querySelector('.orb-flip-beam'));
+  assert.ok(stage.querySelector('.orb-flip-scan'));
+  flip.click();
+  assert.equal(stage.getAttribute('data-flipping'), 'to-terminal');
+  flushFlipTimers();
+  assert.equal(stage.getAttribute('data-flipping'), null);
+  flip.click();
+  assert.equal(stage.getAttribute('data-flipping'), 'to-persona');
+  flushFlipTimers();
+  assert.equal(stage.getAttribute('data-flipping'), null);
+  assert.doesNotMatch(read('stage.css'), /@keyframes orb-(?:beam-lock-in|flip-beam-flash|flip-scan-sweep)\s*\{[^}]*clip-path/);
+});
+
+test('Rapidly toggling Settings on an empty page always restores Hero without blanking', t => {
+  const {api, doc} = mount(t);
+  api.updateSettings({heroStageMode: 'auto', showHero: true});
+  const stage = doc.getElementById('agy-orbital-hero-stage');
+  for (let i = 0; i < 8; i += 1) {
+    api.openSettings();
+    assert.equal(stage.getAttribute('data-hidden'), '1');
+    api.closeSettings();
+    assert.equal(stage.getAttribute('data-hidden'), null);
+    assert.equal(doc.documentElement.getAttribute('data-orb-empty'), '1');
+  }
 });
 
 test('Settings controls persist separately and block cruise while open', t => {

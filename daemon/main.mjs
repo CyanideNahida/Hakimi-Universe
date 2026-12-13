@@ -41,6 +41,7 @@ export const VALID_SETTINGS_KEYS = [
   'bootIntroStyle',
   'pixelSky',
   'pixelSkyMode',
+  'weatherConsent',
   // Independent feature settings
   'featModelPicker',
   'featCodexQuote',
@@ -48,6 +49,7 @@ export const VALID_SETTINGS_KEYS = [
   'featFileCtx',
   'featStatsBar',
   'featChronicle',
+  'chronicleConsent',
   'statsCapMode',
 ];
 
@@ -131,6 +133,7 @@ export function sanitizeDiskSettings(raw) {
       if (key === 'element' && !elements.includes(value)) value = 'neon';
       if (key === 'fullAccessTint' && value !== 'classic') value = 'border';
       if (key === 'heroStageMode' && !['persona', 'terminal'].includes(value)) value = 'auto';
+      if (key === 'weatherConsent' || key === 'chronicleConsent') value = value === true;
       out[key] = value;
       hasAny = true;
     }

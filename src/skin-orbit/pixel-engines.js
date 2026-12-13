@@ -63,6 +63,35 @@
 
   const WEATHER_CACHE_KEY = 'hu-pixel-weather:v1';
   const WEATHER_TTL_MS = 30 * 60 * 1000;
+  const LOCAL_SKY_MODES = ['starfield', 'rain', 'snow', 'cloudy', 'storm'];
+  const SHORT_SKY_NAMES = { starfield: 'STAR', rain: 'RAIN', snow: 'SNOW', cloudy: 'CLOUD', storm: 'STORM' };
+  const NEUTRAL_CLIMATE = Object.freeze({ densityScale: 1, speedScale: 1, windBias: 0, fxPace: 1 });
+  const rollMicroClimate = () => ({
+    densityScale: rand(0.74, 1.36),
+    speedScale: rand(0.82, 1.28),
+    windBias: rand(-0.14, 0.14),
+    fxPace: rand(0.65, 1.35),
+  });
+  const refillRandomBag = (exclude = '') => {
+    const bag = LOCAL_SKY_MODES.slice();
+    for (let i = bag.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    if (exclude && bag.length > 1 && bag[0] === exclude) {
+      const swap = 1 + Math.floor(Math.random() * (bag.length - 1));
+      [bag[0], bag[swap]] = [bag[swap], bag[0]];
+    }
+    return bag;
+  };
+
+  const clearWeatherCache = () => {
+    try {
+      if (typeof window.localStorage !== 'undefined') {
+        window.localStorage.removeItem(WEATHER_CACHE_KEY);
+      }
+    } catch {}
+  };
 
   const resolveLiveWeatherMode = async () => {
     try {
@@ -203,6 +232,9 @@
     let mode = opts.mode || 'starfield';
     let effectiveMode = mode === 'auto' ? 'starfield' : mode;
     let modeLabel = effectiveMode.toUpperCase();
+    let randomBag = [];
+    let climate = { ...NEUTRAL_CLIMATE };
+    let nextRandomShiftAt = 0;
     let timerId = 0;
     let lastDraw = 0;
     let time = 0;
@@ -292,51 +324,51 @@
       const area = (W * H) / 1000;
 
       if (effectiveMode === 'starfield') {
-        const nStars = Math.min(240, Math.max(24, Math.round(area * 0.28)));
+        const nStars = Math.min(260, Math.max(22, Math.round(area * 0.28 * climate.densityScale)));
         for (let i = 0; i < nStars; i += 1) {
           stars.push({
             x: Math.floor(rand(0, W)),
             y: Math.floor(rand(0, H * 0.88)),
-            big: Math.random() < 0.16,
+            big: Math.random() < 0.16 * climate.densityScale,
             gold: Math.random() < 0.28,
-            w: rand(0.6, 1.9),
+            w: rand(0.6, 1.9) * climate.speedScale,
             p: rand(0, Math.PI * 2),
           });
         }
-        nextMeteor = performance.now() + rand(1800, 4200);
+        nextMeteor = performance.now() + rand(1500, 4000) / climate.fxPace;
       } else if (effectiveMode === 'cloudy') {
-        const nClouds = Math.max(3, Math.min(9, Math.round(W / 110)));
+        const nClouds = Math.max(3, Math.min(10, Math.round((W / 110) * climate.densityScale)));
         for (let i = 0; i < nClouds; i += 1) {
           const sp = makeCloudSprite();
           clouds.push({
             ...sp,
             x: (i + rand(0.05, 0.85)) * ((W + sp.w) / nClouds) - sp.w,
             y: Math.round(rand(4, Math.max(8, H * 0.48 - sp.h))),
-            v: rand(1.2, 2.8),
+            v: rand(1.2, 2.8) * climate.speedScale * (climate.windBias < -0.06 ? -1 : 1),
           });
         }
       } else if (effectiveMode === 'rain' || effectiveMode === 'storm') {
-        const density = effectiveMode === 'storm' ? 0.65 : 0.42;
-        const nDrops = Math.min(420, Math.max(28, Math.round(area * density)));
+        const density = (effectiveMode === 'storm' ? 0.65 : 0.42) * climate.densityScale;
+        const nDrops = Math.min(440, Math.max(26, Math.round(area * density)));
         for (let i = 0; i < nDrops; i += 1) {
           const near = i % 5 < 2;
           drops.push({
             x: rand(-24, W + 24),
             y: rand(-12, H),
             len: near ? 7 : 4,
-            v: near ? rand(230, 300) : rand(150, 200),
+            v: (near ? rand(230, 300) : rand(150, 200)) * climate.speedScale,
             near,
           });
         }
-        nextBolt = performance.now() + rand(1800, 4600);
+        nextBolt = performance.now() + rand(1600, 4400) / climate.fxPace;
       } else if (effectiveMode === 'snow') {
-        const nFlakes = Math.min(320, Math.max(24, Math.round(area * 0.34)));
+        const nFlakes = Math.min(340, Math.max(22, Math.round(area * 0.34 * climate.densityScale)));
         for (let i = 0; i < nFlakes; i += 1) {
           const near = i % 3 === 0;
           flakes.push({
             x: rand(0, W),
             y: rand(0, H),
-            v: near ? rand(20, 30) : rand(10, 16),
+            v: (near ? rand(20, 30) : rand(10, 16)) * climate.speedScale,
             amp: rand(1.2, near ? 4.2 : 2.4),
             w: rand(0.7, 1.5),
             p: rand(0, Math.PI * 2),
@@ -468,7 +500,7 @@
         }
       } else if (effectiveMode === 'rain' || effectiveMode === 'storm') {
         const isStorm = effectiveMode === 'storm';
-        const slant = (isStorm ? -0.26 : -0.14) + ptrWind;
+        const slant = (isStorm ? -0.26 : -0.14) + climate.windBias + ptrWind;
         for (let i = 0; i < drops.length; i += 1) {
           const d = drops[i];
           d.y += d.v * dt;
@@ -504,6 +536,7 @@
         for (let i = 0; i < flakes.length; i += 1) {
           const f = flakes[i];
           f.y += f.v * dt;
+          if (climate.windBias) f.x += climate.windBias * 28 * dt;
           if (pointer.active) f.x += ptrWind * 36 * dt;
           if (f.y > H + 4) {
             f.y = -rand(2, 16);
@@ -562,6 +595,9 @@
         return;
       }
       if (!resize()) return;
+      if (mode === 'random' && nextRandomShiftAt && Date.now() >= nextRandomShiftAt) {
+        applyRandomSky();
+      }
       const now = performance.now();
       const dt = lastDraw ? Math.min(0.12, (now - lastDraw) / 1000) : 0.05;
       lastDraw = now;
@@ -596,10 +632,40 @@
       document.addEventListener('visibilitychange', onVisibility);
     }
 
+    const applyRandomSky = (forcedMode = '') => {
+      if (forcedMode && LOCAL_SKY_MODES.includes(forcedMode)) {
+        effectiveMode = forcedMode;
+        randomBag = randomBag.filter((m) => m !== forcedMode);
+      } else {
+        if (!randomBag.length) randomBag = refillRandomBag(effectiveMode);
+        effectiveMode = randomBag.shift() || 'starfield';
+      }
+      climate = rollMicroClimate();
+      nextRandomShiftAt = Date.now() + Math.round(rand(120000, 240000));
+      modeLabel = `RND · ${SHORT_SKY_NAMES[effectiveMode] || effectiveMode.toUpperCase()}`;
+      populate();
+      if (typeof opts.onLabelChange === 'function') opts.onLabelChange(modeLabel);
+      return effectiveMode;
+    };
+
     const setMode = (nextMode) => {
       readColors();
       mode = nextMode || 'starfield';
+      if (mode === 'random') {
+        applyRandomSky();
+        return;
+      }
+      climate = { ...NEUTRAL_CLIMATE };
+      nextRandomShiftAt = 0;
       if (mode === 'auto') {
+        if (typeof opts.canFetchWeather === 'function' && !opts.canFetchWeather()) {
+          mode = 'starfield';
+          effectiveMode = 'starfield';
+          modeLabel = 'STARFIELD';
+          populate();
+          if (typeof opts.onLabelChange === 'function') opts.onLabelChange(modeLabel);
+          return;
+        }
         effectiveMode = 'starfield';
         modeLabel = 'AUTO…';
         populate();
@@ -633,6 +699,12 @@
         else stop();
       },
       setMode,
+      rerollRandom(forcedMode = '') {
+        if (mode !== 'random') return effectiveMode;
+        readColors();
+        return applyRandomSky(forcedMode);
+      },
+      getEffectiveMode: () => effectiveMode,
       refreshColors() {
         readColors();
       },
@@ -1083,6 +1155,7 @@
       createPixelSky,
       createPixelOrbitalGlobe,
       resolveLiveWeatherMode,
+      clearWeatherCache,
       playPixelMicroSound,
     };
   }
