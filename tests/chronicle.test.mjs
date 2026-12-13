@@ -1,0 +1,293 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import vm from 'node:vm';
+import { sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
+import { parseTranscript } from '../daemon/telemetry.mjs';
+
+function temp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-log-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+const source = name => fs.readFileSync(new URL('../src/features/' + name + '.js', import.meta.url), 'utf8');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('Hub isolates listeners, rolls back failed mounts and stops idle observation', () => {
+  let active = 0, calls = 0, attempts = 0, cleanup = 0, observer;
+  class MutationObserver {
+    constructor(fn) { observer = fn; }
+    observe() { active++; }
+    disconnect() { active--; }
+  }
+  const window = { setTimeout: () => 7, clearTimeout: id => assert.equal(id, 7) };
+  vm.runInNewContext(source('shared'), { window, MutationObserver, document: { body: {}, getElementById() {} } });
+  const hub = window.__HAKIMI_UNIVERSE_HUB__, api = window.__HAKIMI_UNIVERSE_FEATURES__;
+  assert.equal(hub.getSettings().featChronicle, true);
+  const off = hub.on('e', () => { throw Error('isolated'); });
+  const inc = () => calls++;
+  hub.on('e', inc);
+  hub.emit('e');
+  off();
+  hub.off('e', inc);
+  hub.emit('e');
+  assert.equal(calls, 1);
+  hub.on('e', inc);
+  hub.registerModule('static', { key: 's', mount() {}, unmount() {} });
+  hub.registerModule('watch', { key: 'w', mount() { if (!attempts++) throw Error('fail'); },
+    unmount() { cleanup++; }, onDomMutation() {} });
+  api.sync();
+  assert.equal(api.status().modules.watch.active, false);
+  assert.equal(cleanup, 1);
+  assert.equal(active, 0);
+  api.sync();
+  assert.equal(active, 1);
+  observer([{ target: {} }]);
+  api.sync({ w: false });
+  assert.equal(active, 0);
+  api.teardown();
+  hub.emit('e');
+  assert.equal(calls, 1);
+  assert.equal(api.status().errorCount, 2);
+});
+
+test('Chronicle whitelist bounds dates, projects, names and badges', () => {
+  const dates = Array.from({ length: 410 }, (_, i) => new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10));
+  const projects = Object.fromEntries(Array.from({ length: 70 }, (_,i) => ['ws_' + String(i).padStart(8,'0'),
+    { alias: '白昼海', labelHint: i ? 'a'.repeat(60) : 'C:/private/test', code: 'private', title: 'private' }]));
+  const s = sanitizeChronicleState({ projects: { bad: {}, ...projects }, text: 'private', version: 99,
+    firstSeenDate: '2025-02-29', activeDates: [...dates.reverse(), dates[0], 'no'],
+    elementsSeen: ['pixel','pixel','other'], achievements: { bad: {}, minimalist: { unlockedAt: 42, code: 'private' } } });
+  assert.equal(s.version, 1);
+  assert.equal(s.firstSeenDate, '');
+  assert.deepEqual(s.activeDates, dates.reverse().slice(-400));
+  assert.equal(Object.keys(s.projects).length, 64);
+  assert.equal(s.projects.ws_00000001.labelHint.length, 32);
+  assert.deepEqual(s.elementsSeen, ['pixel']);
+  assert.deepEqual(s.achievements, { minimalist: { unlockedAt: 42 } });
+  assert.doesNotMatch(JSON.stringify(s), /private|bad/);
+});
+
+test('Atomic log save keeps original and removes failed temporary writes', t => {
+  const dir = temp(t), file = path.join(dir, 'chronicle.json');
+  assert.ok(saveChronicleState({ interactionsCount: 4 }, file).ok);
+  for (const key of ['renameSync','writeFileSync']) {
+    const io = { ...fs, [key]() { throw Error('disk'); } };
+    assert.deepEqual(saveChronicleState({}, file, io), { ok: false, status: 'io_error' });
+    assert.deepEqual(fs.readdirSync(dir), ['chronicle.json']);
+    assert.equal(loadChronicleState(file).state.interactionsCount, 4);
+  }
+});
+
+test('Bridge authenticates every method, freezes paused counters and clears independently', async t => {
+  const stateFile = path.join(temp(t), 'state.json');
+  fs.writeFileSync(stateFile, '{"enabled":true}');
+  const bridge = await startUnifiedBridgeServer({ stateFile });
+  t.after(() => bridge.close());
+  const url = bridge.baseUrl + '/api/chronicle';
+  const headers = { Authorization: 'Bearer ' + bridge.token, Origin: 'http://localhost:1234' };
+  const post = async data => (await fetch(url, { method: 'POST', headers, body: JSON.stringify(data) })).json();
+  for (const method of ['GET','POST','DELETE']) {
+    assert.equal((await fetch(url, { method, headers: { Origin: headers.Origin } })).status, 403);
+    assert.equal((await fetch(url, { method, headers: { Authorization: headers.Authorization } })).status, 403);
+    const res = await fetch(url, { method, headers: { ...headers, Origin: 'https://example.org' } });
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get('access-control-allow-origin'), null);
+  }
+  const pre = await fetch(url, { method:'OPTIONS', headers: { Origin: headers.Origin } });
+  assert.equal(pre.headers.get('access-control-allow-origin'), headers.Origin);
+  const saved = await post({ interactionsCount: 3, paused: false });
+  assert.ok((await post({ paused: true })).state.paused);
+  for (const paused of [true, false]) {
+    assert.equal((await post({ paused, interactionsCount: 10 })).state.interactionsCount, 3);
+  }
+  assert.equal((await post({ paused: false })).state.paused, false);
+  assert.ok((await fetch(url, { method:'DELETE', headers })).ok);
+  assert.equal((await fetch(url, { method:'POST', headers: { ...headers, 'If-Match': saved.revision },
+    body: JSON.stringify(saved.state) })).status, 409);
+  assert.deepEqual((await (await fetch(url, { headers })).json()).state, sanitizeChronicleState());
+  assert.equal(fs.readFileSync(stateFile,'utf8'), '{"enabled":true}');
+});
+
+test('Transcript appends from byte offset, buffers split UTF-8 and resets on truncate or replacement', t => {
+  const dir = temp(t), id = 'a'.repeat(32), file = path.join(dir,id,'.system_generated','logs','transcript.jsonl');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const read = () => parseTranscript(id, dir);
+  const buf = Buffer.from('{"type":"USER_INPUT"}\n{"type":"PLANNER_RESPONSE","input_tokens":10,"model":"星"}');
+  fs.writeFileSync(file, buf.subarray(0,-3));
+  assert.equal(read().rounds, 1);
+  fs.appendFileSync(file, buf.subarray(-3));
+  const spy = t.mock.method(fs,'readSync');
+  assert.equal(read().model, '星');
+  assert.equal(spy.mock.calls[0].arguments[4], buf.length - 3);
+  fs.appendFileSync(file, '\n{"type":"CHECKPOINT"}\n');
+  assert.equal(read().inputTokens, 10);
+  assert.equal(read().compactions, 1);
+  fs.writeFileSync(file,'{"type":"USER_INPUT"}');
+  assert.equal(read().compactions, 0);
+  fs.renameSync(file, file+'.old');
+  fs.writeFileSync(file,'{"type":"CHECKPOINT"}\n{"type":"CHECKPOINT"}');
+  assert.equal(read().compactions, 2);
+  assert.equal(read().rounds, 0);
+});
+
+function harness() {
+  const modules = {}, events = new Map(), timers = new Map();
+  let now = Date.UTC(2026, 5, 1, 12);
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return now; }
+  }
+  const hub = {
+    registerModule(name, mod) { modules[name] = mod; },
+    on(name, fn) { events.set(name, fn); return () => events.delete(name); },
+    emit(name, data) { events.get(name)?.(data); },
+    getApiBase: () => 'http://localhost', getApiToken: () => 'secret',
+  };
+  const document = { getElementById() {}, querySelector() {}, querySelectorAll: () => [{ textContent: 'Project' }],
+    addEventListener() {}, removeEventListener() {} };
+  const window = { __HAKIMI_UNIVERSE_HUB__: hub, addEventListener() {}, removeEventListener() {},
+    setTimeout(fn, ms) { timers.set(ms, fn); return ms; }, clearTimeout(ms) { timers.delete(ms); } };
+  return { modules, hub, timers, events, window, document, Date: Clock, AbortSignal, AbortController,
+    advance(ms) { now += ms; } };
+}
+
+test('Chronicle fires exactly six silent badges, deduplicates days and throttles interaction', async () => {
+  const h = harness();
+  let s = sanitizeChronicleState();
+  h.fetch = async (_, opts) => {
+    assert.equal(opts.headers.Authorization, 'Bearer secret');
+    if (opts.body) s = JSON.parse(opts.body);
+    return { json: async () => ({ ok: true, state: structuredClone(s) }) };
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  const m = h.modules.chronicle;
+  const fire = (name, element) => h.hub.emit('chronicle:' + name, { element });
+  const flush = async () => { await h.timers.get(1600)(); await tick(); };
+  m.mount();
+  await tick();
+  m.onDomMutation();
+  await flush();
+  assert.deepEqual(s.achievements, {});
+  const id = Object.keys(s.projects)[0];
+  assert.match(id, /^ws_[0-9a-f]{8}$/);
+  assert.equal(s.projects[id].activeDays, 1);
+  fire('hero-visible');
+  for (const el of ['neon','carbon','carbon','bad','hydrogen']) fire('element-change',el);
+  fire('interaction');
+  h.advance(799);
+  fire('interaction');
+  h.advance(1);
+  fire('interaction');
+  await flush();
+  assert.equal(s.interactionsCount, 2);
+  assert.deepEqual(Object.keys(s.achievements), ['first_ignition']);
+  h.advance(13 * 86400000);
+  m.onDomMutation();
+  fire('element-change','pixel');
+  fire('compaction');
+  await flush();
+  assert.equal(s.projects[id].revivedCount, 0);
+  assert.deepEqual(s.elementsSeen, ['neon', 'carbon', 'hydrogen', 'pixel']);
+  assert.ok(s.achievements.element_collector);
+  assert.equal(s.compactionsSeen, 1);
+  h.advance(14 * 86400000);
+  m.onDomMutation();
+  for (let i = 0; i < 8; i++) { fire('interaction'); h.advance(800); }
+  await flush();
+  assert.equal(s.projects[id].revivedCount, 1);
+  assert.equal(s.interactionsCount, 10);
+  assert.deepEqual(Object.keys(s.achievements).sort(), ['big_bang','element_collector','first_ignition','fourth_wall','lost_civilization','minimalist']);
+  m.unmount();
+  assert.equal(h.events.size + h.timers.size, 0);
+});
+
+test('Historical argon survives reload but cannot substitute for an active spectrum', async () => {
+  const h = harness();
+  let state = sanitizeChronicleState({ elementsSeen: ['argon', 'neon', 'carbon'] });
+  h.fetch = async (_, opts) => {
+    if (opts.body) state = sanitizeChronicleState(JSON.parse(opts.body));
+    return { json: async () => ({ ok: true, state: structuredClone(state) }) };
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  await tick();
+  for (const element of ['pixel', 'hydrogen']) {
+    h.hub.emit('chronicle:element-change', { element });
+    h.timers.get(1600)();
+    await tick();
+    assert.ok(state.elementsSeen.includes('argon'));
+    assert.equal(Boolean(state.achievements.element_collector), element === 'hydrogen');
+  }
+  h.modules.chronicle.unmount();
+});
+
+test('Stats emits only on same-session increases and recovers after timeout', async () => {
+  const h = harness(), seen = [];
+  let id = 'a', count = 3, poll;
+  h.document.querySelectorAll = () => [];
+  h.history = {};
+  h.window.setInterval = fn => { poll = fn; return 1; };
+  h.window.clearInterval = () => {};
+  h.hub.getConvId = () => id;
+  h.hub.on('chronicle:compaction', e => seen.push([e.convId, e.compactions]));
+  h.fetch = async (_, { signal }) => count < 0 ? new Promise((_, reject) => signal.addEventListener('abort', reject)) :
+    { ok: true, json: async () => ({ conv: { id, compactions: count } }) };
+  vm.runInNewContext(source('stats-bar'), h);
+  h.modules.statsBar.mount();
+  await tick();
+  for (count of [3,2,2,4]) { poll(); await tick(); }
+  id = 'b';
+  count = 9;
+  poll(); await tick();
+  count = -1;
+  poll();
+  h.timers.get(6000)();
+  await tick();
+  count = 10;
+  poll(); await tick();
+  assert.deepEqual(seen, [['a',4],['b',10]]);
+  h.modules.statsBar.unmount();
+  assert.equal(h.timers.size, 0);
+});
+
+test('Cap chip persists physical via settings and restores 1M on a fresh origin', async t => {
+  const file = path.join(temp(t), 'state.json');
+  assert.equal(sanitizeDiskSettings({ statsCapMode: 'other' }).statsCapMode, 'compact');
+  const start = async (settings, local = null) => {
+    const h = harness();
+    let bar, click;
+    const input = { parentElement: {}, getAttribute: () => 'agent-input-box',
+      insertAdjacentElement(_, el) { bar = el; } };
+    h.document.querySelectorAll = () => [input];
+    h.document.createElement = () => ({ isConnected: true, previousElementSibling: input,
+      addEventListener(_, fn) { click = fn; } });
+    h.document.getElementById = id => id === 'agy-input-stats-bar' ? bar : null;
+    h.history = {};
+    h.window.localStorage = { getItem: () => local, setItem(_, val) { local = val; } };
+    h.window.setInterval = () => 1;
+    h.window.clearInterval = () => {};
+    h.window.__AGY_ORBITAL_INTERNAL__ = { updateSettings(patch) {
+      const saved = saveDiskStateDetailed({ ...settings, ...patch, _updatedAt: Date.now() }, file);
+      assert.ok(saved.ok);
+    } };
+    h.hub.getSettings = () => settings;
+    h.hub.getConvId = () => 'a';
+    h.fetch = async () => ({ ok: true, json: async () => ({ conv: { id: 'a', contextMaxTokens: 1048576, contextTokens: 1000 } }) });
+    vm.runInNewContext(source('stats-bar'), h);
+    h.modules.statsBar.mount();
+    await tick();
+    return { bar, click: () => click({ stopPropagation() {}, target: { closest: () => true } }) };
+  };
+  const first = await start({ statsCapMode: 'compact' });
+  assert.match(first.bar.innerHTML, />512K<\/button>/);
+  first.click();
+  const disk = loadDiskState(file);
+  assert.equal(disk.statsCapMode, 'physical');
+  for (const local of [null, 'compact']) {
+    const reboot = await start(disk, local);
+    assert.match(reboot.bar.innerHTML, />1M<\/button>/);
+  }
+});

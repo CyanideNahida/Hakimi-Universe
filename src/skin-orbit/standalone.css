@@ -104,10 +104,27 @@ html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] 
   margin-top: var(--orb-projects-pull, 0px) !important;
 }
 
-/* Compact only the host virtualizer's 14px blank spacer uniformly across Projects + following rows (never pull inner section-header negatively). */
+/* Compact host virtualizer's 14px blank spacer (+ any user-origin section-header top air) uniformly across Projects + following rows. */
 html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"],
 html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"] ~ [data-index] {
-  margin-top: -14px !important;
+  margin-top: var(--orb-subsec-pull, -14px) !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"][style*="position: absolute"] {
+  --gs-side: transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  pointer-events: none !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"][style*="position: absolute"] [class*="group/section-header"] {
+  --gs-side: transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"][style*="position: absolute"] button {
+  pointer-events: auto !important;
 }
 
 html[data-orb-standalone="1"]:not([data-orb-active="1"]) div[data-testid="conversation-list-sidebar"] [data-index][data-sidebar-section-id="pinned"] {

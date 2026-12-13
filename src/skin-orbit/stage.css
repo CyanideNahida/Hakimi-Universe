@@ -3042,4 +3042,7 @@
     color: rgba(188, 182, 214, 0.45);
     animation: orb-boot-line-wipe 320ms ease-out 1360ms both;
   }
+
+  #agy-orbital-hero-stage { contain: layout style; }
+  #agy-orbital-settings-view { contain: layout style; }
 }

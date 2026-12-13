@@ -1604,3 +1604,111 @@ html[data-hu-liquid="on"] #hu-toast {
     animation: none !important;
   }
 }
+
+/* Chronicle lives inside the clipped chat stage. The native dialog uses the top layer. */
+#agy-orbital-hero-stage:has(#hu-chronicle-fab) .orb-hero-viewport { pointer-events: auto; }
+#hu-chronicle-fab, #hu-chronicle-modal button, [data-chronicle-open] {
+  font: 500 12px/1.5 system-ui, sans-serif;
+  border: 1px solid var(--orb-stroke, #655e86);
+  background: var(--orb-bg-popup, #181628);
+  color: var(--orb-text-primary, #f0eeff);
+  border-radius: 7px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+[data-chronicle-open]:disabled { opacity: .45; cursor: default; }
+#hu-chronicle-fab {
+  position: absolute;
+  inset: 10px 12px auto auto;
+  z-index: 3;
+  padding: 4px 8px;
+  font-size: 11px;
+  pointer-events: auto;
+  opacity: .74;
+}
+#agy-orbital-hero-stage[data-hidden="1"] #hu-chronicle-fab { display: none; }
+#hu-chronicle-fab[data-unread]::after {
+  content: "✦";
+  position: absolute;
+  right: -5px;
+  top: -9px;
+  color: var(--orb-neon-gold, #ffba52);
+  text-shadow: 0 0 7px currentColor;
+}
+#hu-chronicle-modal {
+  contain: layout style;
+  width: min(620px, 90vw);
+  max-height: 86vh;
+  margin: auto;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid var(--orb-stroke, #56458f);
+  background: var(--orb-bg-base, #100e20);
+  color: var(--orb-text-primary, #f0eeff);
+  box-shadow: 0 24px 80px #0007;
+  font: 14px/1.6 system-ui, sans-serif;
+}
+#hu-chronicle-modal::backdrop { background: #060515a3; }
+#hu-chronicle-modal section { padding: clamp(14px, 4vw, 28px); }
+#hu-chronicle-modal :is(header, nav, footer, .hc-line) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#hu-chronicle-modal header { font-size: 18px; }
+#hu-chronicle-modal nav { margin: 22px 0 12px; justify-content: flex-start; }
+#hu-chronicle-modal footer { margin-top: 24px; }
+#hu-chronicle-modal .hc-line { padding: 13px 0; border-bottom: 1px solid #8883; }
+#hu-chronicle-modal .hc-line span { opacity: .78; }
+#hu-chronicle-fab:hover, #hu-chronicle-modal button:is(:hover,[aria-pressed="true"],[data-act="preview"]) {
+  color: var(--orb-purple-bright, #d7bcff);
+  border-color: currentColor;
+  opacity: 1;
+}
+#hu-chronicle-modal [data-act="confirm"] { color: #ff927e; }
+#hu-chronicle-modal .hc-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; }
+#hu-chronicle-modal article { border: 1px solid #8884; padding: 16px 10px; text-align: center; border-radius: 10px; }
+#hu-chronicle-modal article i { display: block; font: 36px/1.4 system-ui; opacity: .24; }
+#hu-chronicle-modal article.lit i { opacity: 1; color: var(--orb-neon-gold, #ffba52); }
+#hu-chronicle-modal small { display: block; opacity: .76; margin-top: 6px; }
+#hu-chronicle-modal canvas { display: block; width: 100%; height: auto; }
+
+html[data-orbital-element="pixel"] :is(#hu-chronicle-modal, #hu-chronicle-fab, [data-chronicle-open]) {
+  --orb-purple-bright: #000;
+  --orb-neon-gold: #000;
+  --orb-text-primary: #000;
+  --orb-bg-base: #fff;
+  --orb-bg-popup: #fff;
+  --orb-stroke: #000;
+  color-scheme: light;
+  accent-color: #000;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  font-family: var(--orb-font-mono, monospace);
+}
+html[data-orbital-element="pixel"] #hu-chronicle-modal::backdrop { background: #0009; }
+html[data-orbital-element="pixel"] #hu-chronicle-modal :is(article, button, .hc-line) {
+  border-color: #000;
+  border-radius: 0;
+  font-family: inherit;
+}
+html[data-orbital-element="pixel"] #hu-chronicle-modal :is(small, .hc-line span),
+html[data-orbital-element="pixel"] #hu-chronicle-fab { opacity: 1; }
+html[data-orbital-element="pixel"] #hu-chronicle-modal article:not(.lit) i {
+  opacity: 1;
+  color: transparent;
+  -webkit-text-stroke: 1px #000;
+}
+html[data-orbital-element="pixel"] #hu-chronicle-modal button:is(:hover, :focus-visible, [aria-pressed="true"], [data-act="confirm"]),
+html[data-orbital-element="pixel"] #hu-chronicle-fab:hover {
+  background: #000;
+  color: #fff;
+  border-color: #000;
+}
+html[data-orbital-element="pixel"] #hu-chronicle-fab[data-unread]::after {
+  background: #fff;
+  color: #000;
+  text-shadow: none;
+}

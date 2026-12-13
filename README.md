@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.3.5-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.4.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-34%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-44%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#-whats-new--最新更新) · [视觉预览](#-visual-showcase--视觉预览) · [中文产品手册](#-中文产品手册) · [English Product Guide](#-english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -349,6 +349,13 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.4.0 — 前端减负、宇宙航行日志、隐藏成就与统计条 1M 跨重启记忆 (2026-12-13 09:42)**
+  - **新增**：新增独立可关闭的 05 宇宙航行日志（src/features/chronicle.js）与守护进程隔离持久化文件 chronicle.json（GET/POST/DELETE /api/chronicle，严格 Bearer 鉴权、本机 Origin 限制、If-Match 并发保护与零正文隐私白名单），支持航行月报、暂停/恢复、二次确认清空与 720x420 Canvas 2D 纪念卡实时预览及默认脱敏 PNG 导出
+  - **新增**：新增 06 隐藏成就（初次点火、元素收藏家、极简主义者、宇宙大爆炸、失落的文明、第四面墙），全部基于可确认本地信号静默解锁（含同会话 CHECKPOINT 精确压缩与 >=14 天休眠项目重燃），零打扰弹窗，并完整适配 1-Bit 像素墨纸黑白高对比主题
+  - **新增**：底部输入统计条 512K 压缩线 / 1M 物理窗刻度切换（statsCapMode）接入 state.json 跨重启持久化链路，重启换端口清空 localStorage 后仍自动恢复上次选择
+  - **修复**：基于宿主实测动态补偿 user 源 section-header 顶距，并将非吸顶态项目标题顶区设为透明点击穿透，把置顶胶囊与项目之间的空档从 20px 精准收紧至 9px（纯原生环境自动回落 -14px），且保持 Gemini 零裁切
+  - **优化**：全面推进前端减负：在 shared.js 建立异常隔离事件总线、挂载失败自动回滚不误标、无 DOM 监听模块启用时主动断开共享 MutationObserver；orbital-stage.js 缓存会话/输入框 DOM 锚点并控制净增仅 15 行；四个核心舞台浮层在对应 @layer 内补齐 CSS contain: layout style 隔离；daemon/telemetry.mjs 升级为字节偏移 + 原始 Buffer 尾行增量解析，消除长会话轮询阻塞
+  - **测试与工程**：新增 tests/chronicle.test.mjs 等 10 项自动化测试覆盖事件总线、隐私清洗、鉴权/并发/暂停、6 项成就精确触发、增量日志解析与 1M 跨重启恢复，同步接入发版门禁，自动化测试增至 44/44 全通过
 - **v1.3.5 — 跨平台 CI 修复、分屏 Hero 与像素天空隔离及侧栏间距零裁切收紧 (2026-12-13 08:54)**
   - **修复**：移除模型选择器悬停展开子菜单时在 216ms 误触发的 Enter 键逻辑，根治 Linux/macOS/Windows CI 上 E2E 4 因提前提交父行导致的 Medium 回退失败
   - **修复**：将像素天空从高 z-index 框体层独立拆出为背景层 #agy-orbital-pixel-sky（z-index: 2），彻底解决像素云遮挡 Hero 面板文字的问题
@@ -362,12 +369,6 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
   - **修复**：使用 Chromium 原生 text-box-trim / text-box-edge 与统一 10.5px 字号将底部统计条正文、百分比、1M 刻度芯片与压缩胶囊拉平至 0.00px 亚像素中线对齐
   - **优化**：对齐 Node.js >=22.4.0 原生稳定 WebSocket 运行环境要求（补全 package.json engines 与 README 说明），守护进程启动与建连前显式校验 WebSocket 可用性并输出清晰指引
   - **测试与工程**：新增 tests/daemon-reliability.test.mjs（6 项独立模拟 WebSocket/内存 I/O 可靠性测试）并接入 package.json 与发版门禁，自动化测试增至 34 项全通过
-- **v1.3.3 — 模型选择器流畅度重构、统计条水平居中对齐与发版门禁加固 (2026-12-12 20:09)**
-  - **修复**：取消液态玻璃实验态下模型选择器滑块被拉伸为半透明椭圆并暴露进度条切口的效果，并剥离模型选择器上的 SVG 位移折射模糊与全局追光重排
-  - **修复**：底部输入统计条（#agy-input-stats-bar）全面重排至 20px / 16px 等高垂直居中基线：仪表盘与数据库 SVG 光学居中、以 2.5px 几何圆点替换飘移分隔字符，并统一 512K/1M 刻度芯片与压缩胶囊为相同 16px 几何高度
-  - **修复**：修复 hasBlockingHostModal() 因误调用 isPluginOverlayNode() 导致原生 [role=dialog][aria-modal=true] 宿主模态框被跳过、Hero 舞台未及时让位的隐蔽逻辑缺陷（由新升级的行为守卫测试当场捕获）
-  - **优化**：重构模型选择器渲染与交互链路：移除 36px 面板毛玻璃模糊与文字离屏 blur、关闭态切为 display:none 零常驻图层、拖拽滑条升级为单 CSS 变量 144Hz 零回流快路径、22 个 CPU 布局粒子改为 10 个纯 GPU 合成粒子、打开前先测坐标消除同步回流、吸收快速子菜单触发与事件委托
-  - **测试与工程**：发版脚本 scripts/release.mjs --apply 焊死测试与构建门禁并自动解析通过用例数；将滚动重排、紧凑顶栏与二级模态让位守卫升级为真实运行时行为测试；CI 扩展至 Ubuntu / Windows / macOS 三端矩阵；将 ORB_VERSION 兜底值改为 dev 并在 README 补充浅克隆 --depth 1 提示
 
 ---
 

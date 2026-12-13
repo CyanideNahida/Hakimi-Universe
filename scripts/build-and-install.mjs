@@ -156,6 +156,7 @@ export function buildUniverseBundleJs(options = {}) {
     'model-picker.js',
     'codex-quote.js',
     'stats-bar.js',
+    'chronicle.js',
     'liquid-glass.js',
     'bootstrap.js',
   ];

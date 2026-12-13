@@ -1,6 +1,6 @@
 {
   "name": "hakimi-universe",
-  "version": "1.3.5",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Hakimi Universe — Unified zero-ASAR Antigravity plugin (Hakimi Orbit skin + 5 interactive feature modules).",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "node scripts/build-and-install.mjs",
-    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs tests/daemon-reliability.test.mjs",
+    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs tests/daemon-reliability.test.mjs tests/chronicle.test.mjs",
     "verify": "node scripts/verify-live.mjs",
     "release": "node scripts/release.mjs",
     "release:suggest": "node scripts/release.mjs --suggest"

@@ -442,12 +442,31 @@ html[data-agy-theme="orbital"] div[role="navigation"] [data-orb-entry-spacer="1"
   margin-top: var(--orb-projects-pull, 0px) !important;
 }
 
-/* Compact only the host virtualizer's 14px blank spacer between Pinned and Projects uniformly across
+/* Compact host virtualizer's 14px blank spacer (+ any user-origin section-header top air) uniformly across
  * Projects + all following sibling rows. Never pull inner [data-testid="section-header"] negatively
  * (which shrinks ResizeObserver height and clips Gemini below Projects). */
 html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"],
 html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"] ~ [data-index] {
-  margin-top: -14px !important;
+  margin-top: var(--orb-subsec-pull, -14px) !important;
+}
+
+/* While Projects rests below Pinned (position: absolute, not sticky), keep its top margin/padding zone
+ * transparent and click-through so shifting past user-origin mt/pt never covers or blocks the last Pinned pill. */
+html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"][style*="position: absolute"] {
+  --gs-side: transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  pointer-events: none !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"][style*="position: absolute"] [class*="group/section-header"] {
+  --gs-side: transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-agy-theme="orbital"] div[role="navigation"] [data-testid="conversation-list-sidebar"] [data-index]:not([data-index="0"])[data-sidebar-section-drop-id="main-section-header"][style*="position: absolute"] button {
+  pointer-events: auto !important;
 }
 
 html[data-agy-theme="orbital"] body[data-agy-orbital] div[role="navigation"] [data-orb-entry-spacer="1"] + div [class*="group/section-header"] {
@@ -1929,4 +1948,7 @@ html[data-agy-theme="orbital"][data-orb-motion="off"] .hu-mp-panel * {
     box-shadow: none !important;
   }
 }
+
+  #agy-orbital-brand-card { contain: layout style; }
+  #agy-orbital-statusbar { contain: layout style; }
 }

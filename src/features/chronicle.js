@@ -1,0 +1,386 @@
+// Chronicle owns only local activity metadata. Never sample message or editor content.
+(() => {
+  const hub = window.__HAKIMI_UNIVERSE_HUB__;
+  if (!hub) return;
+  const aliases = '白昼海 星炭港 折光湾 弦月岛 流萤谷 冰环城 曙光原 云帆座 银砂洲 潮汐井 长夜塔 雾蓝礁 星雨湖 暮光庭 琥珀岭 极光屿 霜花港 远星湾 夏至海 琉璃丘 风铃谷 双子桥 余晖原 深空岬'.split(' ');
+  const badges = {
+    first_ignition: ['✦', '初次点火', '旅途从一张空白的星图开始。'],
+    element_collector: ['⬡', '元素收藏家', '让四组光谱在轨道上相逢。'],
+    minimalist: ['▦', '极简主义者', '当世界只剩下墨与纸。'],
+    big_bang: ['✺', '宇宙大爆炸', '漫长的对话也会坍缩成一颗星。'],
+    lost_civilization: ['◈', '失落的文明', '两周以后，旧港口仍留着灯。'],
+    fourth_wall: ['◉', '第四面墙', '多和屏幕那边的伙伴打个招呼。'],
+  };
+  function dateKey(d = new Date()) {
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  }
+
+  function activeProject() {
+    const nav = document.querySelector('[role="navigation"]') || document;
+    const sel = '[data-testid="project-header"]';
+    const active = nav.querySelector(sel + '[aria-current="true"],' + sel + '[data-active="true"],' + sel + '[data-active="1"]');
+    const headers = active ? [active] : nav.querySelectorAll(sel);
+    // Virtualized sidebar rows are siblings. A pinned row above the first
+    // project has no reliable owner, so never assign it to a random header.
+    const selected = nav.querySelector('[data-cascade-id][data-selected="true"]')?.closest('[data-index]');
+    let header = active;
+    if (!header && selected) {
+      const section = selected.getAttribute('data-sidebar-section-id');
+      for (let row = selected.previousElementSibling; row; row = row.previousElementSibling) {
+        const other = row.getAttribute('data-sidebar-section-id');
+        if (other && other !== section) break;
+        const candidate = row.querySelector(sel);
+        if (candidate) {
+          if (candidate.getAttribute('aria-expanded') !== 'false') header = candidate;
+          break;
+        }
+      }
+    }
+    if (!header && !selected && headers.length === 1) header = headers[0];
+    const label = (header?.getAttribute?.('data-project-label') || header?.textContent || '').trim();
+    if (!label || label.length > 64 || /[^\p{L}\p{N} ._-]/u.test(label)) return null;
+    let hash = 2166136261;
+    for (const ch of label) hash = Math.imul(hash ^ ch.codePointAt(0), 16777619) >>> 0;
+    return { id: 'ws_' + hash.toString(16).padStart(8, '0'), alias: aliases[hash % aliases.length],
+      labelHint: Array.from(label).slice(0, 32).join('') };
+  }
+
+  function observe(s, event, value, now) {
+    if (s.paused) return false;
+    let changed = false;
+    function unlock(id) {
+      if (!s.achievements[id]) {
+        s.achievements[id] = { unlockedAt: now };
+        changed = true;
+      }
+    }
+    if (event === 'visit') {
+      const day = dateKey(new Date(now));
+      if (!s.firstSeenDate) s.firstSeenDate = day;
+      if (!s.activeDates.includes(day)) {
+        s.activeDates = [...s.activeDates, day].sort().slice(-400);
+        changed = true;
+      }
+      if (value) {
+        const { id, alias, labelHint } = value;
+        let p = s.projects[id];
+        if (!p && Object.keys(s.projects).length < 64) {
+          p = s.projects[id] = { alias, labelHint, firstDate: day, lastDate: '', activeDays: 0, revivedCount: 0 };
+        }
+        if (p && p.lastDate < day) {
+          if (Date.parse(day) - Date.parse(p.lastDate) >= 14 * 86400000) {
+            p.revivedCount++;
+            unlock('lost_civilization');
+          }
+          p.lastDate = day;
+          p.activeDays++;
+          changed = true;
+        }
+      }
+    } else if (event === 'hero-visible') unlock('first_ignition');
+    else if (event === 'element-change' && ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'].includes(value)) {
+      if (!s.elementsSeen.includes(value)) {
+        s.elementsSeen.push(value);
+        changed = true;
+      }
+      if (value === 'pixel') unlock('minimalist');
+      if (['neon', 'hydrogen', 'carbon', 'pixel'].every(e => s.elementsSeen.includes(e))) {
+        unlock('element_collector');
+      }
+    } else if (event === 'compaction') {
+      s.compactionsSeen++;
+      changed = true;
+      unlock('big_bang');
+    } else if (event === 'interaction') {
+      if (++s.interactionsCount >= 10) unlock('fourth_wall');
+      changed = true;
+    }
+    return changed;
+  }
+
+  function report(s, names = false) {
+    const month = dateKey().slice(0, 7);
+    const days = s.activeDates.filter(d => d.startsWith(month)).length;
+    const planets = Object.values(s.projects).sort((a, b) => b.activeDays - a.activeDays);
+    const active = planets.filter(p => p.lastDate.startsWith(month)).length;
+    const revived = planets.filter(p => p.revivedCount).length;
+    const top = planets[0];
+    const rows = [];
+    if (days) rows.push(['本月活跃', days + ' 天']);
+    if (active) rows.push(['本月活跃星球', active + ' 颗']);
+    if (top?.activeDays > 1) rows.push(['最常回访 · 累计', (names && top.labelHint || top.alias) + ' · ' + top.activeDays + ' 天']);
+    if (revived) rows.push(['重燃休眠星球 · 累计', revived + ' 颗']);
+    if (s.firstSeenDate) rows.push(['哈基米手记', '第一次出航是 ' + s.firstSeenDate]);
+    return rows;
+  }
+
+  function draw(canvas, s, names) {
+    canvas.width = 720;
+    canvas.height = 420;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const css = getComputedStyle(document.body);
+    const ink = hub.getSettings().element === 'pixel';
+    const color = (key, fallback) => css.getPropertyValue('--orb-' + key).trim() || fallback;
+    const fg = ink ? '#161616' : color('text-primary', '#f7efff');
+    const accent = ink ? fg : color('purple-bright', '#cfafff');
+    ctx.fillStyle = ink ? '#fff' : color('bg-base', '#090816');
+    ctx.fillRect(0, 0, 720, 420);
+    ctx.strokeStyle = ctx.fillStyle = accent;
+    ctx.strokeRect(18, 18, 684, 384);
+    for (let i = 0; i < 115; i++) ctx.fillRect(470 + i * 67 % 218, 30 + i * 43 % 358, 2, 2);
+    for (const r of [56, 83, 108]) {
+      ctx.beginPath();
+      ctx.ellipse(577, 211, r, r * 0.52, -0.58, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(577, 211, 37, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('05 / HAKIMI UNIVERSE     ' + dateKey().slice(0, 7), 46, 60);
+    ctx.font = 'bold 32px sans-serif';
+    ctx.fillStyle = fg;
+    ctx.fillText('宇宙航行日志', 44, 111);
+    report(s, names).forEach(([k, v], i) => {
+      ctx.font = '16px sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(k, 46, 165 + i * 43);
+      ctx.fillStyle = fg;
+      ctx.fillText(v, 216, 165 + i * 43, 242);
+    });
+    ctx.font = '15px monospace';
+    ctx.fillText('✦  ' + Object.keys(s.achievements).length + ' / 06     ·     LOCAL ORBIT', 46, 379);
+    if (s.achievements.big_bang) {
+      ctx.font = '48px sans-serif';
+      ctx.fillText('✺', 630, 85);
+    }
+    if (ink) {
+      const pixels = ctx.getImageData(0, 0, 720, 420);
+      const data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) data[i] = data[i+1] = data[i+2] = data[i] < 128 ? 0 : 255;
+      ctx.putImageData(pixels, 0, 0);
+    }
+  }
+
+  let dispose, scan;
+  function mount() {
+    let state, revision, fab, dialog, timer, dirty, busy, stopped, unread, queuedAction, attemptedBase;
+    let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '';
+    const off = [], pending = [];
+    const subscribe = (event, fn) => off.push(hub.on('chronicle:' + event, fn));
+    const button = (act, text, attrs = '') => '<button type="button" data-act="' + act + '" ' + attrs + '>' + text + '</button>';
+
+    function render() {
+      if (!dialog) return;
+      const selected = key => 'aria-pressed="' + (tab === key) + '"';
+      let content = '';
+      if (state && tab === 'report') {
+        content = report(state).map(([k,v]) => '<div class="hc-line"><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>').join('') ||
+          '<p>还没有航行记录。</p>';
+        content += '<footer>' + button('pause', state.paused ? '恢复记录' : '暂停记录') +
+          button('clear', '清空数据') + button('preview', '预览并导出纪念卡') + '</footer>';
+      } else if (state && tab === 'badges') {
+        content = '<div class="hc-grid">' + Object.entries(badges).map(([id, [icon, title, hint]]) => {
+          const at = state.achievements[id]?.unlockedAt;
+          return '<article class="' + (at ? 'lit' : '') + '"><i>' + icon + '</i><b>' +
+            (at ? title + ' ✦' : '未解锁') + '</b><small>' + (at ? dateKey(new Date(at)) : hint) + '</small></article>';
+        }).join('') + '</div>';
+      } else if (state) {
+        content = '<canvas></canvas><footer><label><input type="checkbox"> 显示项目短名</label>' + button('download','导出 PNG') + '</footer>';
+      }
+      dialog.innerHTML = '<section><header><strong>✦　宇宙航行日志</strong>' + button('close','关闭') +
+        '</header><nav>' + button('report','05　航行月报',selected('report')) + button('badges','06　隐藏成就',selected('badges')) +
+        '</nav>' + content + (warning ? '<p role="status">' + warning + '</p>' : !state ? '<p>读取本地记录…</p>' : '') + '</section>';
+      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, false);
+    }
+
+    function close() {
+      dialog?.remove();
+      dialog = null;
+    }
+
+    function open() {
+      if (dialog) return;
+      unread = false;
+      fab?.removeAttribute('data-unread');
+      tab = 'report';
+      dialog = document.createElement('dialog');
+      dialog.id = 'hu-chronicle-modal';
+      dialog.classList.add('notranslate');
+      dialog.setAttribute('aria-label', '宇宙航行日志');
+      document.body.appendChild(dialog);
+      dialog.addEventListener('click', e => {
+        const btn = e.target.closest('[data-act]');
+        const action = btn?.dataset.act;
+        if (e.target === dialog || action === 'close') return close();
+        if (!state || !action) return;
+        if (action === 'clear') {
+          btn.dataset.act = 'confirm';
+          btn.textContent = '再次点击确认清空';
+          return;
+        }
+        if (action === 'pause' || action === 'confirm') return void sync(action);
+        if (action === 'download') {
+          const a = document.createElement('a');
+          a.href = dialog.querySelector('canvas').toDataURL('image/png');
+          a.download = 'Hakimi-' + dateKey() + '.png';
+          a.click();
+          return;
+        }
+        tab = action;
+        render();
+      });
+      dialog.addEventListener('change', e => draw(dialog.querySelector('canvas'), state, e.target.checked));
+      render();
+      dialog.showModal();
+      if (!state) void sync('load');
+    }
+
+    function key(e) {
+      if (dialog && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    }
+
+    function schedule() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void sync('save'), 1600);
+    }
+
+    function record(event, value, now = Date.now()) {
+      if (!state) {
+        if (pending.length < 64) pending.push([event, value, now]);
+        return;
+      }
+      const before = Object.keys(state.achievements).length;
+      if (!observe(state, event, value, now)) return;
+      if (!dialog && Object.keys(state.achievements).length > before) {
+        unread = true;
+        fab?.setAttribute('data-unread', '1');
+      }
+      dirty = true;
+      schedule();
+      if (dialog && tab !== 'preview') render();
+    }
+
+    async function sync(action) {
+      if (stopped || !hub.getApiBase() || !hub.getApiToken()) return;
+      if (busy) {
+        if (action === 'pause' || action === 'confirm') queuedAction = action;
+        return;
+      }
+      attemptedBase = hub.getApiBase();
+      if (action === 'save' && !dirty) return;
+      const method = action === 'load' ? 'GET' : action === 'confirm' ? 'DELETE' : 'POST';
+      const headers = { Authorization: 'Bearer ' + hub.getApiToken() };
+      let body;
+      if (method === 'POST') {
+        headers['Content-Type'] = 'application/json';
+        headers['If-Match'] = revision;
+        body = JSON.stringify(action === 'pause' ? (state.paused ? { paused: false } : { ...state, paused: true }) : state);
+      }
+      busy = true;
+      const wasDirty = dirty;
+      dirty = false;
+      try {
+        const res = await fetch(hub.getApiBase() + '/api/chronicle', {
+          method, headers, body, cache: 'no-store', keepalive: true, signal: AbortSignal.timeout(6000),
+        });
+        const data = await res.json();
+        if (stopped) return;
+        if (!data.ok && res.status !== 409) throw new Error();
+        revision = data.revision;
+        warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
+        if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
+          state = data.state;
+          dirty = false;
+        }
+        if (action === 'load') {
+          for (const args of pending.splice(0)) record(...args);
+        }
+        if (action === 'pause' && !state.paused) {
+          lastVisit = '';
+          scan();
+        }
+        if (action === 'confirm') {
+          unread = false;
+          fab?.removeAttribute('data-unread');
+        }
+        if (action !== 'save' || warning) render();
+      } catch {
+        if (stopped) return;
+        dirty ||= wasDirty;
+        warning = '本地日志暂时不可用，请稍后重试。';
+        render();
+      } finally {
+        busy = false;
+        if (!stopped && queuedAction) {
+          const next = queuedAction;
+          queuedAction = null;
+          void sync(next);
+        } else if (!stopped && dirty && !warning) schedule();
+      }
+    }
+
+    function heroVisible(fromEvent = false) {
+      if (fromEvent) record('hero-visible');
+      const hero = document.getElementById('agy-orbital-hero-stage');
+      if (!hero || hero.getAttribute('data-hidden') === '1') return;
+      if (fab?.parentNode !== hero) {
+        fab?.remove();
+        fab = document.createElement('button');
+        fab.id = 'hu-chronicle-fab';
+        fab.classList.add('notranslate');
+        fab.type = 'button';
+        fab.textContent = '✦ 航行日志';
+        if (unread) fab.setAttribute('data-unread', '1');
+        fab.addEventListener('click', open);
+        hero.appendChild(fab);
+      }
+      if (!fromEvent) record('hero-visible');
+    }
+
+    scan = () => {
+      if (!state && attemptedBase !== hub.getApiBase()) void sync('load');
+      if (document.hidden || state?.paused) return;
+      const project = activeProject();
+      const key = dateKey() + (project?.id || '');
+      if (key === lastVisit) return;
+      lastVisit = key;
+      record('visit', project);
+    };
+    dispose = () => {
+      if (dirty && !busy) void sync('save');
+      stopped = true;
+      window.clearTimeout(timer);
+      for (const unsubscribe of off) unsubscribe();
+      window.removeEventListener('keydown', key, true);
+      fab?.remove();
+      close();
+      scan = dispose = null;
+    };
+    window.addEventListener('keydown', key, true);
+    subscribe('open', open);
+    subscribe('hero-visible', () => heroVisible(true));
+    subscribe('element-change', ({ element }) => record('element-change', element));
+    subscribe('compaction', () => record('compaction'));
+    subscribe('interaction', () => {
+      const now = Date.now();
+      if (now - lastInteraction < 800 || state?.paused) return;
+      lastInteraction = now;
+      record('interaction', null, now);
+    });
+    void sync('load');
+    scan();
+    heroVisible();
+  }
+
+  hub.registerModule('chronicle', {
+    key: 'featChronicle', mount,
+    onDomMutation() { scan?.(); },
+    unmount() { dispose?.(); },
+  });
+})();

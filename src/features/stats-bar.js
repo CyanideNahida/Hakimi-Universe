@@ -12,24 +12,29 @@
   let lastConv = null;
   let lastConvId = '__init__';
   let requestSeq = 0;
+  let previousCompactions = null;
   let activeAbort = null;
   let pollTimer = 0;
   let origPushState = null;
   let origReplaceState = null;
-  let capMode = (() => {
+  function readCapMode() {
+    const mode = hub.getSettings?.()?.statsCapMode;
+    if (mode === 'physical' || mode === 'compact') return mode;
     try {
       const saved = typeof window.localStorage !== 'undefined' ? window.localStorage.getItem(CAP_MODE_KEY) : null;
       return saved === 'physical' ? 'physical' : 'compact';
     } catch {
       return 'compact';
     }
-  })();
+  }
+  let capMode = readCapMode();
 
   const setCapMode = (next) => {
     capMode = next === 'physical' ? 'physical' : 'compact';
     try {
       if (typeof window.localStorage !== 'undefined') window.localStorage.setItem(CAP_MODE_KEY, capMode);
     } catch {}
+    window.__AGY_ORBITAL_INTERNAL__?.updateSettings?.({ statsCapMode: capMode });
     renderBar();
     const pop = document.getElementById(POP_ID);
     const bar = document.getElementById(BAR_ID);
@@ -243,6 +248,7 @@
     const convId = hub.getConvId();
     const switched = convId !== lastConvId;
     if (switched) {
+      previousCompactions = null;
       lastConvId = convId;
       lastConv = null;
       if (typeof hub.setConvStats === 'function') hub.setConvStats(convId, null);
@@ -264,6 +270,7 @@
     const seq = ++requestSeq;
     const ctrl = new AbortController();
     activeAbort = ctrl;
+    const deadline = window.setTimeout(() => ctrl.abort(), 6000);
     try {
       const res = await fetch(`${base}/stats?convId=${encodeURIComponent(convId)}&_=${Date.now()}`, {
         cache: 'no-store',
@@ -274,10 +281,18 @@
         const json = await res.json();
         if (!mounted || seq !== requestSeq || hub.getConvId() !== convId) return;
         lastConv = json && json.conv ? json.conv : null;
+        const count = lastConv?.compactions;
+        if (lastConv?.id === convId && Number.isSafeInteger(count) && count >= 0) {
+          if (previousCompactions !== null && count > previousCompactions) {
+            hub.emit('chronicle:compaction', { convId, compactions: count });
+          }
+          previousCompactions = count;
+        }
         if (typeof hub.setConvStats === 'function') hub.setConvStats(convId, lastConv);
         renderBar();
       }
     } catch {} finally {
+      window.clearTimeout(deadline);
       if (activeAbort === ctrl) activeAbort = null;
     }
   }
@@ -294,6 +309,7 @@
     key: 'featStatsBar',
     mount() {
       if (mounted) return;
+      capMode = readCapMode();
       mounted = true;
       origPushState = history.pushState;
       origReplaceState = history.replaceState;

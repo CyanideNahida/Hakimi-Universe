@@ -8,6 +8,24 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.4.0 — 前端减负、宇宙航行日志、隐藏成就与统计条 1M 跨重启记忆 (2026-12-13 09:42)
+
+### Added / 新增功能
+- 新增独立可关闭的 05 宇宙航行日志（src/features/chronicle.js）与守护进程隔离持久化文件 chronicle.json（GET/POST/DELETE /api/chronicle，严格 Bearer 鉴权、本机 Origin 限制、If-Match 并发保护与零正文隐私白名单），支持航行月报、暂停/恢复、二次确认清空与 720x420 Canvas 2D 纪念卡实时预览及默认脱敏 PNG 导出
+- 新增 06 隐藏成就（初次点火、元素收藏家、极简主义者、宇宙大爆炸、失落的文明、第四面墙），全部基于可确认本地信号静默解锁（含同会话 CHECKPOINT 精确压缩与 >=14 天休眠项目重燃），零打扰弹窗，并完整适配 1-Bit 像素墨纸黑白高对比主题
+- 底部输入统计条 512K 压缩线 / 1M 物理窗刻度切换（statsCapMode）接入 state.json 跨重启持久化链路，重启换端口清空 localStorage 后仍自动恢复上次选择
+
+### Fixed / 问题修复
+- 基于宿主实测动态补偿 user 源 section-header 顶距，并将非吸顶态项目标题顶区设为透明点击穿透，把置顶胶囊与项目之间的空档从 20px 精准收紧至 9px（纯原生环境自动回落 -14px），且保持 Gemini 零裁切
+
+### Improved / 优化与加固
+- 全面推进前端减负：在 shared.js 建立异常隔离事件总线、挂载失败自动回滚不误标、无 DOM 监听模块启用时主动断开共享 MutationObserver；orbital-stage.js 缓存会话/输入框 DOM 锚点并控制净增仅 15 行；四个核心舞台浮层在对应 @layer 内补齐 CSS contain: layout style 隔离；daemon/telemetry.mjs 升级为字节偏移 + 原始 Buffer 尾行增量解析，消除长会话轮询阻塞
+
+### Engineering & Tests / 测试加固
+- 新增 tests/chronicle.test.mjs 等 10 项自动化测试覆盖事件总线、隐私清洗、鉴权/并发/暂停、6 项成就精确触发、增量日志解析与 1M 跨重启恢复，同步接入发版门禁，自动化测试增至 44/44 全通过
+
+---
+
 ## v1.3.5 — 跨平台 CI 修复、分屏 Hero 与像素天空隔离及侧栏间距零裁切收紧 (2026-12-13 08:54)
 
 ### Fixed / 问题修复

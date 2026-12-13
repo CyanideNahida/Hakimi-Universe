@@ -38,7 +38,8 @@
 
   function safeCall(scope, fn) {
     try {
-      return fn();
+      fn();
+      return true;
     } catch (err) {
       const entry = {
         scope,
@@ -50,7 +51,7 @@
       if (window.__AGY_ORBITAL_DEBUG__ && typeof console !== 'undefined' && console.warn) {
         console.warn(`[hakimi-universe:${scope}]`, err);
       }
-      return undefined;
+      return false;
     }
   }
 
@@ -91,6 +92,7 @@
       featMediaModalFix: true,
       featFileCtx: true,
       featStatsBar: true,
+      featChronicle: true,
     };
   }
 
@@ -135,6 +137,22 @@
     return false;
   }
 
+  const listeners = new Map();
+  function on(event, fn) {
+    if (!listeners.has(event)) listeners.set(event, new Set());
+    listeners.get(event).add(fn);
+    return () => off(event, fn);
+  }
+
+  function off(event, fn) {
+    const set = listeners.get(event);
+    if (set && set.delete(fn) && !set.size) listeners.delete(event);
+  }
+
+  function emit(event, payload) {
+    for (const fn of [...(listeners.get(event) || [])]) safeCall(event, () => fn(payload));
+  }
+
   function ensureSharedObserver() {
     if (sharedObs || !document.body || typeof MutationObserver !== 'function') return;
     sharedObs = new MutationObserver((mutations) => {
@@ -169,18 +187,20 @@
       const want = mod.defaultOff ? s[mod.key] === true : s[mod.key] !== false;
       const cur = Boolean(activeState.get(name));
       if (want && !cur) {
-        safeCall(`${name}.mount`, () => mod.mount());
-        activeState.set(name, true);
+        const ok = safeCall(name + '.mount', () => mod.mount());
+        activeState.set(name, ok);
+        if (!ok) safeCall(name + '.rollback', () => mod.unmount());
       } else if (!want && cur) {
         safeCall(`${name}.unmount`, () => mod.unmount());
         activeState.set(name, false);
       }
-      if (activeState.get(name)) anyActive = true;
+      if (activeState.get(name) && typeof mod.onDomMutation === 'function') anyActive = true;
     }
     if (anyActive) ensureSharedObserver();
+    else stopObserver();
   }
 
-  function teardown() {
+  function stopObserver() {
     if (sharedObs) {
       try { sharedObs.disconnect(); } catch {}
       sharedObs = null;
@@ -189,6 +209,11 @@
       window.clearTimeout(mutFlushTimer);
       mutFlushTimer = 0;
     }
+  }
+
+  function teardown() {
+    stopObserver();
+    listeners.clear();
     if (toastTimer) {
       window.clearTimeout(toastTimer);
       toastTimer = 0;
@@ -212,6 +237,7 @@
   }
 
   window.__HAKIMI_UNIVERSE_HUB__ = {
+    on, off, emit,
     escHtml,
     getConvId,
     getApiBase,

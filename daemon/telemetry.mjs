@@ -44,14 +44,18 @@ export function parseTranscript(convId, brainDirOverride = null) {
     const st = fs.statSync(fp);
     const cacheKey = `${baseDir}::${convId}`;
     const cached = transcriptCache.get(cacheKey);
-    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+    const identity = [st.dev, st.ino, st.birthtimeMs].join(':');
+    const same = cached?.identity === identity;
+    if (same && cached.lastOffset === st.size && cached.mtimeMs === st.mtimeMs && cached.ctimeMs === st.ctimeMs) {
       return cached.data;
     }
-    const out = { ...empty, exists: true, mtimeMs: st.mtimeMs, size: st.size };
-    const lines = fs.readFileSync(fp, 'utf8').split('\n');
-    for (const ln of lines) {
+    const append = same && st.size > cached.lastOffset;
+    const out = { ...(append ? cached.totals : empty), exists: true, mtimeMs: st.mtimeMs, size: st.size };
+    let lastOffset = append ? cached.lastOffset : 0;
+    let tail = append ? cached.tail : Buffer.alloc(0);
+    function consume(ln) {
       const s = ln.trim();
-      if (!s) continue;
+      if (!s) return;
       try {
         const obj = JSON.parse(s);
         if (typeof obj.step_index === 'number' && obj.step_index + 1 > out.steps) {
@@ -75,11 +79,30 @@ export function parseTranscript(convId, brainDirOverride = null) {
         }
       } catch {}
     }
+    // Keep raw bytes until a newline so split UTF-8 sequences survive appends.
+    const fd = fs.openSync(fp, 'r');
+    try {
+      const chunk = Buffer.allocUnsafe(65536);
+      while (lastOffset < st.size) {
+        const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, st.size - lastOffset), lastOffset);
+        if (!n) return empty;
+        lastOffset += n;
+        const bytes = Buffer.concat([tail, chunk.subarray(0, n)]);
+        const end = bytes.lastIndexOf(10) + 1;
+        for (const line of bytes.toString('utf8', 0, end).split('\n')) consume(line);
+        tail = Buffer.from(bytes.subarray(end));
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    // A valid final record without LF counts now, but is replayed only once on append.
+    const totals = { ...out };
+    if (tail.length) consume(tail.toString('utf8'));
     out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
     const denom = out.inputTokens + out.cacheReadTokens;
     out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
     if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-    transcriptCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, data: out });
+    transcriptCache.set(cacheKey, { identity, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, lastOffset, tail, totals, data: out });
     if (transcriptCache.size > 60) {
       const firstKey = transcriptCache.keys().next().value;
       transcriptCache.delete(firstKey);

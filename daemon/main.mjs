@@ -39,12 +39,14 @@ export const VALID_SETTINGS_KEYS = [
   'bootIntroStyle',
   'pixelSky',
   'pixelSkyMode',
-  // Features: 5 independent modules
+  // Independent feature settings
   'featModelPicker',
   'featCodexQuote',
   'featMediaModalFix',
   'featFileCtx',
   'featStatsBar',
+  'featChronicle',
+  'statsCapMode',
 ];
 
 export function resolveStateFilePath(overridePath = null) {
@@ -148,6 +150,7 @@ export function sanitizeDiskSettings(raw) {
     }
   }
   if (!hasAny) return null;
+  out.statsCapMode = out.statsCapMode === 'physical' ? 'physical' : 'compact';
   const ts = Number(raw._updatedAt);
   out._updatedAt = Number.isFinite(ts) && ts > 0 ? ts : Date.now();
   return out;
@@ -205,6 +208,9 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
 
   const existingRaw = readRawDiskJson(filePath, io);
   const existingSanitized = existingRaw ? sanitizeDiskSettings(existingRaw) : null;
+  if (!Object.hasOwn(raw, 'statsCapMode') && existingSanitized) {
+    sanitized.statsCapMode = existingSanitized.statsCapMode;
+  }
   const existingUpdatedAt = existingSanitized && Number.isFinite(existingSanitized._updatedAt)
     ? existingSanitized._updatedAt
     : 0;
@@ -355,6 +361,7 @@ export function loadDiskState(overridePath = null, legacyOrbitOverride = null) {
           featMediaModalFix: true,
           featFileCtx: true,
           featStatsBar: true,
+          featChronicle: true,
           _updatedAt: Number(parsed?._updatedAt) || Date.now(),
         });
         if (sanitized) {
@@ -394,6 +401,68 @@ function isValidApiToken(reqToken, expectedToken) {
   return crypto.timingSafeEqual(a, b);
 }
 
+const badges = ['first_ignition', 'element_collector', 'minimalist', 'big_bang', 'lost_civilization', 'fourth_wall'];
+const elements = ['neon', 'argon', 'hydrogen', 'carbon', 'pixel'];
+const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+const day = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
+  Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s) ? s : '';
+const shortLabel = s => typeof s === 'string' && !/[/\\:@<>{}\x00-\x1f]/.test(s)
+  ? Array.from(s.replace(/[^\p{L}\p{N} ._-]/gu, '').trim()).slice(0, 32).join('') : '';
+
+export function sanitizeChronicleState(raw = {}) {
+  const r = raw || {};
+  const projects = {};
+  const achievements = {};
+  for (const [id, p] of Object.entries(r.projects || {})) {
+    if (!/^ws_[0-9a-f]{8}$/.test(id) || !p || typeof p !== 'object') continue;
+    projects[id] = {
+      alias: shortLabel(p.alias), labelHint: shortLabel(p.labelHint),
+      firstDate: day(p.firstDate), lastDate: day(p.lastDate),
+      activeDays: count(p.activeDays), revivedCount: count(p.revivedCount),
+    };
+    if (Object.keys(projects).length === 64) break;
+  }
+  for (const id of badges) {
+    const at = r.achievements?.[id]?.unlockedAt;
+    if (count(at) && at <= 8640000000000000) achievements[id] = { unlockedAt: at };
+    else if (typeof at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(at) && Number.isFinite(Date.parse(at))) {
+      achievements[id] = { unlockedAt: at };
+    }
+  }
+  return {
+    version: 1, paused: r.paused === true, firstSeenDate: day(r.firstSeenDate),
+    activeDates: [...new Set(Array.isArray(r.activeDates) ? r.activeDates.filter(day) : [])].sort().slice(-400),
+    projects, elementsSeen: elements.filter(el => Array.isArray(r.elementsSeen) && r.elementsSeen.includes(el)),
+    compactionsSeen: count(r.compactionsSeen), interactionsCount: count(r.interactionsCount), achievements,
+  };
+}
+
+function chroniclePath(file) {
+  const target = file || path.join(path.dirname(resolveStateFilePath()), 'chronicle.json');
+  if (path.basename(target) !== 'chronicle.json') throw new Error('Invalid chronicle path');
+  return target;
+}
+
+export function loadChronicleState(file, io = fs) {
+  try {
+    const state = sanitizeChronicleState(JSON.parse(io.readFileSync(chroniclePath(file), 'utf8')));
+    return { ok: true, state };
+  } catch (err) {
+    if (err.code === 'ENOENT') return { ok: true, state: sanitizeChronicleState() };
+    return { ok: false, status: 'io_error' };
+  }
+}
+
+export function saveChronicleState(raw, file, io = fs) {
+  const state = sanitizeChronicleState(raw);
+  if (!writeDiskStateAtomic(chroniclePath(file), state, io).ok) return { ok: false, status: 'io_error' };
+  return { ok: true, status: 'saved', state };
+}
+
+export function clearChronicleState(file, io = fs) {
+  return saveChronicleState({}, file, io);
+}
+
 export function startUnifiedBridgeServer(options = {}) {
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
@@ -402,7 +471,44 @@ export function startUnifiedBridgeServer(options = {}) {
     const token = crypto.randomBytes(16).toString('hex');
     const server = http.createServer(async (req, res) => {
       const origin = String(req.headers.origin || '');
-      if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) {
+      const trusted = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin);
+      const u = new URL(req.url || '/', 'http://127.0.0.1');
+      if (u.pathname === '/api/chronicle') {
+        const send = (status, result) => {
+          res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' });
+          res.end(JSON.stringify(result));
+        };
+        if (!trusted) return send(403, { ok: false });
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        if (req.method === 'OPTIONS') {
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match');
+          return send(204, {});
+        }
+        if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
+        if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
+        const file = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'chronicle.json');
+        const body = req.method === 'POST' ? await readJsonBody(req) : null;
+        // Read after the await so a different window's pause or reset wins.
+        let result = req.method === 'DELETE' ? clearChronicleState(file) : loadChronicleState(file);
+        const revision = state => crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex');
+        if (result.ok && req.method === 'POST') {
+          if (!body || typeof body !== 'object' || typeof body.paused !== 'boolean') return send(400, { ok: false });
+          if (result.state.paused) {
+            if (body.paused === false && Object.keys(body).length === 1) {
+              result = saveChronicleState({ ...result.state, paused: false }, file);
+            } else result.status = 'paused';
+          } else if (req.headers['if-match'] && req.headers['if-match'] !== revision(result.state)) {
+            return send(409, { ...result, ok: false, revision: revision(result.state) });
+          } else {
+            result = saveChronicleState({ ...result.state, ...body }, file);
+          }
+        }
+        if (result.ok) result.revision = revision(result.state);
+        return send(result.ok ? 200 : 500, result);
+      }
+
+      if (trusted) {
         res.setHeader('Access-Control-Allow-Origin', origin);
       } else {
         res.setHeader('Access-Control-Allow-Origin', '*');
@@ -415,8 +521,6 @@ export function startUnifiedBridgeServer(options = {}) {
         res.end();
         return;
       }
-
-      const u = new URL(req.url || '/', 'http://127.0.0.1');
 
       if (req.method === 'GET' && (u.pathname === '/health' || u.pathname === '/healthz')) {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

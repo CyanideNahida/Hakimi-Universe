@@ -99,6 +99,8 @@
       featMediaModalFix: true,
       featFileCtx: true,
       featStatsBar: true,
+      statsCapMode: 'compact',
+      featChronicle: true,
     });
 
     const SKIN_SETTINGS_DEFAULTS = Object.freeze({
@@ -125,6 +127,8 @@
       featMediaModalFix: true,
       featFileCtx: true,
       featStatsBar: true,
+      statsCapMode: 'compact',
+      featChronicle: true,
     });
 
     const ORB_DIAL_ENTRY = {
@@ -208,6 +212,8 @@
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
       featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
       featFileCtx: normalizeBool(obj.featFileCtx, DEFAULT_SETTINGS.featFileCtx),
+      statsCapMode: obj.statsCapMode === 'physical' ? 'physical' : 'compact',
+      featChronicle: normalizeBool(obj.featChronicle, DEFAULT_SETTINGS.featChronicle),
       featStatsBar: normalizeBool(obj.featStatsBar, DEFAULT_SETTINGS.featStatsBar),
     });
 
@@ -885,7 +891,14 @@
         const v = normalizePixelSkyMode(patch.pixelSkyMode);
         if (v !== next.pixelSkyMode) { next.pixelSkyMode = v; changed.push('pixelSkyMode'); }
       }
-      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar']) {
+      if (Object.prototype.hasOwnProperty.call(patch, 'statsCapMode')) {
+        const mode = patch.statsCapMode === 'physical' ? 'physical' : 'compact';
+        if (next.statsCapMode !== mode) {
+          next.statsCapMode = mode;
+          changed.push('statsCapMode');
+        }
+      }
+      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
           const v = normalizeBool(patch[fk], next[fk]);
           if (v !== next[fk]) { next[fk] = v; changed.push(fk); }

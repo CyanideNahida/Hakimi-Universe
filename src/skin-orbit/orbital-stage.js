@@ -2520,7 +2520,7 @@
         }
         const hasComposer = probeOpt ? Boolean(probeOpt.hasComposer) : Boolean(findComposer());
         const hasMessages = probeOpt ? Boolean(probeOpt.hasMessages) : false;
-        const hasConvView = Boolean(document.querySelector('[data-testid="conversation-view"]'));
+        const hasConvView = probeOpt?.hasConvView ?? Boolean(document.querySelector('[data-testid="conversation-view"]'));
         if (!hasComposer && !hasConvView && !historyLoadingActive) {
           return 'module';
         }
@@ -3408,7 +3408,9 @@
         if (btn.getAttribute('aria-checked') !== checked) btn.setAttribute('aria-checked', checked);
       }
 
-      const featKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar'];
+      const featKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle'];
+      const logBtn = settingsView.querySelector('[data-chronicle-open]');
+      if (logBtn) logBtn.disabled = s.featChronicle === false;
       const featOnCount = featKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
       const featCountBadge = settingsView.querySelector('[data-hu-feat-count="1"]');
       if (featCountBadge) setText(featCountBadge, `${featOnCount}/${featKeys.length}`);
@@ -3830,8 +3832,11 @@
       return null;
     };
 
+    let statusView, statusComposer;
     const collectStatusSignals = () => {
-      const hostPageKind = detectHostPageKind();
+      if (!statusView?.isConnected) statusView = document.querySelector('[data-testid="conversation-view"]');
+      if (!statusComposer?.isConnected) statusComposer = findComposer();
+      const hostPageKind = detectHostPageKind({ hasComposer: !!statusComposer, hasMessages: !!statusView, hasConvView: !!statusView });
       currentHostPageKind = hostPageKind;
       const signals = {
         offline: false,
@@ -3888,8 +3893,7 @@
         }
 
         const busyNode = findExternalBusyNode();
-        const convView = document.querySelector('[data-testid="conversation-view"]');
-        const shimmerScope = convView || document;
+        const shimmerScope = statusView || document;
         const activeShimmer =
           shimmerScope && typeof shimmerScope.querySelector === 'function'
             ? shimmerScope.querySelector('[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"]')
@@ -4824,12 +4828,12 @@
                 if (rawAbove > 9.5) {
                   padTop = 0;
                   pullPx = -Math.min(18, Math.round(rawAbove - 9.5));
-                  // Never negatively pull internal virtualizer section headers (prevents clipping Projects/Gemini rows)
-                  subPullPx = 0;
+                  // Shift outer Projects + following virtualizer rows uniformly to absorb both the 14px host spacer and extra user-origin header top air (never shrinking inner section-header height)
+                  subPullPx = -(14 + Math.min(12, Math.round(rawAbove - 6.5)));
                 } else {
                   padTop = Math.max(0, Math.min(8, Math.round(9.5 - rawAbove)));
                   pullPx = 0;
-                  subPullPx = 0;
+                  subPullPx = -14;
                 }
               }
             } catch (err) {
@@ -5373,6 +5377,7 @@
           }
 
           applyHiddenDiff('heroStage', heroStage, false);
+          if (!prevHeroVisible) window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:hero-visible');
           applyRectDiff('heroStage', heroStage, stageBox);
           applyCssVarDiff('heroStageW', heroStage, '--orb-hero-stage-w', `${stageW}px`);
 
@@ -5958,6 +5963,7 @@
         welcomePlaying = false;
       }
       if (changedSet.has('element')) {
+        window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:element-change', { element: nextSettings.element });
         if (heroPixelSky && typeof heroPixelSky.refreshColors === 'function') heroPixelSky.refreshColors();
         if (svPreviewSky && typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
         if (svPreviewGlobe && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
@@ -6683,7 +6689,7 @@
             '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="features" data-active="0" aria-selected="false">' +
               `<span class="hu-tab-title">${escapeHtml(sc.tabFeatures || '功能')}</span>` +
               `<span class="hu-tab-sub">${escapeHtml(sc.tabFeaturesSub || 'Hakimi Boost')}</span>` +
-              '<span class="hu-tab-count" data-hu-feat-count="1">5/5</span>' +
+              '<span class="hu-tab-count" data-hu-feat-count="1">6/6</span>' +
             '</button>' +
           '</nav>' +
           '<div class="orb-sv-scroll">' +
@@ -6837,7 +6843,7 @@
               '</div>' +
               '<div class="hu-sv-pane" data-hu-pane="features" data-active="0">' +
                 '<section class="orb-sv-section">' +
-                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1">5 / 5 ACTIVE</span></div>` +
+                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1">6 / 6 ACTIVE</span></div>` +
                   '<div class="orb-setting-row">' +
                     `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}</span><span class="orb-setting-hint">${escapeHtml(sc.featModelPickerHint || 'Gemini / 其他模型双分类 + 药丸思考滑条与编排器三级联动')}</span></div>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featModelPicker" aria-checked="true" aria-label="${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -6861,11 +6867,17 @@
                     `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}</span><span class="orb-setting-hint">${escapeHtml(sc.featStatsBarHint || '输入框下方紧凑显示轮次、速度、总 Token、缓存命中率与上下文占用')}</span></div>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featStatsBar" aria-checked="true" aria-label="${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                   '</div>' +
+                  '<div class="orb-setting-row">' +
+                    '<div class="orb-setting-info"><span class="orb-setting-name">宇宙航行日志</span><span class="orb-setting-hint">仅在本机记录活跃日期、项目短名与成就</span></div>' +
+                    '<button type="button" data-chronicle-open>打开航行日志</button>' +
+                    '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featChronicle" aria-label="宇宙航行日志" aria-checked="true"><span class="orb-toggle-thumb"></span></button>' +
+                  '</div>' +
                 '</section>' +
               '</div>' +
             '</div>' +
           '</div>';
 
+        view.querySelector('[data-chronicle-open]')?.addEventListener('click', () => window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:open'));
         const switchUniverseTab = (tabId) => {
           const targetTab = tabId === 'features' ? 'features' : 'skin';
           view.setAttribute('data-hu-active-tab', targetTab);
@@ -7394,7 +7406,7 @@
         pixel: 'PIXEL // 1-BIT DITHER',
       };
       const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
-      const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar'];
+      const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle'];
       const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
       const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.2.0');
       const usePixelBoot = s.bootIntroStyle === 'pixel-globe';
@@ -7426,7 +7438,7 @@
               '<div class="orb-px-boot-log">' +
                 '<div class="orb-px-boot-line-1">&gt; [01] 2PX BAYER DITHER ENGINE ...... OK</div>' +
                 `<div class="orb-px-boot-line-2">&gt; [02] PALETTE // ${escapeHtml(elemTag)}</div>` +
-                `<div class="orb-px-boot-line-3" data-boot-ready-line="1">&gt; [03] ${armedCount}/5 BOOST MODULES ........ ARMED</div>` +
+                `<div class="orb-px-boot-line-3" data-boot-ready-line="1">&gt; [03] ${armedCount}/6 BOOST MODULES ........ ARMED</div>` +
               '</div>' +
               '<div class="orb-px-boot-meter" aria-hidden="true"><div class="orb-px-boot-meter-fill"></div></div>' +
             '</div>' +
@@ -7494,7 +7506,7 @@
           '<div class="orb-boot-lines">' +
             '<div class="orb-boot-line orb-boot-line-1"><span class="orb-boot-ok">[01]</span> ZERO-ASAR CDP BRIDGE ........ LINKED</div>' +
             `<div class="orb-boot-line orb-boot-line-2"><span class="orb-boot-ok">[02]</span> ORBITAL PALETTE // ${escapeHtml(elemTag)}</div>` +
-            `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/5 BOOST MODULES ........ ARMED</div>` +
+            `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/6 BOOST MODULES ........ ARMED</div>` +
           '</div>' +
           '<div class="orb-boot-progress-track" aria-hidden="true"><div class="orb-boot-progress-fill"></div></div>' +
           '<div class="orb-boot-ready-tag" aria-hidden="true">ORBITAL READY // ALL SYSTEMS NOMINAL</div>' +
@@ -7816,6 +7828,9 @@
 
           // A1: Click top-left Hakimi avatar -> create blank new session in current workspace (300ms debounce)
           const avatarHit = matchClosest(target, `#${BRAND_CARD_ID} .orb-brand-avatar-wrap`);
+          if (skinActive && (avatarHit || matchClosest(target, '#agy-orbital-hero-stage .orb-hero-viewport'))) {
+            window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:interaction');
+          }
           if (avatarHit && skinActive) {
             if (typeof event.preventDefault === 'function') event.preventDefault();
             if (typeof event.stopPropagation === 'function') event.stopPropagation();

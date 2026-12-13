@@ -20,7 +20,7 @@ import {
 import { parseTranscript } from '../daemon/telemetry.mjs';
 import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-open.mjs';
 
-test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 5 features', () => {
+test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 6 features', () => {
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
   const featCss = buildFeaturesCss();
@@ -34,11 +34,16 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
   assert.ok(featCss.includes('#hu-file-ctx-menu'), 'Features CSS has file context menu');
   assert.ok(featCss.includes('#hu-model-picker'), 'Features CSS has model picker');
   assert.ok(featCss.includes('#hu-cq-bar'), 'Features CSS has codex quote');
+  assert.ok(featCss.includes('#hu-chronicle-modal'));
+  for (const id of ['hero-stage', 'brand-card', 'statusbar', 'settings-view']) {
+    assert.ok(skinCss.includes('#agy-orbital-' + id + ' { contain: layout style; }'));
+  }
+  assert.match(skinCss, /#agy-orbital-pixel-sky\s*\{[^}]*contain:\s*strict;/);
   assert.ok(featCss.includes('#agy-input-stats-bar'), 'Features CSS has stats bar');
 
   assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
   assert.ok(js.includes('data-hu-tab="skin"') && js.includes('data-hu-tab="features"'), 'Dual tabs exist in JS bundle');
-  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar']) {
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
     assert.ok(js.includes(key), `Bundle registers ${key}`);
   }
 });

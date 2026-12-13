@@ -396,6 +396,7 @@ function createOrbitalDomHarness() {
       featMediaModalFix: false,
       featFileCtx: false,
       featStatsBar: false,
+      featChronicle: false,
     },
     console: {
       log: () => {},
@@ -900,4 +901,23 @@ test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel S
   assert.equal(h.activeIntervals.size, 0, 'teardown must leave zero active intervals');
   assert.equal(h.activeRafs.size, 0, 'teardown must leave zero active rAF handles');
   assert.equal(h.doc.documentElement.getAttribute('data-orbital-element'), null, 'teardown must clean data-orbital-element on html');
+});
+
+test('Chronicle obeys persisted false and removes all UI after toggle', () => {
+  const h = createOrbitalDomHarness();
+  h.win.__AGY_ORBITAL_DISK_SETTINGS__ = { ...h.win.__AGY_ORBITAL_DISK_STATE__, featChronicle: false, statsCapMode: 'physical', _updatedAt: Date.now() };
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  const api = h.win.__AGY_ORBITAL__;
+  assert.equal(api.getSettings().featChronicle, false);
+  assert.equal(api.getSettings().statsCapMode, 'physical');
+  api.updateSettings({ statsCapMode: 'invalid' });
+  assert.equal(h.win.__AGY_ORBITAL_DISK_SETTINGS__.statsCapMode, 'compact');
+  assert.equal(h.win.__HAKIMI_UNIVERSE_FEATURES__.status().modules.chronicle.active, false);
+  api.updateSettings({ featChronicle: true });
+  assert.equal(h.win.__HAKIMI_UNIVERSE_FEATURES__.status().modules.chronicle.active, true);
+  api.updateSettings({ featChronicle: false });
+  h.win.__HAKIMI_UNIVERSE_HUB__.emit('chronicle:open');
+  for (const id of ['hu-chronicle-fab','hu-chronicle-modal']) assert.ok(!h.doc.getElementById(id));
+  api.teardownStandalone();
 });
