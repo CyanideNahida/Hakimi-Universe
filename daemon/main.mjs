@@ -518,43 +518,91 @@ export function detectAntigravityFirstRunDate(options = {}) {
   return result;
 }
 
-let cachedActiveDates = { ts: 0, dates: [] };
+let cachedActivityMeta = { ts: 0, meta: null };
 
-export function detectAntigravityActiveDates(options = {}) {
+export function detectAntigravityActivityMeta(options = {}) {
   const useCache = arguments.length === 0;
   const nowMs = options.nowMs ?? Date.now();
-  if (useCache && nowMs - cachedActiveDates.ts < 60000 && cachedActiveDates.dates.length) {
-    return cachedActiveDates.dates;
+  if (useCache && nowMs - cachedActivityMeta.ts < 60000 && cachedActivityMeta.meta) {
+    return cachedActivityMeta.meta;
   }
   const { io = fs, homeDir = os.homedir(), brainDir } = options;
   const brain = brainDir || path.join(homeDir, '.gemini', 'antigravity', 'brain');
   const valid = ms => Number.isFinite(ms) && ms >= Date.UTC(2024, 0, 1) && ms <= nowMs + 86400000;
-  const dates = new Set();
-  const addMs = (ms) => {
-    if (!valid(ms)) return;
+  const fmtDay = ms => {
     const d = new Date(ms);
-    dates.add([d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'));
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   };
+  const curMonth = fmtDay(nowMs).slice(0, 7);
+  const dates = new Set();
+  const hourCounts = new Array(24).fill(0);
+  let totalConvs = 0;
+  let monthConvs = 0;
+  let monthLateNight = 0;
   try {
     for (const name of io.readdirSync(brain).slice(0, 500)) {
       const dir = path.join(brain, name);
+      let st;
       try {
-        const st = io.statSync(dir);
+        st = io.statSync(dir);
         if (!st.isDirectory()) continue;
-        addMs(st.birthtimeMs);
-        addMs(st.mtimeMs);
       } catch { continue; }
+      totalConvs += 1;
+      const stampList = [];
+      if (valid(st.birthtimeMs)) stampList.push(st.birthtimeMs);
+      if (valid(st.mtimeMs)) stampList.push(st.mtimeMs);
+      let latestMs = valid(st.mtimeMs) ? st.mtimeMs : (valid(st.birthtimeMs) ? st.birthtimeMs : 0);
       try {
         const tp = path.join(dir, '.system_generated', 'logs', 'transcript.jsonl');
         const ts = io.statSync(tp);
-        addMs(ts.birthtimeMs);
-        addMs(ts.mtimeMs);
+        if (valid(ts.birthtimeMs)) stampList.push(ts.birthtimeMs);
+        if (valid(ts.mtimeMs)) {
+          stampList.push(ts.mtimeMs);
+          if (ts.mtimeMs > latestMs) latestMs = ts.mtimeMs;
+        }
       } catch { /* Transcript log is optional. */ }
+      let inMonth = false;
+      for (const ms of stampList) {
+        const dk = fmtDay(ms);
+        dates.add(dk);
+        if (dk.startsWith(curMonth)) inMonth = true;
+      }
+      if (inMonth) monthConvs += 1;
+      if (latestMs) {
+        const h = new Date(latestMs).getHours();
+        hourCounts[h] += 1;
+        if (inMonth && (h >= 23 || h < 5)) monthLateNight += 1;
+      }
     }
   } catch { /* Missing or inaccessible brain directory. */ }
-  const out = [...dates].sort().slice(-400);
-  if (useCache) cachedActiveDates = { ts: nowMs, dates: out };
-  return out;
+  let peakWindow = '';
+  let bestSum = 0;
+  let bestStart = 0;
+  for (let s = 0; s < 24; s += 1) {
+    const sum = hourCounts[s] + hourCounts[(s + 1) % 24] + hourCounts[(s + 2) % 24] + hourCounts[(s + 3) % 24];
+    if (sum > bestSum) {
+      bestSum = sum;
+      bestStart = s;
+    }
+  }
+  if (bestSum > 0) {
+    const pad = h => String(h).padStart(2, '0') + ':00';
+    const endH = (bestStart + 4) % 24;
+    peakWindow = `${pad(bestStart)}–${endH === 0 ? '24:00' : pad(endH)}`;
+  }
+  const meta = {
+    activeDates: [...dates].sort().slice(-400),
+    totalConvs,
+    monthConvs,
+    peakWindow,
+    monthLateNight,
+  };
+  if (useCache) cachedActivityMeta = { ts: nowMs, meta };
+  return meta;
+}
+
+export function detectAntigravityActiveDates(options = {}) {
+  return detectAntigravityActivityMeta(options).activeDates;
 }
 
 export function startUnifiedBridgeServer(options = {}) {
@@ -587,11 +635,20 @@ export function startUnifiedBridgeServer(options = {}) {
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
         if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
         const hostFirstRunDate = day(options.hostFirstRunDate ?? detectAntigravityFirstRunDate());
+        const scannedMeta = detectAntigravityActivityMeta(brainDirOverride ? { brainDir: brainDirOverride } : undefined);
         const rawHostActiveDates = Array.isArray(options.hostActiveDates)
           ? options.hostActiveDates
-          : detectAntigravityActiveDates(brainDirOverride ? { brainDir: brainDirOverride } : undefined);
+          : scannedMeta.activeDates;
         const hostActiveDates = [...new Set(rawHostActiveDates.filter(day))].sort().slice(-400);
-        const respond = (status, data) => send(status, { ...data, hostFirstRunDate, hostActiveDates });
+        const hostActivity = options.hostActivity && typeof options.hostActivity === 'object'
+          ? options.hostActivity
+          : {
+              totalConvs: scannedMeta.totalConvs,
+              monthConvs: scannedMeta.monthConvs,
+              peakWindow: scannedMeta.peakWindow,
+              monthLateNight: scannedMeta.monthLateNight,
+            };
+        const respond = (status, data) => send(status, { ...data, hostFirstRunDate, hostActiveDates, hostActivity });
         const file = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'chronicle.json');
         const body = req.method === 'POST' ? await readJsonBody(req) : null;
         // Read after the await so a different window's pause or reset wins.

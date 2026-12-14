@@ -102,22 +102,61 @@
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
   }
 
-  function report(s, hostFirstRunDate, hostActiveDates = []) {
+  function computeStreaks(sortedDates, today) {
+    let best = 0, run = 0;
+    for (let i = 0; i < sortedDates.length; i += 1) {
+      if (i === 0 || Date.parse(sortedDates[i]) - Date.parse(sortedDates[i - 1]) === 86400000) run += 1;
+      else run = 1;
+      if (run > best) best = run;
+    }
+    let current = 0;
+    if (sortedDates.length) {
+      const last = sortedDates[sortedDates.length - 1];
+      const gap = Math.round((Date.parse(today) - Date.parse(last)) / 86400000);
+      if (gap === 0 || gap === 1) {
+        current = 1;
+        for (let i = sortedDates.length - 2; i >= 0; i -= 1) {
+          if (Date.parse(sortedDates[i + 1]) - Date.parse(sortedDates[i]) === 86400000) current += 1;
+          else break;
+        }
+      }
+    }
+    return { current, best };
+  }
+
+  function report(s, hostFirstRunDate, hostActiveDates = [], hostActivity = null) {
     const today = dateKey();
     const month = today.slice(0, 7);
     const mergedDates = s.activeDates.length
-      ? [...new Set([...s.activeDates, ...(Array.isArray(hostActiveDates) ? hostActiveDates.filter(validDate) : [])])]
+      ? [...new Set([...s.activeDates, ...(Array.isArray(hostActiveDates) ? hostActiveDates.filter(validDate) : [])])].sort()
       : [];
     const days = mergedDates.filter(d => d.startsWith(month)).length;
-    const planets = Object.values(s.projects).sort((a, b) => b.activeDays - a.activeDays);
-    const active = planets.filter(p => p.lastDate.startsWith(month)).length;
-    const revived = planets.filter(p => p.revivedCount).length;
-    const top = planets[0];
     const rows = [];
-    if (days) rows.push(['本月活跃', days + ' 天', '']);
-    if (active) rows.push(['本月活跃星球', active + ' 颗', '按本月打开过会话的不同工作区 / 项目目录计数']);
-    if (top?.activeDays > 1) rows.push(['最常回访 · 累计', top.alias + ' · ' + top.activeDays + ' 天', '以匿名星域代号展示，不记录原始路径']);
-    if (revived) rows.push(['重燃休眠星球 · 累计', revived + ' 颗', '间隔 14 天以上重新造访的工作区数']);
+    if (days) {
+      const { current, best } = computeStreaks(mergedDates, today);
+      let activeVal = days + ' 天';
+      if (current >= 2) activeVal += ' · 连续 ' + current + ' 天' + (best > current ? '（最长 ' + best + ' 天）' : '');
+      else if (best >= 2) activeVal += ' · 最长连航 ' + best + ' 天';
+      rows.push(['本月活跃', activeVal, '按本机活跃日期统计，含连续打卡记录']);
+    }
+    const totalConvs = Number(hostActivity?.totalConvs) || 0;
+    const monthConvs = Number(hostActivity?.monthConvs) || 0;
+    if (monthConvs > 0 || totalConvs > 0) {
+      const convVal = monthConvs > 0
+        ? (totalConvs > monthConvs ? `${monthConvs} 次（累计 ${totalConvs} 次）` : `${monthConvs} 次`)
+        : `累计 ${totalConvs} 次`;
+      rows.push(['本月对话', convVal, '仅统计本机新建与活跃会话目录数，不读取对话正文']);
+    }
+    const peakWindow = typeof hostActivity?.peakWindow === 'string' && /^\d{2}:\d{2}–\d{2}:\d{2}$/.test(hostActivity.peakWindow)
+      ? hostActivity.peakWindow
+      : '';
+    const lateNight = Number(hostActivity?.monthLateNight) || 0;
+    if (peakWindow || lateNight > 0) {
+      const slotVal = peakWindow
+        ? (lateNight > 0 ? `${peakWindow} · 深夜 ${lateNight} 次` : peakWindow)
+        : `深夜出没 ${lateNight} 次`;
+      rows.push(['常驻时段', slotVal, '按本机历史会话时间戳自动拟合最活跃 4 小时窗口与 23:00–05:00 深夜次数']);
+    }
     const originDate = [hostFirstRunDate, s.firstSeenDate].filter(validDate).sort()[0];
     if (originDate) {
       const daysTogether = Math.floor((Date.parse(today) - Date.parse(originDate)) / 86400000) + 1;
@@ -127,7 +166,7 @@
     return rows;
   }
 
-  function draw(canvas, s, hostFirstRunDate, hostActiveDates) {
+  function draw(canvas, s, hostFirstRunDate, hostActiveDates, hostActivity) {
     canvas.width = 720;
     canvas.height = 420;
     const ctx = canvas.getContext('2d');
@@ -156,13 +195,12 @@
     ctx.font = 'bold 32px sans-serif';
     ctx.fillStyle = fg;
     ctx.fillText('宇宙航行日志', 44, 111);
-    report(s, hostFirstRunDate, hostActiveDates).forEach(([k, v], i) => {
+    report(s, hostFirstRunDate, hostActiveDates, hostActivity).forEach(([k, v], i) => {
       ctx.font = '16px sans-serif';
       ctx.fillStyle = accent;
-      ctx.fillText(k, 46, 165 + i * 43);
+      ctx.fillText(k, 46, 165 + i * 46);
       ctx.fillStyle = fg;
-      const x = k === '哈基米手记' ? 142 : 216;
-      ctx.fillText(v, x, 165 + i * 43, 458 - x);
+      ctx.fillText(v, 142, 165 + i * 46, 316);
     });
     ctx.font = '15px monospace';
     ctx.fillStyle = gold;
@@ -184,6 +222,7 @@
   function mount() {
     let hostFirstRunDate = '';
     let hostActiveDates = [];
+    let hostActivity = null;
     let state, revision, fab, dialog, timer, dirty, busy, inFlightSave, stopped, unread, queuedAction, attemptedKey;
     let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '', failed = false, retryDelay = 0;
     let localConsentFallback = null;
@@ -214,7 +253,7 @@
             '<h3>隐私与本地数据知情同意</h3>' +
             '<p>「宇宙航行日志」用于为你生成纯本地的活跃月报与隐藏成就。开启前请确认以下数据范围：</p>' +
             '<ul>' +
-              '<li>仅在本地读取 Antigravity 安装与会话目录时间戳、本月活跃天数及打开过的不同工作区数量（即「活跃星球」数）。</li>' +
+              '<li>仅在本地读取 Antigravity 安装与会话目录时间戳，用于统计本月活跃与连续天数、本月对话次数及常驻 4 小时活跃时段。</li>' +
               '<li>绝不读取任何聊天正文、代码内容或具体本地路径，所有统计仅保存在本机 <code>chronicle.json</code>，永不上传网络。</li>' +
               '<li>开启后你随时可在此弹窗底部或设置页一键「撤回授权」，撤回将立即清空本机全部日志记录并停止统计。</li>' +
             '</ul>' +
@@ -228,10 +267,9 @@
       const selected = key => 'aria-pressed="' + (tab === key) + '"';
       let content = '';
       if (state && tab === 'report') {
-        content = report(state, hostFirstRunDate, hostActiveDates).map(([k, v, tip]) => {
+        content = report(state, hostFirstRunDate, hostActiveDates, hostActivity).map(([k, v, tip]) => {
           const tipAttr = tip ? ' title="' + hub.escHtml(tip) + '"' : '';
-          const sub = k === '本月活跃星球' ? '<span class="hc-sub-tag">不同工作区</span>' : '';
-          return '<div class="hc-line"' + tipAttr + '><span>' + k + sub + '</span><b>' + hub.escHtml(v) + '</b></div>';
+          return '<div class="hc-line"' + tipAttr + '><span>' + k + '</span><b>' + hub.escHtml(v) + '</b></div>';
         }).join('') || '<p>还没有航行记录。</p>';
         if (state.paused) {
           content += '<p class="hc-paused-note">已暂停记录：不再统计新的活跃天数与隐藏成就，已有数据完好保留。</p>';
@@ -259,7 +297,7 @@
         button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
         '</header><nav>' + button('report', '航行月报', selected('report')) + button('badges', '隐藏成就', selected('badges')) +
         '</nav>' + content + statusHtml + '</section>';
-      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates);
+      if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, hostActivity);
     }
 
     function close() {
@@ -404,6 +442,7 @@
         revision = data.revision;
         hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
         hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
+        hostActivity = data.hostActivity && typeof data.hostActivity === 'object' ? data.hostActivity : null;
         failed = false;
         retryDelay = 0;
         window.clearTimeout(timer);

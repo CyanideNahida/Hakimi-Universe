@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
-import { detectAntigravityActiveDates, detectAntigravityFirstRunDate, sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
+import { detectAntigravityActiveDates, detectAntigravityActivityMeta, detectAntigravityFirstRunDate, sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
 import { parseTranscript } from '../daemon/telemetry.mjs';
 
 function temp(t) {
@@ -420,6 +420,49 @@ test('detectAntigravityActiveDates scans brain metadata without readFileSync and
   };
   const dates = detectAntigravityActiveDates({ io: mockIo, brainDir: dir, nowMs: t3 });
   assert.deepEqual(dates, ['2026-12-02', '2026-12-08', '2026-12-13']);
+  const meta = detectAntigravityActivityMeta({ io: mockIo, brainDir: dir, nowMs: t3 });
+  assert.equal(meta.totalConvs, 2);
+  assert.equal(meta.monthConvs, 2);
+  assert.match(meta.peakWindow, /^\d{2}:\d{2}–\d{2}:\d{2}$/);
+  assert.equal(meta.monthLateNight, 0);
+});
+
+test('Monthly report shows streak, conversation totals, and 4-hour peak window without boring planet alias rows', async () => {
+  const h = harness();
+  h.advance(localNoon(2026, 12, 14) - h.Date.now());
+  const state = sanitizeChronicleState({
+    paused: true,
+    firstSeenDate: '2026-11-17',
+    activeDates: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-12', '2026-12-13', '2026-12-14'],
+  });
+  h.fetch = async () => ({
+    json: async () => ({
+      ok: true,
+      state,
+      hostFirstRunDate: '2026-11-17',
+      hostActiveDates: state.activeDates,
+      hostActivity: { totalConvs: 114, monthConvs: 73, peakWindow: '16:00–20:00', monthLateNight: 11 },
+    }),
+  });
+  h.hub.escHtml = String;
+  h.hub.getSettings = () => ({ chronicleConsent: true });
+  const dialog = {
+    classList: { add() {} }, setAttribute() {}, showModal() {}, remove() {},
+    addEventListener() {}, querySelector: () => null,
+  };
+  h.document.body = { appendChild() {} };
+  h.document.createElement = () => dialog;
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  await tick();
+  h.hub.emit('chronicle:open');
+  assert.ok(dialog.innerHTML.includes('<span>本月活跃</span><b>7 天 · 连续 3 天（最长 4 天）</b>'));
+  assert.ok(dialog.innerHTML.includes('<span>本月对话</span><b>73 次（累计 114 次）</b>'));
+  assert.ok(dialog.innerHTML.includes('<span>常驻时段</span><b>16:00–20:00 · 深夜 11 次</b>'));
+  assert.ok(dialog.innerHTML.includes('<span>哈基米手记</span><b>第一次出航是 2026-11-17 · 已相伴 28 天</b>'));
+  assert.ok(!dialog.innerHTML.includes('本月活跃星球'));
+  assert.ok(!dialog.innerHTML.includes('最常回访'));
+  h.modules.chronicle.unmount();
 });
 
 test('Chronicle skips steady navigation scans and refreshes on context and selection changes', async () => {
