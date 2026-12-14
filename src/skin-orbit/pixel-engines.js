@@ -707,6 +707,7 @@
       getEffectiveMode: () => effectiveMode,
       refreshColors() {
         readColors();
+        if (active && resize()) draw(performance.now(), 0);
       },
       refreshSize() {
         needsResize = true;
@@ -1083,6 +1084,7 @@
       },
       refreshColors() {
         readColors();
+        if (active && resize()) draw(performance.now());
       },
       destroy() {
         active = false;
