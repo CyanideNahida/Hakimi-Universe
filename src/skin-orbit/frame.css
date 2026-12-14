@@ -1098,7 +1098,7 @@ html[data-agy-theme="orbital"] .surface-composer[data-orb-no-card="1"] {
   border-color: var(--orb-border-l2) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  transition: border-color 140ms ease !important;
+  transition: border-color 140ms ease, box-shadow 140ms ease !important;
 }
 
 html[data-agy-theme="orbital"] .surface-composer-card:focus-within,
@@ -1737,23 +1737,10 @@ html[data-agy-theme="orbital"] [role="listbox"]:is(.agy-native-model-stealth, .h
 /* ==================== 8. OPTIONAL CRT CHROME BOOST HOOK (WAVE 3 READY) ==================== */
 /* Keep CRT neon bloom on static frame overlay & composer controls — avoid giant box-shadow overdraw on scrolling sidebar/main */
 
-html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
-html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {
-  border-color: var(--orb-corner-a) !important;
-  box-shadow:
-    0 0 10px color-mix(in srgb, var(--orb-corner-a) 48%, transparent),
-    0 0 22px color-mix(in srgb, var(--orb-corner-b) 22%, transparent),
-    inset 0 0 10px color-mix(in srgb, var(--orb-corner-a) 18%, transparent) !important;
-}
-
-html[data-agy-theme="orbital"][data-orb-access="full"][data-orb-access-tint="classic"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
-html[data-agy-theme="orbital"][data-orb-access="full"][data-orb-access-tint="classic"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"] {
-  border-color: #ff4f45 !important;
-  box-shadow:
-    0 0 12px rgba(255, 59, 48, 0.56),
-    0 0 24px rgba(231, 195, 132, 0.24),
-    inset 0 0 10px rgba(255, 59, 48, 0.22) !important;
-}
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is(.surface-composer-card,.surface-composer[data-orb-no-card="1"]){border-color:color-mix(in srgb,var(--orb-corner-a) 72%,transparent)!important;box-shadow:0 0 8px color-mix(in srgb,var(--orb-corner-a) 30%,transparent),0 0 18px color-mix(in srgb,var(--orb-corner-b) 14%,transparent),inset 0 0 8px color-mix(in srgb,var(--orb-corner-a) 12%,transparent)!important}
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is(.surface-composer-card,.surface-composer[data-orb-no-card="1"]):focus-within{border-color:var(--orb-corner-a)!important;box-shadow:0 0 12px color-mix(in srgb,var(--orb-corner-a) 58%,transparent),0 0 24px color-mix(in srgb,var(--orb-corner-b) 28%,transparent),inset 0 0 11px color-mix(in srgb,var(--orb-corner-a) 22%,transparent)!important}
+html[data-agy-theme="orbital"][data-orb-access="full"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] :is(.surface-composer-card,.surface-composer[data-orb-no-card="1"]){border-color:rgba(255,83,109,.78)!important;box-shadow:0 0 8px rgba(255,54,88,.32),0 0 18px rgba(255,83,109,.14),inset 0 0 8px rgba(255,54,88,.12)!important}
+html[data-agy-theme="orbital"][data-orb-access="full"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] :is(.surface-composer-card,.surface-composer[data-orb-no-card="1"]):focus-within{border-color:var(--orb-danger-edge,#ff3658)!important;box-shadow:0 0 13px rgba(255,54,88,.62),0 0 26px rgba(255,83,109,.28),inset 0 0 11px rgba(255,54,88,.24)!important}
 
 /* CRT Semantic Phosphor Bloom for Primary Send (active + faint 20% disabled ember) & Running Stop buttons */
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(button[data-testid="send-button"], button[data-testid="input-send-button"]):not(:disabled) {
@@ -1839,8 +1826,8 @@ html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"] 
   }
   html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
   html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
-  html[data-agy-theme="orbital"][data-orb-access="full"][data-orb-access-tint="classic"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
-  html[data-agy-theme="orbital"][data-orb-access="full"][data-orb-access-tint="classic"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
+  html[data-agy-theme="orbital"][data-orb-access="full"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
+  html[data-agy-theme="orbital"][data-orb-access="full"]:not([data-orbital-element="pixel"]) body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
   html[data-agy-theme="orbital"][data-orb-wait] body[data-agy-orbital][data-agy-crt="on"] .surface-composer-card,
   html[data-agy-theme="orbital"][data-orb-wait] body[data-agy-orbital][data-agy-crt="on"] .surface-composer[data-orb-no-card="1"],
   html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] :is(button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]) {
@@ -1923,13 +1910,8 @@ html[data-agy-theme="orbital"][data-orb-motion="off"] .hu-mp-panel * {
     & body[data-agy-orbital] :is(.surface-composer-card, .surface-composer[data-orb-no-card="1"]) {
       border: 1px solid var(--orb-danger) !important;
     }
-    & body[data-agy-orbital] .surface-composer > .surface-composer-card:not(:first-child) {
-      border-top-color: var(--orb-danger-soft) !important;
-    }
     & body[data-agy-orbital] :is(.surface-composer-card, .surface-composer[data-orb-no-card="1"]):focus-within {
       border-color: var(--orb-danger-edge) !important;
-      outline: 1px solid var(--orb-danger-edge) !important;
-      outline-offset: 0 !important;
     }
     & body[data-agy-orbital] #agy-orbital-statusbar { border-bottom: 2px solid var(--orb-danger-edge) !important; }
     & body[data-agy-orbital] #agy-orbital-statusbar :is(.orb-sb-perm, [data-sb-btn="settings"]) {

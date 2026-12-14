@@ -183,32 +183,35 @@ test('Canary Selector Probe: detects all 4 host anchors and warns cleanly when a
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 
-test('Canary badge stays out of statusbar, surfaces in Settings bottom row after three misses, and hides on recovery', t => {
+test('Canary drift merges cleanly into the single Settings diagnostics button after three misses and resets on recovery', t => {
   const h = createOrbitalDomHarness();
   vm.runInContext(BUNDLE_JS, h.ctx);
   const api = h.win.__AGY_ORBITAL__;
   t.after(() => api.teardownStandalone());
   h.flushRafs();
   assert.equal(h.doc.querySelector('#agy-orbital-statusbar .orb-sb-canary'), null);
-  const badge = h.doc.querySelector('#agy-orbital-settings-view [data-settings-canary="1"]');
-  assert.ok(badge, 'missing canary drift button inside Settings diagnostics row');
+  assert.equal(h.doc.querySelector('#agy-orbital-settings-view [data-settings-canary]'), null);
+  const diagBtn = h.doc.querySelector('#agy-orbital-settings-view [data-settings-diag="1"]');
+  assert.ok(diagBtn, 'missing single diagnostics button inside Settings');
   const parent = h.titleBar.parentNode;
   h.titleBar.remove();
   for (let streak = 1; streak <= 3; streak++) {
     api.relayout();
     h.flushRafs();
     assert.equal(api.status().canary.driftStreak, streak);
-    assert.equal(badge.getAttribute('data-hidden'), streak === 3 ? '0' : '1');
+    assert.equal(diagBtn.getAttribute('data-canary-drift'), streak === 3 ? '1' : '0');
   }
-  assert.match(badge.title, /titleMenuBar/);
+  assert.match(diagBtn.textContent, /锚点漂移/);
+  assert.match(diagBtn.title, /titleMenuBar/);
   assert.equal(h.doc.getElementById('agy-orbital-diag-panel'), null);
-  badge.click();
+  diagBtn.click();
   assert.ok(h.doc.getElementById('agy-orbital-diag-panel'));
   parent.appendChild(h.titleBar);
   api.relayout();
   h.flushRafs();
   assert.equal(api.status().canary.driftStreak, 0);
-  assert.equal(badge.getAttribute('data-hidden'), '1');
+  assert.equal(diagBtn.getAttribute('data-canary-drift'), '0');
+  assert.doesNotMatch(diagBtn.textContent, /锚点漂移/);
 });
 
 test('License, NOTICE, and Version single-source consistency across repository metadata', () => {

@@ -3062,9 +3062,7 @@
 }
 
 @layer orbital.stage {
-  #agy-orbital-settings-view .orb-sv-diag-actions{display:flex;gap:8px;align-items:center}
-  #agy-orbital-settings-view .orb-sv-canary{color:var(--orb-neon-gold);border-color:currentColor}
-  #agy-orbital-settings-view .orb-sv-canary[data-hidden="1"]{display:none!important}
+  #agy-orbital-settings-view [data-settings-diag="1"][data-canary-drift="1"]{color:var(--orb-neon-gold);border-color:currentColor}
 
   #agy-orbital-hero-stage .orb-stage-flip {
     position: absolute;
