@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to publish (e.g. v1.6.3)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve target tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Automated Test Suite
+        run: npm test
+
+      - name: Extract Release Notes from CHANGELOG.md
+        id: notes
+        shell: bash
+        env:
+          TARGET_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.TARGET_TAG || "";
+            const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const raw = fs.existsSync("CHANGELOG.md") ? fs.readFileSync("CHANGELOG.md", "utf8") : "";
+            const lines = raw.split(/\r?\n/);
+            const headingRe = new RegExp(`^##\\s+${escaped}(?:\\s|$)`);
+            const start = lines.findIndex((l) => headingRe.test(l));
+            let title = `Hakimi Universe ${tag}`;
+            let body = "";
+            if (start >= 0) {
+              const heading = lines[start].replace(/^##\s+/, "").replace(/\s*\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/, "").trim();
+              if (heading) title = `Hakimi Universe ${heading}`;
+              let end = lines.length;
+              for (let i = start + 1; i < lines.length; i += 1) {
+                if (/^---\s*$/.test(lines[i]) || /^##\s+v/.test(lines[i])) {
+                  end = i;
+                  break;
+                }
+              }
+              body = lines.slice(start + 1, end).join("\n").trim();
+            }
+            fs.writeFileSync("release-notes.md", body ? body + "\n" : "", "utf8");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=${title}\nhas_notes=${body ? "1" : "0"}\n`);
+          '
+
+      - name: Create or Update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.notes.outputs.title }}
+          HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
+        run: |
+          if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            if [ "$HAS_NOTES" = "1" ]; then
+              gh release edit "$TARGET_TAG" --title "$RELEASE_TITLE" --notes-file release-notes.md
+            else
+              gh release edit "$TARGET_TAG" --title "$RELEASE_TITLE"
+            fi
+          else
+            if [ "$HAS_NOTES" = "1" ]; then
+              gh release create "$TARGET_TAG" --verify-tag --title "$RELEASE_TITLE" --notes-file release-notes.md
+            else
+              gh release create "$TARGET_TAG" --verify-tag --title "$RELEASE_TITLE" --generate-notes
+            fi
+          fi
