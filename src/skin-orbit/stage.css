@@ -3062,6 +3062,12 @@
 }
 
 @layer orbital.stage {
+  #agy-orbital-statusbar .orb-sb-canary {
+    color: var(--orb-neon-gold) !important;
+    border-color: currentColor !important;
+  }
+  #agy-orbital-statusbar .orb-sb-canary[data-hidden="1"] { display: none !important; }
+
   #agy-orbital-hero-stage .orb-stage-flip {
     position: absolute;
     top: 10px;

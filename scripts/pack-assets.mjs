@@ -13,7 +13,7 @@ export const DEFAULT_AVATARS_DIR = path.join(REPO_ROOT, 'assets', 'avatars');
 export const DEFAULT_GUESTS_DIR = path.join(REPO_ROOT, 'assets', 'guests');
 export const DEFAULT_COPY_PATH = path.join(REPO_ROOT, 'src', 'copy.json');
 export const CORE_SLOTS = ['default', 'cheerful', 'confused', 'serious'];
-export const OPTIONAL_SLOTS = ['default-r02', 'happy', 'patrol', 'companion', 'shy', 'angry', 'sleepy', 'avatar'];
+export const OPTIONAL_SLOTS = ['default-r02', 'happy', 'patrol', 'companion', 'shy', 'angry', 'sleepy', 'family', 'avatar'];
 export const KNOWN_SLOTS = [...CORE_SLOTS, ...OPTIONAL_SLOTS];
 
 export const MAX_SINGLE_BYTES = 600 * 1024;

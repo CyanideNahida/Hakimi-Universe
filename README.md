@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.6.2-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.6.3-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-107%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-110%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新更新](#whats-new--最新更新) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构原理](#architecture--架构与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,7 +22,10 @@
 
 ## What's New / 最新更新
 
-> **New · v1.6.2 首页 5 套 CRT/光学立绘转场 + 9 套纯数学终端星轨转场全量轮演**  
+> **New · v1.6.3 十人「Family 全家福」透明底彩蛋、本地桥接全端点鉴权与 CORS 加固、宿主锚点漂移告警**  
+> 新增哈基米宇宙全员教室合影真 `RGBA` 透明底立绘与居中联动头像（3 套轮换台词，极低权重自然偶遇不锁隐藏）；本地桥接服务端彻底移除通配 `ACAO: *`、拦截非本机 Origin、`GET /stats` 与 `GET /api/model-memory` 补齐 token 鉴权、公开 `/health` 隐藏 `pid`/`nonce` 改走 `X-Daemon-Nonce` 验签；底部状态栏新增连续 3 次宿主锚点缺失自动亮起的 `⚠ 锚点漂移` 可点击告警徽章（点击直开 `F8` 诊断面板，恢复即隐藏），全量 **110/110** 测试全绿。
+
+> **v1.6.2 首页 5 套 CRT/光学立绘转场 + 9 套纯数学终端星轨转场全量轮演**  
 > 空白首页立绘轮播升级为 5 格洗牌袋无重复光学转场（`scan` 18 步电子束 / `shutter` 水平光圈 / `wipe` 星轨横向扫频 / `iris` 径向聚焦 / `prism` 异瞳棱镜定焦，`[Px]` 下 10 步纯黑白阶跃）；ASCII 终端新增 `vortex` 双臂星轨漩涡、`matrixRain` 星尘矩阵瀑布、`irisShutter` 双瞳虹膜开合与 `horizonSplit` 反重力百叶交错共 9 套纯字符转场并在全 7 幕间均匀轮播，严守 `265 KB` CSS 预算线。
 
 > **v1.6.1 隐私知情同意与撤回、元素化学命名去重、`[H]`/`[Ar]` 色相拉开、状态栏去重、单舞台锁定与官方 `Turbo` 对齐**  
@@ -338,6 +341,10 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.6.3 — 十人全家福透明底彩蛋、本地桥接全端点鉴权与 CORS 加固、宿主锚点漂移可见告警 (2026-12-14 18:19)**
+  - **新增**：新增哈基米宇宙十人「Family 全家福」真 `RGBA` 透明底立绘与居中联动头像（`/ shutter.all_hands()` 三套轮换台词，低权重自然偶遇）；新增连续 3 次宿主锚点缺失触发状态栏 `⚠ 锚点漂移` 徽章（点击直开 `F8` 诊断面板、恢复自动隐藏）
+  - **安全**：彻底移除本地桥接 `Access-Control-Allow-Origin: *` 并对非本机 `Origin` 直接 `403`；为 `GET /stats` 与 `GET /api/model-memory` 补齐 token 鉴权及前端请求头；公开 `/health` 去 `pid`/`nonce`、单实例探活改走 `X-Daemon-Nonce` 验签
+  - **测试与工程**：升级 9 张立绘 WebP `VP8X + ALPH` 二进制透明通道检验并补全安全与漂移回归测试，全量测试增至 **110/110 全绿**
 - **v1.6.2 — 首页 5 套 CRT/光学立绘转场与 9 套纯数学终端星轨转场全量轮演 (2026-12-13 23:37)**
   - **新增**：立绘轮播升级为 5 套无重复洗牌转场（`scan` / `shutter` / `wipe` / `iris` / `prism`，`[Px]` 自动 10 步阶跃）；终端新增 `vortex` / `matrixRain` / `irisShutter` / `horizonSplit` 共 9 套纯数学字符转场并在全 7 幕均匀轮演
   - **测试与工程**：新增全 9 套终端转场与 5 套立绘洗牌袋自动化守卫，全量测试增至 **107/107 全绿**

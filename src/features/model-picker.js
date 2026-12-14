@@ -456,7 +456,11 @@
     try {
       const apiBase = typeof hub.getApiBase === 'function' ? hub.getApiBase() : (window.__HAKIMI_UNIVERSE_API_BASE__ || '');
       if (!apiBase || typeof fetch !== 'function') return;
-      void fetch(`${apiBase}/api/model-memory`, { cache: 'no-store' })
+      const apiToken = hub.getApiToken?.() || window.__HAKIMI_UNIVERSE_API_TOKEN__ || window.__HAKIMI_UNIVERSE_TOKEN__ || '';
+      void fetch(`${apiBase}/api/model-memory`, {
+        cache: 'no-store',
+        headers: apiToken ? { 'X-Universe-Token': apiToken } : {},
+      })
         .then((r) => (r && r.ok ? r.json() : null))
         .then((data) => {
           if (!data || !data.ok || !data.memory || typeof data.memory !== 'object') return;

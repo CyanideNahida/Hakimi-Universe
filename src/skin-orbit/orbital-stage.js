@@ -286,6 +286,7 @@
       shy: ['shy', 'cheerful', 'default'],
       angry: ['angry', 'confused', 'serious', 'default'],
       sleepy: ['sleepy', 'default'],
+      family: ['family', 'default'],
     };
 
     const PORTRAIT_ALTS =
@@ -1470,6 +1471,7 @@
     let perfHeartbeatTickCount = 0;
     let perfObserverCallbackCount = 0;
     const warnedCanaries = new Set();
+    let canaryDriftStreak = 0;
     let canaryState = { checked: false, missing: [], present: [] };
 
     const markLayoutDirty = (includeSidebarAnchor = false) => {
@@ -1511,6 +1513,15 @@
       },
     ];
 
+    const syncCanaryBadge = () => {
+      const badge = statusBar?.querySelector('.orb-sb-canary');
+      if (!badge) return;
+      const hidden = canaryDriftStreak >= 3 ? '0' : '1';
+      if (badge.getAttribute('data-hidden') !== hidden) badge.setAttribute('data-hidden', hidden);
+      const title = '宿主 DOM 锚点漂移：' + canaryState.missing.join(', ') + '，点击打开 F8 诊断面板';
+      if (badge.title !== title) badge.title = title;
+    };
+
     const runCanaryProbe = () => {
       const missing = [];
       const present = [];
@@ -1536,6 +1547,8 @@
         }
       }
       canaryState = { checked: true, missing, present };
+      canaryDriftStreak = missing.length ? canaryDriftStreak + 1 : 0;
+      syncCanaryBadge();
       return canaryState;
     };
 
@@ -2563,6 +2576,9 @@
       const cmd = String(entry[0] || '');
       const mood = String(entry[7] || '');
       const cardId = String(entry[8] || '');
+      if (mood === 'family') {
+        return recentSet.has(cardId) ? 0.03 : 0.25;
+      }
       const isGuest = mood.startsWith('guest:');
       let w = isGuest ? 0.85 : 1.15;
 
@@ -6337,6 +6353,8 @@
         catchCounts,
         lastError,
         canary: {
+          driftStreak: canaryDriftStreak,
+          driftVisible: canaryDriftStreak >= 3,
           checked: canaryState.checked,
           missing: canaryState.missing.slice(),
           present: canaryState.present.slice(),
@@ -6802,7 +6820,8 @@
         hero.setAttribute('data-orb-motif', 'signal');
         hero.setAttribute('data-welcome-phase', 'hold');
         hero.innerHTML =
-          '<button type="button" class="orb-stage-flip">&gt;_ 终端</button><span class="orb-stage-warning" aria-hidden="true"></span>' +
+          '<button type="button" class="orb-stage-flip">&gt;_ 终端</button>' +
+          '<span class="orb-stage-warning" aria-hidden="true"></span>' +
           '<div class="orb-flip-beam" aria-hidden="true"></div><div class="orb-flip-scan" aria-hidden="true"></div>' +
           '<div class="orb-hero-inner">' +
             `<div class="orb-hero-head">/ ${escapeHtml(initScript[0])}</div>` +
@@ -6892,6 +6911,7 @@
             '<span class="orb-sb-cursor" aria-hidden="true">▍</span>' +
           '</div>' +
           '<div class="orb-sb-right">' +
+            '<button type="button" class="orb-sb-btn orb-sb-canary" data-sb-btn="canary" data-hidden="1">⚠ 锚点漂移</button>' +
             '<span class="orb-sb-telemetry">' +
               '<span class="orb-sb-metric orb-sb-turn" data-metric="turn">TURN 000</span>' +
               '<span class="orb-sb-metric orb-sb-clock" data-metric="clock"><span class="orb-sb-date"></span><span class="orb-sb-time">00:00:00</span></span>' +
@@ -6906,6 +6926,11 @@
             `<button type="button" class="orb-sb-btn" data-sb-btn="settings">${escapeHtml(STATUSBAR_COPY.settingsButton || 'Settings')}</button>` +
           '</div>';
 
+        bar.querySelector('.orb-sb-canary')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openDiagnostics();
+        });
+
         const skyBtn = bar.querySelector('[data-sb-btn="sky"]');
         if (skyBtn) skyBtn.addEventListener('click', (e) => { e.stopPropagation(); cyclePixelSkyMode(); });
 
@@ -6915,6 +6940,7 @@
         document.body.appendChild(bar);
       }
       statusBar = bar;
+      syncCanaryBadge();
     };
 
     const ensureSettingsFab = () => {
@@ -8074,6 +8100,7 @@
       perfObserverCallbackCount = 0;
       lastHeroDisplayMood = 'default';
       warnedCanaries.clear();
+      canaryDriftStreak = 0;
       canaryState = { checked: false, missing: [], present: [] };
       heroBootPlayed = false;
       resetHeroSession();
@@ -8508,6 +8535,7 @@
       lastPolledSidebarRef = null;
       lastPolledComposerRef = null;
       warnedCanaries.clear();
+      canaryDriftStreak = 0;
       canaryState = { checked: false, missing: [], present: [] };
       lastNativePermission = { detected: false, tier: 'unknown', label: '', source: 'none' };
       terminalSince = undefined;

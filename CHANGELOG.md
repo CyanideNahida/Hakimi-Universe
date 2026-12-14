@@ -8,6 +8,20 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.6.3 — 十人全家福透明底彩蛋、本地桥接全端点鉴权与 CORS 加固、宿主锚点漂移可见告警 (2026-12-14 18:19)
+
+### Added / 新增功能
+- **十人「Family 全家福」透明底彩蛋立绘与联动头像**：新增哈基米宇宙全员教室合影真 `RGBA` 透明底立绘（`assets/sprites/family.webp`，1280×720 软 Alpha 精抠 + 边缘反污染净化）与居中特写头像（`assets/avatars/family.webp`，256×256），配套 `/ shutter.all_hands()` / `RARE / FAMILY PHOTO` 三套轮换台词；不做锁隐藏，以极低彩蛋权重（`0.25`，近期展示后降至 `0.03`）融入空白首页自然偶遇
+- **宿主 DOM 锚点漂移可见化告警**：`runCanaryProbe()` 连续 3 次检测到宿主关键锚点缺失时，在底部状态栏自动亮出可点击的 `⚠ 锚点漂移` 徽章（悬停展示缺失锚点名，点击直开 `F8` 诊断面板），锚点恢复后自动隐藏，常态零占位
+
+### Security / 安全加固
+- **本地桥接全读端点鉴权与严格 Origin / CORS 边界**：彻底移除 `daemon/main.mjs` 的 `Access-Control-Allow-Origin: *` 通配回落，所有携带非本机 `Origin` 的请求（含 `OPTIONS` 预检）直接返回 `403 forbidden_origin` + `Vary: Origin`；为 `GET /stats` 与 `GET /api/model-memory` 补齐 `X-Universe-Token` / `X-Orbital-Token` 强鉴权并同步补齐前端调用方请求头；公开 `GET /health` / `/healthz` 移除 `pid` 与 `nonce` 进程指纹，单实例锁探活改走 `X-Daemon-Nonce` 验签
+
+### Engineering & Tests / 测试加固
+- 强化全 9 张立绘 WebP 二进制 `VP8X + ALPH` 透明通道检验，新增全家福低权重资格、跨源 403 / 无 token 403 / `X-Daemon-Nonce` 探活、连续 3 次锚点漂移徽章与恢复等自动化测试，全量测试增至 **110/110 全绿**，`orbit-skin.css` 严控在 `264.7 KB`
+
+---
+
 ## v1.6.2 — 首页 5 套 CRT/光学立绘转场与 9 套纯数学终端星轨转场全量轮演 (2026-12-13 23:37)
 
 ### Added / 新增功能

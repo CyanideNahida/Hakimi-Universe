@@ -566,6 +566,12 @@ export function startUnifiedBridgeServer(options = {}) {
     const server = http.createServer(async (req, res) => {
       const origin = String(req.headers.origin || '');
       const trusted = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin);
+      res.setHeader('Vary', 'Origin');
+      if (req.headers.origin !== undefined && !trusted) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'forbidden_origin' }));
+      }
+      if (trusted) res.setHeader('Access-Control-Allow-Origin', origin);
       const u = new URL(req.url || '/', 'http://127.0.0.1');
       if (u.pathname === '/api/chronicle') {
         const send = (status, result) => {
@@ -573,7 +579,6 @@ export function startUnifiedBridgeServer(options = {}) {
           res.end(JSON.stringify(result));
         };
         if (!trusted) return send(403, { ok: false });
-        res.setHeader('Access-Control-Allow-Origin', origin);
         if (req.method === 'OPTIONS') {
           res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
           res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match');
@@ -608,11 +613,6 @@ export function startUnifiedBridgeServer(options = {}) {
         return respond(result.ok ? 200 : 500, result);
       }
 
-      if (trusted) {
-        res.setHeader('Access-Control-Allow-Origin', origin);
-      } else {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-      }
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Orbital-Token, X-Universe-Token');
 
@@ -624,8 +624,21 @@ export function startUnifiedBridgeServer(options = {}) {
 
       if (req.method === 'GET' && (u.pathname === '/health' || u.pathname === '/healthz')) {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ ok: true, plugin: PLUGIN_ID, pid: process.pid, nonce: instanceNonce }));
+        const health = { ok: true, plugin: PLUGIN_ID };
+        if (isValidApiToken(req.headers['x-daemon-nonce'], instanceNonce)) {
+          health.verified = true;
+          health.pid = process.pid;
+        }
+        res.end(JSON.stringify(health));
         return;
+      }
+
+      if (req.method === 'GET' && (u.pathname === '/stats' || u.pathname === '/api/model-memory')) {
+        const reqToken = req.headers['x-universe-token'] || req.headers['x-orbital-token'];
+        if (!isValidApiToken(reqToken, token)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
+        }
       }
 
       if (req.method === 'GET' && u.pathname === '/stats') {
@@ -1218,7 +1231,7 @@ async function fetchEligibleTargets() {
 function probeExistingDaemonHealth(port, expectedPid, expectedNonce) {
   if (!Number.isInteger(port) || port <= 0 || !expectedNonce) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 450 }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/health', headers: { 'X-Daemon-Nonce': expectedNonce }, timeout: 450 }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
         resolve(false);
@@ -1229,7 +1242,7 @@ function probeExistingDaemonHealth(port, expectedPid, expectedNonce) {
       res.on('end', () => {
         try {
           const parsed = JSON.parse(body || '{}');
-          resolve(Boolean(parsed && parsed.ok === true && parsed.plugin === PLUGIN_ID && Number(parsed.pid) === expectedPid && parsed.nonce === expectedNonce));
+          resolve(Boolean(parsed && parsed.ok === true && parsed.plugin === PLUGIN_ID && parsed.verified === true && Number(parsed.pid) === expectedPid));
         } catch {
           resolve(false);
         }

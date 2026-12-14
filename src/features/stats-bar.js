@@ -272,8 +272,10 @@
     activeAbort = ctrl;
     const deadline = window.setTimeout(() => ctrl.abort(), 6000);
     try {
+      const token = hub.getApiToken?.() || window.__HAKIMI_UNIVERSE_API_TOKEN__ || window.__HAKIMI_UNIVERSE_TOKEN__ || '';
       const res = await fetch(`${base}/stats?convId=${encodeURIComponent(convId)}&_=${Date.now()}`, {
         cache: 'no-store',
+        headers: token ? { 'X-Universe-Token': token } : {},
         signal: ctrl.signal,
       });
       if (!mounted || seq !== requestSeq || hub.getConvId() !== convId) return;

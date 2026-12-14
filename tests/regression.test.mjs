@@ -131,8 +131,31 @@ test('4. Unified HTTP bridge server: /health, auth-gated /settings, /stats, and 
     const hRes = await fetch(`${bridge.baseUrl}/health`);
     assert.equal(hRes.status, 200);
     const hJson = await hRes.json();
-    assert.equal(hJson.ok, true);
-    assert.equal(hJson.plugin, 'hakimi-universe');
+    assert.deepEqual(hJson, { ok: true, plugin: 'hakimi-universe' });
+    assert.equal(hRes.headers.get('access-control-allow-origin'), null);
+
+    const headers = { 'X-Universe-Token': bridge.token };
+    for (const route of ['/stats', '/api/model-memory']) {
+      for (const invalid of [{}, { 'X-Universe-Token': 'wrong' }]) {
+        const denied = await fetch(bridge.baseUrl + route, { headers: invalid });
+        assert.equal(denied.status, 403);
+        assert.deepEqual(await denied.json(), { ok: false, error: 'forbidden' });
+      }
+    }
+    for (const method of ['GET', 'OPTIONS']) {
+      const denied = await fetch(bridge.baseUrl + '/stats', {
+        method, headers: { ...headers, Origin: 'https://evil.example' },
+      });
+      assert.equal(denied.status, 403);
+      assert.deepEqual(await denied.json(), { ok: false, error: 'forbidden_origin' });
+      assert.equal(denied.headers.get('vary'), 'Origin');
+      assert.equal(denied.headers.get('access-control-allow-origin'), null);
+      const Origin = 'http://localhost:3000';
+      const allowed = await fetch(bridge.baseUrl + '/health', { method, headers: { Origin } });
+      assert.equal(allowed.status, method === 'GET' ? 200 : 204);
+      assert.equal(allowed.headers.get('vary'), 'Origin');
+      assert.equal(allowed.headers.get('access-control-allow-origin'), Origin);
+    }
 
     // /settings auth check
     const unauth = await fetch(`${bridge.baseUrl}/settings`, {
@@ -172,7 +195,7 @@ test('4. Unified HTTP bridge server: /health, auth-gated /settings, /stats, and 
     assert.equal(memJson.memory['gemini 4 hydrogen'], 'Extra High');
     assert.equal(memJson.memory.bad, undefined);
 
-    const memGet = await fetch(`${bridge.baseUrl}/api/model-memory`);
+    const memGet = await fetch(`${bridge.baseUrl}/api/model-memory`, { headers });
     assert.equal(memGet.status, 200);
     const memGetJson = await memGet.json();
     assert.equal(memGetJson.memory['gemini 4 neon'], 'High');
@@ -189,7 +212,7 @@ test('4. Unified HTTP bridge server: /health, auth-gated /settings, /stats, and 
     assert.equal(afterSettingsState.modelEffortMemory['gemini 4 neon'], 'High', 'modelEffortMemory preserved across /settings writes');
 
     // /stats
-    const stRes = await fetch(`${bridge.baseUrl}/stats?convId=${convId}`);
+    const stRes = await fetch(`${bridge.baseUrl}/stats?convId=${convId}`, { headers });
     assert.equal(stRes.status, 200);
     const stJson = await stRes.json();
     assert.equal(stJson.ok, true);

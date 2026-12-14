@@ -291,6 +291,20 @@ test('Reliability #5: Node.js >=22.4.0 contract & explicit WebSocket availabilit
   assert.ok(pkg.engines && /22\.4/.test(pkg.engines.node), 'package.json must declare engines.node >=22.4.0');
 });
 
+test('Daemon health verifies lock ownership without revealing the nonce', async t => {
+  const bridge = await daemon.startUnifiedBridgeServer();
+  t.after(() => bridge.close());
+  const publicHealth = { ok: true, plugin: 'hakimi-universe' };
+  for (const route of ['/health', '/healthz']) {
+    const url = bridge.baseUrl + route;
+    for (const headers of [{}, { 'X-Daemon-Nonce': '0'.repeat(bridge.nonce.length) }]) {
+      assert.deepEqual(await (await fetch(url, { headers })).json(), publicHealth);
+    }
+    const verified = await fetch(url, { headers: { 'X-Daemon-Nonce': bridge.nonce } });
+    assert.deepEqual(await verified.json(), { ...publicHealth, verified: true, pid: process.pid });
+  }
+});
+
 test('Reliability #6: HTTP /api/model-memory preserves skin/session, reports status semantics & isolates multi-window timeouts', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-rel6-'));
   const stateFile = path.join(tmpDir, 'state.json');

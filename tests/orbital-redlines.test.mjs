@@ -183,6 +183,32 @@ test('Canary Selector Probe: detects all 4 host anchors and warns cleanly when a
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 
+test('Canary badge opens diagnostics after three consecutive misses and hides on recovery', t => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  t.after(() => api.teardownStandalone());
+  h.flushRafs();
+  const badge = h.doc.querySelector('.orb-sb-right .orb-sb-canary');
+  const parent = h.titleBar.parentNode;
+  h.titleBar.remove();
+  for (let streak = 1; streak <= 3; streak++) {
+    api.relayout();
+    h.flushRafs();
+    assert.equal(api.status().canary.driftStreak, streak);
+    assert.equal(badge.getAttribute('data-hidden'), streak === 3 ? '0' : '1');
+  }
+  assert.match(badge.title, /titleMenuBar/);
+  assert.equal(h.doc.getElementById('agy-orbital-diag-panel'), null);
+  badge.click();
+  assert.ok(h.doc.getElementById('agy-orbital-diag-panel'));
+  parent.appendChild(h.titleBar);
+  api.relayout();
+  h.flushRafs();
+  assert.equal(api.status().canary.driftStreak, 0);
+  assert.equal(badge.getAttribute('data-hidden'), '1');
+});
+
 test('License, NOTICE, and Version single-source consistency across repository metadata', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));

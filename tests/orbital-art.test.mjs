@@ -18,7 +18,7 @@ function mount(t, motion = true) {
   let now = 100000;
   h.win.Date = class extends Date { static now() { return now; } };
   const instrumented = bundle.replace('    const updateWelcomeAndTerminal = (now) => {', [
-    '    window.probe = { orbitalTerminalScene, saveStoryState, resetGuestStoryProgress,',
+    '    window.probe = { buildActiveScriptPool, computeHeroCardWeight, orbitalTerminalScene, saveStoryState, resetGuestStoryProgress,',
     '      pulse(state, kind) { statusBarState=state; statusBlockedKind=kind; updatePulse(); },',
     '      portrait() { return [portraitEntry, lastHeroDisplayMood, brandLoadedUri]; },',
     '      newSession() { handleNewSessionTransition(); },',
@@ -298,20 +298,31 @@ test('Hakimi & Me scenes, warm 21 captions, 6-line boot/bond logs and constellat
   scenes[0].eyes.forEach((x,i)=>assert.equal(tail.inks[7*58+x],i+3));
 });
 
-test('20 curated RGBA welcome sprites, 3x4 guest groups, and 20 scene-following avatars pack cleanly under budget', async ()=>{
+test('21 curated welcome sprites (incl. rare Family photo), 3x4 guest groups, and 21 scene-following avatars pack cleanly under budget', async ()=>{
   const { packSprites } = await import('../scripts/pack-assets.mjs');
   const packed = packSprites();
-  assert.equal(packed.meta.count, 8);
-  const spriteSlots = ['default', 'cheerful', 'serious', 'happy', 'confused', 'patrol', 'sleepy', 'companion'];
+  assert.equal(packed.meta.count, 9);
+  const spriteSlots = ['default', 'cheerful', 'serious', 'happy', 'confused', 'patrol', 'sleepy', 'companion', 'family'];
   for (const slot of spriteSlots) {
     assert.ok(packed.sprites[slot], `missing sprite slot: ${slot}`);
     assert.ok(packed.avatars[slot], `missing Hakimi avatar slot: ${slot}`);
     // Verify packed WebP preserves alpha (VP8X/ALPH chunk present in decoded WebP bytes)
     const raw = Buffer.from(packed.sprites[slot].split(',')[1], 'base64');
-    assert.ok(raw.includes(Buffer.from('ALPH')) || raw.includes(Buffer.from('VP8L')), `sprite ${slot} must retain RGBA alpha`);
+    assert.equal(raw.toString('ascii', 12, 16), 'VP8X', slot);
+    assert.ok(raw[20] & 0x10, slot + ' must declare alpha');
+    let hasAlpha = false;
+    for (let offset = 12; offset + 8 <= raw.length;) {
+      const size = raw.readUInt32LE(offset + 4);
+      if (raw.toString('ascii', offset, offset + 4) === 'ALPH') {
+        hasAlpha = size > 1 && offset + 8 + size <= raw.length;
+        break;
+      }
+      offset += 8 + size + (size % 2);
+    }
+    assert.ok(hasAlpha, slot + ' must contain RGBA alpha data');
   }
   assert.equal(packed.meta.guestsCount, 12);
-  assert.equal(packed.meta.avatarsCount, 20);
+  assert.equal(packed.meta.avatarsCount, 21);
   assert.equal(packed.guestGroups['claude-code']?.length, 4);
   assert.equal(packed.guestGroups.codex?.length, 4);
   assert.equal(packed.guestGroups.deepseek?.length, 4);
@@ -643,4 +654,20 @@ test('Hero welcome, story, and guest entries keep unique commands and prompts wi
     const variants = copy.heroVariants?.[cmd];
     assert.ok(Array.isArray(variants) && variants.length >= 1 && variants[0][0] && variants[0][1], 'missing 2nd dialogue variant for ' + cmd);
   }
+});
+
+test('Family remains eligible for rare welcome draws without a preview button', async t => {
+  const { doc, probe } = mount(t);
+  const stage = doc.getElementById('agy-orbital-hero-stage');
+  assert.ok(stage);
+  assert.equal(stage.querySelector('.orb-family-trigger'), null);
+  const card = JSON.parse(read('copy.json')).welcome.find(entry => entry[7] === 'family');
+  assert.ok(card);
+  const entry = probe.buildActiveScriptPool().find(item => item[0] === card[0]);
+  assert.ok(entry, 'Family must be in the active draw pool');
+  assert.equal(probe.computeHeroCardWeight(entry, 12, new Set()), 0.25);
+  assert.equal(probe.computeHeroCardWeight(entry, 12, new Set([entry[8]])), 0.03);
+  const { packSprites } = await import('../scripts/pack-assets.mjs');
+  const packed = packSprites();
+  assert.ok(packed.sprites.family && packed.avatars.family);
 });
