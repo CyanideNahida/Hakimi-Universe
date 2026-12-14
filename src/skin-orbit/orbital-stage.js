@@ -1514,7 +1514,7 @@
     ];
 
     const syncCanaryBadge = () => {
-      const badge = statusBar?.querySelector('.orb-sb-canary');
+      const badge = settingsView?.querySelector('[data-settings-canary="1"]');
       if (!badge) return;
       const hidden = canaryDriftStreak >= 3 ? '0' : '1';
       if (badge.getAttribute('data-hidden') !== hidden) badge.setAttribute('data-hidden', hidden);
@@ -6911,7 +6911,6 @@
             '<span class="orb-sb-cursor" aria-hidden="true">▍</span>' +
           '</div>' +
           '<div class="orb-sb-right">' +
-            '<button type="button" class="orb-sb-btn orb-sb-canary" data-sb-btn="canary" data-hidden="1">⚠ 锚点漂移</button>' +
             '<span class="orb-sb-telemetry">' +
               '<span class="orb-sb-metric orb-sb-turn" data-metric="turn">TURN 000</span>' +
               '<span class="orb-sb-metric orb-sb-clock" data-metric="clock"><span class="orb-sb-date"></span><span class="orb-sb-time">00:00:00</span></span>' +
@@ -6926,11 +6925,6 @@
             `<button type="button" class="orb-sb-btn" data-sb-btn="settings">${escapeHtml(STATUSBAR_COPY.settingsButton || 'Settings')}</button>` +
           '</div>';
 
-        bar.querySelector('.orb-sb-canary')?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          openDiagnostics();
-        });
-
         const skyBtn = bar.querySelector('[data-sb-btn="sky"]');
         if (skyBtn) skyBtn.addEventListener('click', (e) => { e.stopPropagation(); cyclePixelSkyMode(); });
 
@@ -6940,7 +6934,6 @@
         document.body.appendChild(bar);
       }
       statusBar = bar;
-      syncCanaryBadge();
     };
 
     const ensureSettingsFab = () => {
@@ -7174,7 +7167,10 @@
                 `<p class="orb-sv-assets-note">${escapeHtml(sc.assetsNotePrefix || 'Hot-swap assets in ')}<code>assets/sprites/</code>${escapeHtml(sc.assetsNoteMid1 || ', ')}<code>assets/avatars/</code>${escapeHtml(sc.assetsNoteMid2 || ' or ')}<code>assets/guests/</code>${escapeHtml(sc.assetsNoteMid3 || ' then run ')}<code>node scripts/build-and-install.mjs</code>${escapeHtml(sc.assetsNoteSuffix || '.')}</p>` +
                 '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.diagRowName || 'Diagnostics')}</span><span class="orb-setting-hint">${escapeHtml(sc.diagRowHint || 'Toggle diagnostics overlay (F8)')}</span></div>` +
-                  `<button type="button" class="orb-sv-btn" data-settings-diag="1">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
+                  '<div class="orb-sv-diag-actions">' +
+                    '<button type="button" class="orb-sv-btn orb-sv-canary" data-settings-canary="1" data-hidden="1">⚠ 锚点漂移</button>' +
+                    `<button type="button" class="orb-sv-btn" data-settings-diag="1">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
+                  '</div>' +
                 '</div>' +
               '</section>' +
               '</div>' +
@@ -7302,6 +7298,9 @@
 
         const diagBtn = view.querySelector('[data-settings-diag="1"]');
         if (diagBtn) diagBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleDiagnostics(); });
+
+        const canaryBtn = view.querySelector('[data-settings-canary="1"]');
+        if (canaryBtn) canaryBtn.addEventListener('click', (e) => { e.stopPropagation(); openDiagnostics(); });
 
         const elCards = view.querySelectorAll('.orb-element-card');
         for (let i = 0; i < elCards.length; i += 1) {
@@ -7510,6 +7509,7 @@
       }
       settingsView = view;
       syncSettingsViewUi();
+      syncCanaryBadge();
     };
 
     const removeNodeById = (ref, id) => {
@@ -8252,7 +8252,7 @@
 
           if (diagPanelOpen) {
             const inDiag = Boolean(diagPanel && matchClosest(target, `#${DIAG_PANEL_ID}`));
-            const onDiagTrigger = Boolean(matchClosest(target, '[data-settings-diag="1"]'));
+            const onDiagTrigger = Boolean(matchClosest(target, '[data-settings-diag="1"], [data-settings-canary="1"]'));
             if (!inDiag && !onDiagTrigger) {
               closeDiagnostics();
             }

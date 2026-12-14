@@ -183,13 +183,15 @@ test('Canary Selector Probe: detects all 4 host anchors and warns cleanly when a
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });
 
-test('Canary badge opens diagnostics after three consecutive misses and hides on recovery', t => {
+test('Canary badge stays out of statusbar, surfaces in Settings bottom row after three misses, and hides on recovery', t => {
   const h = createOrbitalDomHarness();
   vm.runInContext(BUNDLE_JS, h.ctx);
   const api = h.win.__AGY_ORBITAL__;
   t.after(() => api.teardownStandalone());
   h.flushRafs();
-  const badge = h.doc.querySelector('.orb-sb-right .orb-sb-canary');
+  assert.equal(h.doc.querySelector('#agy-orbital-statusbar .orb-sb-canary'), null);
+  const badge = h.doc.querySelector('#agy-orbital-settings-view [data-settings-canary="1"]');
+  assert.ok(badge, 'missing canary drift button inside Settings diagnostics row');
   const parent = h.titleBar.parentNode;
   h.titleBar.remove();
   for (let streak = 1; streak <= 3; streak++) {
