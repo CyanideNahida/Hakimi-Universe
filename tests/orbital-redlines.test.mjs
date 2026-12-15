@@ -74,7 +74,10 @@ test('Red-Line #3: teardown() leaves ZERO active intervals, timers, or rAF handl
   h.flushRafs();
   h.tickIntervals(2);
 
+  assert.ok(h.observers.some(({ observer }) => observer.connected));
   h.win.__AGY_ORBITAL__.teardownStandalone();
+  assert.equal(h.observers.filter(({ observer }) => observer.connected).length, 0);
+  assert.equal(h.activeTimeouts.size, 0);
   assert.equal(h.activeIntervals.size, 0, `Leaked intervals after teardown: ${h.activeIntervals.size}`);
   assert.equal(h.activeRafs.size, 0, `Leaked rAF handles after teardown: ${h.activeRafs.size}`);
 });
@@ -251,8 +254,12 @@ test('Catch Observability & Heartbeat Contract: status() exposes zero-error catc
   const totalCatches = Object.values(st.catchCounts).reduce((acc, v) => acc + (Number(v) || 0), 0);
   assert.equal(totalCatches, 0, `Expected 0 catch counts during clean boot, got ${JSON.stringify(st.catchCounts)}`);
 
-  const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
-  assert.match(stageSrc, /const HEARTBEAT_MS = 125;/, 'HEARTBEAT_MS must stay throttled to 125ms');
+  assert.equal(st.perf.heartbeatMs, 125);
+  const heartbeats = [...h.activeIntervals.values()].filter(timer => timer.ms === 125);
+  assert.equal(heartbeats.length, 1);
+  const ticks = st.perf.heartbeatTickCount;
+  heartbeats[0].fn();
+  assert.equal(h.win.__AGY_ORBITAL__.status().perf.heartbeatTickCount, ticks + 1);
   const intervals = [...h.activeIntervals.values()].map((x) => x.ms);
   assert.ok(intervals.every((ms) => ms >= 125), `No sub-125ms hot polling interval allowed, got [${intervals.join(', ')}]`);
   h.win.__AGY_ORBITAL__.teardownStandalone();
@@ -794,6 +801,45 @@ test('Frame and CRT stay blur-free and inherited palette tokens are precomputed'
   assert.doesNotMatch(css('stage.css') + css('pixel-dither.css'), /\.orb-stage-warning::before/);
   assert.match(css('stage.css'), /\.orb-stage-flip\s*\{[^}]*top: 10px;\s*left: 12px;\s*right: auto;/);
   assert.match(css('stage.css'), /\.orb-element-grid\s*\{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
+});
+
+test('Bridge requests carry scoped tokens and avoid keepalive in Chromium', () => {
+  const h = createOrbitalDomHarness();
+  const base = 'http://127.0.0.1:12345';
+  const calls = [];
+  Object.assign(h.win, {
+    AbortSignal,
+    __AGY_ORBITAL_DISK_SETTINGS__: { featChronicle: true, featModelPicker: true, chronicleConsent: true, _updatedAt: Date.now() },
+    __AGY_ORBITAL_SYNC_URL__: base + '/settings',
+    __AGY_ORBITAL_SYNC_TOKEN__: 'settings-test',
+    __HAKIMI_UNIVERSE_API_BASE__: base,
+    __HAKIMI_UNIVERSE_API_TOKEN__: 'features-test',
+    fetch(url, init) {
+      calls.push({ url, init });
+      return new Promise(() => {});
+    },
+  });
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  h.flushRafs();
+  h.win.__AGY_ORBITAL__.updateSettings({ element: 'pixel' });
+  for (const endpoint of ['/settings', '/api/model-memory', '/api/chronicle']) {
+    const requests = calls.filter(call => call.url === base + endpoint);
+    assert.ok(requests.length, 'Expected bridge request to ' + endpoint);
+    for (const { init } of requests) {
+      assert.ok(!init.keepalive, endpoint);
+      if (endpoint === '/settings') {
+        assert.equal(init.method, 'POST');
+        assert.equal(init.headers['X-Orbital-Token'], 'settings-test');
+      } else if (endpoint === '/api/chronicle') {
+        assert.equal(init.headers.Authorization, 'Bearer features-test');
+      } else {
+        assert.equal(init.headers['X-Universe-Token'], 'features-test');
+      }
+    }
+  }
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+
+  // Also guard write and revoke branches not exercised during initial hydration.
   // Chromium/Electron rejects CORS preflighted POST/DELETE requests with keepalive: true.
   for (const rel of ['skin-orbit/orbital-runtime.js', 'features/chronicle.js', 'features/model-picker.js']) {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'src', rel), 'utf8');
@@ -879,4 +925,61 @@ test('Pixel engines suspend on zero size, visibility loss and preview deactivati
     assert.ok(!timer);
     engine.destroy();
   }
+});
+
+test('Pixel Ink/Blueprint plates sanitize, sync DOM attributes, pulse refresh, and clean up on teardown', async () => {
+  const daemon = await import('../daemon/main.mjs');
+  for (const plate of ['ink', 'blueprint']) {
+    assert.equal(daemon.sanitizeDiskSettings({ pixelPolarity: plate }).pixelPolarity, plate);
+  }
+  for (const pixelPolarity of ['amber', 'platinum', 'paper', 'unknown']) {
+    assert.equal(daemon.sanitizeDiskSettings({ pixelPolarity }).pixelPolarity, 'ink');
+  }
+
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  h.flushRafs();
+
+  assert.equal(api.status().pixelPolarity, 'ink');
+  for (const pixelPolarity of ['amber', 'platinum', 'paper', 'unknown']) {
+    api.updateSettings({ pixelPolarity: 'blueprint' });
+    api.updateSettings({ pixelPolarity });
+    assert.equal(api.status().pixelPolarity, 'ink');
+  }
+  assert.equal(h.doc.documentElement.getAttribute('data-orb-px-polarity'), 'ink');
+  assert.equal(h.doc.body.getAttribute('data-orb-px-polarity'), 'ink');
+
+  api.openSettings();
+  h.flushRafs();
+  const row = h.doc.querySelector('[data-px-polarity-row="1"]');
+  assert.ok(row, 'Settings should render the [Px] polarity row');
+  assert.equal(row.getAttribute('data-hidden'), '1', 'Polarity row stays hidden outside [Px] palette');
+
+  api.updateSettings({ element: 'pixel' });
+  h.flushRafs();
+  assert.equal(row.getAttribute('data-hidden'), '0', 'Polarity row becomes visible when [Px] is selected');
+
+  assert.equal(row.querySelectorAll('[data-setting="pixelPolarity"]').length, 2);
+  let reflows = 0;
+  Object.defineProperty(h.doc.documentElement, 'offsetWidth', { get() { reflows++; return 1; } });
+  for (const [plate, label] of [['blueprint', /氰版蓝图/], ['ink', /黑曜墨纸/]]) {
+    api.updateSettings({ pixelPolarity: plate });
+    h.flushRafs();
+    assert.equal(api.status().pixelPolarity, plate);
+    assert.equal(h.doc.documentElement.getAttribute('data-orb-px-polarity'), plate);
+    assert.equal(h.doc.body.getAttribute('data-orb-px-polarity'), plate);
+    assert.equal(h.doc.documentElement.getAttribute('data-orb-eink-flash'), '1');
+    assert.equal(reflows, plate === 'blueprint' ? 0 : 1);
+    const palPill = h.doc.querySelector('[data-sv-live-palette="1"]');
+    assert.match(palPill?.textContent || '', label);
+  }
+
+  h.win.matchMedia = () => ({ matches: true });
+  api.updateSettings({ pixelPolarity: 'blueprint' });
+  assert.equal(h.doc.documentElement.getAttribute('data-orb-eink-flash'), null);
+  api.teardownStandalone();
+  assert.equal(h.doc.documentElement.getAttribute('data-orb-px-polarity'), null);
+  assert.equal(h.doc.body.getAttribute('data-orb-px-polarity'), null);
+  assert.equal(h.doc.documentElement.getAttribute('data-orb-eink-flash'), null);
 });

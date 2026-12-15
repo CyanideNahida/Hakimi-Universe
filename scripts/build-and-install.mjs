@@ -236,6 +236,17 @@ export function buildAndInstallPlugin(options = {}) {
     guestsCount: Object.keys(packed.guests || {}).length,
   };
 
+  const bytes = {
+    skinCss: Buffer.byteLength(skinCss),
+    featCss: Buffer.byteLength(featCss),
+    js: Buffer.byteLength(js),
+  };
+  if (options.check) {
+    if (bytes.skinCss >= 265000) throw new Error(`Orbit CSS must be < 265000 bytes, got ${bytes.skinCss}`);
+    const counts = { sprites: meta.spritesCount, avatars: meta.avatarsCount, guests: meta.guestsCount };
+    return { ok: true, version: meta.version, bytes, counts };
+  }
+
   atomicWrite(path.join(pluginDir, 'plugin.json'), fs.readFileSync(path.join(REPO_ROOT, 'plugin.json')));
   atomicWrite(path.join(pluginDir, 'assets', 'logo.svg'), fs.readFileSync(path.join(REPO_ROOT, 'assets', 'logo.svg')));
 
@@ -274,17 +285,14 @@ export function buildAndInstallPlugin(options = {}) {
     pluginDir,
     meta,
     configUpdated,
-    bytes: {
-      skinCss: Buffer.byteLength(skinCss, 'utf8'),
-      featCss: Buffer.byteLength(featCss, 'utf8'),
-      js: Buffer.byteLength(js, 'utf8'),
-    },
+    bytes,
   };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 if (isMain) {
   const args = new Set(process.argv.slice(2));
-  const res = buildAndInstallPlugin({ registerConfig: !args.has('--no-register') });
-  console.log(JSON.stringify(res, null, 2));
+  const check = args.has('--check');
+  const res = buildAndInstallPlugin({ check, registerConfig: !args.has('--no-register') });
+  console.log(JSON.stringify(res, null, check ? 0 : 2));
 }

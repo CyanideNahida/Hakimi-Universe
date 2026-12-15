@@ -81,6 +81,7 @@
     const DEFAULT_SETTINGS = Object.freeze({
       enabled: true,
       element: 'neon',
+      pixelPolarity: 'ink',
       showHero: true,
       guestNetwork: true,
       showStatusBar: true,
@@ -110,6 +111,7 @@
     const SKIN_SETTINGS_DEFAULTS = Object.freeze({
       enabled: true,
       element: 'neon',
+      pixelPolarity: 'ink',
       showHero: true,
       guestNetwork: true,
       showStatusBar: true,
@@ -191,6 +193,12 @@
       return VALID_BOOT_INTRO_STYLES.has(s) ? s : DEFAULT_SETTINGS.bootIntroStyle;
     };
 
+    const VALID_PX_POLARITIES = new Set(['ink', 'blueprint']);
+    const normalizePixelPolarity = (val) => {
+      const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
+      return VALID_PX_POLARITIES.has(s) ? s : 'ink';
+    };
+
     const normalizeBool = (val, fallback) => {
       if (typeof val === 'boolean') return val;
       if (val === 'on' || val === '1' || val === 'true') return true;
@@ -201,6 +209,7 @@
     const normalizeSettingsObject = (obj) => ({
       enabled: normalizeBool(obj.enabled, DEFAULT_SETTINGS.enabled),
       element: normalizeElement(obj.element),
+      pixelPolarity: normalizePixelPolarity(obj.pixelPolarity),
       showHero: normalizeBool(obj.showHero, DEFAULT_SETTINGS.showHero),
       guestNetwork: normalizeBool(obj.guestNetwork, DEFAULT_SETTINGS.guestNetwork),
       showStatusBar: normalizeBool(obj.showStatusBar, DEFAULT_SETTINGS.showStatusBar),
@@ -811,6 +820,8 @@
           setOrCleanAttr(body, 'data-agy-orbital', '1');
           setOrCleanAttr(body, 'data-orbital-element', settings.element);
           setOrCleanAttr(html, 'data-orbital-element', settings.element);
+          setOrCleanAttr(body, 'data-orb-px-polarity', settings.pixelPolarity);
+          setOrCleanAttr(html, 'data-orb-px-polarity', settings.pixelPolarity);
           setOrCleanAttr(html, 'data-orb-hero', settings.showHero !== false ? '1' : '0');
           setOrCleanAttr(html, 'data-orb-access-tint', settings.fullAccessTint);
           setOrCleanAttr(body, 'data-agy-crt', settings.crtEnhanced ? 'on' : 'off');
@@ -830,6 +841,9 @@
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(html, 'data-orbital-element', null);
+          setOrCleanAttr(body, 'data-orb-px-polarity', null);
+          setOrCleanAttr(html, 'data-orb-px-polarity', null);
+          setOrCleanAttr(html, 'data-orb-eink-flash', null);
           setOrCleanAttr(html, 'data-orb-hero', null);
           setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
@@ -856,6 +870,29 @@
       }
     };
 
+    let einkFlashTimer = 0;
+    const triggerEinkPolarityPulse = () => {
+      const html = document.documentElement;
+      if (!html) return;
+      if (einkFlashTimer) {
+        clearTimeout(einkFlashTimer);
+        einkFlashTimer = 0;
+      }
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        setOrCleanAttr(html, 'data-orb-eink-flash', null);
+        return;
+      }
+      if (html.hasAttribute('data-orb-eink-flash')) {
+        setOrCleanAttr(html, 'data-orb-eink-flash', null);
+        void html.offsetWidth;
+      }
+      setOrCleanAttr(html, 'data-orb-eink-flash', '1');
+      einkFlashTimer = setTimeout(() => {
+        einkFlashTimer = 0;
+        setOrCleanAttr(document.documentElement, 'data-orb-eink-flash', null);
+      }, 155);
+    };
+
     const getSettingsSnapshot = () => ({ ...settings });
 
     const applySettingsPatch = (patch) => {
@@ -870,6 +907,10 @@
       if (Object.prototype.hasOwnProperty.call(patch, 'element')) {
         const v = normalizeElement(patch.element);
         if (v !== next.element) { next.element = v; changed.push('element'); }
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'pixelPolarity')) {
+        const v = normalizePixelPolarity(patch.pixelPolarity);
+        if (v !== next.pixelPolarity) { next.pixelPolarity = v; changed.push('pixelPolarity'); }
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'showHero')) {
         const v = normalizeBool(patch.showHero, next.showHero);
@@ -954,6 +995,13 @@
       settings = next;
       persistSettings();
       syncOrbitalBodyAttrs(false);
+      if (
+        next.element === 'pixel' &&
+        next.motion !== false &&
+        (changed.includes('pixelPolarity') || (changed.includes('element') && next.pixelPolarity !== 'ink'))
+      ) {
+        triggerEinkPolarityPulse();
+      }
 
       if (window.__HAKIMI_UNIVERSE_FEATURES__ && typeof window.__HAKIMI_UNIVERSE_FEATURES__.sync === 'function') {
         try {
@@ -1183,9 +1231,16 @@
           setOrCleanAttr(html, 'data-orb-neko-stats', null);
           setOrCleanAttr(html, 'data-orb-neko-pet', null);
           setOrCleanAttr(html, 'data-orb-input-stats', null);
+          if (einkFlashTimer) {
+            clearTimeout(einkFlashTimer);
+            einkFlashTimer = 0;
+          }
           setOrCleanAttr(body, 'data-agy-orbital', null);
           setOrCleanAttr(body, 'data-orbital-element', null);
           setOrCleanAttr(html, 'data-orbital-element', null);
+          setOrCleanAttr(body, 'data-orb-px-polarity', null);
+          setOrCleanAttr(html, 'data-orb-px-polarity', null);
+          setOrCleanAttr(html, 'data-orb-eink-flash', null);
           setOrCleanAttr(html, 'data-orb-hero', null);
           setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
@@ -1423,6 +1478,7 @@
           active: isOrbitalActive(),
           hostTheme,
           element: settings.element,
+          pixelPolarity: settings.pixelPolarity,
           crt: settings.crtEnhanced ? 'on' : 'off',
           settings: getSettingsSnapshot(),
           bodyOrbitalAttr: document.body ? document.body.getAttribute('data-agy-orbital') : null,

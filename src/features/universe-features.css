@@ -1710,40 +1710,12 @@ html[data-hu-liquid="on"] #hu-toast {
 #hu-chronicle-modal [role="status"] button { padding: 3px 10px; font-size: 12px; }
 #hu-chronicle-modal canvas { display: block; width: 100%; height: auto; }
 
-html[data-orbital-element="pixel"] :is(#hu-chronicle-modal, #hu-chronicle-fab, [data-chronicle-open]) {
-  --orb-purple-bright: #000;
-  --orb-neon-gold: #000;
-  --orb-text-primary: #000;
-  --orb-bg-base: #fff;
-  --orb-bg-popup: #fff;
-  --orb-stroke: #000;
-  color-scheme: light;
-  accent-color: #000;
-  border-radius: 0;
-  box-shadow: 3px 3px 0 #000;
-  font-family: var(--orb-font-mono, monospace);
-}
-html[data-orbital-element="pixel"] #hu-chronicle-modal::backdrop { background: #0009; }
-html[data-orbital-element="pixel"] #hu-chronicle-modal :is(article, button, .hc-line, .hc-consent) {
-  border-color: #000;
-  border-radius: 0;
-  font-family: inherit;
-}
-html[data-orbital-element="pixel"] #hu-chronicle-modal :is(small, .hc-how, .hc-line span),
-html[data-orbital-element="pixel"] #hu-chronicle-fab { opacity: 1; }
-html[data-orbital-element="pixel"] #hu-chronicle-modal article:not(.lit) i {
-  opacity: 1;
-  color: transparent;
-  -webkit-text-stroke: 1px #000;
-}
-html[data-orbital-element="pixel"] #hu-chronicle-modal button:is(:hover, :focus-visible, [aria-pressed="true"], [data-act="confirm"], [data-act="confirm-revoke"]),
-html[data-orbital-element="pixel"] #hu-chronicle-fab:hover {
-  background: #000;
-  color: #fff;
-  border-color: #000;
-}
-html[data-orbital-element="pixel"] #hu-chronicle-fab[data-unread]::after {
-  background: #fff;
-  color: #000;
-  text-shadow: none;
+html[data-orbital-element="pixel"] {
+  & :is(#hu-chronicle-modal,#hu-chronicle-fab,[data-chronicle-open],#hu-chronicle-modal :is(article,button,.hc-line,.hc-consent)){border-radius:0;font-family:var(--orb-font-mono,monospace)}
+  & #hu-chronicle-fab{background:var(--orb-bg-base);box-shadow:none;opacity:1}
+  & #hu-chronicle-modal{border-width:2px;box-shadow:4px 4px 0 var(--orb-stroke)}
+  & #hu-chronicle-modal::backdrop{background:#000a}
+  & #hu-chronicle-modal article:not(.lit) i{opacity:.55;color:transparent;-webkit-text-stroke:1px var(--orb-text-primary)}
+  & :is(#hu-chronicle-modal button:is(:hover,:focus-visible,[aria-pressed="true"],[data-act="confirm"],[data-act="confirm-revoke"]),#hu-chronicle-fab:is(:hover,:focus-visible),[data-chronicle-open]:is(:hover,:focus-visible)){background:var(--orb-text-primary);color:var(--orb-bg-base);border-color:var(--orb-text-primary)}
+  & #hu-chronicle-fab[data-unread]::after{background:var(--orb-text-primary);color:var(--orb-bg-base);padding:0 2px;text-shadow:none}
 }

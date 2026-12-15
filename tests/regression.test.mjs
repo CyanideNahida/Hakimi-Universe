@@ -23,6 +23,7 @@ import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-
 test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 6 features', () => {
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
+  assert.match(standbyCss, /\.orb-px-polarity-row\[data-hidden="1"\]\s*\{\s*display:\s*none !important/);
   const featCss = buildFeaturesCss();
   const { js } = buildUniverseBundleJs();
 

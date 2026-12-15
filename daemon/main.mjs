@@ -26,6 +26,7 @@ export const VALID_SETTINGS_KEYS = [
   // Skin: Hakimi Orbit
   'enabled',
   'element',
+  'pixelPolarity',
   'showHero',
   'guestNetwork',
   'showStatusBar',
@@ -131,6 +132,7 @@ export function sanitizeDiskSettings(raw) {
     if (Object.prototype.hasOwnProperty.call(raw, key) && raw[key] !== undefined) {
       let value = raw[key];
       if (key === 'element' && !elements.includes(value)) value = 'neon';
+      if (key === 'pixelPolarity' && value !== 'blueprint') value = 'ink';
       if (key === 'fullAccessTint' && value !== 'classic') value = 'border';
       if (key === 'heroStageMode' && !['persona', 'terminal'].includes(value)) value = 'auto';
       if (key === 'weatherConsent' || key === 'chronicleConsent') value = value === true;

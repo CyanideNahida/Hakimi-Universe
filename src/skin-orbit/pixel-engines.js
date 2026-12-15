@@ -39,10 +39,38 @@
     }
   };
 
-  const resolvePaletteColors = (el) => {
-    if (isPixel1BitMode()) {
-      return { cornerA: '#f0f0f0', cornerB: '#ffffff', stroke: '#6c6c74', paper: '#0c0c0e' };
+  const getPixelPolarity = () => {
+    try {
+      const p = (document.documentElement && document.documentElement.getAttribute('data-orb-px-polarity'))
+        || (document.body && document.body.getAttribute('data-orb-px-polarity'))
+        || 'ink';
+      return p === 'blueprint' ? p : 'ink';
+    } catch {
+      return 'ink';
     }
+  };
+
+  const pixelPalettes = {
+    ink: {
+      cornerA: '#f0f0f0', cornerB: '#ffffff', stroke: '#6c6c74', paper: '#0c0c0e',
+      wPure: packRgba(255, 255, 255, 245),
+      wInk: packRgba(240, 240, 240, 232),
+      wMid: packRgba(184, 184, 184, 195),
+      wDim: packRgba(122, 122, 122, 150),
+      wFaint: packRgba(84, 84, 84, 115),
+    },
+    blueprint: {
+      cornerA: '#f2f8ff', cornerB: '#ffffff', stroke: '#6d99d1', paper: '#0d2447',
+      wPure: packRgba(255, 255, 255, 245),
+      wInk: packRgba(234, 245, 255, 232),
+      wMid: packRgba(174, 210, 248, 195),
+      wDim: packRgba(114, 160, 216, 150),
+      wFaint: packRgba(82, 126, 184, 118),
+    },
+  };
+
+  const resolvePaletteColors = (el) => {
+    if (isPixel1BitMode()) return pixelPalettes[getPixelPolarity()];
     const cs = el && typeof window.getComputedStyle === 'function' ? window.getComputedStyle(el) : null;
     const cornerA = (cs && cs.getPropertyValue('--orb-corner-a').trim()) || '#b084ff';
     const cornerB = (cs && cs.getPropertyValue('--orb-corner-b').trim()) || '#ffba52';
@@ -252,12 +280,8 @@
 
     const readColors = () => {
       if (isPixel1BitMode()) {
-        // Strict 1-Bit monochrome palette for [Px] Pixel Ink & Paper (zero chromatic hue)
-        const wPure = packRgba(255, 255, 255, 245);
-        const wInk = packRgba(240, 240, 240, 232);
-        const wMid = packRgba(184, 184, 184, 195);
-        const wDim = packRgba(122, 122, 122, 150);
-        const wFaint = packRgba(84, 84, 84, 115);
+        // Strict 1-Bit / plate-aware monochrome palettes for [Px]
+        const { wPure, wInk, wMid, wDim, wFaint } = pixelPalettes[getPixelPolarity()];
         weatherPal = {
           starGold: wPure,
           starWhite: wInk,

@@ -1,15 +1,17 @@
 {
   "name": "hakimi-universe",
-  "version": "1.6.3",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
-  "description": "Hakimi Universe — Unified zero-ASAR Antigravity plugin (Hakimi Orbit skin + 5 interactive feature modules).",
+  "description": "Hakimi Universe — Unified zero-ASAR Antigravity plugin (Hakimi Orbit skin + 6 interactive feature modules).",
   "engines": {
     "node": ">=22.4.0"
   },
   "scripts": {
     "build": "node scripts/build-and-install.mjs",
-    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs tests/daemon-reliability.test.mjs tests/chronicle.test.mjs tests/quote-behavior.test.mjs tests/orbital-art.test.mjs",
+    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs tests/daemon-reliability.test.mjs tests/chronicle.test.mjs tests/quote-behavior.test.mjs tests/orbital-art.test.mjs tests/visual-regression.test.mjs tests/palette-contrast.test.mjs tests/color-audit.test.mjs",
+    "visual:record": "node scripts/visual-regression.mjs --check-dir docs/screenshots --baseline visual-baseline.json --record",
+    "visual:check": "node scripts/visual-regression.mjs --check-dir docs/screenshots --baseline visual-baseline.json",
     "verify": "node scripts/verify-live.mjs",
     "release": "node scripts/release.mjs",
     "release:suggest": "node scripts/release.mjs --suggest"

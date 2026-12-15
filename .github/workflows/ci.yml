@@ -22,5 +22,8 @@ jobs:
         with:
           node-version: 22
 
+      - name: Verify Bundle Build (--check)
+        run: node scripts/build-and-install.mjs --check
+
       - name: Run Automated Test Suite
         run: npm test

@@ -21,6 +21,7 @@ function mount(t, motion = true) {
     '    window.probe = { buildActiveScriptPool, computeHeroCardWeight, orbitalTerminalScene, saveStoryState, resetGuestStoryProgress,',
     '      pulse(state, kind) { statusBarState=state; statusBlockedKind=kind; updatePulse(); },',
     '      portrait() { return [portraitEntry, lastHeroDisplayMood, brandLoadedUri]; },',
+    '      card(id) { welcomeEntry = [...welcomeEntry]; welcomeEntry[8] = id; paintWelcome(0); },',
     '      newSession() { handleNewSessionTransition(); },',
     '      seed(n) { terminalSeed=n; }, story() { return storyState; } };',
     '    const updateWelcomeAndTerminal = (now) => {',
@@ -184,10 +185,11 @@ test('Terminal telemetry keeps the voyage order private and tracks session time'
   }
 });
 
-test('ART-12 visibility resume samples current scene without replay',t=>{
+test('ART-12 visibility resume freezes the current scene',t=>{
   const {root,doc,step,probe}=mount(t);
   probe.seed(0);
   step(125);
+  const transition = root.getAttribute('data-art-transition');
   const beforeScene=root.querySelector('.orb-root-status').textContent;
   assert.match(beforeScene,/UPTIME 00:02/);
   doc.hidden=true;
@@ -196,9 +198,86 @@ test('ART-12 visibility resume samples current scene without replay',t=>{
   assert.match(root.querySelector('.orb-root-status').textContent,/UPTIME 00:02/);
   doc.hidden=false;
   doc.dispatchEvent({type:'visibilitychange'});
-  assert.match(root.querySelector('.orb-root-status').textContent,/UPTIME 00:30/);
-  assert.equal(root.getAttribute('data-art-transition'),'none');
+  assert.equal(root.querySelector('.orb-root-status').textContent,beforeScene);
+  step(250);
+  assert.equal(root.getAttribute('data-art-transition'), transition);
+  step(1000);
+  assert.equal(root.getAttribute('data-art-transition'), 'none');
 });
+test('Terminal excludes repeated and overlapping tab and Settings pauses', t => {
+  const {api, doc, root, step} = mount(t);
+  const visibility = hidden => {
+    doc.hidden = hidden;
+    doc.dispatchEvent({type: 'visibilitychange'});
+  };
+  const uptime = () => root.querySelector('.orb-root-status').textContent;
+  for (let i = 0; i < 2; i++) {
+    visibility(true);
+    step(17000);
+    visibility(false);
+    step(500);
+  }
+  assert.match(uptime(), /UPTIME 00:03/);
+  api.openSettings();
+  step(10000);
+  visibility(true);
+  step(12000);
+  api.closeSettings();
+  step(18000);
+  visibility(false);
+  step(1000);
+  assert.match(uptime(), /UPTIME 00:04/);
+  api.openSettings();
+  step(25000);
+  api.closeSettings();
+  step(1000);
+  assert.match(uptime(), /UPTIME 00:05/);
+});
+
+test('Story and guest cards commit only once after actual visible layout', t => {
+  const {api, doc, probe, step} = mount(t);
+  api.updateSettings({heroStageMode: 'persona'});
+  const hero = doc.getElementById('agy-orbital-hero-stage');
+  const story = probe.story();
+  doc.hidden = true;
+  doc.dispatchEvent({type: 'visibilitychange'});
+  probe.card('story:hidden');
+  assert.ok(!story.seen.includes('story:hidden'));
+  hero.getClientRects = () => [];
+  doc.hidden = false;
+  doc.dispatchEvent({type: 'visibilitychange'});
+  assert.ok(!story.seen.includes('story:hidden'));
+  hero.getClientRects = () => [{}];
+  step(125);
+  assert.ok(story.seen.includes('story:hidden'));
+  const before = story.guestProgress.codex;
+  Object.defineProperty(hero, 'isConnected', {value: false, configurable: true});
+  probe.card('guest:codex:test');
+  assert.equal(story.guestProgress.codex, before);
+  delete hero.isConnected;
+  step(125);
+  step(125);
+  assert.equal(story.guestProgress.codex, before + 1);
+});
+
+test('Hero status announces scenes without frame or typewriter mutations', t => {
+  const {api, doc, step} = mount(t);
+  const status = doc.querySelector('.orb-hero-status');
+  assert.equal(status.getAttribute('role'), 'status');
+  const first = status.textContent;
+  assert.match(first, /终端/);
+  for (let i = 0; i < 5; i++) step(125);
+  assert.equal(status.textContent, first);
+  for (let i = 0; i < 30 && status.textContent === first; i++) step(1000);
+  assert.notEqual(status.textContent, first);
+  api.updateSettings({heroStageMode: 'persona'});
+  const title = status.textContent;
+  assert.ok(title && !title.startsWith('终端'));
+  step(8100);
+  step(125);
+  assert.equal(status.textContent, title);
+});
+
 test('ART-13 repeated cycles preserve plane and Text identities',t=>{
   const {root,step}=mount(t);
   const nodes=Array.from(root.querySelectorAll('.orb-art-plane'),p=>p.firstChild);

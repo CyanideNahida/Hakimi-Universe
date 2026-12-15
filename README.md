@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.6.3-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.7.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-111%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-132%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新亮点](#whats-new--最新亮点) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构与安全](#architecture--架构安全与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,11 +22,11 @@
 
 ## What's New / 最新亮点
 
-> **v1.6.3+ · 十人「Family 全家福」彩蛋、新版 4 行航行月报、四边对称聚焦光晕与全端点安全加固**
-> - **21 套真 RGBA 首页舞台**：在 8 套哈基米日常与 DeepSeek / ChatGPT / Claude 三组 4 幕访客之上，新增**十人「Family 全家福」透明底彩蛋立绘与居中联动头像**（3 套专属台词，不做隐藏、以极低权重自然偶遇）；搭配 **5 套立绘光学转场** + **9 套纯数学终端星轨转场** + **340ms 纯 GPU CRT 电子束切台** 与 **星轨导演权重**编排。
-> - **新版 4 行「宇宙航行日志」**：告别枯燥的工作区计数，全面升级为纯本地只读时间戳统计的 **本月活跃与连续打卡**、**本月与累计对话次数**、**自动拟合 4 小时黄金常驻时段与深夜出没** 及 **哈基米手记**，附带前置隐私知情同意、一键撤回清空、6 枚随色板联动的隐藏成就与 PNG 纪念卡导出。
-> - **元素周期表五色板与官方 `TURBO` 对齐**：五套独立空间色板严格贴合官方元素谱系（`[Ne] 10 · 氖霓虹` / `[H] 1 · 氢星白` / `[C] 6 · 碳金晶` / `[Px] 像素墨纸` / `[Ar] 18 · 氩弧蓝 官方已下架`）；默认冷绯红「边界警戒」保留各元素画布底色，请求审查与 Turbo 输入框统一为「失焦柔光 → 聚焦提亮」四边完整对称光晕。
-> - **本地桥接全端点鉴权与工程门禁**：移除全部通配 `Access-Control-Allow-Origin: *`，全读写端点统一 Token 鉴权、公开 `/health` 隐藏进程指纹并改用 `X-Daemon-Nonce` 单实例锁验签；设置页底部诊断按钮合并锚点漂移告警；**111 / 111** 自动化测试全绿 + GitHub Actions 自动测试与发版流水线。
+> **v1.7.0 · `[Px]` 像素双生制版（黑曜墨纸 / 氰版蓝图）、工程自检门禁与全局体验打磨**
+> - **`[Px] 像素制版` 双版面切换（`黑曜墨纸` / `氰版蓝图`）**：在经典 1-Bit 黑曜墨纸与 `2px` Bayer 棋盘抖动硬投影之上，新增**普鲁士蓝晒图制版（`blueprint`）**——配齐 `16px/64px` 工程制图网格、5 层景深蓝图星轨终端、同步色系 3D 点阵星体与像素天幕、对称四边输入框框线及暗房 140ms 曝光切版闪刷。
+> - **21 套真 RGBA 首页舞台与 60fps 丝滑翻面**：8 套哈基米日常 + DeepSeek / ChatGPT / Claude 三组 4 幕访客 + 十人「Family 全家福」彩蛋；搭配 5 套光学立绘转场 + 9 套纯数学终端星轨转场 + 340ms 纯 GPU CRT 电子束切台，并修复对话态天幕压字与 `[Px]` 切台掉帧，补充后台页签时钟冻结防跳帧。
+> - **新版 4 行「宇宙航行日志」与元素周期表五色板**：纯本地只读时间戳统计（活跃与连续打卡 / 对话统计 / 4 小时常驻时段 / 哈基米手记），前置隐私知情同意与一键撤回清空；五套化学元素色板对齐官方 `TURBO` 与四边完整聚焦呼吸光晕。
+> - **零依赖自动化工程门禁与大幅体积瘦身**：新增 WCAG 六色板对比度自检、硬编码颜色增量审计、PNG 64-bit dHash 视觉回归工具、离线审片台（`preview/palette-audit.html`）与 `build --check` 预算门禁；`orbit-skin.css` 逆势瘦身至 **`255.6 KB`**，全量测试增至 **132 / 132 全绿**。
 
 ---
 
@@ -74,8 +74,8 @@
   <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel and Chemistry Palettes" width="92%" />
 </p>
 
-### 7. `[Px] 像素墨纸` 1-Bit 单色模式 · 实时交互预览台 & 3D 点阵星体
-> 黑曜墨底 × 纯白硬边 × Bayer 4×4 抖动 × Mac System 7 条纹标题栏 × 阶跃反色悬停；Turbo 警戒、像素天幕与开机演出在 `[Px]` 下均严守纯粹 1-Bit 黑白美学。
+### 7. `[Px] 像素制版` 双版面（黑曜墨纸 / 氰版蓝图）· 实时交互预览台 & 3D 点阵星体
+> 支持在设置页一键切换「黑曜墨纸」纯 1-Bit 黑白抖动与「氰版蓝图」普鲁士蓝工程晒图双制版；配齐 `2px` Bayer 棋盘投影、Mac System 7 条纹标题栏、16px/64px 制图网格与同步配色 3D 点阵星体。
 
 <p align="center">
   <img src="docs/screenshots/pixel-live-preview.png" alt="1-Bit Pixel Ink and Paper Live Preview Stage" width="92%" />
@@ -349,6 +349,9 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.7.0 — [Px] 像素双生制版（黑曜墨纸 / 氰版蓝图）、隐藏页签时钟冻结与自动化工程门禁 (2026-12-15 19:35)**
+  - **新增**：`[Px]` 升级为「黑曜墨纸 / 氰版蓝图」双制版切换（含普鲁士蓝晒图网格、5 层景深蓝图终端、2px Bayer 棋盘投影与 140ms 暗房曝光切版）；新增 WCAG 六色板对比度自检、硬编码色值审计、PNG dHash 视觉回归、离线审片台与 `build --check` CI 门禁
+  - **修复与优化**：修复对话态像素云朵压字、`[Px]` 切台阶跃卡顿、输入框四边描边不均与右上角航行日志按钮极性不匹配；新增后台页签时钟冻结补偿与 `role="status"` 无障碍解耦；`orbit-skin.css` 瘦身至 `255.6 KB`，全量测试 **132 / 132 全绿**
 - **v1.6.3 — 十人全家福透明底彩蛋、本地桥接全端点鉴权与 CORS 加固、宿主锚点漂移可见告警 (2026-12-14 18:19)**
   - **新增**：新增哈基米宇宙十人「Family 全家福」真 `RGBA` 透明底立绘与居中联动头像（`/ shutter.all_hands()` 三套轮换台词，极低权重自然偶遇）；新增宿主锚点漂移告警（合并进设置页底部诊断按钮，常态零打扰）
   - **安全**：彻底移除本地桥接 `Access-Control-Allow-Origin: *` 并对非本机 `Origin` 直接 `403`；为 `GET /stats` 与 `GET /api/model-memory` 补齐 token 鉴权及前端请求头；公开 `/health` 去 `pid`/`nonce`、单实例探活改走 `X-Daemon-Nonce` 验签

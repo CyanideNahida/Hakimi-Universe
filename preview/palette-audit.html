@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN" data-agy-theme="orbital">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hakimi Universe · 色板校样</title>
+<link rel="stylesheet" href="../src/skin-orbit/tokens.css">
+<link rel="stylesheet" href="../src/skin-orbit/frame.css">
+<link rel="stylesheet" href="../src/skin-orbit/stage.css">
+<link rel="stylesheet" href="../src/skin-orbit/pixel-dither.css">
+<link rel="stylesheet" href="../src/skin-orbit/crt.css">
+<style>
+  body { margin:0; padding:4vw; font:15px/1.65 system-ui; color:var(--orb-text-primary); background:var(--orb-bg-base) }
+  form, main { max-width:1240px; margin:auto }
+  form, .actions { display:flex; align-items:center; flex-wrap:wrap; gap:18px }
+  form { padding-bottom:24px }
+  strong { margin-right:auto; font: bold 18px var(--orb-font-mono); color:var(--orb-purple) }
+  select { font:inherit; background:var(--orb-bg-layer-1); color:inherit; padding:5px; border:1px solid var(--orb-stroke) }
+  input { accent-color:var(--orb-purple) }
+  main { display:grid; grid-template-columns:240px 1fr; border:1px solid var(--orb-border-l2) }
+  aside { padding:14px; background:var(--orb-bg-sidebar) }
+  article { min-width:0; padding:24px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:24px }
+  #agy-orbital-brand-card, #agy-orbital-hero-stage, #agy-orbital-settings-view { position:relative; inset:auto; width:100%; height:auto; overflow:visible }
+  #agy-orbital-settings-view { padding:8px; background:transparent }
+  #agy-orbital-hero-stage { padding:12px 8px }
+  #agy-orbital-hero-stage .orb-root-art { font-size:clamp(9px, 2.8cqi, 14px); text-align:center; height:16em }
+  .orb-frame-right { inset:10px }
+  .orb-root-scene { padding:12px; display:block }
+  [data-testid="conversation-row-sidebar"], .surface-composer-card, .agy-user-bubble { padding:12px; margin:12px 0 }
+  [data-selected="true"] { background:var(--orb-bg-layer-1) }
+  .agy-user-bubble { background:var(--orb-bg-bubble); border:1px solid var(--orb-border-l2); border-radius:12px }
+  .agy-user-bubble-frame { width:fit-content; margin-left:auto }
+  h2 { font-size:13px; color:var(--orb-text-tertiary); letter-spacing:.14em }
+  button:disabled { opacity:.45 }
+  .actions .danger { color:var(--orb-danger); border-color:currentColor }
+  @media(max-width:760px) { main { grid-template-columns:1fr } }
+</style>
+<body data-agy-orbital>
+<div id="agy-orbital-frame-overlay"><div class="orb-frame-box orb-frame-right"></div></div>
+<div id="agy-orbital-crt-layer"></div>
+<form>
+  <strong>◈ ORBITAL / 色板校样</strong>
+  <label>元素 <select name="palette">
+    <option>neon</option><option>hydrogen</option><option>carbon</option><option selected>pixel</option><option>argon</option>
+  </select></label>
+  <label>[Px] <select name="plate"><option value="ink">黑曜墨纸</option><option value="blueprint" selected>氰版蓝图</option></select></label>
+  <label>Turbo <select name="turbo"><option>standard</option><option value="border">full · border</option><option value="classic">full · classic</option></select></label>
+  <label><input name="crt" type="checkbox"> CRT</label>
+  <label><input name="motion" type="checkbox" checked> 动效</label>
+</form>
+<main data-testid="sidebar-split">
+  <aside>
+    <div id="agy-orbital-brand-card"><div><div class="orb-brand-name">Hakimi Universe</div><div class="orb-brand-sub">TWIN EYE / 01</div></div></div>
+    <h2>01 / 工作区</h2>
+    <div data-testid="conversation-row-sidebar" data-selected="true">◈　轨道信号校准</div>
+    <div data-testid="conversation-row-sidebar" data-selected="false">◇　远星观测记录</div>
+  </aside>
+  <article data-testid="conversation-view">
+    <section>
+      <h2>02 / 对话</h2>
+      <div class="agy-user-bubble-frame" data-testid="user-input-step"><div class="agy-user-bubble rounded-xl">检查轨道信号。</div></div>
+      <div data-quotable="true"><div class="markdown-body" data-testid="planner-response-text">
+        <p>已连接到 <b>双星中继站</b>。运行 <code>scan()</code> 查看五层信号。</p>
+        <pre><code>const depth = 5;
+scan({ depth });</code></pre>
+      </div></div>
+      <div data-testid="agent-input-box"><div class="surface-composer"><div class="surface-composer-card">
+        <div contenteditable="true" role="textbox" aria-label="输入消息">发送下一条指令…</div>
+      </div></div></div>
+      <div id="agy-orbital-settings-view" data-open="1">
+        <div class="orb-sv-section">
+          <div class="orb-sv-sec-head"><b class="orb-sv-sec-title">03 / 制版设置</b></div>
+          <div class="orb-setting-row"><span class="orb-setting-name">信号通道</span><output></output></div>
+          <div class="actions"><button class="orb-sv-btn" disabled>已同步</button><button class="orb-sv-btn danger">清除记录</button></div>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h2>04 / 五层终端</h2>
+      <div id="agy-orbital-hero-stage" data-hero-mode="terminal">
+        <div class="orb-root-terminal" data-power="on">
+          <span class="orb-root-scene">◈ ORBITAL / 双星中继</span>
+          <div class="orb-root-art"></div>
+        </div>
+      </div>
+    </section>
+  </article>
+</main>
+<script>
+  const art = document.querySelector('.orb-root-art');
+  const planes = ['far', 'body', 'primary', 'secondary', 'highlight'];
+  for (const [i, ink] of planes.entries()) {
+    const node = document.createElement('pre');
+    node.className = 'orb-art-plane';
+    node.dataset.ink = ink;
+    const rows = [];
+    for (let y = -5; y <= 5; y++) {
+      let row = '';
+      for (let x = -15; x <= 15; x++) {
+        const r = Math.hypot(x / 2, y);
+        const layer = Math.abs(y + x / 4) < .5 && Math.abs(x) < 14 ? 4 :
+          r < 2 ? 3 : r < 3.5 ? 2 : r < 4.5 ? 1 : (x * 7 + y * 13) % 23 === 0 ? 0 : -1;
+        row += layer === i ? '.:oO#'[i] : ' ';
+      }
+      rows.push(row);
+    }
+    node.textContent = rows.join('\n');
+    art.append(node);
+  }
+  const controls = document.forms[0].elements;
+  function sync() {
+    controls.plate.disabled = controls.palette.value !== 'pixel';
+    const tint = controls.turbo.value;
+    const motion = controls.motion.checked ? 'on' : 'off';
+    const crt = controls.crt.checked ? 'on' : 'off';
+    for (const node of [document.documentElement, document.body]) {
+      Object.assign(node.dataset, {
+        orbitalElement:controls.palette.value, orbPxPolarity:controls.plate.value,
+        agyCrt:crt, agyCrtScanlines:crt, agyMotion:motion, orbMotion:motion,
+        orbAccessTint:tint === 'classic' ? 'classic' : 'border'
+      });
+      if (tint === 'standard') delete node.dataset.orbAccess;
+      else node.dataset.orbAccess = 'full';
+    }
+    document.querySelector('output').textContent = controls.palette.value + ' / ' + tint;
+  }
+  document.forms[0].onchange = sync;
+  sync();
+</script>
+</body>
+</html>
