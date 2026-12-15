@@ -90,6 +90,7 @@
       accessMode: 'auto',
       fullAccessTint: 'border',
       heroStageMode: 'auto',
+      terminalRenderer: 'canvas',
       crtScanlines: true,
       crtEnhanced: false,
       liquidGlass: false,
@@ -120,6 +121,7 @@
       accessMode: 'auto',
       fullAccessTint: 'border',
       heroStageMode: 'auto',
+      terminalRenderer: 'canvas',
       crtScanlines: true,
       crtEnhanced: false,
       liquidGlass: false,
@@ -933,7 +935,7 @@
         if (v !== next.resumeLastSession) { next.resumeLastSession = v; changed.push('resumeLastSession'); }
       }
       const stagePatch = AGY_ORBITAL_CORE.normalizeStageSettings(patch);
-      for (const key of ['fullAccessTint', 'heroStageMode']) {
+      for (const key of ['fullAccessTint', 'heroStageMode', 'terminalRenderer']) {
         if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
         const value = stagePatch[key];
         if (next[key] !== value) { next[key] = value; changed.push(key); }
@@ -1507,6 +1509,7 @@
           accessMode: diag.accessMode,
           fullAccessTint: settings.fullAccessTint,
           heroStageMode: settings.heroStageMode,
+          terminalRenderer: settings.terminalRenderer,
           heroMode: diag.heroMode,
           heroSource: diag.heroSource,
           fullAccessActive: diag.fullAccessActive,

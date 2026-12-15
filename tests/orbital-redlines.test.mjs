@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
+import { buildOrbitSkinCss, buildStandbyCss, buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
 import {
   bumpSemver,
   suggestBumpFromDiff,
@@ -982,4 +982,46 @@ test('Pixel Ink/Blueprint plates sanitize, sync DOM attributes, pulse refresh, a
   assert.equal(h.doc.documentElement.getAttribute('data-orb-px-polarity'), null);
   assert.equal(h.doc.body.getAttribute('data-orb-px-polarity'), null);
   assert.equal(h.doc.documentElement.getAttribute('data-orb-eink-flash'), null);
+});
+
+test('Light host shield overrides inline colors only in active Orbit', () => {
+  const root = 'html:is([data-agy-theme="orbital"], [data-orb-active="1"])';
+  const rules = [...buildOrbitSkinCss().matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  function declarations(selector) {
+    const rule = rules.find(([, selectors]) => selectors.trim() === selector);
+    assert.ok(rule, 'Missing active rule ' + selector);
+    return rule[2];
+  }
+  const bridge = declarations(root + ', ' + root + ' body');
+  assert.match(bridge, /color-scheme:\s*dark\s*!important;/);
+  const keys = [
+    'background', 'foreground', 'primary', 'primary-foreground', 'error', 'warning', 'success',
+    'link', 'code-foreground', 'secondary', 'secondary-foreground', 'muted', 'muted-foreground',
+    'placeholder', 'sidebar', 'sidebar-secondary', 'sidebar-muted', 'content', 'card', 'card-border',
+    'border', 'shell', 'shell-canvas', 'glass', 'glass-border', 'glass-highlight', 'scrim',
+    'onyx-frame', 'onyx-well', 'onyx-raised', 'onyx-selected', 'onyx-key', 'home-glow',
+    'editor-line-number-foreground', 'editor-code-block-background', 'editor-selection-background',
+    'editor-comment-selection-background', 'editor-diff-inserted-line-background',
+    'editor-diff-removed-line-background', 'editor-diff-inserted-text-background',
+    'editor-diff-removed-text-background',
+  ];
+  const protectedKeys = new Set([...bridge.matchAll(/--([\w-]+):[^;]*var\(--orb-[^;]*!important;/g)]
+    .map(match => match[1]));
+  for (const key of keys) assert.ok(protectedKeys.has(key), 'Missing shield for --' + key);
+  assert.doesNotMatch(buildStandbyCss(), new RegExp('color-scheme:\\s*dark|--(' + keys.join('|') + ')\\s*:'));
+
+  for (const [selector, surface] of [
+    ['.agy-user-bubble', 'bubble'], ['.reactTooltipComponentlight', 'popup'],
+  ]) {
+    const block = declarations(root + ' ' + selector);
+    assert.ok(block.includes('background: var(--orb-bg-' + surface + ') !important;'));
+    assert.ok(block.includes('color: var(--orb-text-primary) !important;'));
+    assert.ok(block.includes('border-color: var(--orb-border-l2) !important;'));
+  }
+  const token = root + ' .theme-light .token';
+  assert.match(declarations(token), /color: var\(--orb-text-primary\) !important;/);
+  for (const kind of ['.keyword', '.string', '.function', '.comment', '.number']) {
+    assert.ok(rules.some(([, selector, block]) => selector.trim().startsWith(token + ':is(')
+      && selector.includes(kind) && /color: var\(--orb-[\w-]+\) !important;/.test(block)), kind);
+  }
 });

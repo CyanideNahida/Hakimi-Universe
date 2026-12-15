@@ -15,9 +15,10 @@ export const IDLE_CONFIRM_PROBES = 2;
 export const IDLE_CONFIRM_MS = 1500;
 export const ACCEPTED_PENDING_CAP_MS = 30000;
 
-export function normalizeStageSettings({ fullAccessTint, heroStageMode } = {}) {
+export function normalizeStageSettings({ fullAccessTint, heroStageMode, terminalRenderer } = {}) {
   return {
     fullAccessTint: fullAccessTint === 'classic' ? 'classic' : 'border',
+    terminalRenderer: terminalRenderer === 'ascii' ? 'ascii' : 'canvas',
     heroStageMode: ['persona', 'terminal'].includes(heroStageMode) ? heroStageMode : 'auto',
   };
 }

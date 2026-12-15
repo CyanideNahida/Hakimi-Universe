@@ -174,6 +174,11 @@ export function buildUniverseBundleJs(options = {}) {
   ];
   const featureSources = featureFiles.map((f) => fs.readFileSync(path.join(FEATURES_SRC_DIR, f), 'utf8').trimEnd());
 
+  const leapAtlasPath = path.join(REPO_ROOT, 'assets', 'terminal', 'hakimi-leap-atlas.webp');
+  const leapAtlasSnippet = fs.existsSync(leapAtlasPath)
+    ? `const AGY_ORBITAL_LEAP_ATLAS = ${JSON.stringify('data:image/webp;base64,' + fs.readFileSync(leapAtlasPath).toString('base64'))};`
+    : 'const AGY_ORBITAL_LEAP_ATLAS = "";';
+
   const js = [
     `// Hakimi Universe Unified JS Bundle (v${UNIVERSE_VERSION})`,
     `if (typeof window !== 'undefined') window.__HAKIMI_UNIVERSE_VERSION__ = ${JSON.stringify(UNIVERSE_VERSION)};`,
@@ -190,7 +195,9 @@ export function buildUniverseBundleJs(options = {}) {
     pixelEnginesSrc.trimEnd(),
     '',
     '(() => {',
+    leapAtlasSnippet,
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-art.mjs'), 'utf8').replace(/^export /gm, ''),
+    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-terminal-canvas.mjs'), 'utf8').replace(/^export /gm, ''),
     'const scenes = ' + JSON.stringify(JSON.parse(fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-scenes.json'), 'utf8'))) + ';',
     stageSrc.trimEnd(),
     '})();',

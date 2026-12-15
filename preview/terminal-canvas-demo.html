@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orbital / 双层点阵终端</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 880px;
+      padding: 6vh 20px;
+      background: #090913;
+      color: #ddd9f5;
+      font: 14px/1.6 monospace;
+    }
+    h1 {
+      font-size: clamp(21px, 4vw, 34px);
+      margin: 0 0 24px;
+    }
+    small,
+    output {
+      color: #ffc16f;
+      letter-spacing: 0.12em;
+    }
+    nav,
+    section {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: #171626;
+      padding: 6px 10px;
+      border: 1px solid #434156;
+      cursor: pointer;
+    }
+    button:hover,
+    [aria-pressed='true'] {
+      border-color: #c3adff;
+      color: #e6dfff;
+      background: #362756;
+    }
+    section {
+      margin: 20px 0;
+    }
+    figure {
+      margin: 16px 0;
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      border-block: 1px solid #39334f;
+      padding: 18px 0;
+    }
+    canvas {
+      display: block;
+      max-width: 100%;
+      min-width: 0;
+      outline: 1px solid #41395f;
+    }
+    figcaption {
+      color: #aaa3cb;
+    }
+  </style>
+  <small>HAKIMI UNIVERSE &nbsp; / &nbsp; 08 HZ</small>
+  <h1>双层点阵终端</h1>
+  <nav></nav>
+  <section>
+    <label
+      >磷光
+      <select id="palette"></select
+    ></label>
+    <label
+      >转场
+      <select id="mode">
+        <option>decode</option>
+        <option>shift</option>
+        <option>scan</option>
+      </select></label
+    >
+    <button id="next">下一幕 →</button>
+    <label><input type="checkbox" id="turbo" /> 经典 TURBO</label>
+    <label><input type="checkbox" id="still" /> 静态</label>
+  </section>
+  <output>请从仓库根目录启动本地静态服务器，以便浏览器加载 ES 模块。</output>
+  <main></main>
+  <script type="module">
+    import {
+      createOrbitalTerminalCanvasRenderer,
+      computeOrbitalSceneModel,
+      TERMINAL_PALETTES,
+      computeLayoutTier,
+    } from '../src/skin-orbit/orbital-terminal-canvas.mjs';
+    const $ = (id) => document.getElementById(id);
+    let sceneIndex = 3,
+      seed = 0;
+    const panels = [
+      [600, 216],
+      [304, 138],
+      [208, 96],
+    ].map(([w, h]) => {
+      const figure = document.createElement('figure');
+      const canvas = document.createElement('canvas');
+      const caption = document.createElement('figcaption');
+      canvas.style.cssText = 'width:' + w + 'px;height:' + h + 'px';
+      figure.append(canvas, caption);
+      document.querySelector('main').append(figure);
+      return { canvas, caption, renderer: createOrbitalTerminalCanvasRenderer(canvas) };
+    });
+    for (const key of Object.keys(TERMINAL_PALETTES))
+      $('palette').add(new Option(key === 'pixel' ? 'pixel / ink' : key, key));
+    function choose(i) {
+      sceneIndex = i;
+      seed = (9 + $('mode').selectedIndex - i) % 3;
+      draw();
+    }
+    const buttons = Array.from({ length: 7 }, (_, i) => {
+      const b = document.createElement('button');
+      b.textContent = computeOrbitalSceneModel(i).name;
+      b.onclick = () => choose(i);
+      document.querySelector('nav').append(b);
+      return b;
+    });
+    $('next').onclick = () => choose((sceneIndex + 1) % 7);
+    function draw() {
+      const key = $('palette').value,
+        elapsed = performance.now();
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === sceneIndex));
+      for (const { canvas, caption, renderer } of panels) {
+        renderer.render({
+          sceneIndex,
+          elapsed,
+          seed,
+          element: key === 'blueprint' ? 'pixel' : key,
+          pixelPolarity: key,
+          turboClassic: $('turbo').checked,
+          reduced: $('still').checked,
+        });
+        const w = canvas.clientWidth,
+          h = canvas.clientHeight;
+        caption.textContent = computeLayoutTier(w, h) + ' / ' + w + ' × ' + h + ' CSS px';
+      }
+      document.querySelector('output').textContent =
+        '0' + (sceneIndex + 1) + ' / 07    ' + computeOrbitalSceneModel(sceneIndex).formula;
+    }
+    draw();
+    setInterval(draw, 125);
+  </script>
+</html>

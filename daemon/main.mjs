@@ -35,6 +35,7 @@ export const VALID_SETTINGS_KEYS = [
   'accessMode',
   'fullAccessTint',
   'heroStageMode',
+  'terminalRenderer',
   'crtScanlines',
   'crtEnhanced',
   'liquidGlass',
@@ -134,6 +135,7 @@ export function sanitizeDiskSettings(raw) {
       if (key === 'element' && !elements.includes(value)) value = 'neon';
       if (key === 'pixelPolarity' && value !== 'blueprint') value = 'ink';
       if (key === 'fullAccessTint' && value !== 'classic') value = 'border';
+      if (key === 'terminalRenderer' && value !== 'ascii') value = 'canvas';
       if (key === 'heroStageMode' && !['persona', 'terminal'].includes(value)) value = 'auto';
       if (key === 'weatherConsent' || key === 'chronicleConsent') value = value === true;
       out[key] = value;

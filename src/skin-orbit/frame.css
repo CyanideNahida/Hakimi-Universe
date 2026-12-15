@@ -1415,6 +1415,46 @@ html[data-agy-theme="orbital"] a[href^="http"]:hover {
   color: var(--orb-neon-gold) !important;
 }
 
+/* Host class rules can bypass the root token bridge. */
+html[data-agy-theme="orbital"] .agy-user-bubble {
+  background: var(--orb-bg-bubble) !important;
+  color: var(--orb-text-primary) !important;
+  border-color: var(--orb-border-l2) !important;
+}
+
+html[data-agy-theme="orbital"] .theme-light .token {
+  color: var(--orb-text-primary) !important;
+  background: transparent !important;
+  text-shadow: none !important;
+}
+html[data-agy-theme="orbital"] .theme-light .token:is(.comment, .prolog, .doctype, .cdata, .punctuation) {
+  color: var(--orb-text-dimmed) !important;
+}
+html[data-agy-theme="orbital"] .theme-light .token:is(.keyword, .atrule, .tag, .operator) {
+  color: var(--orb-purple) !important;
+}
+html[data-agy-theme="orbital"] .theme-light .token:is(.string, .attr-value, .char, .inserted, .selector) {
+  color: var(--orb-success) !important;
+}
+html[data-agy-theme="orbital"] .theme-light .token:is(.function, .class-name, .property, .attr-name, .url) {
+  color: var(--orb-cyan) !important;
+}
+html[data-agy-theme="orbital"] .theme-light .token:is(.number, .boolean, .constant, .regex, .variable) {
+  color: var(--orb-neon-gold) !important;
+}
+html[data-agy-theme="orbital"] .theme-light .token.deleted {
+  color: var(--orb-danger-bright) !important;
+}
+html[data-agy-theme="orbital"] .reactTooltipComponentlight {
+  background: var(--orb-bg-popup) !important;
+  color: var(--orb-text-primary) !important;
+  border-color: var(--orb-border-l2) !important;
+}
+html[data-agy-theme="orbital"] :is(input, textarea):not([data-testid="agent-input-box"] *, .surface-composer *, .surface-composer-card *)::placeholder {
+  color: var(--orb-text-dimmed) !important;
+  opacity: 1 !important;
+}
+
 /* Wave 21 P0 #5 + Micro-Craft: Calm prose code blocks & user bubbles with whisper-thin 1px wet-glass top edge (exclude Hero ASCII terminal <pre>) */
 html[data-agy-theme="orbital"] pre:not(.orb-art-plane):not(.orb-root-art):not(.orb-root-status):not(.orb-root-log) {
   background: var(--orb-bg-input) !important;

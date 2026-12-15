@@ -1296,6 +1296,8 @@ html[data-orb-active="1"] .hu-cq-mini-btn.primary {
   color: var(--orb-bg-base, #120e24);
   border-color: var(--orb-corner-b, #ffba52);
 }
+html:is(.dark,[data-orb-active="1"]) .hu-cq-mini-btn:not(.primary) { border-color: var(--orb-border-l3,#535966); }
+html:is(.dark,[data-orb-active="1"]) #hu-cq-note-pop .hu-cq-note-input::placeholder { color: var(--orb-text-dimmed,#abb2bf); }
 html.dark .hu-cq-comment,
 html[data-orb-active="1"] .hu-cq-comment { background: rgba(255, 255, 255, 0.07); color: var(--orb-text-primary, #e2def8); }
 html.dark #hu-cq-note-pop .hu-cq-note-preview,

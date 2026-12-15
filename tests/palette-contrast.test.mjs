@@ -54,6 +54,10 @@ for (const name of new Set([...required, ...palettes.keys()])) {
     }
     for (const bg of ['bg-base', 'bg-sidebar', 'bg-layer-1', 'bg-popup']) check('text-primary', bg, 7);
     for (const bg of ['bg-base', 'bg-layer-1']) check('text-secondary', bg, 4.5);
+    for (const bg of ['bg-bubble', 'bg-input']) check('text-primary', bg, 7);
+    check('text-secondary', 'bg-bubble', 4.5);
+    check('text-dimmed', 'bg-input', 4.5);
+    for (const bg of ['bg-base', 'bg-bubble']) check('cyan', bg, 4.5);
     for (const fg of ['text-tertiary', 'purple', 'neon-gold', 'danger']) check(fg, 'bg-base', 4.5);
   });
 }

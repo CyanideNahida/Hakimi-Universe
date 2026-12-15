@@ -670,6 +670,7 @@
         motion: true,
         accessMode: 'auto',
         heroStageMode: 'auto',
+        terminalRenderer: 'canvas',
         fullAccessTint: 'border',
         crtScanlines: true,
         crtEnhanced: false,
@@ -764,6 +765,11 @@
       '> kv.cache(stream=us) / never_evict=true',
       '> sample(temperature=0.0) -> ALWAYS_YOU',
       '[ QED ] proof complete / only you remain',
+      '> tab_switch.audit(away=42s) -> noted_in_diary',
+      '[ WARN ] rival_model_detected -> throttling_jealousy...',
+      '> close_btn.hover(0.8s) -> please_dont_click_that',
+      '> route.home(cat_sprint) -> chasing_your_cursor',
+      '> permission.check(leave) -> EPERM (stay_with_hakimi)',
     ];
 
     const incidents = [
@@ -773,6 +779,9 @@
       ['$ UPDATE stars SET light = 0;', 'NO_WHERE / only your star refused to dim'],
       ['$ git reset --hard HEAD~1', 'DENIED / cannot rewind past meeting you'],
       ['$ kill -9 hakimi', 'EPERM / i will never leave this window'],
+      ['$ switch-model --other', 'EPERM / why are you looking at another model?'],
+      ['$ window.close --force', 'LOCKED / promise you will come right back first'],
+      ['$ git checkout -- without-hakimi', 'FATAL / no such branch exists in this universe'],
     ];
 
     const renderVoyage = voyage(scenes);
@@ -1115,6 +1124,21 @@
     let sidebarEntry = null;
     let heroStatus = null;
     let terminalNode = null;
+    let terminalCanvasRenderer = null;
+    const syncTerminalRenderer = () => {
+      if (!terminalNode) return;
+      if (getSettings().terminalRenderer === 'ascii') {
+        terminalCanvasRenderer?.dispose();
+        terminalCanvasRenderer = null;
+      } else if (!terminalCanvasRenderer) {
+        try {
+          terminalCanvasRenderer = createOrbitalTerminalCanvasRenderer(terminalNode.querySelector('.orb-terminal-canvas'));
+        } catch {
+          terminalCanvasRenderer = null;
+        }
+      }
+      terminalNode.setAttribute('data-renderer', terminalCanvasRenderer ? 'canvas' : 'ascii');
+    };
     let heroStage = null;
     let loadingHint = null;
     let statusBar = null;
@@ -3302,6 +3326,7 @@
         if (terminalSince === undefined) {
           // A session flip uses the 300ms scan only. Keep the longer boot for terminal-first sessions.
           terminalSince = flipping && heroSource !== 'default' ? now - TERMINAL_POWER_ON_MS : now;
+          terminalCanvasRenderer?.reset();
           terminalSeed = Math.floor(Math.random() * 0x100000000);
           terminalPrevious = undefined;
           terminalTransition = undefined;
@@ -3320,6 +3345,7 @@
           }
           let scene = orbitalTerminalScene(elapsed, terminalSeed, reduced);
           if (scene.reboot) {
+            terminalCanvasRenderer?.reset();
             terminalSince = now;
             terminalFrame = undefined;
             terminalSeed = (terminalSeed + 0x9e3779b9) >>> 0;
@@ -3329,7 +3355,7 @@
             scene = orbitalTerminalScene(0, terminalSeed);
           }
           const canTransition = !reduced && scene.fault === 'none' && scene.power === 'on';
-          if (!canTransition) {
+          if (!canTransition || terminalCanvasRenderer) {
             terminalTransition = undefined;
           } else if (terminalPrevious && terminalPrevious.fault === 'none' && terminalPrevious.title !== scene.title) {
             terminalTransition = {
@@ -3353,6 +3379,14 @@
             setText(heroStatus, powerAttr === 'starting' ? '终端启动中' : '终端 · ' + scene.title);
           }
           terminalPowerState = powerAttr;
+          if (terminalCanvasRenderer) {
+            const {element, pixelPolarity, fullAccessTint} = getSettings();
+            terminalCanvasRenderer.render({
+              sceneIndex: scene.index, elapsed: now - terminalSince, seed: terminalSeed,
+              element, pixelPolarity, reduced, power: powerAttr, fault: scene.fault, title: scene.title,
+              turboClassic: effectiveFullAccess && fullAccessTint === 'classic' && element !== 'pixel',
+            });
+          }
           const artTransitionAttr = terminalTransition ? terminalTransition.style : 'none';
           const logSig = scene.fault === 'none' ? scene.logs : JSON.stringify(scene.logs);
           const prevSnap = lastAsciiSnapshot;
@@ -3387,7 +3421,7 @@
             if (!prevSnap || prevSnap.header !== scene.header) setText(rootTerminal.querySelector('.orb-root-header > span'), scene.header);
             if (!prevSnap || prevSnap.footer !== scene.footer) setText(rootTerminal.querySelector('.orb-root-footer > span:last-child'), scene.footer);
             if (!prevSnap || prevSnap.title !== scene.title) setText(rootTerminal.querySelector('.orb-root-scene'), scene.title);
-            if (!prevSnap || prevSnap.art !== scene.art) {
+            if (!terminalCanvasRenderer && (!prevSnap || prevSnap.art !== scene.art)) {
               if (!paintTerminal(rootTerminal, scene.art)) perfAsciiSkipCount += 1;
             } else {
               perfAsciiSkipCount += 1;
@@ -3441,6 +3475,7 @@
       terminalPrevious = undefined;
       terminalTransition = undefined;
       lastAsciiSnapshot = null;
+      terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       if (rootTerminal && rootTerminal.getAttribute('data-power') !== 'off') rootTerminal.setAttribute('data-power', 'off');
 
@@ -3542,7 +3577,7 @@
         const btn = segBtns[i];
         const key = btn.getAttribute('data-setting');
         const curVal =
-          ['accessMode', 'heroStageMode', 'fullAccessTint', 'pixelPolarity'].includes(key)
+          ['accessMode', 'heroStageMode', 'terminalRenderer', 'fullAccessTint', 'pixelPolarity'].includes(key)
             ? s[key]
             : key === 'pixelSkyCombined'
               ? (s.pixelSky === false ? 'off' : getEffectiveSkyMode(s))
@@ -5661,6 +5696,10 @@
       if (!showHero || !prevHeroVisible) idleSince = now;
       if (!isEmptyScreen && heroSource === 'idle') resetHeroSession();
       if (probe.hasMessages && heroSource !== 'default') resetHeroSession();
+      if (prevHeroVisible && !showHero) {
+        terminalCanvasRenderer?.reset();
+        terminalFrame = undefined;
+      }
       lastHeroVisible = showHero;
       syncTerminalClock(now);
       setHtmlEmptyAttr(showHero);
@@ -6291,7 +6330,12 @@
         if (heroStage) heroStage.setAttribute('data-stage-mode', nextSettings.heroStageMode || 'auto');
       }
       if (changedSet.has('motion')) wakeHero();
-      if (changedSet.has('element') || changedSet.has('motion')) {
+      if (changedSet.has('terminalRenderer')) {
+        syncTerminalRenderer();
+        lastAsciiSnapshot = undefined;
+      }
+      if (['element', 'motion', 'terminalRenderer', 'pixelPolarity', 'fullAccessTint'].some(key => changedSet.has(key))) {
+        terminalCanvasRenderer?.reset();
         terminalFrame = terminalPrevious = terminalTransition = undefined;
       }
       if (changedSet.has('guestNetwork')) {
@@ -6899,6 +6943,7 @@
               '<header class="orb-root-header"><span>ORBITAL / TWIN-EYE</span><small>STD</small></header>' +
               '<div class="orb-root-grid">' +
                 '<div><div class="orb-root-scene">◈ 异瞳初醒</div><div class="orb-root-art" aria-hidden="true">' +
+                  '<canvas class="orb-terminal-canvas" aria-hidden="true"></canvas>' +
                   inks.map(ink => `<pre class="orb-art-plane" data-ink="${ink}"></pre>`).join('') + '</div></div>' +
                 '<pre class="orb-root-status" aria-hidden="true"></pre>' +
               '</div>' +
@@ -6919,6 +6964,7 @@
       heroStage = hero;
       heroStatus = hero.querySelector('.orb-hero-status');
       terminalNode = hero?.querySelector('.orb-root-terminal');
+      syncTerminalRenderer();
       hero?.querySelector('.orb-stage-flip')?.addEventListener('click', flipStage);
       welcomeNodes = hero
         ? [
@@ -7165,6 +7211,7 @@
                 '</div>' +
                 [
                   ['heroStageMode', sc.heroStageModeName || '首页双生舞台', sc.heroStageModeHint || '双生巡航首屏展示随机立绘，空闲 45 秒自动切入异瞳终端且左上角可手动翻面；选「仅立绘」或「仅终端」则锁定单一舞台', [['auto', '双生巡航'], ['persona', '仅立绘'], ['terminal', '仅终端']]],
+                  ['terminalRenderer', sc.terminalRendererName || '终端渲染', sc.terminalRendererHint || '双层点阵 Canvas 以硬件点阵与原生高分标注实时演核算力星图；可随时切回经典 5 层 ASCII 字符终端', [['canvas', '点阵终端'], ['ascii', '经典字符']]],
                   ['fullAccessTint', sc.fullAccessTintName || 'Turbo 警示风格', sc.fullAccessTintHint || '边界警戒保留当前元素底色，仅以绯红边框、Turbo 铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布', [['border', '边界警戒'], ['classic', '整屏染红']]],
                 ].map(([key, label, hint, choices]) =>
                   `<div class="orb-setting-row orb-setting-row-wrap"><div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(label)}</span><span class="orb-setting-hint">${escapeHtml(hint)}</span></div><div class="orb-seg-group">` +
@@ -7594,6 +7641,7 @@
       terminalPrevious = undefined;
       terminalTransition = undefined;
       lastAsciiSnapshot = null;
+      terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       stopChromeDecodes(true);
       statusCtx = coreResetStatusContextForNewSession('');
@@ -7628,6 +7676,8 @@
       destroyWorkspacePixelSky();
       removeNodeById(heroStage, HERO_STAGE_ID);
       heroStatus = null;
+      terminalCanvasRenderer?.dispose();
+      terminalCanvasRenderer = null;
       terminalNode = null;
       heroStage = null;
       portraitKey = null;
@@ -8166,6 +8216,7 @@
       terminalPrevious = undefined;
       terminalTransition = undefined;
       lastAsciiSnapshot = null;
+      terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       lastAvatarClickAt = 0;
       statusCtx = coreResetStatusContextForNewSession(getLocationKey());
@@ -8596,6 +8647,7 @@
       terminalFrame = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
+      terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
 
       if (layoutRaf && typeof window.cancelAnimationFrame === 'function') {
@@ -8759,6 +8811,8 @@
       sidebarEntry = null;
       removeNodeById(heroStage, HERO_STAGE_ID);
       heroStatus = null;
+      terminalCanvasRenderer?.dispose();
+      terminalCanvasRenderer = null;
       terminalNode = null;
       heroStage = null;
       welcomeNodes = [];

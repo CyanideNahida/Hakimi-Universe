@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.7.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.8.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-132%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-140%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新亮点](#whats-new--最新亮点) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构与安全](#architecture--架构安全与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,11 +22,11 @@
 
 ## What's New / 最新亮点
 
-> **v1.7.0 · `[Px]` 像素双生制版（黑曜墨纸 / 氰版蓝图）、工程自检门禁与全局体验打磨**
-> - **`[Px] 像素制版` 双版面切换（`黑曜墨纸` / `氰版蓝图`）**：在经典 1-Bit 黑曜墨纸与 `2px` Bayer 棋盘抖动硬投影之上，新增**普鲁士蓝晒图制版（`blueprint`）**——配齐 `16px/64px` 工程制图网格、5 层景深蓝图星轨终端、同步色系 3D 点阵星体与像素天幕、对称四边输入框框线及暗房 140ms 曝光切版闪刷。
-> - **21 套真 RGBA 首页舞台与 60fps 丝滑翻面**：8 套哈基米日常 + DeepSeek / ChatGPT / Claude 三组 4 幕访客 + 十人「Family 全家福」彩蛋；搭配 5 套光学立绘转场 + 9 套纯数学终端星轨转场 + 340ms 纯 GPU CRT 电子束切台，并修复对话态天幕压字与 `[Px]` 切台掉帧，补充后台页签时钟冻结防跳帧。
-> - **新版 4 行「宇宙航行日志」与元素周期表五色板**：纯本地只读时间戳统计（活跃与连续打卡 / 对话统计 / 4 小时常驻时段 / 哈基米手记），前置隐私知情同意与一键撤回清空；五套化学元素色板对齐官方 `TURBO` 与四边完整聚焦呼吸光晕。
-> - **零依赖自动化工程门禁与大幅体积瘦身**：新增 WCAG 六色板对比度自检、硬编码颜色增量审计、PNG 64-bit dHash 视觉回归工具、离线审片台（`preview/palette-audit.html`）与 `build --check` 预算门禁；`orbit-skin.css` 逆势瘦身至 **`255.6 KB`**，全量测试增至 **132 / 132 全绿**。
+> **v1.8.0 · 星轨双层点阵终端影院（含 64 帧「星轨奔月」图集）、全皮肤浅色宿主免疫护盾与私货台词扩编**
+> - **双分辨率异瞳点阵 Canvas 终端（可一键切回经典 5 层 ASCII）**：底层粗颗粒 4×4 Bayer 磷光点阵 + `0.01ms` 超轻量磷光余晖 + `1px` 物理晶格缝，顶层原生高 DPI 锐利标注；涵盖 **4 幕哈基米电影级演出**（64 帧全宽精烘「星轨奔月」猫猫星光桥狂奔、眨眼 Wink 异瞳特写、4 肉垫猫爪引力捕星、3D 超光速猫耳座舱跃迁）+ **3 幕高密度星舰雷达算力图**，全 6 套元素色板异瞳双磷光实时联动。
+> - **全皮肤「浅色宿主免疫护盾」**：单点接管 Antigravity 浅色模式下 `<html style>` 全部行内浅色变量、`color-scheme`、用户消息气泡 `.agy-user-bubble`、`.theme-light .token` 代码语法高亮与浅色浮窗；浅色宿主用户开启任意皮肤零白底白字、零漏色，关闭总开关后无损还原宿主原生浅色。
+> - **`[Px] 像素制版` 双版面切换与 21 套真 RGBA 首页舞台**：支持「黑曜墨纸 / 氰版蓝图」双制版切换与 2px Bayer 棋盘硬投影；10 张哈基米日常立绘扩编至 3 套随机变体，终端 7 幕台词增至 28 句 + 极客彩蛋滚动日志。
+> - **零依赖自动化工程门禁**：全量自动化测试增至 **140 / 140 全绿**（涵盖双层点阵渲染、浅色宿主护盾契约、WCAG 六色板对比度矩阵、硬编码色值审计、PNG dHash 视觉回归与 `build --check` CI 门禁），`orbit-skin.css` 严控在 **`260.2 KB`**。
 
 ---
 
@@ -53,8 +53,8 @@
   <img src="docs/screenshots/hero-twin-stage.png" alt="Hakimi Orbit Twin Stage Portrait and Turbo Border Alert" width="96%" />
 </p>
 
-### 4. 首页「双生舞台」· `ORBITAL / TURBO` 5 层着色 7 幕异瞳星轨终端
-> 点击左上角翻面（或双生巡航模式下空白页空闲 45 秒自动切入）即可进入 5 层语义着色、7 幕每会话随机编排的 58×15 异瞳 ASCII 终端，配备 9 套纯数学字符转场（含星轨漩涡、矩阵瀑布、双瞳虹膜、百叶交错）、实时 `UPTIME` 计时、随机轨道扇区 `ORBIT XX-XX`、6 行动态日志与 21 条陪伴台词。
+### 4. 首页「双生舞台」· 星轨双层点阵 Canvas 终端（支持热切经典 5 层 ASCII）
+> 点击左上角翻面（或双生巡航模式下空白页空闲 45 秒自动切入）即可进入双分辨率异瞳点阵终端（4 幕哈基米电影级演出含 64 帧「星轨奔月」全宽图集 + 3 幕高密度星舰雷达算力图，6 色板双磷光联动与像素对齐切幕）；设置页可随时切回经典 58×15 5 层语义着色 ASCII 终端，配齐 28 句陪伴台词与极客滚动日志。
 
 <p align="center">
   <img src="docs/screenshots/hero-full-access-v150.png" alt="Hakimi Orbit Twin-Eye 7-Scene ASCII Terminal" width="96%" />
@@ -349,6 +349,9 @@ npm run release -- --bump patch --title "Hotfix Title" --fixed "Fix details" --a
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.8.0 — 星轨双层点阵终端影院、64 帧「星轨奔月」全宽图集、全皮肤浅色宿主免疫护盾与私货台词扩编 (2026-12-15 20:55)**
+  - **新增**：推出默认启用的双分辨率异瞳点阵 Canvas 终端（含 64 帧全宽星光桥奔跑猫猫图集、眨眼异瞳、肉垫猫爪捕星、3D 猫耳跃迁座舱与 3 幕高密度星舰雷达，支持设置页一键热切经典 5 层 ASCII）；扩编首页与终端共 30+ 条偏执甜味私货台词与极客彩蛋日志
+  - **修复与测试**：落地全皮肤浅色宿主免疫护盾，彻底根治 Antigravity 浅色模式下的白底白字用户气泡、浅色代码语法高亮发黑与 Tooltip/Boost 漏色，同时保持待机态无损恢复原生浅色；全量测试增至 **140 / 140 全绿**
 - **v1.7.0 — [Px] 像素双生制版（黑曜墨纸 / 氰版蓝图）、隐藏页签时钟冻结与自动化工程门禁 (2026-12-15 19:35)**
   - **新增**：`[Px]` 升级为「黑曜墨纸 / 氰版蓝图」双制版切换（含普鲁士蓝晒图网格、5 层景深蓝图终端、2px Bayer 棋盘投影与 140ms 暗房曝光切版）；新增 WCAG 六色板对比度自检、硬编码色值审计、PNG dHash 视觉回归、离线审片台与 `build --check` CI 门禁
   - **修复与优化**：修复对话态像素云朵压字、`[Px]` 切台阶跃卡顿、输入框四边描边不均与右上角航行日志按钮极性不匹配；新增后台页签时钟冻结补偿与 `role="status"` 无障碍解耦；`orbit-skin.css` 瘦身至 `255.6 KB`，全量测试 **132 / 132 全绿**

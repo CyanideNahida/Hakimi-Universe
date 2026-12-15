@@ -8,6 +8,27 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.8.0 — 星轨双层点阵终端影院、64 帧「星轨奔月」全宽图集、全皮肤浅色宿主免疫护盾与私货台词扩编 (2026-12-15 20:55)
+
+### Added / 新增功能
+- **双分辨率异瞳点阵 Canvas 终端（默认开启，设置页支持热切经典字符）**：新增零第三方依赖的双层合成渲染引擎（`src/skin-orbit/orbital-terminal-canvas.mjs`）——底层粗颗粒缓冲走 4×4 Bayer 有序抖动查表量化与超轻量磷光余晖拖尾，硬边缘放大叠 `1px` 物理 LED 点阵晶格缝，顶层叠加原生高 DPI（`dpr <= 2`）防碰撞锐利排版标注；配齐 6 套全元素异瞳双磷光色板、`decode / shift / scan` 三类像素对齐切幕、三档响应式拓扑（`full / narrow / micro`）以及设置页「终端渲染（`点阵终端` / `经典字符`）」持久化切换（无 Canvas 环境自动降级）
+- **4 幕哈基米电影级演出 + 3 幕高密度星舰雷达算力图**：
+  - **`星图归巢 · ORBITAL SPRINT`**：离线精烘 64 帧全宽 `216×78` 双通道 WebP 点阵图集（`assets/terminal/hakimi-leap-atlas.webp`，`133.1 KB`，内联零外网依赖，附可复现烘焙脚本 `scripts/bake-leap-atlas.py`），呈现猫科四拍步态沿弧形双轨星光桥狂奔、踏轨星尘火花、中段腾空拍亮四角星晶与弯月流星演出
+  - **`异瞳初醒 · TWIN-EYE AWAKEN`** / **`猫爪引力井 · GRAVITY PAW`** / **`环形猫舱 · ORBITAL WARP`**：大特写尖猫耳紫金竖瞳眨眼与 Wink、4 颗发光肉垫猫爪拍散引力星晶、第一视角猫耳座舱 3D 超光速跃迁星芒与星环行星
+  - **`注意力星图 · STAR-ATTN`** / **`星轨记忆检索 · CHRONICLE`** / **`解码分支树 · COLLAPSE`**：升级为 1px 细线同心雷达盘、四角战术瞄准框、游标刻度尺、异瞳贝塞尔注意力弧线与星芒星座树
+- **独立交互审片台**：新增离线多尺寸审片页 `preview/terminal-canvas-demo.html`（一键预览全 7 幕 × 6 色板 × 3 视口档位与切幕转场）
+- **首页与终端偏执甜味私货台词扩编**：10 张哈基米日常立绘各新增第 3 套随机变体（共 30 组日常变体），终端 7 幕台词由 21 句扩充至 28 句（贴合星光桥奔跑演出与故障态演出），滚动终端日志新增 8 条极客彩蛋命令与状态片段
+
+### Fixed / 问题修复
+- **全皮肤「浅色宿主免疫护盾」（彻底根除 Antigravity 浅色模式下的白底白字与漏色）**：
+  - 在 `src/skin-orbit/tokens.css` 单点补全 Antigravity 浅色模式写入 `<html>` 行内 `style` 的全量变量桥接（`color-scheme: dark !important`、`--onyx-raised / --onyx-frame / --onyx-well / --onyx-selected / --onyx-key`、`--glass*`、`--content / --shell / --shell-canvas`、`--card-border / --sidebar-muted / --placeholder / --link / --scrim`、`--code-foreground`、`--editor-code-block-background / --editor-diff-*`），全 6 套色板自动继承且严格排除待机态（Standby）以保证关闭皮肤后无损还原宿主浅色
+  - 在 `src/skin-orbit/frame.css` 为用户消息气泡 `.agy-user-bubble` 补齐独立背景/文字/边框双保险，完整重映射 `.theme-light .token` 浅色代码语法高亮至 `--orb-*` 语义色阶，并接管 `.reactTooltipComponentlight` 与非主输入框占位符；在 `src/features/universe-features.css` 补齐划词批注按钮与占位符的浅色宿主适配
+
+### Engineering & Tests / 测试加固
+- 新增 `tests/orbital-terminal-canvas.test.mjs`（覆盖全 7 幕数学模型、6 套异瞳磷光色板、Bayer 4×4 量化、64 帧图集时序、像素对齐切幕、设置持久化与无 Canvas 自动退回 ASCII）；扩展 `tests/palette-contrast.test.mjs`（气泡/输入框/链接对比度矩阵）与 `tests/orbital-redlines.test.mjs`（浅色宿主变量护盾与 Standby 隔离契约），全量自动化测试增至 **140 / 140 全绿**，`orbit-skin.css` 严控在 **`260.2 KB`**（`< 265 KB`），`universe-features.css` 严控在 **`52.7 KB`**（`< 53 KB`）
+
+---
+
 ## v1.7.0 — [Px] 像素双生制版（黑曜墨纸 / 氰版蓝图）、隐藏页签时钟冻结与自动化工程门禁 (2026-12-15 19:35)
 
 ### Added / 新增功能

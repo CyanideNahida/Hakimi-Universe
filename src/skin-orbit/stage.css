@@ -2580,6 +2580,16 @@
   #agy-orbital-settings-view { contain: layout style; }
 
   #agy-orbital-hero-stage .orb-root-art { position: relative; }
+  #agy-orbital-hero-stage .orb-terminal-canvas { display: none; }
+  #agy-orbital-hero-stage [data-renderer="canvas"] .orb-terminal-canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  #agy-orbital-hero-stage [data-renderer="canvas"] pre.orb-art-plane { display: none !important; }
   #agy-orbital-hero-stage pre.orb-art-plane {
     all: unset !important;
     display: block !important;

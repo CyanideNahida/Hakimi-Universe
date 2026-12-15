@@ -61,6 +61,11 @@ body[data-agy-orbital][data-orbital-element="neon"],
   --orb-sb-ink-bright: #E5D6FF;
   --orb-sb-ink-mid: #CFB8FF;
   --orb-success: #73d5a0;
+  --orb-scrim: rgba(6, 4, 17, 0.70);
+  --orb-diff-add-line: rgba(115, 213, 160, 0.12);
+  --orb-diff-add-text: rgba(115, 213, 160, 0.25);
+  --orb-diff-remove-line: var(--orb-danger-soft);
+  --orb-diff-remove-text: var(--orb-danger-glow);
   --orb-danger: #FF536D;
   --orb-danger-bright: #FF8597;
   --orb-danger-edge: #FF3658;
@@ -117,6 +122,42 @@ body[data-agy-orbital][data-orbital-element="neon"],
   --gs-radius: 0px;
   --gs-edge-w: 1px;
   --gs-pop-bg: var(--orb-bg-popup);
+}
+
+/* Resolve aliases on both roots after palette selection, never on Standby previews. */
+html[data-agy-theme="orbital"],
+html[data-agy-theme="orbital"] body {
+  color-scheme: dark !important;
+  --content: var(--orb-bg-base) !important;
+  --shell: var(--orb-bg-sidebar) !important;
+  --shell-canvas: var(--orb-bg-base) !important;
+  --sidebar-muted: var(--orb-bg-layer-1) !important;
+  --card-border: var(--orb-border-l2) !important;
+  --glass: var(--orb-bg-popup) !important;
+  --glass-border: var(--orb-border-l2) !important;
+  --glass-highlight: var(--orb-purple-soft) !important;
+  --scrim: var(--orb-scrim) !important;
+  --onyx-frame: var(--orb-bg-sidebar) !important;
+  --onyx-well: var(--orb-bg-input) !important;
+  --onyx-raised: var(--orb-bg-layer-1) !important;
+  --onyx-selected: var(--orb-bg-layer-2) !important;
+  --onyx-key: var(--orb-bg-layer-3) !important;
+  --home-glow: var(--orb-purple-soft) !important;
+  --primary-foreground: var(--orb-bg-base) !important;
+  --placeholder: var(--orb-text-dimmed) !important;
+  --link: var(--orb-cyan) !important;
+  --error: var(--orb-danger) !important;
+  --warning: var(--orb-neon-gold) !important;
+  --success: var(--orb-success) !important;
+  --code-foreground: var(--orb-text-primary) !important;
+  --editor-line-number-foreground: var(--orb-text-dimmed) !important;
+  --editor-code-block-background: var(--orb-bg-input) !important;
+  --editor-selection-background: var(--orb-selection-bg) !important;
+  --editor-comment-selection-background: var(--orb-purple-soft) !important;
+  --editor-diff-inserted-line-background: var(--orb-diff-add-line) !important;
+  --editor-diff-removed-line-background: var(--orb-diff-remove-line) !important;
+  --editor-diff-inserted-text-background: var(--orb-diff-add-text) !important;
+  --editor-diff-removed-text-background: var(--orb-diff-remove-text) !important;
 
   /* --- Bridge 2: Antigravity 2.36.0 Hub Level-0 Host Tokens --- */
   --background: var(--orb-bg-base) !important;
@@ -303,6 +344,10 @@ body[data-agy-orbital][data-orbital-element="pixel"],
   --orb-danger-bg: #000;
   --orb-danger-ink: #fff;
   --orb-danger-soft: transparent;
+  --orb-diff-add-line: var(--orb-purple-soft);
+  --orb-diff-add-text: var(--orb-selection-bg);
+  --orb-diff-remove-line: var(--orb-danger-bg);
+  --orb-diff-remove-text: var(--orb-bg-gutter);
   --orb-danger-glow: transparent;
   /* Pixel (Px): 1-Bit Monochrome Ink (#f0f0f0) on Obsidian Paper (#0c0c0e) — Bayer dither tones, zero muddy glow */
   --orb-bg-gutter: #08080a;
@@ -372,6 +417,10 @@ body[data-agy-orbital][data-orbital-element="pixel"][data-orb-px-polarity="bluep
   --orb-danger-bg: #081831;
   --orb-danger-ink: #ffffff;
   --orb-danger-soft: transparent;
+  --orb-diff-add-line: var(--orb-purple-soft);
+  --orb-diff-add-text: var(--orb-selection-bg);
+  --orb-diff-remove-line: var(--orb-danger-bg);
+  --orb-diff-remove-text: var(--orb-bg-gutter);
   --orb-danger-glow: transparent;
   --orb-bg-gutter: #081831;
   --orb-bg-base: #0d2447;
