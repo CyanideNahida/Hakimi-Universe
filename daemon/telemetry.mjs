@@ -8,7 +8,8 @@ const LS_CSRF = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
 
 const transcriptCache = new Map();
 const metaCache = new Map();
-const modelMapCache = { ts: 0, map: new Map() };
+const modelMapCache = { ts: 0, map: new Map(), pending: null };
+let lastForcedRefreshTs = -Infinity;
 
 function parseDurationMs(raw) {
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
@@ -136,20 +137,32 @@ async function callLsRpc(method, bodyObj, timeoutMs = 2500) {
   }
 }
 
-async function getModelLabelMap() {
+async function getModelLabelMap(force = false) {
+  if (modelMapCache.pending) return modelMapCache.pending;
   const now = Date.now();
-  if (modelMapCache.map.size > 0 && now - modelMapCache.ts < 300000) {
+  if (now - lastForcedRefreshTs <= 15000 ||
+      (!force && modelMapCache.map.size > 0 && now - modelMapCache.ts < 300000)) {
     return modelMapCache.map;
   }
+  if (force) lastForcedRefreshTs = now;
+  modelMapCache.pending = refreshModelLabelMap(now).finally(() => {
+    modelMapCache.pending = null;
+  });
+  return modelMapCache.pending;
+}
+
+async function refreshModelLabelMap(now) {
   const res = await callLsRpc('GetCascadeModelConfigData', {});
   const configs = Array.isArray(res?.clientModelConfigs) ? res.clientModelConfigs : [];
   if (configs.length > 0) {
     const next = new Map();
     for (const c of configs) {
       const label = c?.label || '';
-      const alias = c?.modelOrAlias?.model || c?.modelOrAlias?.alias || '';
-      if (alias && label) next.set(String(alias), String(label));
-      if (label) next.set(String(label).toLowerCase(), String(label));
+      if (!label) continue;
+      for (const id of [c.modelOrAlias?.model, c.modelOrAlias?.alias, c.modelId]) {
+        if (id) next.set(String(id), String(label));
+      }
+      next.set(String(label).toLowerCase(), String(label));
     }
     modelMapCache.map = next;
     modelMapCache.ts = now;
@@ -173,7 +186,7 @@ async function getGeneratorMeta(convId, sig) {
     groups: [],
   };
   if (!LS_ADDRESS || !LS_CSRF || !convId) return empty;
-  const [gmRes, modelMap] = await Promise.all([
+  const [gmRes, cachedMap] = await Promise.all([
     callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
       cascadeId: convId,
       generatorMetadataOffset: 0,
@@ -199,8 +212,12 @@ async function getGeneratorMeta(convId, sig) {
         item?.plannerConfig?.requestedModel?.model ||
         item?.plannerConfig?.requestedModel?.alias ||
         cm.model ||
+        cm.modelId ||
         '';
       const rawLbl = cm.modelDisplayName || item?.plannerConfig?.modelName || cm.responseModel || '';
+      const modelMap = mEnum && !cachedMap.has(String(mEnum))
+        ? await getModelLabelMap(true)
+        : cachedMap;
       modelLabel =
         (mEnum && modelMap.get(String(mEnum))) ||
         (rawLbl && modelMap.get(String(rawLbl).toLowerCase())) ||
@@ -273,7 +290,7 @@ export async function getConversationStats(convId, brainDirOverride = null) {
   const baseCtx = Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
   const trailingOut = Math.max(parsed.lastOutputTokens || 0, gm.lastOutputTokens || 0);
   const contextTokens = baseCtx > 0 ? baseCtx + trailingOut : 0;
-  const contextMaxTokens = gm.maxContextTokens || 512000;
+  const contextMaxTokens = gm.maxContextTokens || 1_000_000; // Physical fallback. The stats bar applies its 512K compaction line separately.
   const contextPct =
     contextMaxTokens > 0 ? Math.min(100, Math.round((contextTokens / contextMaxTokens) * 1000) / 10) : null;
   return {

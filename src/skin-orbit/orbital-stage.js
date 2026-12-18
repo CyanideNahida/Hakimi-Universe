@@ -7147,7 +7147,7 @@
                   '</div>' +
                 '</div>' +
                 '<div class="orb-element-grid">' +
-                  ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'].map(id => {
+                  ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'].map(id => {
                     const p = pal[id] || {};
                     const deprecated = id === 'argon';
                     const badgeHtml = p.badge ? `<span class="orb-element-badge">${escapeHtml(p.badge)}</span>` : '';
@@ -7943,10 +7943,11 @@
 
       const elemMap = {
         neon: 'NEON // ELECTRO',
-        argon: 'ARGON // HYDRO',
+        helium: 'HELIUM // SOLAR',
         hydrogen: 'HYDROGEN // DENDRO',
         carbon: 'CARBON // PYRO',
         pixel: 'PIXEL // 1-BIT DITHER',
+        argon: 'ARGON // HYDRO',
       };
       const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
       const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle'];

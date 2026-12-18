@@ -72,7 +72,7 @@
     const ORB_SETTINGS_STORE = 'agy-orbital-settings:v1';
     const ORB_LAST_SESSION_STORE = 'agy-orbital-last-session:v1';
 
-    const VALID_ELEMENTS = new Set(['neon', 'argon', 'hydrogen', 'carbon', 'pixel']);
+    const VALID_ELEMENTS = new Set(['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon']);
     const VALID_CRT = new Set(['on', 'off']);
     const VALID_ACCESS = new Set(['auto', 'standard', 'full']);
     const VALID_PIXEL_SKY_MODES = new Set(['starfield', 'rain', 'snow', 'cloudy', 'storm', 'random', 'auto']);

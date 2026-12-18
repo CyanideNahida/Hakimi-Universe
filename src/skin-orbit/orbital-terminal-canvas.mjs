@@ -17,10 +17,11 @@ function terminalPhosphor(bg, primary, accent, gridLine = 'rgba(0,0,0,.24)') {
 
 export const TERMINAL_PALETTES = {
   neon: terminalPhosphor('#100B21', '382760 7751BD B699FF EDE4FF', '613721 BC7125 FFB53D FFE49A'),
+  helium: terminalPhosphor('#180D15', '5E2B42 A84E74 FF9EC2 FFE4EE', '6E4826 B87F46 FFD89B FFF4DC'),
   hydrogen: terminalPhosphor('#101920', '344756 758D9E B8CEDD F4FBFF', '104D66 1887AF 50D5FF AFFAFF'),
   carbon: terminalPhosphor('#1B100C', '633319 AA5421 FBA541 FFD576', '714722 D9944B FFDC92 FFF9DF'),
-  argon: terminalPhosphor('#071333', '163D79 326FD0 74B5FF CDEAFF', '46379A 8866EE CCABFF F7EFFF'),
   pixel: terminalPhosphor('#000000', '000000 000000 FFFFFF FFFFFF', '000000 000000 FFFFFF FFFFFF'),
+  argon: terminalPhosphor('#071333', '163D79 326FD0 74B5FF CDEAFF', '46379A 8866EE CCABFF F7EFFF'),
   blueprint: terminalPhosphor('#091D38', '144276 267CC0 67CCFF FFFFFF', '387AC0 78C2FF C2E8FF FFFFFF'),
 };
 

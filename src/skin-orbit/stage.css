@@ -1494,114 +1494,113 @@
   }
 
   /* Sticky Page Header */
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex: 0 0 auto;
-    margin: 0;
-    padding: 20px 28px 16px;
-    background: color-mix(in srgb, var(--orb-bg-base) 86%, transparent);
-    background: color-mix(in srgb, var(--orb-bg-sidebar, #0e0b1f) 86%, transparent);
-    border-bottom: 1px solid var(--orb-border-l2, #2e2454);
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-title-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-logo {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    flex: 0 0 34px;
-    background: var(--orb-purple-soft, color-mix(in srgb, var(--orb-purple) 14%, transparent));
-    border: 1px solid var(--orb-border-l3, #433575);
-    border-radius: 9px;
-    color: var(--orb-corner-a, #b084ff);
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-title-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-title-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-title {
-    margin: 0;
-    padding: 0;
-    color: var(--orb-text-primary, #f0eeff);
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: 0.01em;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-badge {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: var(--orb-bg-layer-2, #1d1839);
-    border: 1px solid var(--orb-border-l3, #433575);
-    color: var(--orb-cyan, #5ce1e6);
-    font: 600 10.5px/1 var(--orb-font-mono);
-    letter-spacing: 0.04em;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-sub {
-    margin: 0;
-    color: var(--orb-text-tertiary, #958eba);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-  }
-
-  html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-btn {
-    appearance: none !important;
-    -webkit-appearance: none !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 12px;
-    margin: 0;
-    background: transparent;
-    background-color: transparent;
-    background-image: none;
-    border: 1px solid var(--orb-border-l3, #433575);
-    border-radius: 7px;
-    box-shadow: none;
-    color: var(--orb-text-secondary, #c2bddf);
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1;
-    cursor: pointer;
-    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-  }
-
   html[data-agy-theme="orbital"] #agy-orbital-settings-view {
+    & .orb-sv-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex: 0 0 auto;
+      margin: 0;
+      padding: 20px 28px 16px;
+      background: color-mix(in srgb, var(--orb-bg-base) 86%, transparent);
+      background: color-mix(in srgb, var(--orb-bg-sidebar, #0e0b1f) 86%, transparent);
+      border-bottom: 1px solid var(--orb-border-l2, #2e2454);
+    }
+
+    & .orb-sv-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    & .orb-sv-logo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+      background: var(--orb-purple-soft, color-mix(in srgb, var(--orb-purple) 14%, transparent));
+      border: 1px solid var(--orb-border-l3, #433575);
+      border-radius: 9px;
+      color: var(--orb-corner-a, #b084ff);
+    }
+
+    & .orb-sv-title-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    & .orb-sv-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    & .orb-sv-title {
+      margin: 0;
+      padding: 0;
+      color: var(--orb-text-primary, #f0eeff);
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: 0.01em;
+    }
+
+    & .orb-sv-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      background: var(--orb-bg-layer-2, #1d1839);
+      border: 1px solid var(--orb-border-l3, #433575);
+      color: var(--orb-cyan, #5ce1e6);
+      font: 600 10.5px/1 var(--orb-font-mono);
+      letter-spacing: 0.04em;
+    }
+
+    & .orb-sv-sub {
+      margin: 0;
+      color: var(--orb-text-tertiary, #958eba);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    & .orb-sv-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    & .orb-sv-btn {
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 12px;
+      margin: 0;
+      background: transparent;
+      background-color: transparent;
+      background-image: none;
+      border: 1px solid var(--orb-border-l3, #433575);
+      border-radius: 7px;
+      box-shadow: none;
+      color: var(--orb-text-secondary, #c2bddf);
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
     & .orb-sv-btn:hover { background: rgba(255, 255, 255, 0.07); background-color: rgba(255, 255, 255, 0.07); border-color: var(--orb-corner-a, #b084ff); color: var(--orb-text-primary, #f0eeff); }
     & .orb-sv-btn-close { border-color: var(--orb-border-l2, #2e2454); }
     & .orb-sv-btn-close:hover { border-color: var(--orb-corner-b, #ffba52); color: var(--orb-corner-b, #ffba52); }
@@ -1644,8 +1643,14 @@
     letter-spacing: 0.08em;
   }
 
-  /* 5-Column Horizontal Element Palette Cards (auto-wraps cleanly on narrow panes) */
+  /* Three columns, two rows in both active and standby settings */
   /* Standby omits tokens.css and loads legacy standalone swatches in a later layer. */
+  html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-settings-view .orb-element-card[data-el="helium"] {
+    --orb-bg-base: #130B11 !important;
+    --orb-bg-layer-3: #40273B !important;
+    --orb-purple: #FF9EC2 !important;
+    --orb-neon-gold: #FFD89B !important;
+  }
   html[data-orb-standalone="1"]:not([data-orb-active="1"]) #agy-orbital-settings-view .orb-element-card[data-el="hydrogen"] {
     --orb-bg-base: #0B1016 !important;
     --orb-bg-layer-3: #2B3B4D !important;
@@ -1669,7 +1674,7 @@
 
   html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-element-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     margin: 0;
     padding: 0;
@@ -1775,7 +1780,6 @@
   }
 
   @container orb-settings (max-width: 760px) {
-    html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-element-grid { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); }
     html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-assets-grid { grid-template-columns: minmax(0, 1fr); }
   }
 

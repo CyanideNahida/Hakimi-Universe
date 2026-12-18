@@ -506,6 +506,7 @@ test('Each preview shares its surface, accents and readable ink with the live pa
   }, 0);
   const palettes = {
     neon: ['0C081B', 'C199FF', 'FFD16A'],
+    helium: ['130B11', 'FF9EC2', 'FFD89B'],
     hydrogen: ['0B1016', 'E8F4FF', '7FD8FF'],
     argon: ['080C24', '7898FF', '3FE8E0'],
     carbon: ['110F0B', 'FFCC40', 'FFE9A8'],

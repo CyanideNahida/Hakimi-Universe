@@ -37,7 +37,7 @@ function luminance(rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-const required = ['neon', 'hydrogen', 'argon', 'carbon', 'pixel', 'blueprint'];
+const required = ['neon', 'helium', 'hydrogen', 'argon', 'carbon', 'pixel', 'blueprint'];
 for (const name of new Set([...required, ...palettes.keys()])) {
   test('WCAG contrast matrix / ' + name, () => {
     const own = palettes.get(name);

@@ -10,6 +10,50 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
+test('Telemetry refreshes a cached model miss immediately and throttles further misses', async t => {
+  const oldAddress = process.env.ANTIGRAVITY_LS_ADDRESS;
+  const oldToken = process.env.ANTIGRAVITY_CSRF_TOKEN;
+  t.after(() => {
+    if (oldAddress === undefined) delete process.env.ANTIGRAVITY_LS_ADDRESS;
+    else process.env.ANTIGRAVITY_LS_ADDRESS = oldAddress;
+    if (oldToken === undefined) delete process.env.ANTIGRAVITY_CSRF_TOKEN;
+    else process.env.ANTIGRAVITY_CSRF_TOKEN = oldToken;
+  });
+  process.env.ANTIGRAVITY_LS_ADDRESS = 'localhost';
+  process.env.ANTIGRAVITY_CSRF_TOKEN = 'test';
+  const { getConversationStats } = await import('../daemon/telemetry.mjs?catalog-test');
+  let now = 100000;
+  let calls = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/GetCascadeModelConfigData')) {
+      const configs = [{ label: 'Gemini 4 Neon', modelOrAlias: { model: 'NE' } }];
+      if (++calls > 1) configs.push({ label: 'Gemini Helium (High)', modelId: 'gemini-helium-high', modelOrAlias: { model: 'HE', alias: 'he-alias' } });
+      return Response.json({ clientModelConfigs: configs });
+    }
+    const model = JSON.parse(options.body).cascadeId;
+    const chatStartMetadata = { contextWindowMetadata: { estimatedTokensUsed: 100 } };
+    return Response.json({ generatorMetadata: [{ chatModel: { model, chatStartMetadata } }] });
+  });
+  const label = async id => (await getConversationStats(id, REPO_ROOT)).conv.modelLabel;
+  assert.equal(await label('NE'), 'Gemini 4 Neon');
+  assert.equal(calls, 1);
+  assert.deepEqual(await Promise.all([label('HE'), label('he-alias')]), ['Gemini Helium (High)', 'Gemini Helium (High)']);
+  assert.equal(await label('gemini-helium-high'), 'Gemini Helium (High)');
+  assert.equal((await getConversationStats('HE', REPO_ROOT)).conv.contextMaxTokens, 1_000_000);
+  assert.equal(calls, 2);
+  now += 15000;
+  assert.equal(await label('UNKNOWN'), 'UNKNOWN');
+  assert.equal(calls, 2);
+  now += 1;
+  await label('NEXT');
+  assert.equal(calls, 3);
+});
+
+test('Helium survives disk settings sanitization', () => {
+  assert.equal(daemon.sanitizeDiskSettings({ element: 'helium' }).element, 'helium');
+});
+
 class MockWebSocket {
   constructor(url) {
     this.url = url;

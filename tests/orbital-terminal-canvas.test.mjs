@@ -21,7 +21,11 @@ import {
 } from '../src/skin-orbit/orbital-terminal-canvas.mjs';
 
 test('terminal phosphors preserve both print modes and tint only the color highlight', () => {
-  assert.equal(Object.keys(TERMINAL_PALETTES).length, 6);
+  assert.equal(Object.keys(TERMINAL_PALETTES).length, 7);
+  const helium = resolveTerminalPalette('helium');
+  assert.equal(helium.bg, '#180D15');
+  assert.deepEqual(helium.primary[2], [255, 158, 194]);
+  assert.deepEqual(helium.accent[2], [255, 216, 155]);
   for (const key of Object.keys(TERMINAL_PALETTES)) {
     const element = key === 'blueprint' ? 'pixel' : key;
     const p = resolveTerminalPalette(element, key);

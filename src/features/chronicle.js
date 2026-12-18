@@ -5,7 +5,7 @@
   const aliases = '白昼海 星炭港 折光湾 弦月岛 流萤谷 冰环城 曙光原 云帆座 银砂洲 潮汐井 长夜塔 雾蓝礁 星雨湖 暮光庭 琥珀岭 极光屿 霜花港 远星湾 夏至海 琉璃丘 风铃谷 双子桥 余晖原 深空岬'.split(' ');
   const badges = {
     first_ignition: ['✦', '初次点火', '旅途从一张空白的星图开始。', '打开空白新建会话，点亮星轨首页'],
-    element_collector: ['⬡', '元素收藏家', '让四组光谱在轨道上相逢。', '体验氖霓虹 / 氢星白 / 碳金晶 / 像素墨纸 4 套色板'],
+    element_collector: ['⬡', '元素收藏家', '让五组光谱在轨道上相逢。', '体验氖霓虹 / 氦辉桃 / 氢星白 / 碳金晶 / 像素墨纸 5 套色板'],
     minimalist: ['▦', '极简主义者', '当世界只剩下墨与纸。', '切换至 [Px] 像素墨纸 1-Bit 色板'],
     big_bang: ['✺', '宇宙大爆炸', '漫长的对话也会坍缩成一颗星。', '在单次会话中触发上下文自动压缩'],
     lost_civilization: ['◈', '失落的文明', '两周以后，旧港口仍留着灯。', '间隔 14 天以上重访同一工作区星球'],
@@ -77,13 +77,13 @@
         }
       }
     } else if (event === 'hero-visible') unlock('first_ignition');
-    else if (event === 'element-change' && ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'].includes(value)) {
+    else if (event === 'element-change' && ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'].includes(value)) {
       if (!s.elementsSeen.includes(value)) {
         s.elementsSeen.push(value);
         changed = true;
       }
       if (value === 'pixel') unlock('minimalist');
-      if (['neon', 'hydrogen', 'carbon', 'pixel'].every(e => s.elementsSeen.includes(e))) {
+      if (['neon', 'helium', 'hydrogen', 'carbon', 'pixel'].every(e => s.elementsSeen.includes(e))) {
         unlock('element_collector');
       }
     } else if (event === 'compaction') {

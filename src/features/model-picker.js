@@ -9,12 +9,12 @@
   const MP_CATALOG_STORE = 'hu-mp-catalog-cache:v3';
   const MP_MEMORY_STORE = 'hu-mp-effort-memory:v2';
 
-  const MODEL_NAME_RX = /\b(Gemini|Claude|GPT|Orchestrator|Opus|Sonnet|Haiku|Flash|Pro|Neon|Carbon|Argon|Hydrogen)\b/i;
-  const EFFORT_PAREN_TAIL_RX = /^(.*?)\s*\(\s*(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)\s*\)\s*$/i;
-  const EFFORT_TAIL_RX = /^(.*?)\s+(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)\s*$/i;
-  const EFFORT_WORD_RX = /^(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)$/i;
-  const BADGE_TOKEN_RX = /^(New|新|Leaving\s*Soon|即将下线|即将停用|Notice|Hint|提示)$/i;
-  const TRAILING_BADGE_RX = /\s+(?:New|新|Leaving\s*Soon|即将下线|即将停用)$/i;
+  const MODEL_NAME_RX = /\b(Gemini|Claude|GPT|Orchestrator|Opus|Sonnet|Haiku|Flash|Pro|Neon|Carbon|Argon|Hydrogen|Helium)\b/i;
+  const EFFORT_PAREN_TAIL_RX = /^(.*?)\s*\(\s*(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*\)\s*$/i;
+  const EFFORT_TAIL_RX = /^(.*?)\s+(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*$/i;
+  const EFFORT_WORD_RX = /^(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)$/i;
+  const BADGE_TOKEN_RX = /^(New|新|Preview|Beta|Exp|Experimental|Canary|预览|内测|实验|Leaving\s*Soon|即将下线|即将停用|Notice|Hint|提示)$/i;
+  const TRAILING_BADGE_RX = /\s+(?:New|新|Preview|Beta|Exp|Experimental|Canary|预览|内测|实验|Leaving\s*Soon|即将下线|即将停用)$/i;
 
   const DEFAULT_EFFORT_TIERS = [
     { label: 'Low', short: 'Low', isEffort: true },
@@ -26,7 +26,7 @@
   // Canonical Codex / Antigravity effort ladder order
   const EFFORT_ORDER = [
     'off', 'none', 'minimal', 'low', 'medium', 'mid',
-    'high', 'xhigh', 'extra-high', 'extra high', 'ex high', 'max', 'ultra',
+    'high', 'xhigh', 'extra', 'extra-high', 'extra high', 'ex high', 'max', 'ultra',
   ];
 
   // WCAG AA verified per-tier palettes (hue 216.6deg -> 263.9deg)
@@ -208,7 +208,7 @@
     if (k === 'low') return 'low';
     if (k === 'medium' || k === 'med' || k === 'mid') return 'medium';
     if (k === 'high') return 'high';
-    if (k === 'xhigh' || k === 'x-high' || k === 'extra high' || k === 'ex high' || k === 'extra-high') return 'xhigh';
+    if (k === 'xhigh' || k === 'x-high' || k === 'extra' || k === 'extra high' || k === 'ex high' || k === 'extra-high') return 'xhigh';
     if (k === 'max' || k === 'ultra') return 'max';
     return 'low';
   }
@@ -263,10 +263,15 @@
     return 'gemini';
   }
 
+  // A native label (including Medium) or a remembered choice always wins.
+  function fallbackEffort(baseName) {
+    return /\bHelium\b/i.test(baseName) ? 'High' : 'Medium';
+  }
+
   function shortEffortLabel(raw) {
     const s = String(raw || '').trim();
     if (/^Medium$/i.test(s)) return 'Med';
-    if (/^Extra\s*High$|^Ex\s*High$|^X-?High$/i.test(s)) return 'Ex High';
+    if (/^Extra(?:\s*High)?$|^Ex\s*High$|^X-?High$/i.test(s)) return 'Ex High';
     if (/^Minimal$/i.test(s)) return 'Min';
     return s;
   }
@@ -278,7 +283,7 @@
     if (/^Low$/i.test(s)) return 'Low';
     if (/^Medium$|^Med$|^Mid$/i.test(s)) return 'Medium';
     if (/^High$/i.test(s)) return 'High';
-    if (/^X-?High$|^Ex\s*High$|^Extra\s*High$/i.test(s)) return 'Extra High';
+    if (/^X-?High$|^Ex\s*High$|^Extra(?:\s*High)?$/i.test(s)) return 'Extra High';
     if (/^Max$|^Ultra$/i.test(s)) return 'Max';
     return s;
   }
@@ -289,7 +294,7 @@
     if (pm) return { base: pm[1].trim(), effort: pm[2].trim() };
     const m = s.match(EFFORT_TAIL_RX);
     if (m) return { base: m[1].trim(), effort: m[2].trim() };
-    const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Low|Medium|High|Extra\s*High|Ex\s*High|X-?High|Max|Ultra)$/i);
+    const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Low|Medium|High|Extra(?:\s*High)?|Ex\s*High|X-?High|Max|Ultra)$/i);
     if (glued) return { base: glued[1].trim(), effort: glued[2].trim() };
     return { base: s, effort: '' };
   }
@@ -527,6 +532,7 @@
     nativeRoot: null,
     focusedName: '',
     orchSubBase: '',
+    orchRefreshedOnce: false,
     rawBypassUntil: 0,
     suppressNextTriggerClickUntil: 0,
     busySwitching: false,
@@ -805,7 +811,7 @@
           effortLabel = sp.effort;
           hasSubmenu = true;
         } else {
-          const parenM = joined.match(/\((Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)\)/i);
+          const parenM = joined.match(/\((Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\)/i);
           if (parenM) effortLabel = parenM[1].trim();
         }
       }
@@ -1095,7 +1101,9 @@
     if (state.captureObs && !forceUserRequest) return;
     const item = state.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
     if (!item || !item.hasSubmenu) return;
-    if (state.effortCache[modelBaseName] && state.effortCache[modelBaseName].length >= 2) return;
+    const isOrchModelProbe = /^Orchestrator\b/i.test(modelBaseName);
+    const needsOrchRefresh = isOrchModelProbe && !state.orchRefreshedOnce;
+    if (state.effortCache[modelBaseName] && state.effortCache[modelBaseName].length >= 2 && !needsOrchRefresh) return;
     if (forceUserRequest && state.captureObs) {
       // Wait briefly for in-flight native menu mount, then stop capture watch so we can probe cleanly
       await waitForDomMatch(() => findNativeModelRoot(), 260);
@@ -1120,6 +1128,7 @@
         })),
       );
       state.effortCache[modelBaseName] = nextOpts;
+      if (isOrchModelProbe) state.orchRefreshedOnce = true;
       saveEffortCache(state.effortCache);
       if (state.open && !state.sliderDragging) {
         const pop = document.getElementById(POP_ID);
@@ -1325,7 +1334,7 @@
   // ---------- Native-truth verification: the composer trigger is the source of truth ----------
   function normEffortKey(raw) {
     const k = String(raw || '').toLowerCase().replace(/[^a-z]/g, '');
-    if (k === 'xhigh' || k === 'extrahigh' || k === 'exhigh') return 'xhigh';
+    if (k === 'xhigh' || k === 'extra' || k === 'extrahigh' || k === 'exhigh') return 'xhigh';
     if (k === 'ultra') return 'max';
     if (k === 'med' || k === 'mid') return 'medium';
     if (k === 'min') return 'minimal';
@@ -1418,7 +1427,7 @@
           type: 'orch3',
           orchName: intent.model,
           subBase: intent.sub,
-          targetEffort: intent.effort || 'Medium',
+          targetEffort: intent.effort || fallbackEffort(intent.sub),
         });
       } else if (intent.effort) {
         await runOrQueueSwitch({ type: 'sub2', modelBaseName: intent.model, targetLabel: intent.effort });
@@ -1489,7 +1498,7 @@
       let curSubEff = curParsed.effort || '';
       if ((!curSubEff || curSubBase.toLowerCase() !== curParsed.base.toLowerCase()) && orchCached) {
         const hit = orchCached.find((o) => splitModelAndEffort(o.label).base.toLowerCase() === curSubBase.toLowerCase());
-        curSubEff = (hit && splitModelAndEffort(hit.label).effort) || 'Medium';
+        curSubEff = (hit && splitModelAndEffort(hit.label).effort) || '';
       }
       const sub3Key = curSubBase ? `${focused.baseName}::${curSubBase}` : '';
       const sub3Mem = sub3Key ? getRememberedEffort(sub3Key) : '';
@@ -1501,8 +1510,8 @@
         subBase: curSubBase,
         hasEffort: Boolean(curSubBase),
         tiers: sub3Cached && sub3Cached.length >= 2 ? sub3Cached : DEFAULT_EFFORT_TIERS,
-        currentEffort: curSubEff || sub3Mem || 'Medium',
-        needsProbe: !orchCached || orchCached.length < 2 || Boolean(curSubBase && !sub3Cached),
+        currentEffort: curSubEff || sub3Mem || fallbackEffort(curSubBase),
+        needsProbe: !orchCached || orchCached.length < 2 || !state.orchRefreshedOnce || Boolean(curSubBase && !sub3Cached),
       };
     }
 
@@ -1516,7 +1525,7 @@
       subBase: '',
       hasEffort,
       tiers: hasEffort ? (cached && cached.length >= 2 ? cached : DEFAULT_EFFORT_TIERS) : [],
-      currentEffort: focused.effortLabel || remembered || 'Medium',
+      currentEffort: focused.effortLabel || remembered || fallbackEffort(focused.baseName),
       needsProbe: Boolean(focused.hasSubmenu && (!cached || cached.length < 2)),
     };
   }
@@ -1596,7 +1605,7 @@
     const sp = splitModelAndEffort(rawLabel);
     const cacheKey = `${orchItem.baseName}::${subBase}`;
     const remembered = getRememberedEffort(cacheKey);
-    const targetEffort = remembered || sp.effort || 'Medium';
+    const targetEffort = remembered || sp.effort || fallbackEffort(subBase);
     const optimisticLabel = `${subBase} ${targetEffort}`;
     setIntent(orchItem.baseName, subBase, targetEffort);
     applyOptimisticSelection(orchItem.baseName, optimisticLabel, true);
@@ -1789,8 +1798,8 @@
     const ctx = resolveActiveContext();
     const tiers = ctx.tiers;
     const n = tiers.length;
-    const curLower = String(ctx.currentEffort || '').toLowerCase();
-    let curIdx = tiers.findIndex((o) => o.label.toLowerCase() === curLower);
+    const curKey = normEffortKey(ctx.currentEffort);
+    let curIdx = tiers.findIndex((o) => normEffortKey(o.label) === curKey);
     if (curIdx < 0 && n > 0) curIdx = Math.min(n - 1, Math.max(0, Math.floor(n / 2)));
 
     const currentOpt = n > 0 ? tiers[curIdx] : null;
@@ -2053,7 +2062,7 @@
 
     if (ctx.needsProbe && ctx.item) {
       if (ctx.isOrch) {
-        if (!state.effortCache[ctx.item.baseName]) void probeModelOptionsLive(ctx.item.baseName);
+        if (!state.effortCache[ctx.item.baseName] || !state.orchRefreshedOnce) void probeModelOptionsLive(ctx.item.baseName);
         else if (ctx.subBase) void probeOrchSubEffortLive(ctx.item.baseName, ctx.subBase);
       } else {
         void probeModelOptionsLive(ctx.item.baseName);
@@ -2065,10 +2074,17 @@
   function modelPriceOrderRank(name) {
     const s = String(name || '');
     if (/\bHydrogen\b/i.test(s)) return 10;
+    if (/\bHelium\b/i.test(s)) return 15;
     if (/\bNeon\b/i.test(s)) return 20;
     if (/\bCarbon\b/i.test(s)) return 30;
     if (/\bArgon\b/i.test(s)) return 9999;
     return 1000;
+  }
+
+  function shouldShowNewBadge(it) {
+    if (!it || !it.isNew) return false;
+    if (it.family === 'orch' || /\b(Neon|Orchestrator)\b/i.test(String(it.baseName || ''))) return false;
+    return true;
   }
 
   function sortModelsByDisplayOrder(list, getName) {
@@ -2092,6 +2108,7 @@
       ? (it.effortLabel || getRememberedEffort(it.baseName))
       : (getRememberedEffort(it.baseName) || it.effortLabel);
     if (eff) return { text: displayEffortWord(eff), isNa: false };
+    if (it.hasSubmenu && /\bHelium\b/i.test(it.baseName)) return { text: fallbackEffort(it.baseName), isNa: false };
     if (cachedTiers && cachedTiers.length >= 2) return { text: `${cachedTiers.length} 档`, isNa: false };
     if (!it.hasSubmenu) return { text: '无档位', isNa: true };
     return { text: '', isNa: false };
@@ -2169,7 +2186,7 @@
               `<button type="button" class="hu-mp-mrow${isSel ? ' sel' : ''}${isFocused ? ' focused' : ''}${badge.isNa ? ' na' : ''}${it.isLeaving ? ' leaving' : ''}" role="menuitemradio" aria-checked="${isSel}" data-model="${hub.escHtml(it.baseName)}">` +
                 '<span class="hu-mp-mrow-l">' +
                   `<span class="hu-mp-mname">${hub.escHtml(it.baseName)}</span>` +
-                  (it.isNew ? '<span class="hu-mp-badge-new">新</span>' : '') +
+                  (shouldShowNewBadge(it) ? '<span class="hu-mp-badge-new">新</span>' : '') +
                 '</span>' +
                 '<span class="hu-mp-mrow-r">' +
                   `<span class="hu-mp-cnt">${hub.escHtml(badge.text)}</span>` +

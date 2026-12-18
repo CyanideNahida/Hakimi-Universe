@@ -23,13 +23,14 @@ export function normalizeStageSettings({ fullAccessTint, heroStageMode, terminal
   };
 }
 
-export const ELEMENT_ORDER = ['neon', 'hydrogen', 'carbon', 'pixel', 'argon'];
+export const ELEMENT_ORDER = ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'];
 export const ELEMENT_BADGES = {
   neon: '[Ne]',
-  argon: '[Ar]',
+  helium: '[He]',
   hydrogen: '[H]',
   carbon: '[C]',
   pixel: '[Px]',
+  argon: '[Ar]',
 };
 
 export function cycleElementPalette(current) {

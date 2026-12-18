@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.8.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-140%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-145%20Passing-22c55e)](#development--开发调试与自检)
 
 [最新亮点](#whats-new--最新亮点) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构与安全](#architecture--架构安全与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,101 +22,108 @@
 
 ## What's New / 最新亮点
 
-> **v1.8.0 · 星轨双层点阵终端影院、64 帧「星轨奔月」全宽图集、`[Px]` 双生制版与全皮肤浅色宿主免疫护盾**
-> - **双分辨率异瞳点阵 Canvas 终端（默认开启，可随时热切经典 5 层 ASCII）**：底层粗颗粒 4×4 Bayer 磷光点阵 + `0.01ms` 超轻量磷光余晖 + `1px` 物理 LED 晶格缝，顶层叠加原生高 DPI 锐利标注；涵盖 **4 幕哈基米电影级演出**（64 帧全宽精烘「星轨奔月」猫猫星光桥狂奔、发光肉垫「猫爪引力井」捕星、紫金「异瞳初醒」眨眼 Wink、3D「环形猫舱」超光速跃迁）+ **3 幕高密度星舰雷达算力图**，全 6 套色板双磷光实时联动。
-> - **`[Px] 像素制版` 双版面切换（`黑曜墨纸` / `氰版蓝图`）**：在经典 1-Bit 黑曜墨纸与 `2px` Bayer 棋盘抖动硬投影之上，新增**普鲁士蓝晒图制版（`blueprint`）**——配齐 `16px/64px` 工程制图网格、蓝晒同步点阵终端与 3D 星体、对称四边输入框及 140ms 暗房曝光切版。
-> - **全皮肤「浅色宿主免疫护盾」**：单点接管 Antigravity 浅色模式下 `<html style>` 全部行内浅色变量、`color-scheme`、用户消息气泡 `.agy-user-bubble`、`.theme-light .token` 代码语法高亮与浅色浮窗；无论操作系统或宿主处于浅色还是深色，开启皮肤均零白底白字、零漏色，关闭皮肤总开关瞬间无损恢复宿主原生浅色。
-> - **21 套真 RGBA 首页舞台 + 甜病娇私货台词扩编 + 零依赖工程门禁**：10 张哈基米日常立绘扩编至 3 套随机变体，终端 7 幕台词增至 28 句并附极客彩蛋滚动日志；全量自动化测试增至 **140 / 140 全绿**（覆盖双层点阵、浅色宿主护盾、WCAG 六色板对比度矩阵、硬编码色值审计、PNG 64-bit dHash 视觉回归与 `build --check` CI 预算门禁），`orbit-skin.css` 严控在 **`260.2 KB`**。
+> **v1.9.0 · 官方 `Gemini Helium` 全链路适配、`[He] 2 · 氦辉桃` 元素色板、`3×2` 六卡矩阵与模型选择器精细化打磨**
+> - **全新 `[He] 2 · 氦辉桃` 元素色板与对称 `3×2` 六卡矩阵**：严格对齐官方新发布的 `Gemini Helium`，新增独立空间色板 **`[He] 2 · 氦辉桃`**（`日冕谱线 · 桃金`，深酒黑曜底 `#130B11` 配日冕桃粉 `#FF9EC2` 与暖日金 `#FFD89B` 高光），联动双层点阵终端桃金异瞳双磷光、3D 点阵星体、浅色宿主免疫护盾与 10 条专属陪伴台词，设置页升级为均衡 **`3×2` 六卡矩阵**。
+> - **模型选择器 `Gemini Helium` 适配与 `新` 标降噪对齐**：完整识别无版本号命名的 **`Gemini Helium`** 并按 **`Hydrogen → Helium → Neon → Carbon`** 排位；兼容单独 `Extra` 档位别名归一化与无记忆默认 `High` 兜底；自动收敛 `Gemini 4 Neon` 与 `Orchestrator` 的过期 `新` 标、仅保留最新模型 `新` 标并修复 `16px` 垂直居中对齐，同时支持 `Orchestrator` 每会话一次静默刷新子菜单缓存。
+> - **遥测缓存自愈与 5 色隐藏成就升级**：守护进程遥测补齐 `modelId` 兜底、`1,000,000` 物理上下文默认窗与新模型 15 秒节流刷新；航行日志 `element_collector` 成就同步升级为全 **5 套在役元素色板**（保留老用户已解锁状态）；全量自动化测试增至 **145 / 145 全绿**，`orbit-skin.css` 严控在 **`261.0 KB`**（`< 265 KB`）。
+> - **延续 v1.8.0 旗舰能力**：默认启用双分辨率异瞳点阵 Canvas 终端（64 帧全宽「星轨奔月」图集 + 4 幕电影级演出 + 3 幕星舰雷达，支持热切经典 ASCII）、`[Px]` 黑曜墨纸 / 氰版蓝图双制版、全皮肤浅色宿主免疫护盾与 21 套真 RGBA 首页立绘。
 
 ---
 
 ## Visual Showcase / 视觉预览
 
-### 1. 星轨双层点阵终端影院 · 4 幕哈基米电影级演出 × 4 套元素磷光实机
-> 底层粗颗粒 4×4 Bayer 有序抖动点阵 + 磷光余晖拖尾 + `1px` 物理晶格缝，顶层原生高 DPI 锐利标注；左上为 64 帧全宽精烘 **`ORBITAL SPRINT`（星轨奔月）**，右上为 **`GRAVITY PAW`（猫爪引力井）**，左下为 **`TWIN-EYE AWAKEN`（异瞳初醒）**，右下为 **`ORBITAL WARP`（环形猫舱超光速跃迁）**，全 6 套色板异瞳双磷光实时联动。
+### 1. `[He] 2 · 氦辉桃（日冕谱线 · 桃金）` 首页实机与 `Gemini Helium` 联动（`v1.9.0` 新增）
+> 严格对齐官方 `Gemini Helium` 元素谱系：深酒黑曜底（`#130B11`）配日冕桃粉（`#FF9EC2`）与暖日金（`#FFD89B`）双色高光，完整联动首页像素天幕、双层点阵终端双磷光、输入框与底部 `1M` 上下文遥测条。
+
+<p align="center">
+  <img src="docs/screenshots/helium-stage.png" alt="Hakimi Orbit He-2 Helium Corona Peach-Gold Live Stage" width="96%" />
+</p>
+
+### 2. 星轨双层点阵终端影院 · 4 幕哈基米电影级演出 × 多元素磷光实机
+> 底层粗颗粒 4×4 Bayer 有序抖动点阵 + 磷光余晖拖尾 + `1px` 物理晶格缝，顶层原生高 DPI 锐利标注；左上为 64 帧全宽精烘 **`ORBITAL SPRINT`（星轨奔月）**，右上为 **`GRAVITY PAW`（猫爪引力井）**，左下为 **`TWIN-EYE AWAKEN`（异瞳初醒）**，右下为 **`ORBITAL WARP`（环形猫舱超光速跃迁）**，全 7 套色板配置异瞳双磷光实时联动。
 
 <p align="center">
   <img src="docs/screenshots/terminal-cinema-showcase.png" alt="Hakimi Orbit Dual-Layer Dot-Matrix Terminal Cinema 4-Scene Multi-Palette Showcase" width="96%" />
 </p>
 
-### 2. 首页「双生舞台」· 双层点阵终端全屏实机（含极客滚动日志与 28 句陪伴台词）
+### 3. 首页「双生舞台」· 双层点阵终端全屏实机（含极客滚动日志与 28 句陪伴台词）
 > 点击左上角 `>_ 终端`（340ms 纯 GPU CRT 电子束翻面，或双生巡航下空白页空闲 45 秒自动切入）即可进入 7 幕点阵终端（4 幕电影级演出 + 3 幕高密度星舰雷达算力图，含 `decode / shift / scan` 像素对齐切幕、实时 `UPTIME` 与随机轨道扇区）；设置页可随时一键切回经典 58×15 5 层着色 ASCII 终端。
 
 <p align="center">
   <img src="docs/screenshots/hero-full-access-v150.png" alt="Hakimi Orbit Dual-Layer Dot-Matrix Canvas Terminal Full Stage" width="96%" />
 </p>
 
-### 3. 首页「双生舞台」· 立绘首屏与四边完整 `TURBO` 边界警戒
+### 4. 首页「双生舞台」· 立绘首屏与四边完整 `TURBO` 边界警戒
 > 彻底解耦「权限模式」与「首页舞台」：无论标准还是 Turbo，新开空白页默认首屏亮出按「星轨导演权重」编排的真 RGBA 立绘与 3 套轮换台词（5 套 CRT 光学转场无重复轮演）；左上角常驻 `>_ 终端` 翻面钮，右上角对称停靠 `✦ 航行日志`，右侧边框与输入框以冷绯红四边完整警戒提示 `TURBO` 状态。
 
 <p align="center">
   <img src="docs/screenshots/hero-twin-stage.png" alt="Hakimi Orbit Twin Stage Portrait and Turbo Border Alert" width="96%" />
 </p>
 
-### 4. `[Px] 像素制版 · 氰版蓝图（Cyanotype Blueprint）` 首页实机
+### 5. `[Px] 像素制版 · 氰版蓝图（Cyanotype Blueprint）` 首页实机
 > 普鲁士蓝工程晒图底色（`#0D2447`）配 `16px/64px` 细密制图网格、纯白硬边与 2px 蓝晒像素云层，顶部 `>_ 终端` / `✦ 航行日志` 与底部对称四边输入框严格保持 1:1 制版极性一致。
 
 <p align="center">
   <img src="docs/screenshots/pixel-blueprint-stage.png" alt="Hakimi Orbit Pixel Cyanotype Blueprint Blank Stage" width="96%" />
 </p>
 
-### 5. 21 套真 RGBA 星轨立绘（8 哈基米日常 + 3×4 跨轨访客 + 十人「Family 全家福」彩蛋）
+### 6. 21 套真 RGBA 星轨立绘（8 哈基米日常 + 3×4 跨轨访客 + 十人「Family 全家福」彩蛋）
 > 哈基米日常 8 套全场景 16:9 透明底立绘 + DeepSeek / ChatGPT / Claude 三组各 4 幕串门剧情（单人 → 来访 → 打闹 → 余韵）+ 极低权重自然偶遇的十人「Family 全家福」教室合影彩蛋；全量保留 `RGBA` 透明通道并做深底边缘反污染净化，自然融入任意暗色星轨画布。
 
 <p align="center">
   <img src="docs/screenshots/hero-v150-showcase.png" alt="Hakimi Universe 21 Curated RGBA Hero Portraits and Family Easter Egg Showcase" width="96%" />
 </p>
 
-### 6. 21 套全场景 1:1 联动特写头像矩阵（256×256 Retina RGBA）
+### 7. 21 套全场景 1:1 联动特写头像矩阵（256×256 Retina RGBA）
 > 空白首页每切换到一张哈基米、访客或全家福立绘，左侧栏顶部品牌头像实时 1:1 同步切换到对应的特写头像；支持零改代码放入 `assets/avatars/` 热替换。
 
 <p align="center">
   <img src="docs/screenshots/avatars-v150-grid.png" alt="Hakimi Universe 21 Scene-Following RGBA Avatars" width="96%" />
 </p>
 
-### 7. `Hakimi Orbit` — 元素周期表五色板、实时交互预览台与 3D 点阵星体
-> 一体化右侧设置中枢：支持总开关零损还原、顶部实时交互预览台（鼠标扰动 2px 像素气象、点击触发流星/落雷、可拖拽 3D 点阵星体）、五套独立空间底色化学元素色卡一键热切、纯本地 5 象随机动态天幕与隐私授权本地天气。
+### 8. `Hakimi Orbit` — 元素周期表 `3×2` 六色板、实时交互预览台与 3D 点阵星体（`v1.9.0` 更新）
+> 一体化右侧设置中枢：支持总开关零损还原、顶部实时交互预览台（鼠标扰动 2px 像素气象、点击触发流星/落雷、可拖拽 3D 点阵星体）、对称 **`3×2` 六套独立空间底色化学元素色卡**（含全新 **`[He] 2 · 氦辉桃`**）一键热切、纯本地 5 象随机动态天幕与隐私授权本地天气。
 
 <p align="center">
-  <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel and Chemistry Palettes" width="92%" />
+  <img src="docs/screenshots/settings-orbit.png" alt="Hakimi Orbit Settings Panel and 3x2 Chemistry Palettes with Helium" width="92%" />
 </p>
 
-### 8. `[Px] 像素制版` 双版面（黑曜墨纸 / 氰版蓝图）与实时预览台
+### 9. `[Px] 像素制版` 双版面（黑曜墨纸 / 氰版蓝图）与实时预览台
 > 选中 `[Px]` 自动展开「黑曜墨纸 / 氰版蓝图」双制版切换器，支持 `2px` Bayer 棋盘硬投影、Mac System 7 条纹标题栏、140ms 暗房曝光切版闪刷与同步配色 3D 点阵星体。
 
 <p align="center">
   <img src="docs/screenshots/pixel-live-preview.png" alt="Pixel Ink and Cyanotype Blueprint Dual-Plate Live Preview Stage" width="92%" />
 </p>
 
-### 9. 宇宙航行日志 · 4 行趣味月报与 6 枚随色板联动隐藏成就
-> 经显式隐私知情同意后启用，仅只读本机时间戳即可呈现「本月活跃与连续打卡」「本月与累计对话」「自动拟合 4 小时黄金常驻时段与深夜出没」「哈基米手记」，配齐 6 枚暖金隐藏成就（解锁后展示解锁条件、随色板变色）、PNG 纪念卡导出与随时一键撤回清空。
+### 10. 宇宙航行日志 · 4 行趣味月报与 6 枚随色板联动隐藏成就
+> 经显式隐私知情同意后启用，仅只读本机时间戳即可呈现「本月活跃与连续打卡」「本月与累计对话」「自动拟合 4 小时黄金常驻时段与深夜出没」「哈基米手记」，配齐 6 枚暖金隐藏成就（解锁后展示解锁条件、随色板变色，含 `element_collector` 5 色在役谱系成就）、PNG 纪念卡导出与随时一键撤回清空。
 
 <p align="center">
   <img src="docs/screenshots/chronicle-showcase.png" alt="Orbital Chronicle Monthly Report and 6 Hidden Achievements" width="96%" />
 </p>
 
-### 10. `Hakimi Boost` — 六大熔断隔离实用增强模块（`6 / 6 ACTIVE`）
+### 11. `Hakimi Boost` — 六大熔断隔离实用增强模块（`6 / 6 ACTIVE`）
 > 六大效率功能彼此独立 `try/catch` 熔断隔离、随时单独热开关，即使关闭皮肤总开关也可持续独立运行并自动跟随原生浅/深色宿主。
 
 <p align="center">
   <img src="docs/screenshots/settings-boost.png" alt="Hakimi Boost 6 Isolated Modules Settings Panel" width="92%" />
 </p>
 
-### 11. Codex 单屏双 Tab 模型选择器（`Gemini` / `其他模型` + 144Hz 药丸滑条）
-> 告别多层嵌套悬停菜单：`316px` 单屏集成双分类 Tab、底部常驻 144Hz Reasoning Effort 药丸滑条、闪电快切/一键重置均衡档、Orchestrator 原地内联子模型胶囊与分模型跨重启双层持久化记忆。
+### 12. Codex 单屏双 Tab 模型选择器（`Gemini Helium 新` + 144Hz 药丸滑条，`v1.9.0` 更新）
+> 告别多层嵌套悬停菜单：`316px` 单屏集成双分类 Tab、按 `Hydrogen → Helium → Neon → Carbon` 排位的官方元素模型列表（自动收敛旧模型过期 `新` 标，保留 `Gemini Helium` 对齐 `16px` 徽标）、底部常驻 144Hz Reasoning Effort 药丸滑条（兼容 `Extra` 档位别名）、闪电快切/一键重置、Orchestrator 原地内联子模型胶囊与分模型跨重启双层持久化记忆。
 
 <p align="center">
-  <img src="docs/screenshots/model-picker-showcase.png" alt="Codex Single-Screen Dual-Tab Model Picker" width="84%" />
+  <img src="docs/screenshots/model-picker-showcase.png" alt="Codex Single-Screen Dual-Tab Model Picker with Gemini Helium" width="84%" />
 </p>
 
-### 12. 对称聚焦呼吸光晕输入框 + 上下文遥测统计条与拆解浮层
+### 13. 对称聚焦呼吸光晕输入框 + 上下文遥测统计条与拆解浮层
 > 输入框下方单行居中展示轮次、步数、生成速度（`tok/s`）、总 Token、缓存命中率、上下文占用环（支持 `512K / 1M` 刻度切换与跨重启持久化记忆）与压缩次数；点击展开模型名、新输入/缓存/输出拆解、首字延迟（TTFT）与各模块上下文占比。
 
 <p align="center">
   <img src="docs/screenshots/composer-stats.png" alt="CRT Composer and Context Telemetry Popover" width="84%" />
 </p>
 
-### 13. 终端渲染热切（`点阵终端 / 经典字符`）与 `Liquid Glass (Beta)` 光学折射实验
+### 14. 终端渲染热切（`点阵终端 / 经典字符`）与 `Liquid Glass (Beta)` 光学折射实验
 > 在「02 / 舞台与体验」中可随时切换「点阵终端 / 经典字符」及双生舞台策略；下方「03 / CRT 质感」内置零依赖 Chromium SVG `feDisplacementMap` 与 RGB 色散液态玻璃实验开关（默认关闭，静止 0 RAF 零开销）。
 
 <p align="center">
@@ -133,7 +140,7 @@
 | **浅色宿主兼容性** | — | 暗色补丁常在浅色宿主下出现白底白字、代码发黑 | **全皮肤浅色宿主免疫护盾**：单点压制行内浅色变量、气泡与语法高亮，关皮无损还原浅色 |
 | **模型与思考强度切换** | 多层嵌套悬停菜单，切换易丢档位记忆、打开有挂载延迟 | 容易随前端打包哈希变化彻底失效 | **单屏双 Tab 一体面板**：`316px` 零跳转切换 + 144Hz 药丸滑条 + 分模型双层记忆 |
 | **会话消耗与航行统计** | 缺少实时速度、缓存命中率、上下文拆解与月度回顾 | 需外挂独立窗口或手动翻日志 | **输入框实时遥测条**（含 `1M / 512K` 记忆）+ **纯本地隐私授权航行日志** |
-| **首页仪式感与视觉定制** | 单一常规界面 | 容易破坏层级、弹窗发糊或裸开本地接口 | **元素五色板 + `[Px]` 双制版 + 双层点阵影院**、正文零模糊、全端点鉴权零通配 CORS |
+| **首页仪式感与视觉定制** | 单一常规界面 | 容易破坏层级、弹窗发糊或裸开本地接口 | **元素六色板（含 `[He]` 氦辉桃）+ `[Px]` 双制版 + 双层点阵影院**、正文零模糊、全端点鉴权零通配 CORS |
 | **依赖与安装复杂度** | — | 常需 Python / Electron 解包重打包 | **0 第三方运行时依赖**，纯 Node.js >= 22.4 原生 ESM，一条命令构建即用 |
 
 ---
@@ -144,11 +151,12 @@
 
 ### 一、`Hakimi Orbit` — 星轨终端皮肤系统
 
-#### 1. 元素周期表五色板与 `[Px]` 双生制版（全 6 套配置自动通过 WCAG 对比度矩阵）
+#### 1. 元素周期表六色板与 `[Px]` 双生制版（全 7 套配置自动通过 WCAG 对比度矩阵）
 
 | 元素代号 | 主题名称 | 化学意象与独立空间配色 |
 | :---: | :--- | :--- |
 | **`[Ne]`** | 10 · 氖霓虹 | 辉光放电 · 紫金（深空紫晶底 `#090816` 配霓虹电紫与暖金高光） |
+| **`[He]`** | 2 · 氦辉桃 | 日冕谱线 · 桃金（深酒黑曜底 `#130B11` 配日冕桃粉 `#FF9EC2` 与暖日金 `#FFD89B` 高光） |
 | **`[H]`** | 1 · 氢星白 | 巴尔末系 · 冰白（星白钛灰冷银底 `#0B1016` 配氢白与冰青刻度） |
 | **`[C]`** | 6 · 碳金晶 | 石墨晶格 · 熔金（纯暖炭黑曜石底 `#110F0B` 配琥珀香槟金高光） |
 | **`[Px]`** | 像素制版（双版面） | **`黑曜墨纸`**：纯黑白 1-Bit 抖动 + `2px` Bayer 棋盘硬投影 + System 7 标题栏<br>**`氰版蓝图`**：普鲁士蓝晒图底 `#0D2447` + `16px/64px` 制图网格 + 140ms 暗房曝光切版 |
@@ -159,11 +167,11 @@
 - **双分辨率异瞳点阵 Canvas 终端（`orbital-terminal-canvas.mjs`）**：
   - 底层粗颗粒缓冲走 4×4 Bayer 有序抖动查表量化（2 万像素单帧中位数 `0.038 ms`）与 `0.01ms` 磷光余晖衰减缓冲，硬边缘放大叠加 `1px` 物理点阵晶格缝，顶层叠加原生高 DPI（`dpr <= 2`）防碰撞锐利排版标注；配齐 `decode / shift / scan` 三类像素对齐切幕与 `full / narrow / micro` 三档响应式拓扑。
   - **4 幕哈基米电影级演出**：`星图归巢 · ORBITAL SPRINT`（64 帧全宽 `216×78` 内联精烘 WebP 图集，猫猫沿弧形双轨星光桥四拍狂奔、踢起星尘火花并腾空拍亮四角星晶）、`异瞳初醒 · TWIN-EYE AWAKEN`（尖猫耳紫金竖瞳眨眼与 Wink）、`猫爪引力井 · GRAVITY PAW`（4 颗发光肉垫猫爪拍散星晶与引力波环）、`环形猫舱 · ORBITAL WARP`（第一视角猫耳座舱 3D 超光速跃迁与星环行星）。
-  - **3 幕高密度星舰雷达算力图**：`注意力星图 · STAR-ATTN`、`星轨记忆检索 · CHRONICLE`、`解码分支树 · COLLAPSE`，全 6 套元素色板双磷光同步变色，并配套 28 句偏执甜味陪伴台词与极客彩蛋滚动日志。
+  - **3 幕高密度星舰雷达算力图**：`注意力星图 · STAR-ATTN`、`星轨记忆检索 · CHRONICLE`、`解码分支树 · COLLAPSE`，全 7 套色板配置双磷光同步变色，并配套 28 句偏执甜味陪伴台词与极客彩蛋滚动日志。
 - **21 套真 `RGBA` 立绘、1:1 联动头像与 3 套随机台词**：内置 8 套哈基米日常立绘 + **DeepSeek / ChatGPT / Claude** 三组各 4 幕独立循环串门剧情 + **十人「Family 全家福」透明底彩蛋**（低权重自然偶遇，3 套专属台词），全 21 套均带 256×256 Retina 联动特写头像；10 张哈基米日常卡各配 3 套无连号随机变体（含温柔日常与黑糖甜病娇私货），搭配星轨导演权重与 5 套光学立绘转场 / 9 套经典 ASCII 数学转场。
 
 #### 3. 2px 像素星轨天幕、实时交互预览台与双风格开机演出
-- **实时交互预览台**：在设置页顶部无需退出即可实时试玩五套色板、2px 像素气象（鼠标扰动、点击触发流星/落雷）与可拖拽 **3D 点阵星体**；非空对话态自动压暗像素天幕并叠加上边缘渐隐蒙版，绝不遮挡正文。
+- **实时交互预览台**：在设置页顶部无需退出即可实时试玩六套色板、2px 像素气象（鼠标扰动、点击触发流星/落雷）与可拖拽 **3D 点阵星体**；非空对话态自动压暗像素天幕并叠加上边缘渐隐蒙版，绝不遮挡正文。
 - **有机「随机」与隐私授权「本地天气」**：零网络、免授权的「随机」天幕采用 5 象无重复袋装抽签与 2–4 分钟自然微气候流转；「本地天气」严格前置隐私知情同意协议，未同意零外网请求，已同意随时可一键撤回并清空缓存。
 - **开机星轨点火动画**：支持 `4.2s CRT 五幕` 与 `3D 点阵星体` 双风格冷启动演出，点击或按 `Esc` 秒跳，播完彻底销毁零常驻开销；隐藏页签自动冻结时钟补偿，切回不跳帧。
 
@@ -179,9 +187,9 @@
 所有功能模块共享统一事件总线（`src/features/shared.js`）与独立 `try/catch` 熔断器，任意模块支持独立热开关且彼此隔离。
 
 #### 1. Codex 单屏双 Tab 模型选择器（`featModelPicker`）
-- **单屏双 Tab 一体设计（`316px`）**：`Gemini` / `其他模型` 滑块 Tab 与底部常驻 **Reasoning Effort 药丸滑条** 同屏展示，零页面跳转；附带一键闪电切换、重置均衡档（`Medium`）与触感滴答音效，拖拽走单 CSS 变量 144Hz 零回流快路径。
-- **分模型思考强度双层记忆**：自动记住每个模型上次使用的思考强度（`Low` / `Medium` / `High` / `Extra High`），同步落盘至 `localStorage` 与 `~/.gemini/antigravity/hakimi-universe/state.json`，跨重启不丢失。
-- **Orchestrator 内联子模型胶囊 & Base UI 零闪烁桥接**：选中 Orchestrator 直接原地展开子模型胶囊并独立记忆档位；对 Antigravity 2.38+ Base UI 菜单做 0 帧隐身捕获，右上角可随时一键回退原生菜单。
+- **单屏双 Tab 一体设计（`316px`）**：`Gemini` / `其他模型` 滑块 Tab 与底部常驻 **Reasoning Effort 药丸滑条** 同屏展示，零页面跳转；完整支持 **`Gemini Helium`**（按 `Hydrogen → Helium → Neon → Carbon` 排位，智能收敛旧模型过期 `新` 标并保持 `16px` 居中对齐），附带一键闪电切换、重置均衡档（`Medium`）与触感滴答音效，拖拽走单 CSS 变量 144Hz 零回流快路径。
+- **分模型思考强度双层记忆**：自动记住每个模型上次使用的思考强度（`Low` / `Medium` / `High` / `Extra High`，兼容 `Extra` 独立别名及 Helium 无记录默认 `High` 兜底），同步落盘至 `localStorage` 与 `~/.gemini/antigravity/hakimi-universe/state.json`，跨重启不丢失。
+- **Orchestrator 内联子模型胶囊 & Base UI 零闪烁桥接**：选中 Orchestrator 直接原地展开子模型胶囊并独立记忆档位（每会话一次静默刷新子菜单缓存）；对 Antigravity 2.38+ Base UI 菜单做 0 帧隐身捕获，右上角可随时一键回退原生菜单。
 
 #### 2. Codex 划词多条批注（`featCodexQuote`）
 - 在 AI 回复正文中划选任意片段即弹出轻量批注浮标，支持逐条补充评论；多条引用收纳为输入框上方紧凑胶囊与可展开多行卡片，按会话严格隔离，发送后在用户气泡中自动折叠回显。
@@ -199,7 +207,7 @@
 #### 6. 宇宙航行日志（`featChronicle`）
 - **显式隐私知情同意 + 随时一键撤回清空**：未授权前零扫描、零请求、零落盘；开启后仅只读本机安装与会话目录时间戳，绝不读取任何聊天正文或代码路径，随时可在弹窗底部或设置页二次确认撤回并清空 `chronicle.json`。
 - **4 行趣味航行月报**：自动汇总 **本月活跃（含当前连续打卡与最长连航天数）**、**本月对话（含历史累计次数）**、**常驻时段（24 小时数据自动拟合最密集 4 小时窗口 + 本月 23:00–05:00 深夜出没次数）** 与 **哈基米手记（本机首次启航日期与已相伴天数）**。
-- **6 枚随色板联动隐藏成就 & PNG 纪念卡导出**：解锁前展示谜语、解锁后展示达成条件与日期，图标默认暖金并随当前元素色板自动变色，支持一键预览并导出 `720×420` 本地纪念卡 PNG。
+- **6 枚随色板联动隐藏成就 & PNG 纪念卡导出**：解锁前展示谜语、解锁后展示达成条件与日期（其中 `element_collector` 同步覆盖全 5 套在役元素色板，保留老用户已解锁状态），图标默认暖金并随当前元素色板自动变色，支持一键预览并导出 `720×420` 本地纪念卡 PNG。
 
 ---
 
@@ -208,9 +216,9 @@
 **Hakimi Universe** unifies a full visual skin (**`Hakimi Orbit`**) and six modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
 
 ### `Hakimi Orbit` (Visual Skin)
-- **5 Chemistry Palettes & `[Px]` Dual-Plate System (6 WCAG-Verified Modes)**: `[Ne] 10 · Neon` (`#090816` violet-gold), `[H] 1 · Hydrogen` (`#0B1016` cool Balmer frost), `[C] 6 · Carbon` (`#110F0B` warm obsidian-amber), **`[Px]` Dual-Plate** (`Obsidian Ink` 1-bit Bayer checkerboard dither + `Cyanotype Blueprint` Prussian `#0D2447` with `16px/64px` drafting grid and 140ms darkroom exposure flash), and archived `[Ar] 18 · Argon` (`#080C24` cobalt arc).
+- **6 Chemistry Palettes & `[Px]` Dual-Plate System (7 WCAG-Verified Modes)**: `[Ne] 10 · Neon` (`#090816` violet-gold), **`[He] 2 · Helium`** (`#130B11` corona peach-pink & solar gold), `[H] 1 · Hydrogen` (`#0B1016` cool Balmer frost), `[C] 6 · Carbon` (`#110F0B` warm obsidian-amber), **`[Px]` Dual-Plate** (`Obsidian Ink` 1-bit Bayer checkerboard dither + `Cyanotype Blueprint` Prussian `#0D2447` with `16px/64px` drafting grid and 140ms darkroom exposure flash), and archived `[Ar] 18 · Argon` (`#080C24` cobalt arc) arranged in a balanced `3×2` card grid.
 - **Dual-Layer Dot-Matrix Canvas Terminal Cinema (Default, Hot-Swappable with Classic 5-Layer ASCII)**:
-  - Coarse 4×4 Bayer ordered-dither geometry + `0.01ms` phosphor persistence trails + `1px` physical LED cell grid + native high-DPI sharp typography with collision pruning, pixel-aligned `decode / shift / scan` handoffs, and `full / narrow / micro` responsive topologies across all 6 heterochromia dual-tone phosphor palettes.
+  - Coarse 4×4 Bayer ordered-dither geometry + `0.01ms` phosphor persistence trails + `1px` physical LED cell grid + native high-DPI sharp typography with collision pruning, pixel-aligned `decode / shift / scan` handoffs, and `full / narrow / micro` responsive topologies across all 7 heterochromia dual-tone phosphor palettes.
   - **4 Hakimi Cinematic Acts + 3 High-Density Starship Radar HUDs**: `ORBITAL SPRINT` (64-frame full-bleed `216×78` baked WebP atlas of a cosmic cat galloping across a starlight bridge under a crescent moon), `TWIN-EYE AWAKEN` (blinking/winking heterochromia cat eyes), `GRAVITY PAW` (glowing 4-toe-bean paw swatting an orbiting star crystal), `ORBITAL WARP` (first-person 3D cat-ear hyperspace cockpit), plus `STAR-ATTN`, `CHRONICLE`, and `COLLAPSE` radar consoles, paired with 28 captions and geek terminal logs.
 - **Universal Light-Host Self-Defense Shield**: Single-point `!important` bridge neutralizing Antigravity's inline Light-Mode `<html>` variables (`--onyx-*`, `--glass*`, `--content`, `--shell`, `--editor-diff-*`, `color-scheme`), `.agy-user-bubble` user bubbles, `.theme-light .token` syntax highlighting, and light tooltips—while keeping Standby 100% excluded so toggling the skin off restores native Light Mode cleanly.
 - **Twin Stage, 21 RGBA Portraits, Live Preview & Optional FX**: Decoupled `Twin Cruise` / `Portrait Only` / `Terminal Only` modes with smooth 60fps 340ms CRT beam flips, 21 true RGBA portraits + 21 matching 256×256 avatars (8 Hakimi daily with 3 dialogue variants each + 3×4 DeepSeek/ChatGPT/Claude guest arcs + rare 10-character Family Photo), cursor-reactive 2px Pixel Sky with conversation-mode auto-dimming, draggable 3D Dot-Matrix Planet, zero-network Random sky & consent-gated Local Weather, hidden-tab clock freeze, optional blur-free CRT FX, and opt-in zero-dependency SVG **Liquid Glass (Beta)**.
@@ -220,7 +228,7 @@ Each module runs behind an independent error circuit-breaker and can be toggled 
 
 | Module | Setting Key | Summary |
 | :--- | :--- | :--- |
-| **Codex Single-Screen Model Picker** | `featModelPicker` | `316px` dual-tab (`Gemini` / `Other`) panel with persistent 144Hz Reasoning Effort pill slider, Bolt/Reset shortcuts, inline Orchestrator sub-model pills, cross-restart per-model effort memory, and zero-flash Base UI bridging. |
+| **Codex Single-Screen Model Picker** | `featModelPicker` | `316px` dual-tab (`Gemini` / `Other`) panel with `Gemini Helium` ordering (`Hydrogen → Helium → Neon → Carbon`), clean `New` badge hygiene, persistent 144Hz Reasoning Effort pill slider (`Extra` alias support), Bolt/Reset shortcuts, inline Orchestrator sub-model pills, cross-restart per-model effort memory, and zero-flash Base UI bridging. |
 | **Codex Multi-Annotation Quote** | `featCodexQuote` | Highlight reply text to attach multi-item quote pills & expandable review cards above the composer, isolated per conversation and cleanly collapsible inside sent bubbles. |
 | **Media Modal Avoidance** | `featMediaModalFix` | Shifts full-screen image preview top-right controls clear of the Windows titlebar and enlarges click targets. |
 | **Local File Context Menu** | `featFileCtx` | Right-click chat file links or Brain Artifact cards to Reveal in Explorer, Open with Default App, or invoke Windows "Open With" via token-gated `/api/local-open`. |
@@ -236,7 +244,7 @@ Each module runs behind an independent error circuit-breaker and can be toggled 
 │                        Antigravity Desktop Window                        │
 │  ┌────────────────────────────────┐  ┌────────────────────────────────┐  │
 │  │  Hakimi Orbit (CSS + Stage JS) │  │  Hakimi Boost (6 Isolated Mods)│  │
-│  │  • 6 Modes + Light-Host Shield │  │  • Shared Bus + Circuit Breaker│  │
+│  │  • 7 Modes + Light-Host Shield │  │  • Shared Bus + Circuit Breaker│  │
 │  │  • Twin Stage (21 RGBA / 7 DOT)│  │  • Model Picker / Quote / Stats│  │
 │  │  • Live Preview & F8 Diag      │  │  • File Ctx / Media / Chronicle│  │
 │  └───────────────┬────────────────┘  └───────────────┬────────────────┘  │
@@ -282,9 +290,9 @@ Hakimi-Universe/
 │   ├── terminal/                       # 64 帧全宽「星轨奔月」双通道点阵图集（hakimi-leap-atlas.webp）
 │   └── archive/                        # v1.4 旧版立绘与头像轻量归档（不参与打包）
 ├── preview/
-│   ├── palette-audit.html              # 离线 6 色板可读性与对比度审片台
-│   └── terminal-canvas-demo.html       # 离线 7 幕 × 6 色板 × 3 尺寸双层点阵终端审片台
-├── docs/screenshots/                   # 13 张最新 v1.8.0 实机功能与视觉展示截图
+│   ├── palette-audit.html              # 离线 7 套色板可读性与对比度审片台
+│   └── terminal-canvas-demo.html       # 离线 7 幕 × 7 套色板 × 3 尺寸双层点阵终端审片台
+├── docs/screenshots/                   # 14 张最新 v1.9.0 实机功能与视觉展示截图
 ├── scripts/
 │   ├── build-and-install.mjs           # 打包资源、校验 CSS 预算（--check）、生成 Bundle 并安装注册
 │   ├── bake-leap-atlas.py              # 64 帧「星轨奔月」双通道点阵图集离线烘焙脚本
@@ -293,7 +301,7 @@ Hakimi-Universe/
 │   ├── locator.mjs                     # Antigravity 路径与 DevToolsActivePort 定位器
 │   ├── release.mjs                     # SemVer 评估、全量测试门禁与原子发版脚本
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康巡检
-└── tests/                              # 11 个测试套件 · 140 项自动化测试（含双层点阵、浅色护盾、WCAG 对比度、颜色审计与视觉回归）
+└── tests/                              # 11 个测试套件 · 145 项自动化测试（含 Helium 适配、双层点阵、浅色护盾、WCAG 对比度、颜色审计与视觉回归）
 ```
 
 ---
@@ -328,7 +336,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\hakimi-universe\sidecars\universe-
 ## Development / 开发调试与自检
 
 ```powershell
-# 运行全部 140 项自动化测试（回归、模型选择器、红线/浅色护盾、双层点阵、WCAG 对比度、颜色审计与视觉回归）
+# 运行全部 145 项自动化测试（回归、模型选择器、红线/浅色护盾、双层点阵、WCAG 对比度、颜色审计与视觉回归）
 npm test
 
 # 校验 CSS 体积红线与静态资源完整性（无写盘，CI 同款门禁）
@@ -381,6 +389,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.0 — 官方 Gemini Helium 全链路适配、[He] 2 · 氦辉桃色板、`3×2` 六卡矩阵与模型选择器精细化打磨 (2026-12-19 02:20)**
+  - **新增**：推出 `[He] 2 · 氦辉桃`（日冕谱线 · 桃金）独立空间色板、双层点阵桃金双磷光、10 条专属台词与设置页对称 `3×2` 六卡布局；模型选择器完整适配无版本号 `Gemini Helium`（`Hydrogen → Helium → Neon → Carbon` 排位、`Extra` 别名与无记录 `High` 兜底）及 `Orchestrator` 会话级静默刷新；遥测补齐 `modelId` 兜底、`1M` 物理上下文默认窗与 15 秒缓存未命中刷新
+  - **优化与测试**：模型选择器收敛 `Gemini 4 Neon` 与 `Orchestrator` 过期 `新` 标并修复 `16px` 垂直居中对齐；航行日志 `element_collector` 成就同步升级至全 5 套在役色板（保留老用户已解锁状态）；全量测试增至 **145 / 145 全绿**
 - **v1.8.0 — 星轨双层点阵终端影院、64 帧「星轨奔月」全宽图集、全皮肤浅色宿主免疫护盾与私货台词扩编 (2026-12-15 20:55)**
   - **新增**：推出默认启用的双分辨率异瞳点阵 Canvas 终端（含 64 帧全宽星光桥奔跑猫猫图集、眨眼异瞳、肉垫猫爪捕星、3D 猫耳跃迁座舱与 3 幕高密度星舰雷达，支持设置页一键热切经典 5 层 ASCII）；扩编首页与终端共 30+ 条偏执甜味私货台词与极客彩蛋日志
   - **修复与测试**：落地全皮肤浅色宿主免疫护盾，彻底根治 Antigravity 浅色模式下的白底白字用户气泡、浅色代码语法高亮发黑与 Tooltip/Boost 漏色，同时保持待机态无损恢复原生浅色；全量测试增至 **140 / 140 全绿**

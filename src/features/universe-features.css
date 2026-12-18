@@ -511,11 +511,17 @@ html[data-orb-active="1"] #hu-model-picker {
 }
 .hu-mp-badge-new {
   flex: none;
-  font-size: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1;
-  padding: 2px 4px;
+  padding: 0 5px;
   border-radius: 4px;
+  box-sizing: border-box;
+  transform: translateY(-0.5px);
   color: var(--hu-mp-accent);
   background: color-mix(in srgb, var(--hu-mp-accent) 16%, transparent);
 }

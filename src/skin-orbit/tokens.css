@@ -6,7 +6,7 @@
  * Injection Channel: Zero-ASAR reuse of dist/custom-theme-main.js (user-origin CSS)
  * Visual Lineage   : Structural TUI skeleton from dsh-skin-deepsea-tui@0.2.60/theme.css;
  *                    Color system finalized as Orbital Prism × Heterochromia Neon.
- * Element Slots    : data-orbital-element="neon|hydrogen|carbon|pixel|argon" (default: neon)
+ * Element Slots    : data-orbital-element="neon|helium|hydrogen|carbon|pixel|argon" (default: neon)
  * ============================================================================ */
 
 @layer orbital.tokens, orbital.stage, orbital.crt, orbital.frame, orbital.standalone, orbital.override;
@@ -191,6 +191,53 @@ html[data-agy-theme="orbital"] body {
   --muted-foreground: var(--orb-text-secondary) !important;
   --color-muted-foreground: var(--orb-text-secondary) !important;
   --primary: var(--orb-purple) !important;
+}
+
+html[data-agy-theme="orbital"][data-orbital-element="helium"],
+html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="helium"],
+body[data-agy-orbital][data-orbital-element="helium"],
+.orb-element-card[data-el="helium"] {
+  --orb-bg-gutter: #080407;
+  --orb-bg-base: #130B11;
+  --orb-bg-sidebar: #1B1018;
+  --orb-bg-stage: #241520;
+  --orb-bg-popup: #261622;
+  --orb-bg-layer-1: #291825;
+  --orb-bg-layer-2: #341F2F;
+  --orb-bg-layer-3: #40273B;
+  --orb-bg-input: #1A0F17;
+  --orb-bg-bubble: #2D1A29;
+  --orb-purple: #FF9EC2;
+  --orb-purple-bright: #FFC6DC;
+  --orb-purple-dim: #B86888;
+  --orb-neon-gold: #FFD89B;
+  --orb-neon-gold-bright: #FFEDC9;
+  --orb-cyan: #FFB8A8;
+  --orb-magenta: #FF88B8;
+  --orb-stroke: #B5738E;
+  --orb-border-l1: #301D2B;
+  --orb-border-l2: #4A2E42;
+  --orb-border-l3: #734867;
+  --orb-border-l4: #B5738E;
+  --orb-text-primary: #FFF4F8;
+  --orb-text-secondary: #EDD5E0;
+  --orb-text-tertiary: #D6B5C5;
+  --orb-text-dimmed: #C8A4B6;
+  --orb-sb-ink-bright: #FFE0EC;
+  --orb-sb-ink-mid: #F0B4CC;
+  --orb-grid-a: rgba(255, 158, 194, 0.07);
+  --orb-grid-b: rgba(255, 216, 155, 0.05);
+  --orb-selection-bg: rgba(255, 158, 194, 0.28);
+  --orb-purple-soft: rgba(255, 158, 194, 0.14);
+  --orb-purple-ring: rgba(255, 158, 194, 0.42);
+  --orb-gold-soft: rgba(255, 216, 155, 0.14);
+  --orb-hard-shadow: 4px 4px 0 rgba(8, 4, 7, 0.85);
+  --gs-side-hover: rgba(255, 158, 194, 0.11);
+  --gs-row-selected-border: rgba(255, 158, 194, 0.48);
+  --gs-edge-soft: linear-gradient(115deg, rgba(255, 158, 194, 0.68) 0%, rgba(255, 216, 155, 0.5) 52%, rgba(255, 216, 155, 0.64) 100%);
+  --gs-ambient:
+    radial-gradient(circle at 88% 8%, rgba(255, 158, 194, 0.065) 0%, transparent 44%),
+    radial-gradient(circle at 10% 92%, rgba(255, 216, 155, 0.045) 0%, transparent 42%);
 }
 
 html[data-agy-theme="orbital"][data-orbital-element="hydrogen"],

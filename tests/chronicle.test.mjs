@@ -286,7 +286,7 @@ test('Chronicle fires exactly six silent badges, deduplicates days and throttles
   assert.match(id, /^ws_[0-9a-f]{8}$/);
   assert.equal(s.projects[id].activeDays, 1);
   fire('hero-visible');
-  for (const el of ['neon','carbon','carbon','bad','hydrogen']) fire('element-change',el);
+  for (const el of ['neon','carbon','carbon','bad','helium','helium','hydrogen']) fire('element-change',el);
   fire('interaction');
   h.advance(799);
   fire('interaction');
@@ -301,7 +301,7 @@ test('Chronicle fires exactly six silent badges, deduplicates days and throttles
   fire('compaction');
   await flush();
   assert.equal(s.projects[id].revivedCount, 0);
-  assert.deepEqual(s.elementsSeen, ['neon', 'carbon', 'hydrogen', 'pixel']);
+  assert.deepEqual(s.elementsSeen, ['neon', 'carbon', 'helium', 'hydrogen', 'pixel']);
   assert.ok(s.achievements.element_collector);
   assert.equal(s.compactionsSeen, 1);
   h.advance(14 * 86400000);
@@ -325,11 +325,12 @@ test('Historical argon survives reload but cannot substitute for an active spect
   vm.runInNewContext(source('chronicle'), h);
   h.modules.chronicle.mount();
   await tick();
-  for (const element of ['pixel', 'hydrogen']) {
+  for (const element of ['helium', 'pixel', 'hydrogen']) {
     h.hub.emit('chronicle:element-change', { element });
     h.timers.get(1600)();
     await tick();
     assert.ok(state.elementsSeen.includes('argon'));
+    assert.ok(state.elementsSeen.includes('helium'));
     assert.equal(Boolean(state.achievements.element_collector), element === 'hydrogen');
   }
   h.modules.chronicle.unmount();
@@ -532,7 +533,7 @@ test('Chronicle badges show unlock condition once unlocked and keep riddle when 
   h.hub.emit('chronicle:open');
   handlers.click({ target: { closest: () => ({ dataset: { act: 'badges' } }) } });
   assert.match(dialog.innerHTML, /初次点火 <span class="hc-star">✦<\/span><\/b><p class="hc-how">打开空白新建会话，点亮星轨首页<\/p><small>2026-12-13<\/small>/);
-  assert.match(dialog.innerHTML, /元素收藏家 <span class="hc-star">✦<\/span><\/b><p class="hc-how">体验氖霓虹 \/ 氢星白 \/ 碳金晶 \/ 像素墨纸 4 套色板<\/p><small>2026-12-13<\/small>/);
+  assert.match(dialog.innerHTML, /元素收藏家 <span class="hc-star">✦<\/span><\/b><p class="hc-how">体验氖霓虹 \/ 氦辉桃 \/ 氢星白 \/ 碳金晶 \/ 像素墨纸 5 套色板<\/p><small>2026-12-13<\/small>/);
   assert.match(dialog.innerHTML, /未解锁<\/b><small>两周以后，旧港口仍留着灯。<\/small>/);
   assert.doesNotMatch(dialog.innerHTML, /间隔 14 天以上重访同一工作区星球/);
   assert.doesNotMatch(dialog.innerHTML, /05　航行月报|06　隐藏成就|显示项目短名/);
@@ -542,7 +543,7 @@ test('Chronicle badges show unlock condition once unlocked and keep riddle when 
 test('Chronicle recovers from transient bridge failure on reopen and bridge rotation without losing unsaved badges', async () => {
   const h = harness(), handlers = {};
   let apiBase = 'http://127.0.0.1:10001', apiToken = 'tok1', failNext = false;
-  let serverState = sanitizeChronicleState({ elementsSeen: ['neon', 'hydrogen', 'carbon'] });
+  let serverState = sanitizeChronicleState({ elementsSeen: ['neon', 'helium', 'hydrogen', 'carbon'] });
   h.hub.getApiBase = () => apiBase;
   h.hub.getApiToken = () => apiToken;
   h.hub.escHtml = String;

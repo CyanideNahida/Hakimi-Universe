@@ -577,8 +577,8 @@ test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel S
   assert.match(sv.innerHTML, /data-setting="pixelSkyCombined"/, 'Settings view must expose unified single-row 2px Pixel Sky selector');
 
   const elCards = sv.querySelectorAll('.orb-element-card[data-el]');
-  assert.deepEqual(Array.from(elCards, card => card.getAttribute('data-el')), ['neon', 'hydrogen', 'carbon', 'pixel', 'argon']);
-  assert.equal(elCards[4].getAttribute('data-deprecated'), '1', 'Archived Argon card must sit last with deprecated badge');
+  assert.deepEqual(Array.from(elCards, card => card.getAttribute('data-el')), ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon']);
+  assert.equal(elCards[5].getAttribute('data-deprecated'), '1', 'Archived Argon card must sit last with deprecated badge');
   const archivedPick = h.win.__AGY_ORBITAL__.updateSettings({ element: 'argon' });
   assert.equal(archivedPick.element, 'argon', 'Archived Argon palette must remain manually selectable');
 
@@ -800,7 +800,7 @@ test('Frame and CRT stay blur-free and inherited palette tokens are precomputed'
   assert.doesNotMatch(css('stage.css'), /@keyframes orb-signal-scan\s*\{[^}]*clip-path/);
   assert.doesNotMatch(css('stage.css') + css('pixel-dither.css'), /\.orb-stage-warning::before/);
   assert.match(css('stage.css'), /\.orb-stage-flip\s*\{[^}]*top: 10px;\s*left: 12px;\s*right: auto;/);
-  assert.match(css('stage.css'), /\.orb-element-grid\s*\{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
+  assert.match(css('stage.css'), /\.orb-element-grid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
 });
 
 test('Bridge requests carry scoped tokens and avoid keepalive in Chromium', () => {

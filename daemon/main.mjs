@@ -415,7 +415,7 @@ function isValidApiToken(reqToken, expectedToken) {
 }
 
 const badges = ['first_ignition', 'element_collector', 'minimalist', 'big_bang', 'lost_civilization', 'fourth_wall'];
-const elements = ['neon', 'argon', 'hydrogen', 'carbon', 'pixel'];
+const elements = ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'];
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
 const day = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
   Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s) ? s : '';

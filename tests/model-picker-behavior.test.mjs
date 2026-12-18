@@ -398,6 +398,7 @@ function createMockEnvironment(options = {}) {
     models: [
       { name: 'Gemini 4 Neon', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
       { name: 'Gemini 4 Carbon', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
+      { name: 'Gemini Helium', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true, badges: 'Preview Beta Exp Experimental Canary 预览 内测 实验' },
       { name: 'Gemini 4 Hydrogen', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
       { name: 'Orchestrator', isOrch: true, isNew: true },
       { name: 'Claude Opus 5.5', defaultEffort: 'Medium', tiers: ['Low', 'Medium', 'High', 'Extra High'], isNew: true },
@@ -520,9 +521,9 @@ function createMockEnvironment(options = {}) {
         row.addEventListener('pointerover', openSub);
         row.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') openSub(); });
       } else {
-        // Native Antigravity always shows defaultEffort (Medium) for unselected models!
+        // Inactive rows reflect this host’s default, independent of saved preferences.
         const eff = isSel ? nativeState.activeEffort : m.defaultEffort;
-        row.textContent = `${m.name} ${eff}${m.isNew ? ' 新' : ''}`;
+        row.textContent = `${m.name} ${eff}${m.isNew ? ' 新' : ''}${m.badges ? ' ' + m.badges : ''}`;
         let subTimer = 0;
         const openSub = () => {
           const delay = Number(options.submenuDelayMs) || 0;
@@ -540,7 +541,7 @@ function createMockEnvironment(options = {}) {
         row.addEventListener('keydown', (e) => {
           if (e.key === 'ArrowRight') openSub();
           if (e.key === 'Enter') {
-            // Base UI Enter on a top-level model row selects it at default Medium!
+            // Base UI Enter on a top-level row selects the native default.
             nativeState.activeModel = m.name;
             nativeState.activeEffort = m.defaultEffort;
             nativeState.switchLog.push(`enter-model:${m.name}`);
@@ -550,7 +551,7 @@ function createMockEnvironment(options = {}) {
         });
         row.addEventListener('click', () => {
           nativeState.activeModel = m.name;
-          nativeState.activeEffort = m.defaultEffort; // Official resets to Medium on top-level click!
+          nativeState.activeEffort = m.defaultEffort;
           nativeState.switchLog.push(`model:${m.name}`);
           syncTriggerText();
           closeNativeMenu();
@@ -637,10 +638,18 @@ test('E2E 1: Single-screen dual-tab UI persists per-model effort memory, support
   assert.equal(getRowBadge('Gemini 4 Neon'), 'High', 'Neon shows High');
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'Medium', 'Untouched Hydrogen shows Medium');
   assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon shows Medium');
+  assert.equal(getRowBadge('Gemini Helium'), 'Medium', 'Respect the native desktop row even if it differs from the advertised High default');
   const geminiOrder = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow'))
     .map((r) => r.getAttribute('data-model'))
-    .filter((name) => /^Gemini 4 /i.test(name));
-  assert.deepEqual(geminiOrder, ['Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Gemini 4 Carbon'], 'Orders Gemini models Hydrogen -> Neon -> Carbon (3-1-2 low-to-high)');
+    .filter((name) => /^Gemini /i.test(name));
+  assert.deepEqual(geminiOrder, ['Gemini 4 Hydrogen', 'Gemini Helium', 'Gemini 4 Neon', 'Gemini 4 Carbon'], 'Orders Gemini models after stripping release badges');
+  const hasNewBadge = (modelName) => {
+    const row = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === modelName);
+    return Boolean(row && row.querySelector('.hu-mp-badge-new'));
+  };
+  assert.equal(hasNewBadge('Gemini Helium'), true, 'Helium keeps the New badge');
+  assert.equal(hasNewBadge('Gemini 4 Neon'), false, 'Neon suppresses stale New badge');
+  assert.equal(hasNewBadge('Orchestrator'), false, 'Orchestrator suppresses stale New badge');
 
   // 3. Click Gemini 4 Hydrogen directly in single-screen list
   const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
@@ -676,6 +685,15 @@ test('E2E 1: Single-screen dual-tab UI persists per-model effort memory, support
   await sleep(320);
   assert.equal(nativeState.activeEffort, 'High');
 
+  const heliumRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find(r => r.getAttribute('data-model') === 'Gemini Helium');
+  heliumRow.click();
+  await sleep(360);
+  assert.equal(nativeState.activeModel, 'Gemini Helium');
+  assert.equal(nativeState.activeEffort, 'Medium');
+  pop.querySelector('[data-hu-rail="1"]').dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
+  await sleep(320);
+  assert.equal(nativeState.activeEffort, 'Low');
+
   // 7. Click Neon -> native switches directly to Neon High (never reset to Medium!)
   nativeState.switchLog.length = 0;
   const neonRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Neon');
@@ -685,7 +703,46 @@ test('E2E 1: Single-screen dual-tab UI persists per-model effort memory, support
   assert.equal(nativeState.activeModel, 'Gemini 4 Neon');
   assert.equal(nativeState.activeEffort, 'High', 'Native actually landed on Neon High!');
   assert.deepEqual(nativeState.switchLog, ['sub2:Gemini 4 Neon:High'], 'Single atomic sub2 switch with zero false retries');
+  assert.equal(getRowBadge('Gemini Helium'), 'Low');
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'High', 'Hydrogen STILL displays remembered High after switching back to Neon');
+});
+
+test('Helium honors the host default, switches all four tiers and normalizes Extra aliases', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment();
+  const helium = nativeState.models.find((m) => m.name === 'Gemini Helium');
+  helium.defaultEffort = 'High';
+  helium.tiers = ['Low', 'Medium', 'High', 'Extra'];
+  helium.badges = 'New';
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(120);
+  const pop = doc.getElementById('hu-model-picker');
+  const row = () => Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === helium.name);
+  assert.equal(row().querySelector('.hu-mp-cnt').textContent, 'High');
+  row().click();
+  await sleep(360);
+  assert.equal(nativeState.activeEffort, 'High');
+  const rail = () => pop.querySelector('[data-hu-rail="1"]');
+  for (const [key, expected] of [['ArrowRight', 'Extra'], ['ArrowLeft', 'High'], ['ArrowLeft', 'Medium'], ['ArrowLeft', 'Low']]) {
+    rail().dispatchEvent({ type: 'keydown', key, bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
+    await sleep(350);
+    assert.equal(nativeState.activeEffort, expected);
+    assert.equal(row().querySelector('.hu-mp-cnt').textContent, expected === 'Extra' ? 'Extra High' : expected);
+  }
+});
+
+test('Helium uses High only when native effort and memory are both absent', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment();
+  nativeState.models.find((m) => m.name === 'Gemini Helium').defaultEffort = '';
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(120);
+  const pop = doc.getElementById('hu-model-picker');
+  const row = Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini Helium');
+  assert.equal(row.querySelector('.hu-mp-cnt').textContent, 'High');
+  row.click();
+  await sleep(360);
+  assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High');
 });
 
 test('E2E 2: Inline Orchestrator sub-model pills switch 3-level native menu & remember per-submodel effort', async () => {
@@ -746,6 +803,7 @@ test('E2E 3: Restart simulation (empty localStorage) restores effort memory acro
     diskSettings: {
       modelEffortMemory: {
         'gemini 4 neon': 'High',
+        'gemini helium': 'Low',
         'gemini 4 hydrogen': 'Extra High',
         'claude opus 5.5': 'High',
       },
@@ -763,6 +821,7 @@ test('E2E 3: Restart simulation (empty localStorage) restores effort memory acro
     return row ? row.querySelector('.hu-mp-cnt').textContent : null;
   };
   assert.equal(getRowBadge('Gemini 4 Neon'), 'High');
+  assert.equal(getRowBadge('Gemini Helium'), 'Low', 'Helium restores effort under its unversioned name');
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'Extra High', 'Hydrogen Extra High restored from disk despite empty localStorage');
   assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon stays Medium');
 

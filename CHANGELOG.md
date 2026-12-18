@@ -8,6 +8,22 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.0 — 官方 Gemini Helium 全链路适配、[He] 2 · 氦辉桃色板、`3×2` 六卡矩阵与模型选择器精细化打磨 (2026-12-19 02:20)
+
+### Added / 新增功能
+- **`[He] 2 · 氦辉桃` 官方元素色板与 `3×2` 六卡矩阵**：严格对齐 Antigravity 官方新发布的 `Gemini Helium` 模型谱系，新增独立空间色板 **`[He] 2 · 氦辉桃`**（`日冕谱线 · 桃金`，深酒黑曜底 `#130B11` 配日冕桃粉 `#FF9EC2` 与暖日金 `#FFD89B` 高光）；完整配套 10 级表面底色、WCAG 对比度达标文字阶梯、双层点阵终端桃金异瞳双磷光（`src/skin-orbit/orbital-terminal-canvas.mjs`）、10 条氦基米专属状态栏陪伴台词（`src/skin-orbit/copy.json`）及离线色板校样（`preview/palette-audit.html`）；设置页元素矩阵升级为对称 **`3×2` 六卡布局**（`[Ne]` / `[He]` / `[H]` / `[C]` / `[Px]` / `[Ar]`），且首页 21 套立绘体系保持纯粹的「星轨日常 + 跨轨访客 + 全家福」叙事，不与元素色板耦合
+- **模型选择器 `Gemini Helium` 全链路支持（`featModelPicker`）**：精准识别无版本号命名的 **`Gemini Helium`**，按官方元素定位排位为 **`Hydrogen → Helium → Neon → Carbon`**；支持单独 `Extra` 档位别名归一化至 `Extra High`，在原生菜单与本地记忆均缺失时为 `Gemini Helium` 默认兜底 `High` 档位（原生值或已记忆档位始终优先）；新增 `Orchestrator` 每会话一次静默刷新子菜单缓存（`orchRefreshedOnce`）
+- **守护进程遥测模型识别加固（`daemon/telemetry.mjs`）**：新增 `modelId` 标识兜底查找、未知模型物理上下文默认值提升至 `1,000,000`（对齐状态栏 `1M` 物理窗 / `512K` 压缩线口径），并新增缓存未命中时的 15 秒节流强制刷新，确保新发布模型首次使用即可准确识别上报
+
+### Improved / 优化与打磨
+- **模型选择器 `新` 徽标降噪与像素居中对齐**：新增 `shouldShowNewBadge` 规则，仅保留 `Gemini Helium` 等最新上线模型的 `新` 标，自动收敛已发布一段时间的 `Gemini 4 Neon` 与 `Orchestrator` 过期 `新` 标；修复 `.hu-mp-badge-new` 在 Windows DPI 下的微偏移（`height: 16px`、`inline-flex` 严格水平居中对齐）
+- **宇宙航行日志隐藏成就同步升级（`featChronicle`）**：`element_collector` 成就解锁条件由 4 套升级为全 **5 套在役元素色板**（`neon / helium / hydrogen / carbon / pixel`），并严格保留此前已解锁用户的成就状态
+
+### Engineering & Tests / 测试加固
+- 扩展 `tests/model-picker-behavior.test.mjs`、`tests/daemon-reliability.test.mjs`、`tests/chronicle.test.mjs`、`tests/palette-contrast.test.mjs`、`tests/orbital-terminal-canvas.test.mjs` 与 `tests/orbital-redlines.test.mjs`（覆盖 Helium 排位 / 四档切换 / `Extra` 别名 / `新` 标收敛、15 秒遥测缓存刷新、`element_collector` 5 色门槛与 `[He]` WCAG 对比度矩阵），全量自动化测试增至 **145 / 145 全绿**，`orbit-skin.css` 严控在 **`261.0 KB`**（`< 265 KB`），`universe-features.css` 严控在 **`52.9 KB`**（`< 53 KB`）
+
+---
+
 ## v1.8.0 — 星轨双层点阵终端影院、64 帧「星轨奔月」全宽图集、全皮肤浅色宿主免疫护盾与私货台词扩编 (2026-12-15 20:55)
 
 ### Added / 新增功能
