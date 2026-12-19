@@ -332,8 +332,33 @@
     return out;
   }
 
+  let dirtyEffort, dirtyCatalog, cacheTimer;
+  const lastSaved = new Map();
+
+  function queueCacheFlush() {
+    if (!cacheTimer) cacheTimer = window.setTimeout(flushCaches, 120);
+  }
+
   function saveEffortCache(cache) {
-    try { localStorage.setItem(MP_EFFORT_STORE, JSON.stringify(cache)); } catch {}
+    dirtyEffort = cache;
+    queueCacheFlush();
+  }
+
+  function flushCaches() {
+    window.clearTimeout(cacheTimer);
+    cacheTimer = 0;
+    if (dirtyEffort) writeCache(MP_EFFORT_STORE, dirtyEffort);
+    if (dirtyCatalog) writeCache(MP_CATALOG_STORE, { ...dirtyCatalog, items: cleanCatalog(dirtyCatalog.items) });
+    dirtyEffort = dirtyCatalog = null;
+  }
+
+  function writeCache(key, value) {
+    try {
+      const json = JSON.stringify(value);
+      if (lastSaved.get(key) === json) return;
+      localStorage.setItem(key, key === MP_CATALOG_STORE ? JSON.stringify({ ...value, updatedAt: Date.now() }) : json);
+      lastSaved.set(key, json);
+    } catch {}
   }
 
   function loadCatalogCache() {
@@ -361,20 +386,18 @@
     }
   }
 
+  function cleanCatalog(items) {
+    return (items || []).map((x) => ({
+      baseName: x.baseName, family: x.family,
+      effortLabel: x.effortLabel || '', subLabel: x.subLabel || '',
+      hasSubmenu: Boolean(x.hasSubmenu), isNew: Boolean(x.isNew),
+      isLeaving: Boolean(x.isLeaving), isSelected: Boolean(x.isSelected),
+    }));
+  }
+
   function saveCatalogCache(items, hasUsage) {
-    try {
-      const clean = (items || []).map((x) => ({
-        baseName: x.baseName,
-        family: x.family,
-        effortLabel: x.effortLabel || '',
-        subLabel: x.subLabel || '',
-        hasSubmenu: Boolean(x.hasSubmenu),
-        isNew: Boolean(x.isNew),
-        isLeaving: Boolean(x.isLeaving),
-        isSelected: Boolean(x.isSelected),
-      }));
-      localStorage.setItem(MP_CATALOG_STORE, JSON.stringify({ items: clean, hasUsage: Boolean(hasUsage), updatedAt: Date.now() }));
-    } catch {}
+    dirtyCatalog = { items, hasUsage: Boolean(hasUsage) };
+    queueCacheFlush();
   }
 
   function normalizeMemoryKey(key) {
@@ -570,6 +593,9 @@
     orchSubBase: '',
     orchRefreshedOnce: false,
     rawBypassUntil: 0,
+    syntheticTriggerClick: false,
+    internalEscape: false,
+    activeSliderCtx: null,
     suppressNextTriggerClickUntil: 0,
     busySwitching: false,
     sliderDragging: false,
@@ -912,7 +938,10 @@
   });
 
   function scheduleTriggerRefresh(ms) {
-    const refresh = () => enhanceModelTriggerButton();
+    const seq = state.userActionSeq;
+    const refresh = () => {
+      if (mounted && seq === state.userActionSeq) enhanceModelTriggerButton();
+    };
     if (lifetime) lifetime.timeout(refresh, ms);
     else window.setTimeout(refresh, ms);
   }
@@ -1046,13 +1075,18 @@
     });
   }
 
+  function dispatchInternalEscape() {
+    state.internalEscape = true;
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+    } catch {} finally { state.internalEscape = false; }
+  }
+
   async function dismissNativeMenuAndWait() {
     state.lastSubTrigger = null;
     const root = findNativeModelRoot();
     if (!root) return;
-    try {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
-    } catch {}
+    dispatchInternalEscape();
     await waitMs(70);
   }
 
@@ -1069,8 +1103,8 @@
     const trig = findModelTriggerInComposer();
     if (!trig) return null;
     setCapturing(true);
-    state.rawBypassUntil = Date.now() + 900;
-    dispatchRadixClick(trig);
+    state.syntheticTriggerClick = true;
+    try { dispatchRadixClick(trig); } finally { state.syntheticTriggerClick = false; }
     root = await waitForDomMatch(() => findNativeModelRoot(), 1400);
     if (signal?.aborted) return null;
     if (!state.busySwitching && !state.probingModel) setCapturing(false);
@@ -1082,7 +1116,8 @@
   }
 
   async function hoverElementForSubmenu(rowEl, excludeRoots, mode) {
-    if (!rowEl || !rowEl.isConnected) return null;
+    const seq = state.userActionSeq;
+    if (!rowEl || !rowEl.isConnected || state.sliderDragging) return null;
     const trigEl =
       rowEl.closest('[role="menuitem"][aria-haspopup="menu"]') ||
       rowEl.closest('[aria-haspopup="menu"]') ||
@@ -1093,7 +1128,7 @@
     const isNested3 = Array.isArray(excludeRoots) && excludeRoots.length >= 2;
     if (isNested3) {
       if (!(await waitMs(18))) return null;
-      if (!document.contains(trigEl)) return null;
+      if (seq !== state.userActionSeq || state.sliderDragging || !document.contains(trigEl)) return null;
     }
 
     // Exclude any pre-existing submenu left open by a DIFFERENT row so we never click a stale submenu
@@ -1122,22 +1157,36 @@
     const pOpts = { bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy };
     const mOpts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
     const fireHover = (dx) => {
-      try { trigEl.focus({ preventScroll: true }); } catch {}
+      if (state.sliderDragging || seq !== state.userActionSeq) return;
       trigEl.dispatchEvent(new PointerEvent('pointerover', { ...pOpts, clientX: cx + dx }));
       trigEl.dispatchEvent(new PointerEvent('pointerenter', { ...pOpts, bubbles: false, clientX: cx + dx }));
       trigEl.dispatchEvent(new PointerEvent('pointermove', { ...pOpts, clientX: cx + dx }));
       trigEl.dispatchEvent(new MouseEvent('mouseover', { ...mOpts, clientX: cx + dx }));
       trigEl.dispatchEvent(new MouseEvent('mousemove', { ...mOpts, clientX: cx + dx }));
     };
+    let prevActiveEl;
+    const restoreFocus = () => {
+      if (state.sliderDragging || !prevActiveEl?.isConnected) return;
+      const active = document.activeElement;
+      if (active === trigEl || active?.closest?.('.hu-native-model-stealth')) {
+        try { prevActiveEl.focus({ preventScroll: true }); } catch {}
+      }
+    };
     const fireRight = () => {
+      if (state.sliderDragging || seq !== state.userActionSeq) return;
+      prevActiveEl = document.activeElement;
       try { trigEl.focus({ preventScroll: true }); } catch {}
       trigEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39, which: 39, bubbles: true, cancelable: true }));
+      restoreFocus();
     };
 
     fireHover(0);
-    fireRight();
+    const cancelled = {};
     const sub = await waitForDomMatch(
-      () => (document.contains(trigEl) ? findVisibleSubmenuOptions(effectiveExcludes, mode) : null),
+      () => {
+        if (seq !== state.userActionSeq || !document.contains(trigEl)) return cancelled;
+        return state.sliderDragging ? null : findVisibleSubmenuOptions(effectiveExcludes, mode);
+      },
       850,
       (step) => {
         if (!document.contains(trigEl)) return;
@@ -1145,6 +1194,8 @@
         if (step === 2 || step === 5 || step === 8) fireRight();
       },
     );
+    if (sub === cancelled || seq !== state.userActionSeq) return null;
+    restoreFocus();
     state.lastSubTrigger = sub ? trigEl : null;
     if (!state.busySwitching && !state.probingModel) setCapturing(false);
     return sub;
@@ -1159,23 +1210,24 @@
   }
 
   async function probeModelOptionsLive(modelBaseName, forceUserRequest) {
-    if (!mounted || !modelBaseName || state.busySwitching || state.probingModel === modelBaseName) return;
+    if (!mounted || state.sliderDragging || !modelBaseName || state.busySwitching || state.probingModel === modelBaseName) return;
     if (state.captureObs && !forceUserRequest) return;
     const item = state.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
     if (!item || !item.hasSubmenu) return;
     const isOrchModelProbe = /^Orchestrator\b/i.test(modelBaseName);
     const needsOrchRefresh = isOrchModelProbe && !state.orchRefreshedOnce;
     if (state.effortCache[modelBaseName] && state.effortCache[modelBaseName].length >= 2 && !needsOrchRefresh) return;
+    const seqAtStart = state.userActionSeq;
     if (forceUserRequest && state.captureObs) {
       // Wait briefly for in-flight native menu mount, then stop capture watch so we can probe cleanly
       await waitForDomMatch(() => findNativeModelRoot(), 260);
+      if (state.sliderDragging || state.userActionSeq !== seqAtStart) return;
       stopCaptureWatch();
     }
-    const seqAtStart = state.userActionSeq;
     state.probingModel = modelBaseName;
     try {
       const mainRoot = await ensureStealthNativeMenuOpen();
-      if (!mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
+      if (state.sliderDragging || !mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
       const sub = await openSubmenuForModel(mainRoot, modelBaseName);
       if (!sub || sub.opts.length < 2 || state.userActionSeq !== seqAtStart) return;
       const prevCached = state.effortCache[modelBaseName];
@@ -1195,7 +1247,7 @@
       if (state.open && !state.sliderDragging) {
         const pop = document.getElementById(POP_ID);
         if (pop) {
-          syncModelRowsInPlace(pop);
+          if (!item.effortLabel && !isOrchModelProbe) syncModelRowsInPlace(pop);
           const isOrchModel = /^Orchestrator\b/i.test(modelBaseName);
           const isFocused = (state.focusedName || '').toLowerCase() === modelBaseName.toLowerCase();
           const defaultSame =
@@ -1217,15 +1269,15 @@
 
   async function probeOrchSubEffortLive(orchName, subBase) {
     const cacheKey = `${orchName}::${subBase}`;
-    if (!mounted || !subBase || state.busySwitching || state.captureObs || state.probingModel === cacheKey) return;
+    if (!mounted || state.sliderDragging || !subBase || state.busySwitching || state.captureObs || state.probingModel === cacheKey) return;
     if (state.effortCache[cacheKey] && state.effortCache[cacheKey].length >= 2) return;
     const seqAtStart = state.userActionSeq;
     state.probingModel = cacheKey;
     try {
       const mainRoot = await ensureStealthNativeMenuOpen();
-      if (!mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
+      if (state.sliderDragging || !mainRoot || state.userActionSeq !== seqAtStart || state.busySwitching) return;
       const sub2 = await openSubmenuForModel(mainRoot, orchName);
-      if (!sub2 || state.userActionSeq !== seqAtStart) return;
+      if (state.sliderDragging || !sub2 || state.userActionSeq !== seqAtStart) return;
       const row2 = sub2.opts.find(
         (o) => (o.base || o.label).toLowerCase() === subBase.toLowerCase() || o.label.toLowerCase() === subBase.toLowerCase(),
       );
@@ -1239,7 +1291,6 @@
         if (state.open && !state.sliderDragging) {
           const pop = document.getElementById(POP_ID);
           if (pop) {
-            syncModelRowsInPlace(pop);
             if ((state.focusedName || '').toLowerCase() === orchName.toLowerCase()) {
               renderEffortPane(pop);
               positionModelPicker();
@@ -1253,7 +1304,11 @@
     }
   }
 
-  function applyOptimisticSelection(modelBaseName, nextEffortOrSub, isOrchSub) {
+  function applyOptimisticSelection(modelBaseName, nextEffortOrSub, isOrchSub, forceSync = false) {
+    const selected = state.items.find(it => it.isSelected);
+    const unchanged = selected?.baseName.toLowerCase() === modelBaseName.toLowerCase() &&
+      (!nextEffortOrSub || (isOrchSub ? selected.subLabel : selected.effortLabel) === nextEffortOrSub);
+    if (unchanged && !forceSync) return;
     let found = false;
     for (let i = 0; i < state.items.length; i += 1) {
       const it = state.items[i];
@@ -1277,12 +1332,12 @@
   }
 
   async function executeSwitchAction(action) {
-    if (!mounted || !action) return;
+    if (!mounted || !action || action.actionSeq !== state.userActionSeq) return;
     const signal = lifetime?.signal;
     setCapturing(true);
     try {
       const mainRoot = await ensureStealthNativeMenuOpen();
-      if (signal?.aborted) return;
+      if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
       if (!mainRoot) return;
       if (action.type === 'usage') {
         const parsed = parseNativeModelMenu(mainRoot, '');
@@ -1306,14 +1361,14 @@
       if (action.type === 'sub2') {
         let activeRoot = mainRoot;
         let sub = await openSubmenuForModel(activeRoot, action.modelBaseName);
-        if (signal?.aborted) return;
+        if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
         if (!sub) {
           await dismissNativeMenuAndWait();
-          if (signal?.aborted) return;
+          if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
           activeRoot = await ensureStealthNativeMenuOpen();
-          if (signal?.aborted) return;
+          if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
           if (activeRoot) sub = await openSubmenuForModel(activeRoot, action.modelBaseName);
-          if (signal?.aborted) return;
+          if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
         }
         if (sub) {
           state.effortCache[action.modelBaseName] = sortEffortOptions(
@@ -1339,14 +1394,10 @@
             dispatchRadixClick(match.el);
             state.lastSubTrigger = null;
             const isOrch = /^Orchestrator\b/i.test(action.modelBaseName);
-            if (!isOrch && EFFORT_WORD_RX.test(match.label)) {
+            if (!isOrch && EFFORT_WORD_RX.test(match.label) && getRememberedEffort(action.modelBaseName) !== displayEffortWord(match.label)) {
               rememberModelEffort(action.modelBaseName, match.label);
             }
             applyOptimisticSelection(action.modelBaseName, match.label, isOrch);
-            if (state.open && !state.sliderDragging) {
-              const pop = document.getElementById(POP_ID);
-              if (pop) syncModelRowsInPlace(pop);
-            }
             scheduleTriggerRefresh(70);
             if (state.pendingSwitch) await waitMs(90);
             return;
@@ -1357,14 +1408,14 @@
       if (action.type === 'orch3') {
         let activeRoot = mainRoot;
         let sub2 = await openSubmenuForModel(activeRoot, action.orchName);
-        if (signal?.aborted) return;
+        if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
         if (!sub2) {
           await dismissNativeMenuAndWait();
-          if (signal?.aborted) return;
+          if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
           activeRoot = await ensureStealthNativeMenuOpen();
-          if (signal?.aborted) return;
+          if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
           if (activeRoot) sub2 = await openSubmenuForModel(activeRoot, action.orchName);
-          if (signal?.aborted) return;
+          if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
         }
         if (!sub2) return;
         const row2 = sub2.opts.find(
@@ -1372,7 +1423,7 @@
         );
         if (!row2 || !row2.el) return;
         const sub3 = await hoverElementForSubmenu(row2.el, [activeRoot, sub2.root], 'effort');
-        if (signal?.aborted) return;
+        if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
         if (sub3 && sub3.opts.length > 0) {
           const cacheKey = `${action.orchName}::${action.subBase}`;
           state.effortCache[cacheKey] = sortEffortOptions(
@@ -1387,12 +1438,8 @@
           if (match3 && match3.el) {
             dispatchRadixClick(match3.el);
             state.lastSubTrigger = null;
-            rememberModelEffort(cacheKey, match3.label);
+            if (getRememberedEffort(cacheKey) !== displayEffortWord(match3.label)) rememberModelEffort(cacheKey, match3.label);
             applyOptimisticSelection(action.orchName, `${action.subBase} ${match3.label}`, true);
-            if (state.open && !state.sliderDragging) {
-              const pop = document.getElementById(POP_ID);
-              if (pop) syncModelRowsInPlace(pop);
-            }
             scheduleTriggerRefresh(70);
             if (state.pendingSwitch) await waitMs(90);
             return;
@@ -1448,7 +1495,7 @@
     const delays = [45, 75, 110, 150];
     for (let i = 0; i < delays.length; i += 1) {
       if (!(await waitMs(delays[i]))) return false;
-      if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return false;
+      if (intent.actionSeq !== state.userActionSeq || state.intent !== intent || state.busySwitching || state.pendingSwitch) return false;
       if (intentSatisfied(intent, readTriggerState())) return true;
     }
     return false;
@@ -1460,7 +1507,8 @@
     if (!matched) state.passiveSuppressUntil = Date.now() + 1500;
     const cur = readTriggerState();
     if (!cur || !cur.model) return;
-    const shouldSave = Boolean(matched);
+    const key = cur.sub ? `${cur.model}::${cur.sub}` : cur.model;
+    const shouldSave = matched && cur.effort && getRememberedEffort(key) !== displayEffortWord(cur.effort);
     if (cur.sub && cur.effort) {
       if (shouldSave) rememberModelEffort(`${cur.model}::${cur.sub}`, cur.effort);
       applyOptimisticSelection(cur.model, `${cur.sub} ${cur.effort}`, true);
@@ -1473,30 +1521,24 @@
     } else {
       applyOptimisticSelection(cur.model, '', false);
     }
-    if (state.open && !state.sliderDragging) {
-      const pop = document.getElementById(POP_ID);
-      if (matched && pop) {
-        syncModelRowsInPlace(pop);
-      } else {
-        renderAll();
-      }
-    }
+    if (!matched && state.open && !state.sliderDragging) renderAll();
   }
 
   async function reconcileIntent() {
     const intent = state.intent;
     if (!intent || state.reconciling || !mounted) return;
     if (await waitForIntent(intent)) {
+      if (state.intent !== intent || intent.actionSeq !== state.userActionSeq) return;
       settleIntentFromTruth(intent, true);
       return;
     }
-    if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return;
+    if (intent.actionSeq !== state.userActionSeq || state.intent !== intent || state.busySwitching || state.pendingSwitch) return;
 
     // Native did not land on the requested state: dismiss stale menu and retry directly on the target path (never click top-level Medium first)
     state.reconciling = true;
     try {
       await dismissNativeMenuAndWait();
-      if (!mounted || state.intent !== intent) return;
+      if (!mounted || intent.actionSeq !== state.userActionSeq || state.intent !== intent) return;
       if (intent.sub) {
         await runOrQueueSwitch({
           type: 'orch3',
@@ -1511,15 +1553,17 @@
       }
     } finally {
       state.reconciling = false;
+      if (state.intent && state.intent !== intent && !state.busySwitching) void reconcileIntent();
     }
     if (state.intent !== intent) return;
     const matched = await waitForIntent(intent);
-    if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return;
+    if (intent.actionSeq !== state.userActionSeq || state.intent !== intent || state.busySwitching || state.pendingSwitch) return;
     settleIntentFromTruth(intent, matched);
   }
 
   async function runOrQueueSwitch(action) {
-    state.userActionSeq += 1;
+    action.actionSeq = ++state.userActionSeq;
+    if (state.intent) state.intent.actionSeq = action.actionSeq;
     state.userInteractedSinceOpen = true;
     if (state.busySwitching) {
       state.pendingSwitch = action;
@@ -1536,6 +1580,10 @@
     } finally {
       state.busySwitching = false;
       setCapturing(false);
+      if (!state.open && mounted) {
+        if (findNativeModelRoot()) dispatchInternalEscape();
+        clearAllStealth();
+      }
     }
     void reconcileIntent();
   }
@@ -1607,11 +1655,17 @@
 
   function commitEffortChoice(ctx, targetLabel) {
     if (!ctx || !ctx.item || !targetLabel) return;
+    ctx.currentEffort = targetLabel;
     if (ctx.isOrch && ctx.subBase) {
       state.orchSubBase = ctx.subBase;
       rememberModelEffort(`${ctx.item.baseName}::${ctx.subBase}`, targetLabel);
       setIntent(ctx.item.baseName, ctx.subBase, targetLabel);
       applyOptimisticSelection(ctx.item.baseName, `${ctx.subBase} ${targetLabel}`, true);
+      const badge = document.getElementById(POP_ID)?.querySelector('.hu-mp-sub-pill.sel .hu-mp-cnt');
+      if (badge) {
+        badge.hidden = false;
+        badge.textContent = displayEffortWord(targetLabel);
+      }
       void runOrQueueSwitch({ type: 'orch3', orchName: ctx.item.baseName, subBase: ctx.subBase, targetEffort: targetLabel });
       return;
     }
@@ -1624,10 +1678,12 @@
   function chooseModelFromList(item) {
     if (!item) return;
     playTactileTick('select');
-    state.userActionSeq += 1;
+    detachActiveDrag(false);
     state.userInteractedSinceOpen = true;
     state.focusedName = item.baseName;
     if (item.family === 'orch') {
+      state.userActionSeq++;
+      state.intent = null;
       clearPeakWarning();
       state.seenSliderIdx = null;
       const pop = ensurePickerPop();
@@ -1646,9 +1702,8 @@
     const hasTiers = Boolean(item.hasSubmenu || desiredEffort || (state.effortCache[item.baseName] && state.effortCache[item.baseName].length >= 2));
 
     setIntent(item.baseName, '', hasTiers && remembered ? remembered : '');
-    applyOptimisticSelection(item.baseName, desiredEffort, false);
+    applyOptimisticSelection(item.baseName, desiredEffort, false, true);
     const pop = ensurePickerPop();
-    syncModelRowsInPlace(pop);
     renderEffortPane(pop);
 
     const action =
@@ -1657,6 +1712,7 @@
         : { type: 'model', modelBaseName: item.baseName };
 
     void runOrQueueSwitch(action).then(() => {
+      if (action.actionSeq !== state.userActionSeq) return;
       if (
         item.hasSubmenu &&
         (!state.effortCache[item.baseName] || state.effortCache[item.baseName].length < 2) &&
@@ -1672,6 +1728,7 @@
     if (!orchItem || !subBase) return;
     playTactileTick('select');
     state.userInteractedSinceOpen = true;
+    detachActiveDrag(false);
     state.focusedName = orchItem.baseName;
     state.orchSubBase = subBase;
     clearPeakWarning();
@@ -1683,11 +1740,9 @@
     const targetEffort = remembered || sp.effort || fallbackEffort(subBase);
     const optimisticLabel = `${subBase} ${targetEffort}`;
     setIntent(orchItem.baseName, subBase, targetEffort);
-    applyOptimisticSelection(orchItem.baseName, optimisticLabel, true);
+    applyOptimisticSelection(orchItem.baseName, optimisticLabel, true, true);
     const pop = ensurePickerPop();
-    syncModelRowsInPlace(pop);
     renderEffortPane(pop);
-    positionModelPicker();
 
     // Orchestrator level-2 sub-model rows are submenu triggers in Base UI; always drill into level-3 leaf effort item
     const action = {
@@ -1698,6 +1753,7 @@
     };
 
     void runOrQueueSwitch(action).then(() => {
+      if (action.actionSeq !== state.userActionSeq) return;
       if (!state.effortCache[cacheKey] && state.open) {
         void probeOrchSubEffortLive(orchItem.baseName, subBase);
       }
@@ -1720,21 +1776,9 @@
     state.warningActive = true;
     const pop = document.getElementById(POP_ID);
     if (pop) {
-      // Restart single-shot sweep animation cleanly
-      const warn = pop.querySelector('.hu-mp-warning');
-      if (warn) {
-        const stack = warn.querySelector('.hu-mp-warn-stack');
-        if (stack) {
-          stack.style.animation = 'none';
-          void stack.offsetWidth;
-          stack.style.animation = '';
-        }
-        const txt = warn.querySelector('.hu-mp-warn-text');
-        if (txt) {
-          txt.style.animation = 'none';
-          void txt.offsetWidth;
-          txt.style.animation = '';
-        }
+      if (pop.classList.contains('hu-mp-message')) {
+        restartAnimations(pop.querySelector('.hu-mp-warn-stack'));
+        restartAnimations(pop.querySelector('.hu-mp-warn-text'));
       }
       pop.classList.add('hu-mp-message');
     }
@@ -1746,29 +1790,24 @@
     }, WARN_HOLD_MS);
   }
 
+  function restartAnimations(el) {
+    el?.getAnimations?.().forEach(animation => {
+      animation.currentTime = 0;
+      animation.play();
+    });
+  }
+
   function fireArrivalBloom(railEl) {
-    if (!railEl) return;
+    const bloom = railEl.querySelector('.hu-mp-bloom');
+    state.bloomSeq += 1;
     if (bloomCleanTimer) {
       window.clearTimeout(bloomCleanTimer);
-      bloomCleanTimer = 0;
+      bloom.querySelectorAll('.hu-mp-halo, .hu-mp-bp').forEach(restartAnimations);
     }
-    const old = railEl.querySelector('.hu-mp-bloom');
-    if (old && old.parentNode) old.parentNode.removeChild(old);
-
-    state.bloomSeq += 1;
-    const bloom = document.createElement('div');
-    bloom.className = 'hu-mp-bloom';
-    bloom.setAttribute('aria-hidden', 'true');
-    bloom.innerHTML =
-      '<i class="hu-mp-halo"></i>' +
-      BLOOM_MOTES.map(
-        (m) =>
-          `<i class="hu-mp-bp" style="--x0:${m.x0};--y0:${m.y0};--x1:${m.x1};--y1:${m.y1};--sz:${m.sz};--bmax:${m.bmax};--bd:${m.bd};--bdel:${m.bdel}"></i>`,
-      ).join('');
-    railEl.appendChild(bloom);
+    bloom.hidden = false;
     bloomCleanTimer = window.setTimeout(() => {
       bloomCleanTimer = 0;
-      if (bloom.parentNode) bloom.parentNode.removeChild(bloom);
+      bloom.hidden = true;
     }, 960);
   }
 
@@ -1815,8 +1854,9 @@
     const frac = continuousPos != null ? continuousPos : (n > 1 ? safeIdx / (n - 1) : 1);
 
     // Hot drag fast-path: update ONLY --hu-pos on the layout-contained rail when discrete stop is unchanged
-    if (rail) {
-      rail.style.setProperty('--hu-pos', frac.toFixed(4));
+    const pos = frac.toFixed(4);
+    if (rail && rail.style.getPropertyValue('--hu-pos') !== pos) {
+      rail.style.setProperty('--hu-pos', pos);
     }
     const stepChanged = state.seenSliderIdx !== null && state.seenSliderIdx !== safeIdx;
     if (!forceDiscrete && state.seenSliderIdx === safeIdx) {
@@ -1829,8 +1869,9 @@
     const word = displayEffortWord(opt.label);
 
     pop.classList.toggle('hu-mp-peak', peak);
-    pop.style.setProperty('--hu-ink', pal.ink);
-    pop.style.setProperty('--hu-fill', pal.fill);
+    for (const el of pop.querySelectorAll('.hu-mp-heading, .hu-mp-mrow.sel .hu-mp-cnt')) {
+      el.style.setProperty('--hu-ink', pal.ink);
+    }
 
     const headText = (refs && refs.headText) || pop.querySelector('[data-hu-head-label="1"]');
     if (headText && headText.textContent !== word) headText.textContent = word;
@@ -1839,8 +1880,8 @@
       rail.style.setProperty('--hu-fill', pal.fill);
       rail.style.setProperty('--hu-track', pal.track);
       rail.style.setProperty('--hu-mote', pal.mote);
-      rail.setAttribute('aria-valuenow', String(safeIdx));
-      rail.setAttribute('aria-valuetext', word);
+      setAttr(rail, 'aria-valuenow', String(safeIdx));
+      setAttr(rail, 'aria-valuetext', word);
       const dots = (refs && refs.dotEls) || rail.querySelectorAll('.hu-mp-dot');
       for (let i = 0; i < dots.length; i += 1) {
         dots[i].classList.toggle('passed', i <= safeIdx);
@@ -1859,108 +1900,43 @@
     }
     state.wasPeak = peak;
 
-    // Arrival bloom when landing on far-right stop from another stop
-    if (state.open && n > 1 && state.seenSliderIdx !== null && safeIdx === n - 1 && state.seenSliderIdx !== safeIdx) {
-      fireArrivalBloom(rail);
-    }
     state.seenSliderIdx = safeIdx;
   }
 
-  function renderEffortPane(pop) {
-    const pane = pop.querySelector('.hu-mp-effort-pane');
-    if (!pane) return;
-
-    const ctx = resolveActiveContext();
-    const tiers = ctx.tiers;
-    const n = tiers.length;
-    const curKey = normEffortKey(ctx.currentEffort);
-    let curIdx = tiers.findIndex((o) => normEffortKey(o.label) === curKey);
-    if (curIdx < 0 && n > 0) curIdx = Math.min(n - 1, Math.max(0, Math.floor(n / 2)));
-
-    const currentOpt = n > 0 ? tiers[curIdx] : null;
-    const pal = paletteFor(currentOpt ? currentOpt.label : '');
-    const peak = Boolean(currentOpt && isPeakEffort(currentOpt.label, curIdx, n));
-    const frac = n > 1 ? curIdx / (n - 1) : 1;
-
-    if (state.seenSliderIdx === null) {
-      state.seenSliderIdx = curIdx;
-      state.wasPeak = peak;
-    }
-
-    pop.classList.toggle('hu-mp-peak', peak);
-    pop.style.setProperty('--hu-ink', pal.ink);
-    pop.style.setProperty('--hu-fill', pal.fill);
-
-    // Inline Orchestrator sub-model pills when Orchestrator is focused (single-screen, zero page jump!)
-    let orchSectionHtml = '';
-    const orchItem = ctx.isOrch ? ctx.item : null;
-    if (orchItem) {
-      const orchSubs = Array.isArray(state.effortCache[orchItem.baseName]) ? state.effortCache[orchItem.baseName] : [];
-      const curParsed = splitModelAndEffort(orchItem.subLabel || '');
-      const curSubBase = (state.orchSubBase || curParsed.base || '').toLowerCase();
-      const orderedSubs = sortModelsByDisplayOrder(orchSubs, (o) => splitModelAndEffort(o.label).base);
-      const pillsHtml = orderedSubs.length
-        ? orderedSubs
-            .map((o) => {
-              const sp = splitModelAndEffort(o.label);
-              const isCur = curSubBase && sp.base.toLowerCase() === curSubBase;
-              const memEff = getRememberedEffort(`${orchItem.baseName}::${sp.base}`);
-              const effToShow = isCur ? (curParsed.effort || memEff || sp.effort) : (memEff || sp.effort);
-              const badge = effToShow ? displayEffortWord(effToShow) : '';
-              return (
-                `<button type="button" class="hu-mp-mrow hu-mp-sub-pill${isCur ? ' sel' : ''}" role="menuitemradio" aria-checked="${isCur}" data-sub-lbl="${hub.escHtml(o.label)}" data-sub-base="${hub.escHtml(sp.base)}">` +
-                  `<span class="hu-mp-mrow-l"><span class="hu-mp-mname">${hub.escHtml(sp.base)}</span></span>` +
-                  '<span class="hu-mp-mrow-r">' +
-                    (badge ? `<span class="hu-mp-cnt">${hub.escHtml(badge)}</span>` : '') +
-                    svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 }) +
-                  '</span>' +
-                '</button>'
-              );
-            })
-            .join('')
-        : '<div class="hu-mp-empty">正在同步子模型…</div>';
-      orchSectionHtml =
-        '<div class="hu-mp-orch-wrap">' +
-          '<div class="hu-mp-orch-head">Orchestrator 子模型</div>' +
-          `<div class="hu-mp-orch-list" role="radiogroup" aria-label="Orchestrator 子模型">${pillsHtml}</div>` +
-        '</div>';
-    }
-
-    const dotsHtml = tiers
-      .map((o, i) => {
-        const tick = n > 1 ? i / (n - 1) : 0;
-        return `<i class="hu-mp-dot${i <= curIdx ? ' passed' : ''}" data-tick-idx="${i}" style="--hu-tick:${tick.toFixed(4)}"></i>`;
-      })
-      .join('');
-
+  function buildEffortPane(pop, pane) {
     const sparklesHtml = SPARKLES.map(
       (s) =>
         `<i class="hu-mp-sp" style="top:${s.top};--b:${s.b};animation-duration:${s.dur};animation-delay:${s.delay}"></i>`,
     ).join('');
-
+    const motes =
+      '<i class="hu-mp-halo"></i>' +
+      BLOOM_MOTES.map(
+        (m) =>
+          `<i class="hu-mp-bp" style="--x0:${m.x0};--y0:${m.y0};--x1:${m.x1};--y1:${m.y1};--sz:${m.sz};--bmax:${m.bmax};--bd:${m.bd};--bdel:${m.bdel}"></i>`,
+      ).join('');
     const railHtml =
-      n >= 2
-        ? `<div class="hu-mp-rail" data-hu-rail="1" role="slider" tabindex="0" aria-label="推理强度" aria-valuemin="0" aria-valuemax="${n - 1}" aria-valuenow="${curIdx}" aria-valuetext="${hub.escHtml(displayEffortWord(currentOpt.label))}" style="--hu-pos:${frac.toFixed(4)};--hu-fill:${pal.fill};--hu-track:${pal.track};--hu-mote:${pal.mote}">` +
-            '<div class="hu-mp-fill"></div>' +
-            dotsHtml +
-            `<div class="hu-mp-sparks">${sparklesHtml}</div>` +
-            '<div class="hu-mp-knob"></div>' +
-          '</div>'
-        : '<div class="hu-mp-noeffort">此模型未提供推理强度</div>';
-
-    const quickDisabled = n < 2 ? ' disabled' : '';
+      '<div class="hu-mp-rail" data-hu-rail="1" role="slider" tabindex="0" aria-label="推理强度" aria-valuemin="0">' +
+        '<div class="hu-mp-fill-clip"><div class="hu-mp-fill"></div>' +
+          `<div class="hu-mp-sparks">${sparklesHtml}</div></div>` +
+        '<div class="hu-mp-dots"></div>' +
+        `<div class="hu-mp-bloom" hidden aria-hidden="true">${motes}</div>` +
+        '<div class="hu-mp-knob-track"><div class="hu-mp-knob-pos"><div class="hu-mp-knob"></div></div></div>' +
+      '</div><div class="hu-mp-noeffort">此模型未提供推理强度</div>';
     pane.innerHTML =
-      orchSectionHtml +
+      '<div class="hu-mp-orch-wrap" hidden>' +
+        '<div class="hu-mp-orch-head">Orchestrator 子模型</div>' +
+        '<div class="hu-mp-orch-list" role="radiogroup" aria-label="Orchestrator 子模型"></div>' +
+      '</div>' +
       '<div class="hu-mp-eff-stage">' +
         '<div class="hu-mp-eff-top">' +
-          `<button type="button" class="hu-mp-icon-btn" data-hu-fast="1" title="一键切至最低档"${quickDisabled}>` +
+          `<button type="button" class="hu-mp-icon-btn" data-hu-fast="1" title="一键切至最低档">` +
             svgIcon('bolt', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
           '</button>' +
           '<div class="hu-mp-eff-center">' +
-            `<span class="hu-mp-heading" data-hu-head-label="1">${hub.escHtml(currentOpt ? displayEffortWord(currentOpt.label) : '默认')}</span>` +
-            `<span class="hu-mp-model-name" title="${hub.escHtml(ctx.displayModel)}">${hub.escHtml(ctx.displayModel)}</span>` +
+            '<span class="hu-mp-heading" data-hu-head-label="1"></span>' +
+            '<span class="hu-mp-model-name"></span>' +
           '</div>' +
-          `<button type="button" class="hu-mp-icon-btn" data-hu-reset="1" title="重置为均衡档 (Medium)"${quickDisabled}>` +
+          `<button type="button" class="hu-mp-icon-btn" data-hu-reset="1" title="重置为均衡档 (Medium)">` +
             svgIcon('reset', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
           '</button>' +
         '</div>' +
@@ -1973,166 +1949,241 @@
         railHtml +
       '</div>';
 
-    if (orchItem) {
-      pane.querySelectorAll('.hu-mp-orch-list .hu-mp-mrow').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const rawLbl = btn.getAttribute('data-sub-lbl') || '';
-          const subBase = btn.getAttribute('data-sub-base') || '';
-          chooseOrchSubModel(orchItem, rawLbl, subBase);
-        });
+    pane.querySelector('.hu-mp-orch-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('.hu-mp-sub-pill');
+      if (!btn) return;
+      e.stopPropagation();
+      chooseOrchSubModel(state.activeSliderCtx.ctx.item, btn.getAttribute('data-sub-lbl'), btn.getAttribute('data-sub-base'));
+    });
+    const rail = pane.querySelector('.hu-mp-rail');
+    const snapAndCommit = (targetIdx, playClickSound) => {
+      const { ctx, tiers, n, visualRefs, committedIdx } = state.activeSliderCtx;
+      if (n < 2) return;
+      const clamped = Math.max(0, Math.min(n - 1, targetIdx));
+      state.activeSliderCtx.committedIdx = clamped;
+      const opt = tiers[clamped];
+      if (playClickSound) {
+        playTactileTick(opt && isPeakEffort(opt.label, clamped, n) ? 'peak' : 'select');
+      }
+      applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1), false, visualRefs, true);
+      if (clamped !== committedIdx && isPeakEffort(opt.label, clamped, n)) fireArrivalBloom(rail);
+      commitEffortChoice(ctx, opt.label);
+    };
+
+    const fastBtn = pane.querySelector('[data-hu-fast="1"]');
+    if (fastBtn) {
+      fastBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        snapAndCommit(0, true);
+      });
+    }
+    const resetBtn = pane.querySelector('[data-hu-reset="1"]');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const { tiers, n } = state.activeSliderCtx;
+        const medIdx = tiers.findIndex((o) => /^Medium$/i.test(o.label));
+        snapAndCommit(medIdx >= 0 ? medIdx : Math.floor(n / 2), true);
       });
     }
 
-    // Bind slider rail + Bolt (lowest) + Reset (Medium) quick buttons
-    const rail = pane.querySelector('[data-hu-rail="1"]');
-    if (rail && n >= 2) {
-      const dotEls = Array.from(rail.querySelectorAll('.hu-mp-dot'));
-      const visualRefs = { headText: pane.querySelector('[data-hu-head-label="1"]'), dotEls };
-      let committedIdx = curIdx;
-      const snapAndCommit = (targetIdx, playClickSound) => {
-        const clamped = Math.max(0, Math.min(n - 1, targetIdx));
-        committedIdx = clamped;
-        const opt = tiers[clamped];
-        if (playClickSound) {
-          playTactileTick(opt && isPeakEffort(opt.label, clamped, n) ? 'peak' : 'select');
-        }
-        applyEffortVisuals(pop, rail, ctx, tiers, clamped, clamped / (n - 1), false, visualRefs, true);
-        if (opt) commitEffortChoice(ctx, opt.label);
+    const fracFromX = (clientX, rect) => {
+      const box = rect || rail.getBoundingClientRect();
+      if (!box || box.width <= 30) return 0;
+      return Math.max(0, Math.min(1, (clientX - box.left - 15) / (box.width - 30)));
+    };
+
+    let lastHoveredIdx = -1;
+    const clearHoveredTick = () => {
+      const { dotEls } = state.activeSliderCtx.visualRefs;
+      if (lastHoveredIdx < 0) return;
+      if (dotEls[lastHoveredIdx]) dotEls[lastHoveredIdx].classList.remove('hovered');
+      lastHoveredIdx = -1;
+    };
+
+    let hoverBox = null;
+    rail.addEventListener('pointerenter', () => {
+      hoverBox = rail.getBoundingClientRect();
+    });
+
+    rail.addEventListener('pointermove', (e) => {
+      const { n, committedIdx, visualRefs: { dotEls } } = state.activeSliderCtx;
+      if (activeDrag || n < 2) return;
+      const box = hoverBox || rail.getBoundingClientRect();
+      if (!box || box.width <= 30) return;
+      const i = Math.round(fracFromX(e.clientX, box) * (n - 1));
+      const tickX = box.left + 15 + (i / (n - 1)) * (box.width - 30);
+      const nextHover = Math.abs(e.clientX - tickX) < 10 && i !== committedIdx ? i : -1;
+      if (nextHover === lastHoveredIdx) return;
+      if (lastHoveredIdx >= 0 && dotEls[lastHoveredIdx]) dotEls[lastHoveredIdx].classList.remove('hovered');
+      if (nextHover >= 0 && dotEls[nextHover]) dotEls[nextHover].classList.add('hovered');
+      lastHoveredIdx = nextHover;
+    });
+
+    rail.addEventListener('pointerleave', () => {
+      hoverBox = null;
+      clearHoveredTick();
+    });
+
+    rail.addEventListener('pointerdown', (e) => {
+      const { ctx, tiers, n, visualRefs, committedIdx } = state.activeSliderCtx;
+      if (n < 2) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      e.stopPropagation();
+      detachActiveDrag(false);
+      clearHoveredTick();
+      try { rail.focus({ preventScroll: true }); } catch {}
+
+      const cachedBox = rail.getBoundingClientRect();
+      state.sliderDragging = true;
+      state.userInteractedSinceOpen = true;
+      rail.classList.add('dragging');
+      try { rail.setPointerCapture(e.pointerId); } catch {}
+
+      let previewIdx = Math.round(fracFromX(e.clientX, cachedBox) * (n - 1));
+      let pendingFrac = fracFromX(e.clientX, cachedBox);
+
+      applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true, visualRefs, true);
+
+      const drag = {
+        rail,
+        pointerId: e.pointerId,
+        rafId: 0,
+        onMove(ev) {
+          if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
+          pendingFrac = fracFromX(ev.clientX, cachedBox);
+          previewIdx = Math.round(pendingFrac * (n - 1));
+          if (!drag.rafId) {
+            drag.rafId = window.requestAnimationFrame(() => {
+              drag.rafId = 0;
+              if (!activeDrag) return;
+              applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true, visualRefs, false);
+            });
+          }
+        },
+        onUp(ev) {
+          if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
+          detachActiveDrag(true, ev.clientX);
+        },
+        onCancel(ev) {
+          if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
+          detachActiveDrag(false);
+        },
+        onBlur() {
+          detachActiveDrag(true, NaN);
+        },
+        onFinish(releaseX) {
+          const finalIdx = Number.isFinite(releaseX)
+            ? Math.round(fracFromX(releaseX, cachedBox) * (n - 1))
+            : previewIdx;
+          const clamped = Math.max(0, Math.min(n - 1, finalIdx));
+          const snapFrac = clamped / (n - 1);
+          state.activeSliderCtx.committedIdx = clamped;
+          if (clamped !== committedIdx && isPeakEffort(tiers[clamped].label, clamped, n)) fireArrivalBloom(rail);
+          applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac, true, visualRefs, true);
+          if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
+        },
+        onRollback() {
+          const snapFrac = committedIdx / (n - 1);
+          applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac, false, visualRefs, true);
+        },
       };
 
-      const fastBtn = pane.querySelector('[data-hu-fast="1"]');
-      if (fastBtn) {
-        fastBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          snapAndCommit(0, true);
-        });
-      }
-      const resetBtn = pane.querySelector('[data-hu-reset="1"]');
-      if (resetBtn) {
-        resetBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const medIdx = tiers.findIndex((o) => /^Medium$/i.test(o.label));
-          snapAndCommit(medIdx >= 0 ? medIdx : Math.floor(n / 2), true);
-        });
-      }
+      activeDrag = drag;
+      document.addEventListener('pointermove', drag.onMove, true);
+      document.addEventListener('pointerup', drag.onUp, true);
+      document.addEventListener('pointercancel', drag.onCancel, true);
+      window.addEventListener('blur', drag.onBlur);
+    });
 
-      const fracFromX = (clientX, rect) => {
-        const box = rect || rail.getBoundingClientRect();
-        if (!box || box.width <= 30) return 0;
-        return Math.max(0, Math.min(1, (clientX - box.left - 15) / (box.width - 30)));
-      };
+    rail.addEventListener('keydown', (e) => {
+      const { n, committedIdx } = state.activeSliderCtx;
+      let next = committedIdx;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = n - 1;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      snapAndCommit(next, true);
+    });
+    return rail;
+  }
 
-      let lastHoveredIdx = -1;
-      const clearHoveredTick = () => {
-        if (lastHoveredIdx < 0) return;
-        if (dotEls[lastHoveredIdx]) dotEls[lastHoveredIdx].classList.remove('hovered');
-        lastHoveredIdx = -1;
-      };
+  function syncOrchPills(pane, ctx) {
+    pane.querySelector('.hu-mp-orch-wrap').hidden = !ctx.isOrch;
+    if (!ctx.isOrch || !ctx.item) return;
+    const list = pane.querySelector('.hu-mp-orch-list');
+    const subs = sortModelsByDisplayOrder(state.effortCache[ctx.item.baseName] || [], o => splitModelAndEffort(o.label).base);
+    const models = subs.map(o => splitModelAndEffort(o.label));
+    const signature = JSON.stringify(models.map(m => m.base));
+    if (list._huSignature !== signature) {
+      list._huSignature = signature;
+      list.innerHTML = models.length ? models.map(({ base }) =>
+        `<button type="button" class="hu-mp-mrow hu-mp-sub-pill" role="menuitemradio" data-sub-base="${hub.escHtml(base)}">` +
+          `<span class="hu-mp-mrow-l"><span class="hu-mp-mname">${hub.escHtml(base)}</span></span>` +
+          '<span class="hu-mp-mrow-r"><span class="hu-mp-cnt"></span>' +
+          svgIcon('check', 'hu-mp-ck', { strokeWidth: 2.2 }) + '</span></button>',
+      ).join('') : '<div class="hu-mp-empty">正在同步子模型…</div>';
+    }
+    list.querySelectorAll('.hu-mp-sub-pill').forEach((btn, i) => {
+      const { base, effort } = models[i];
+      const selected = base.toLowerCase() === ctx.subBase.toLowerCase();
+      const value = selected ? ctx.currentEffort : getRememberedEffort(`${ctx.item.baseName}::${base}`) || effort;
+      const badge = btn.querySelector('.hu-mp-cnt');
+      const word = value ? displayEffortWord(value) : '';
+      if (badge.textContent !== word) badge.textContent = word;
+      badge.hidden = !word;
+      btn.classList.toggle('sel', selected);
+      setAttr(btn, 'aria-checked', String(selected));
+      setAttr(btn, 'data-sub-lbl', subs[i].label);
+    });
+  }
 
-      let hoverBox = null;
-      rail.addEventListener('pointerenter', () => {
-        hoverBox = rail.getBoundingClientRect();
-      });
+  function setAttr(el, key, value) {
+    if (el.getAttribute(key) !== value) el.setAttribute(key, value);
+  }
 
-      rail.addEventListener('pointermove', (e) => {
-        if (activeDrag) return;
-        const box = hoverBox || rail.getBoundingClientRect();
-        if (!box || box.width <= 30) return;
-        const i = Math.round(fracFromX(e.clientX, box) * (n - 1));
-        const tickX = box.left + 15 + (i / (n - 1)) * (box.width - 30);
-        const nextHover = Math.abs(e.clientX - tickX) < 10 && i !== committedIdx ? i : -1;
-        if (nextHover === lastHoveredIdx) return;
-        if (lastHoveredIdx >= 0 && dotEls[lastHoveredIdx]) dotEls[lastHoveredIdx].classList.remove('hovered');
-        if (nextHover >= 0 && dotEls[nextHover]) dotEls[nextHover].classList.add('hovered');
-        lastHoveredIdx = nextHover;
-      });
+  function renderEffortPane(pop) {
+    const pane = pop.querySelector('.hu-mp-effort-pane');
+    if (!pane) return;
 
-      rail.addEventListener('pointerleave', () => {
-        hoverBox = null;
-        clearHoveredTick();
-      });
-
-      rail.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return;
-        e.preventDefault();
-        e.stopPropagation();
-        detachActiveDrag(false);
-        clearHoveredTick();
-        try { rail.focus({ preventScroll: true }); } catch {}
-
-        const cachedBox = rail.getBoundingClientRect();
-        state.sliderDragging = true;
-        state.userInteractedSinceOpen = true;
-        rail.classList.add('dragging');
-        try { rail.setPointerCapture(e.pointerId); } catch {}
-
-        let previewIdx = Math.round(fracFromX(e.clientX, cachedBox) * (n - 1));
-        let pendingFrac = fracFromX(e.clientX, cachedBox);
-
-        applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true, visualRefs, true);
-
-        const drag = {
-          rail,
-          pointerId: e.pointerId,
-          rafId: 0,
-          onMove(ev) {
-            if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
-            pendingFrac = fracFromX(ev.clientX, cachedBox);
-            previewIdx = Math.round(pendingFrac * (n - 1));
-            if (!drag.rafId) {
-              drag.rafId = window.requestAnimationFrame(() => {
-                drag.rafId = 0;
-                if (!activeDrag) return;
-                applyEffortVisuals(pop, rail, ctx, tiers, previewIdx, pendingFrac, true, visualRefs, false);
-              });
-            }
-          },
-          onUp(ev) {
-            if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
-            detachActiveDrag(true, ev.clientX);
-          },
-          onCancel(ev) {
-            if (drag.pointerId != null && ev.pointerId !== drag.pointerId) return;
-            detachActiveDrag(false);
-          },
-          onBlur() {
-            detachActiveDrag(true, NaN);
-          },
-          onFinish(releaseX) {
-            const finalIdx = Number.isFinite(releaseX)
-              ? Math.round(fracFromX(releaseX, cachedBox) * (n - 1))
-              : previewIdx;
-            const clamped = Math.max(0, Math.min(n - 1, finalIdx));
-            const snapFrac = clamped / (n - 1);
-            committedIdx = clamped;
-            applyEffortVisuals(pop, rail, ctx, tiers, clamped, snapFrac, true, visualRefs, true);
-            if (tiers[clamped]) commitEffortChoice(ctx, tiers[clamped].label);
-          },
-          onRollback() {
-            const snapFrac = committedIdx / (n - 1);
-            applyEffortVisuals(pop, rail, ctx, tiers, committedIdx, snapFrac, false, visualRefs, true);
-          },
-        };
-
-        activeDrag = drag;
-        document.addEventListener('pointermove', drag.onMove, true);
-        document.addEventListener('pointerup', drag.onUp, true);
-        document.addEventListener('pointercancel', drag.onCancel, true);
-        window.addEventListener('blur', drag.onBlur);
-      });
-
-      rail.addEventListener('keydown', (e) => {
-        let next = committedIdx;
-        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
-        else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
-        else if (e.key === 'Home') next = 0;
-        else if (e.key === 'End') next = n - 1;
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-        snapAndCommit(next, true);
-      });
+    const ctx = resolveActiveContext();
+    const tiers = ctx.tiers;
+    const n = tiers.length;
+    const curKey = normEffortKey(ctx.currentEffort);
+    let curIdx = tiers.findIndex((o) => normEffortKey(o.label) === curKey);
+    if (curIdx < 0 && n > 0) curIdx = Math.min(n - 1, Math.max(0, Math.floor(n / 2)));
+    const rail = pane.querySelector('.hu-mp-rail') || buildEffortPane(pop, pane);
+    syncOrchPills(pane, ctx);
+    const name = pane.querySelector('.hu-mp-model-name');
+    if (name.textContent !== ctx.displayModel) name.textContent = ctx.displayModel;
+    setAttr(name, 'title', ctx.displayModel);
+    rail.hidden = n < 2;
+    pane.querySelector('.hu-mp-noeffort').hidden = n >= 2;
+    pane.querySelector('[data-hu-fast="1"]').disabled = n < 2;
+    pane.querySelector('[data-hu-reset="1"]').disabled = n < 2;
+    const signature = JSON.stringify(tiers.map(o => o.label));
+    if (rail._huSignature !== signature) {
+      rail._huSignature = signature;
+      setAttr(rail, 'aria-valuemax', String(Math.max(0, n - 1)));
+      rail.querySelector('.hu-mp-dots').innerHTML = tiers.map((o, i) =>
+        `<i class="hu-mp-dot" data-tick-idx="${i}" style="--hu-tick:${(i / Math.max(1, n - 1)).toFixed(4)}"></i>`,
+      ).join('');
+    }
+    const headText = pane.querySelector('[data-hu-head-label="1"]');
+    const visualRefs = { headText, dotEls: rail.querySelectorAll('.hu-mp-dot') };
+    state.activeSliderCtx = { ctx, tiers, n, committedIdx: curIdx, visualRefs };
+    state.seenSliderIdx = null;
+    if (n >= 2) {
+      applyEffortVisuals(pop, rail, ctx, tiers, curIdx, null, false, visualRefs, true);
+    } else {
+      headText.style.setProperty('--hu-ink', paletteFor('').ink);
+      headText.textContent = '默认';
+      state.wasPeak = false;
+      pop.classList.remove('hu-mp-peak');
     }
 
     if (ctx.needsProbe && ctx.item) {
@@ -2201,7 +2252,7 @@
       const isFocused = m === focusedLower;
       row.classList.toggle('sel', isSel);
       row.classList.toggle('focused', isFocused);
-      row.setAttribute('aria-checked', String(isSel));
+      setAttr(row, 'aria-checked', String(isSel));
       const badge = computeRowBadge(it);
       const cnt = row.querySelector('.hu-mp-cnt');
       if (cnt && cnt.textContent !== badge.text) cnt.textContent = badge.text;
@@ -2379,10 +2430,7 @@
       pop.setAttribute('inert', '');
     }
     if (boundTriggerBtn) boundTriggerBtn.setAttribute('aria-expanded', 'false');
-    if (dismissNative) {
-      const root = findNativeModelRoot();
-      if (root) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    }
+    if (dismissNative && !state.busySwitching && findNativeModelRoot()) dispatchInternalEscape();
     if (!state.busySwitching) clearAllStealth();
   }
 
@@ -2537,7 +2585,7 @@
   }
 
   function armZeroFrameCapture(anchorBtn) {
-    if (!mounted || Date.now() < state.rawBypassUntil) return;
+    if (!mounted || state.syntheticTriggerClick || Date.now() < state.rawBypassUntil) return;
     stopCaptureWatch();
     setCapturing(true);
     const obs = new MutationObserver((mutations) => {
@@ -2567,7 +2615,7 @@
   }
 
   const onTriggerPointerDown = (e) => {
-    if (!mounted || e.button !== 0 || Date.now() < state.rawBypassUntil) return;
+    if (!mounted || e.button !== 0 || state.syntheticTriggerClick || Date.now() < state.rawBypassUntil) return;
     if (state.open) {
       state.suppressNextTriggerClickUntil = Date.now() + 450;
       e.preventDefault();
@@ -2580,7 +2628,7 @@
   };
 
   const onTriggerClick = (e) => {
-    if (!mounted || Date.now() < state.rawBypassUntil) return;
+    if (!mounted || state.syntheticTriggerClick || Date.now() < state.rawBypassUntil) return;
     if (Date.now() < state.suppressNextTriggerClickUntil) {
       state.suppressNextTriggerClickUntil = 0;
       e.preventDefault();
@@ -2641,13 +2689,13 @@
   }
 
   const onDocPointerDown = (e) => {
-    if (!state.open || state.busySwitching || !e.isTrusted) return;
+    if (!state.open || !e.isTrusted) return;
     if (e.target instanceof Element && e.target.closest(`#${POP_ID}, .hu-model-trigger`)) return;
     closeModelPicker(true);
   };
 
   const onDocKeyDown = (e) => {
-    if (!state.open || e.key !== 'Escape') return;
+    if (state.internalEscape || !state.open || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
     closeModelPicker(true);
@@ -2691,6 +2739,7 @@
         globalListenersBound = true;
         document.addEventListener('pointerdown', onDocPointerDown, true);
         document.addEventListener('keydown', onDocKeyDown, true);
+        window.addEventListener('pagehide', flushCaches);
         window.addEventListener('resize', onWindowRelayout);
       }
       startThemeObserver();
@@ -2712,6 +2761,7 @@
       enhanceModelTriggerButton();
     },
     unmount() {
+      flushCaches();
       mounted = false;
       offMemoryBridge?.();
       offMemoryBridge = null;
@@ -2724,6 +2774,7 @@
       tickAudioCtx?.close?.()?.catch(() => {});
       tickAudioCtx = null;
       closeModelPicker(false);
+      state.activeSliderCtx = null;
       lifetime = null;
       detachTriggerBtn();
       stopThemeObserver();
@@ -2731,6 +2782,7 @@
         globalListenersBound = false;
         document.removeEventListener('pointerdown', onDocPointerDown, true);
         document.removeEventListener('keydown', onDocKeyDown, true);
+        window.removeEventListener('pagehide', flushCaches);
         window.removeEventListener('resize', onWindowRelayout);
       }
       const pop = document.getElementById(POP_ID);

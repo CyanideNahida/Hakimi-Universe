@@ -124,7 +124,7 @@ html:not(#_) [role="listbox"].hu-native-model-stealth {
 #hu-model-picker.open {
   display: flex;
   pointer-events: auto !important;
-  animation: hu-mp-pop-in 0.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hu-mp-pop-in 80ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 #hu-model-picker.hu-mp-peak {
   border-color: var(--hu-mp-peak-stroke);
@@ -216,7 +216,7 @@ html[data-orb-active="1"] #hu-model-picker {
   border-radius: 7px;
   background: var(--hu-mp-tab-glider);
   box-shadow: var(--hu-mp-tab-glider-shadow);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 .hu-mp-tabs[data-tab="other"] .hu-mp-tab-glider {
@@ -595,7 +595,7 @@ html[data-orb-active="1"] #hu-model-picker {
   contain: layout style;
   touch-action: none;
   cursor: pointer;
-  transition: background 0.25s ease, box-shadow 0.25s ease;
+  transition: background 100ms ease, box-shadow 100ms ease;
 }
 .hu-mp-rail::before {
   content: "";
@@ -610,19 +610,29 @@ html[data-orb-active="1"] #hu-model-picker {
 #hu-model-picker.hu-mp-peak .hu-mp-rail {
   box-shadow: 0 0 14px rgba(145, 78, 246, 0.34);
 }
-.hu-mp-fill,
-.hu-mp-sparks {
+.hu-mp-fill-clip {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc((100% - 30px) * var(--hu-pos, 0) + 15px);
-  border-radius: 13px 0 0 13px;
+  inset: 0;
+  border-radius: 16px;
   overflow: hidden;
   pointer-events: none;
-  transition: width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hu-mp-fill,
+.hu-mp-sparks,
+.hu-mp-knob-pos {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  transition: transform 65ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.hu-mp-fill,
+.hu-mp-sparks {
+  width: 100%;
+  overflow: hidden;
+  transform: translate3d(calc((var(--hu-pos, 0) - 1) * (100% - 30px) - 15px), 0, 0);
 }
 .hu-mp-fill {
   background: var(--hu-fill, #3a83f7);
-  transition: width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.25s ease;
 }
 #hu-model-picker.hu-mp-peak .hu-mp-fill {
   background: var(--hu-mp-peak-gradient);
@@ -634,6 +644,9 @@ html[data-orb-active="1"] #hu-model-picker {
   background: linear-gradient(100deg, transparent 18%, rgba(255, 255, 255, 0.04) 35%, rgba(255, 255, 255, 0.22) 48%, rgba(255, 255, 255, 0.04) 66%, transparent 84%);
   animation: hu-mp-shimmer 4.5s ease-in-out infinite alternate;
 }
+.hu-mp-rail.dragging,
+.hu-mp-rail.dragging .hu-mp-dot,
+.hu-mp-rail.dragging .hu-mp-knob-pos,
 .hu-mp-rail.dragging .hu-mp-fill,
 .hu-mp-rail.dragging .hu-mp-sparks {
   transition: none !important;
@@ -664,7 +677,7 @@ html[data-orb-motion="off"] .hu-mp-sp {
   background: var(--hu-mp-dot);
   pointer-events: none;
   z-index: 1;
-  transition: background 0.18s ease, opacity 0.18s ease, transform 0.14s ease;
+  transition: background 100ms ease, opacity 100ms ease, transform 100ms ease;
 }
 .hu-mp-dot.passed {
   background: var(--hu-mp-dot-passed);
@@ -679,7 +692,7 @@ html[data-orb-motion="off"] .hu-mp-sp {
 .hu-mp-sparks {
   opacity: 0;
   z-index: 1;
-  transition: width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease;
+  transition: transform 65ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 100ms ease;
 }
 #hu-model-picker.hu-mp-peak .hu-mp-sparks {
   opacity: 1;
@@ -750,10 +763,22 @@ html[data-orb-motion="off"] .hu-mp-sp {
 }
 
 /* 30px Protruding Circular Knob with Overshoot Spring */
+.hu-mp-knob-track {
+  position: absolute;
+  left: 0;
+  right: 30px;
+  top: -2px;
+  height: 30px;
+  pointer-events: none;
+  z-index: 2;
+}
+.hu-mp-knob-pos {
+  transform: translate3d(calc(var(--hu-pos, 0) * 100%), 0, 0);
+}
 .hu-mp-knob {
   position: absolute;
-  left: calc((100% - 30px) * var(--hu-pos, 0));
-  top: -2px;
+  left: 0;
+  top: 0;
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -764,19 +789,16 @@ html[data-orb-motion="off"] .hu-mp-sp {
   z-index: 2;
   transform: scale(1);
   transform-origin: 50% 50%;
-  transition: left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 125ms cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 .hu-mp-rail.dragging {
   cursor: grabbing;
 }
-.hu-mp-rail.dragging .hu-mp-fill,
-.hu-mp-rail.dragging .hu-mp-sparks {
-  transition: none;
-}
 .hu-mp-rail.dragging .hu-mp-knob {
-  transform: scale(1.16);
-  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  transform: scale(1.14);
+  transition-duration: 90ms;
 }
+#hu-model-picker [hidden] { display: none !important; }
 
 .hu-mp-noeffort {
   height: 26px;

@@ -324,7 +324,11 @@ test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, 
   assert.ok(featCss.includes('height: auto !important;'), 'Popover height is auto-driven by content');
   assert.ok(featCss.includes('.hu-mp-tabs[data-tab="other"] .hu-mp-tab-glider') && featCss.includes('transform: translateX(100%);'), 'Tab glider uses GPU translateX');
   assert.ok(featCss.includes('width: 30px;') && featCss.includes('height: 30px;'), 'Knob is 30x30px');
-  assert.ok(featCss.includes('calc((100% - 30px) * var(--hu-pos, 0) + 15px)'), 'Fill terminates at knob center');
+  assert.ok(featCss.includes('.hu-mp-fill-clip') && featCss.includes('.hu-mp-knob-pos'));
+  assert.ok(featCss.includes('translate3d(calc((var(--hu-pos, 0) - 1) * (100% - 30px) - 15px), 0, 0)'));
+  assert.ok(featCss.includes('translate3d(calc(var(--hu-pos, 0) * 100%), 0, 0)'));
+  assert.doesNotMatch(featCss, /(?:width|left):[^;{}]*--hu-pos/);
+  assert.doesNotMatch(mpJs.slice(mpJs.indexOf('function triggerPeakWarning'), mpJs.indexOf('function fireArrivalBloom')), /offsetWidth/);
   assert.ok(featCss.includes('.hu-mp-warn-glow') && featCss.includes('.hu-mp-warn-text'), 'Warning uses dual-layer glow + clipped text');
 
   // Orbit frame.css must isolate model picker dialog/menu from right-angle/opacity overrides

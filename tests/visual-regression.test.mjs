@@ -82,3 +82,20 @@ test('Real Settings Orbit PNG decodes and hashes', () => {
   const { rgba, width, height } = decodePngRgba(fs.readFileSync(file));
   assert.match(computeDHash(rgba, width, height), /^[0-9a-f]{16}$/);
 });
+
+test('repository baseline covers every PNG and rejects missing or changed scenes', () => {
+  assert.ok(fs.existsSync('visual-baseline.json'));
+  const baseline = JSON.parse(fs.readFileSync('visual-baseline.json', 'utf8'));
+  const dir = 'docs/screenshots/';
+  const current = {};
+  for (const name of fs.readdirSync(dir).filter(n => /\.png$/i.test(n))) {
+    const { rgba, width, height } = decodePngRgba(fs.readFileSync(dir + name));
+    current[name] = computeDHash(rgba, width, height);
+  }
+  assert.ok(compareHashSets(baseline, current).ok);
+  const name = Object.keys(current)[0];
+  current[name] = [...baseline[name]].map(c => (15 - parseInt(c, 16)).toString(16)).join('');
+  assert.equal(compareHashSets(baseline, current).ok, false);
+  delete current[name];
+  assert.equal(compareHashSets(baseline, current).ok, false);
+});

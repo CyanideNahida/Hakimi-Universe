@@ -124,3 +124,15 @@
     }
   }
 }
+
+html[data-orb-safe-mode="1"] #agy-orbital-hero-stage,
+html[data-orb-safe-mode="1"] #agy-orbital-brand-card {
+  display: none !important;
+  visibility: hidden !important;
+}
+html #agy-orbital-settings-view [data-settings-copy-diag],
+html #agy-orbital-diag-panel [data-diag-copy] {
+  white-space: nowrap;
+  margin-inline-start: auto;
+  margin-inline-end: 6px;
+}

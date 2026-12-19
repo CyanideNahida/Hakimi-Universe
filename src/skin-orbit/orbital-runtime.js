@@ -1162,6 +1162,9 @@
         }
         return false;
       },
+      exportDiagnosticsText() {
+        return stageController.exportDiagnosticsText();
+      },
       getDiagnostics() {
         try {
           const stageDiag =

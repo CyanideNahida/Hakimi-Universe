@@ -1,0 +1,45 @@
+name: 问题反馈
+description: 报告可复现的界面、安装或功能问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 安全问题请按 SECURITY.md 私下报告。请勿提供聊天内容、截图中的个人信息或密钥。
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统及版本
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Antigravity Desktop 版本
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js 版本（node -v）
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: Hakimi Universe 版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤、预期行为与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断
+      description: 粘贴设置页或 F8「复制诊断」的结果，或运行 npm run doctor -- --sanitize（安装包用 node doctor.mjs --sanitize）。提交前请检查隐私。如无法运行，请说明原因。
+      render: text
+    validations:
+      required: true

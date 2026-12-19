@@ -27,3 +27,5 @@ jobs:
 
       - name: Run Automated Test Suite
         run: npm test
+
+      - run: npm run visual:check

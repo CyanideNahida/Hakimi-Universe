@@ -39,8 +39,16 @@ jobs:
         with:
           node-version: 22
 
+      - run: node scripts/build-and-install.mjs --check
+
       - name: Run Automated Test Suite
         run: npm test
+
+      - run: npm run visual:check
+      - name: Package portable installer
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: node scripts/pack-release.mjs --out "hakimi-universe-${TAG}.zip"
 
       - name: Extract Release Notes from CHANGELOG.md
         id: notes
@@ -95,3 +103,5 @@ jobs:
               gh release create "$TARGET_TAG" --verify-tag --title "$RELEASE_TITLE" --generate-notes
             fi
           fi
+
+          gh release upload "$TARGET_TAG" "hakimi-universe-${TARGET_TAG}.zip" --clobber

@@ -1497,6 +1497,16 @@
     let perfObserverCallbackCount = 0;
     const warnedCanaries = new Set();
     let canaryDriftStreak = 0;
+    let criticalDriftStreak = 0;
+    let safeMode = false;
+    const copyTimers = new Map();
+    const resetCanary = () => {
+      criticalDriftStreak = canaryDriftStreak = 0;
+      safeMode = false;
+      document.documentElement.removeAttribute('data-orb-safe-mode');
+      for (const timer of copyTimers.values()) clearTimeout(timer);
+      copyTimers.clear();
+    };
     let canaryState = { checked: false, missing: [], present: [] };
 
     const markLayoutDirty = (includeSidebarAnchor = false) => {
@@ -1545,7 +1555,7 @@
       const flag = drifted ? '1' : '0';
       if (btn.getAttribute('data-canary-drift') !== flag) btn.setAttribute('data-canary-drift', flag);
       const baseLabel = STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)';
-      const nextText = drifted ? `⚠ 锚点漂移 · ${baseLabel}` : baseLabel;
+      const nextText = safeMode ? '⚠ 安全模式 · ' + baseLabel : drifted ? `⚠ 锚点漂移 · ${baseLabel}` : baseLabel;
       if (btn.textContent !== nextText) btn.textContent = nextText;
       const nextTitle = drifted ? `宿主 DOM 锚点漂移：${canaryState.missing.join(', ')}，点击打开 F8 诊断面板` : '';
       if (btn.title !== nextTitle) btn.title = nextTitle;
@@ -1575,7 +1585,14 @@
           }
         }
       }
-      canaryState = { checked: true, missing, present };
+      const criticalMissing = missing.filter(name => name === 'sidebar' || name === 'rightPaneZ0');
+      criticalDriftStreak = criticalMissing.length ? criticalDriftStreak + 1 : 0;
+      if (safeMode !== (criticalDriftStreak >= 3)) {
+        safeMode = criticalDriftStreak >= 3;
+        if (safeMode) document.documentElement.setAttribute('data-orb-safe-mode', '1');
+        else document.documentElement.removeAttribute('data-orb-safe-mode');
+      }
+      canaryState = { checked: true, missing, present, criticalMissing };
       canaryDriftStreak = missing.length ? canaryDriftStreak + 1 : 0;
       syncCanaryBadge();
       return canaryState;
@@ -5074,6 +5091,15 @@
         clearSidebarEntrySpacer();
         return;
       }
+      if (safeMode && !holeHidden && (!sidebar || !leftBoxMetrics)) {
+        clearSidebarEntrySpacer();
+        applyHiddenDiff('sidebarEntry', sidebarEntry, false);
+        applyRectDiff('sidebarEntry', sidebarEntry, {
+          left: 8, top: Math.max(48, window.innerHeight - 80), width: 180, height: 34,
+        });
+        lastSidebarEntryMounted = Boolean(sidebarEntry.isConnected);
+        return;
+      }
       if (holeHidden || !sidebar || !leftBoxMetrics) {
         applyHiddenDiff('sidebarEntry', sidebarEntry, true);
         lastSidebarEntryMounted = false;
@@ -5301,6 +5327,9 @@
 
     const syncSettingsViewRect = (rightBoxMetrics, holeHidden = false) => {
       if (!settingsView) return;
+      if (safeMode && (!rightBoxMetrics || rightBoxMetrics.width <= 120 || rightBoxMetrics.height <= 120)) {
+        rightBoxMetrics = { left: 8, top: 48, width: window.innerWidth - 16, height: window.innerHeight - 96 };
+      }
       const wasHidden = geomCache.get('settingsView')?.hidden;
       if (settingsOpen && !holeHidden && rightBoxMetrics && rightBoxMetrics.width > 120 && rightBoxMetrics.height > 120) {
         const svLeft = skinActive ? rightBoxMetrics.left + 1 : rightBoxMetrics.left;
@@ -6478,9 +6507,9 @@
         rightBoxRect: lastRightBoxRect ? { ...lastRightBoxRect } : null,
         composerFound: probe.hasComposer,
         hasMessages: probe.hasMessages,
-        heroVisible: Boolean(mounted && lastHeroVisible && heroStage && heroStage.getAttribute('data-hidden') !== '1'),
+        heroVisible: Boolean(!safeMode && mounted && lastHeroVisible && heroStage && heroStage.getAttribute('data-hidden') !== '1'),
         sidebarVisible: Boolean(mounted && lastSidebarVisible),
-        brandCardVisible: Boolean(mounted && lastBrandCardVisible && brandCard && brandCard.getAttribute('data-hidden') !== '1'),
+        brandCardVisible: Boolean(!safeMode && mounted && lastBrandCardVisible && brandCard && brandCard.getAttribute('data-hidden') !== '1'),
         sidebarEntryVisible: Boolean(
           mounted &&
             lastSidebarEntryMounted &&
@@ -6524,6 +6553,9 @@
         catchCounts,
         lastError,
         canary: {
+          safeMode,
+          criticalDriftStreak,
+          criticalMissing: canaryState.criticalMissing?.slice() || [],
           driftStreak: canaryDriftStreak,
           driftVisible: canaryDriftStreak >= 3,
           checked: canaryState.checked,
@@ -6559,6 +6591,7 @@
         ['statusBar', d.statusBarState],
         ['catchCounts', catchText],
         ['lastError', lastErrText],
+        ['safeMode', String(d.canary.safeMode)],
         ['canary.missing', missingText],
         ['perf', perfText],
         ['storyState', storyText],
@@ -6571,6 +6604,48 @@
           .join('');
       }
     };
+
+    // Only known error prefixes are safe. Exception details can include conversation text.
+    const exportDiagnosticsText = () => {
+      const d = getDiagnostics();
+      const s = getSettings();
+      const features = window.__HAKIMI_UNIVERSE_FEATURES__?.status?.() || {};
+      const modules = Object.values(features.modules || {});
+      const categories = ['layout', 'mount', 'observer', 'storage', 'inject', 'other'];
+      const cleanError = error => ({
+        category: categories.includes(error.category) ? error.category : 'other',
+        message: /^(?:TypeError|SyntaxError|ReferenceError|RangeError|NetworkError|AbortError|SecurityError|QuotaExceededError|Failed to fetch|Cannot read properties of (?:null|undefined))\b/
+          .exec(String(error.message).slice(0, 96))?.[0] || '[redacted]',
+      });
+      const platform = window.navigator.platform || window.navigator.userAgent;
+      return JSON.stringify({
+        version: /^\d+\.\d+\.\d+$/.test(d.version) ? d.version : 'dev',
+        platform: /win/i.test(platform) ? 'Windows' : /mac/i.test(platform) ? 'macOS' : /linux/i.test(platform) ? 'Linux' : 'unknown',
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        dpr: window.devicePixelRatio, mode: d.mode, element: s.element,
+        layoutDensity: s.layoutDensity || 'standard', toneTemp: s.toneTemp || 'familiar',
+        activeBoostModules: boostModules.filter(key => modules.some(m => m.key === key && m.active)),
+        canary: d.canary,
+        catchCounts: Object.fromEntries(categories.map(key => [key, Number(d.catchCounts[key]) || 0])),
+        lastError: d.lastError ? cleanError(d.lastError) : null,
+        conflicts: (features.conflicts || []).filter(name => name === 'external_stats_bar'),
+        diagErrors: (getInternalBridge()?.getDiagErrors?.() || []).map(cleanError),
+      }, null, 2);
+    };
+
+    const bindCopy = button => button?.addEventListener('click', async event => {
+      event.stopPropagation();
+      let label = '已复制';
+      try { await window.navigator.clipboard.writeText(exportDiagnosticsText()); }
+      catch { label = '复制失败'; }
+      if (!mounted || !button.isConnected) return;
+      clearTimeout(copyTimers.get(button));
+      button.textContent = label;
+      copyTimers.set(button, setTimeout(() => {
+        button.textContent = '复制诊断';
+        copyTimers.delete(button);
+      }, 1800));
+    });
 
     const closeDiagnostics = () => {
       diagPanelOpen = false;
@@ -6591,9 +6666,11 @@
         panel.innerHTML =
           '<div class="orb-diag-head">' +
             `<span class="orb-diag-title">${escapeHtml(STATUSBAR_COPY.diagTitle || 'Hakimi Orbit Diagnostics')}</span>` +
+            '<button type="button" class="orb-diag-close" data-diag-copy="1">复制诊断</button>' +
             `<button type="button" class="orb-diag-close" data-diag-close="1">${escapeHtml(STATUSBAR_COPY.diagClose || 'Close')}</button>` +
           '</div>' +
           '<div class="orb-diag-grid"></div>';
+        bindCopy(panel.querySelector('[data-diag-copy="1"]'));
         const closeBtn = panel.querySelector('[data-diag-close="1"]');
         if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeDiagnostics(); });
         document.body.appendChild(panel);
@@ -7377,6 +7454,7 @@
                 `<p class="orb-sv-assets-note">${escapeHtml(sc.assetsNotePrefix || 'Hot-swap assets in ')}<code>assets/sprites/</code>${escapeHtml(sc.assetsNoteMid1 || ', ')}<code>assets/avatars/</code>${escapeHtml(sc.assetsNoteMid2 || ' or ')}<code>assets/guests/</code>${escapeHtml(sc.assetsNoteMid3 || ' then run ')}<code>node scripts/build-and-install.mjs</code>${escapeHtml(sc.assetsNoteSuffix || '.')}</p>` +
                 '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.diagRowName || 'Diagnostics')}</span><span class="orb-setting-hint">${escapeHtml(sc.diagRowHint || 'Toggle diagnostics overlay (F8)')}</span></div>` +
+                  '<button type="button" class="orb-sv-btn" data-settings-copy-diag="1">复制诊断</button>' +
                   `<button type="button" class="orb-sv-btn" data-settings-diag="1" data-canary-drift="0">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
                 '</div>' +
               '</section>' +
@@ -7513,6 +7591,7 @@
         const closeBtn = view.querySelector('[data-settings-close="1"]');
         if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeSettings(); });
 
+        bindCopy(view.querySelector('[data-settings-copy-diag="1"]'));
         const diagBtn = view.querySelector('[data-settings-diag="1"]');
         if (diagBtn) diagBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleDiagnostics(); });
 
@@ -8342,7 +8421,7 @@
       perfObserverCallbackCount = 0;
       lastHeroDisplayMood = 'default';
       warnedCanaries.clear();
-      canaryDriftStreak = 0;
+      resetCanary();
       canaryState = { checked: false, missing: [], present: [] };
       heroBootPlayed = false;
       resetHeroSession();
@@ -8723,7 +8802,11 @@
             ? `${winW}x${winH}|${probe.hasComposer ? 1 : 0}|${probe.hasMessages ? 1 : 0}|${probe.isHole ? 1 : 0}|${nextFull ? 1 : 0}|${s.showStatusBar === false ? 0 : 1}|${s.showHero === false ? 0 : 1}|${toggleExpanded}|${hasInputStatsSig}|${locKey}|${selRowKey}`
             : `standby|${winW}x${winH}|${probe.isHole ? 1 : 0}|${toggleExpanded}|${hostThemeSig}|${locKey}|${selRowKey}`;
           const refsChanged = sidebar !== lastPolledSidebarRef || probe.composer !== lastPolledComposerRef;
-          if (layoutDirty || refsChanged || sig !== lastPollSignature) {
+          // A stationary host can lose an anchor without changing its screen signature.
+          const criticalChanged = CANARY_ANCHORS.some(({ name, selector }) =>
+            (name === 'sidebar' || name === 'rightPaneZ0') &&
+            Boolean(document.querySelector(selector)) !== canaryState.present.includes(name));
+          if (layoutDirty || refsChanged || sig !== lastPollSignature || criticalChanged || (criticalDriftStreak && !safeMode)) {
             if (refsChanged) sidebarAnchorDirty = true;
             layoutAll();
           } else {
@@ -8791,7 +8874,7 @@
       lastPolledSidebarRef = null;
       lastPolledComposerRef = null;
       warnedCanaries.clear();
-      canaryDriftStreak = 0;
+      resetCanary();
       canaryState = { checked: false, missing: [], present: [] };
       lastNativePermission = { detected: false, tier: 'unknown', label: '', source: 'none' };
       terminalSince = undefined;
@@ -9003,6 +9086,7 @@
       onSettingsChange,
       getIsEmptyScreen,
       getDiagnostics,
+      exportDiagnosticsText,
       getStoryState: getStoryStateSnapshot,
       getStatusBarState() {
         return statusBarState;

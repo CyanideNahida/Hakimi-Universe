@@ -8,6 +8,19 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.2 — 工程化交付外壳：视觉回归真门禁、一键安装/升级/体检/卸载、安全模式、脱敏诊断与模型选择器零重排优化 (2026-12-19 22:52)
+
+### Added / 新增功能
+- **视觉回归真门禁（CI 接入）**：提交 `visual-baseline.json`（覆盖 `docs/screenshots/` 14 张实机基准图），把 `npm run visual:check` 正式接进 Windows / Ubuntu 双平台 CI，并新增 `npm run test:all` 一键串联体积预算、197 项单测与视觉基线比对。
+- **零门槛安装 / 原地升级 / 环境体检 / 安全卸载**：新增零依赖 `scripts/install.mjs`（配 `install.cmd` / `install.ps1` / `install.sh`）、`scripts/doctor.mjs`、`scripts/uninstall.mjs` 与 `scripts/pack-release.mjs`；GitHub Release 工作流自动打包并上传 `hakimi-universe-v*.zip`，解压双击即可安装或升级，无需 Git / npm。
+- **关键锚点安全模式与一键复制脱敏诊断**：严格区分核心锚点（`sidebar` / `rightPaneZ0`）与紧凑模式可选锚点（`titleMenuBar`），核心锚点连续 3 次缺失自动进入纯 CSS 安全模式（`data-orb-safe-mode="1"`）并在恢复后自动退出；设置页与 F8 面板新增「复制诊断」按钮，输出不含本机路径、用户名与 Token 的脱敏 JSON。
+- **社区支持通道与文档升级**：新增 `.github/ISSUE_TEMPLATE/bug_report.yml`、`SECURITY.md`，并在 `README.md` 顶部前移非商业同人署名声明、新增实测兼容矩阵、折叠次级大图优化弱网与移动端加载。
+
+### Improved / 优化与加固
+- **模型选择器交互与性能打磨**：切换等档位模型与拖拽思考滑条时原地复用轨道与圆点 DOM，消除无谓重排与强制宽度读取；支持外部点击立即关闭弹窗同时在后台完成切换，并隔离内部 `Escape` 避免误关选择器。
+
+---
+
 ## v1.9.1 — 架构瘦身 84%、星图指令舱、密度/昼夜/语气精修与品牌卡逐像素校准 (2026-12-19 22:05)
 
 ### Added / 新增功能

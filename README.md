@@ -7,12 +7,14 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.2-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-184%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-197%20Passing-22c55e)](#development--开发调试与自检)
+
+**非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
 [最新亮点](#whats-new--最新亮点) · [视觉预览](#visual-showcase--视觉预览) · [中文产品手册](#中文产品手册) · [English Product Guide](#english-product-guide) · [架构与安全](#architecture--架构安全与工程原理) · [快速上手](#quick-start--三步快速上手) · [更新日志](#changelog--更新日志)
 
@@ -22,10 +24,11 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.1 · 星图指令舱与首页加载优化**
-> - **星图指令舱** · 按 **Alt+K** 搜索指令、切换色板或插入本地 Prompt 片段。插入后可继续编辑，消息由你发送。
-> - **个性化设置** · 布局密度和语气温度各有三档。昼夜双谱只在进入空白首页时切换色板。进阶实验舱可折叠。
-> - **首页加载** · 图片改为按需获取，CDP 注入量减少约 84%。立绘和头像加载失败后自动重试一次。
+> **v1.9.2 · 工程化交付外壳、一键安装与模型选择器丝滑升级**
+> - **一键安装 / 升级 / 体检 / 卸载** · GitHub Release 自动附带便携安装包 `hakimi-universe-v*.zip`（内置 `install.cmd` / `install.ps1` / `install.sh`、`doctor.mjs` 与 `uninstall.mjs`），无需 Git 或 npm 即可开箱安装与原地升级。
+> - **视觉回归真门禁 + 安全模式 + 一键复制诊断** · 提交 `visual-baseline.json` 并接入双平台 CI；核心宿主锚点连续缺失 3 次自动进入纯 CSS 安全模式并在恢复后自动还原；设置页与 F8 面板支持一键复制严格脱敏诊断 JSON。
+> - **模型选择器零重排丝滑优化** · 切档与拖拽复用轨道 DOM、零强制回流、外部点击即关且后台完成切换。
+> - **承接 `v1.9.1` 核心特性** · 星图指令舱（`Alt+K`）、布局密度 / 语气温度三档、昼夜双谱、进阶实验舱与 84% 注入瘦身（1.26 MB）。
 
 ---
 
@@ -58,6 +61,9 @@
 <p align="center">
   <img src="docs/screenshots/hero-twin-stage.png" alt="Hakimi Orbit Twin Stage Portrait and Turbo Border Alert" width="96%" />
 </p>
+
+<details>
+<summary>展开更多实机截图（5–13）· 立绘、设置、模型选择与上下文统计</summary>
 
 ### 5. `[Px] 像素制版 · 氰版蓝图（Cyanotype Blueprint）` 首页实机
 > 普鲁士蓝工程晒图底色（`#0D2447`）配 `16px/64px` 细密制图网格、纯白硬边与 2px 蓝晒像素云层，顶部 `>_ 终端` / `✦ 航行日志` 与底部对称四边输入框严格保持 1:1 制版极性一致。
@@ -121,6 +127,8 @@
 <p align="center">
   <img src="docs/screenshots/composer-stats.png" alt="CRT Composer and Context Telemetry Popover" width="84%" />
 </p>
+
+</details>
 
 ### 14. 终端渲染热切（`点阵终端 / 经典字符`）与 `Liquid Glass (Beta)` 光学折射实验
 > 在「02 / 舞台与体验」中可随时切换「点阵终端 / 经典字符」及双生舞台策略；下方「03 / CRT 质感」内置零依赖 Chromium SVG `feDisplacementMap` 与 RGB 色散液态玻璃实验开关（默认关闭，静止 0 RAF 零开销）。
@@ -318,7 +326,24 @@ Hakimi-Universe/
 
 ---
 
+## Host Compatibility Matrix / 实测兼容矩阵
+
+| 平台 | Antigravity Desktop | Node.js | 验证范围 |
+| --- | --- | --- | --- |
+| Windows 10 / 11 | 2.37.x–2.38.x | >= 22.4.0 | 主力适配平台，具体小版本以本机自检和窗口验证为准 |
+| Linux | 2.37.x–2.38.x | >= 22.4.0 | CI 覆盖构建与模拟宿主，桌面实机待验证，Windows 专属功能除外 |
+
+侧栏或主面板连续三次探测缺失时进入安全模式，暂时隐藏首页舞台与品牌卡片，保留皮肤、设置入口和 F8。两处锚点恢复后自动退出。紧凑窗口仅缺标题菜单不会进入安全模式。
+
 ## Quick Start / 三步快速上手
+
+### 方式 A：GitHub Release 一键安装 / 升级
+
+1. 安装 Node.js 22.4.0 或更新版本，从 [Releases](https://github.com/CyanideNahida/Hakimi-Universe/releases) 下载带安装脚本的 `hakimi-universe-v*.zip` 并解压。无需 Git 或 npm。
+2. Windows 双击 `install.cmd`，也可在 PowerShell 运行 `.\install.ps1`。Linux / macOS 在解压目录运行 `sh install.sh`。升级时解压新版并重复此步。若窗口未更新，请重启 Antigravity。
+3. 在解压目录运行 `node doctor.mjs --sanitize` 自检。卸载前可用 `node uninstall.mjs --dry-run` 预览，再运行 `node uninstall.mjs`。插件目录会被移除，个人设置保留在插件目录之外。
+
+### 方式 B：源码构建
 
 ```powershell
 # 1. 克隆仓库 / Clone repository（早期提交含美术原图历史，建议浅克隆加速下载）
@@ -338,6 +363,12 @@ node "$env:USERPROFILE\.gemini\config\plugins\hakimi-universe\sidecars\universe-
 ---
 
 ## Development / 开发调试与自检
+
+`npm run test:all` 依次检查构建预算、自动化测试和视觉基线。Windows 与 Ubuntu CI 运行 `npm run visual:check`，对照 `visual-baseline.json` 比较仓库截图的 64 位 dHash，缺图、多图或距离超过 8 都会失败。CI 不启动桌面客户端，截图未更新时无法发现界面变化。请在人工复核新图后再更新基线。
+
+本机保持窗口可见，用 `node scripts/visual-regression.mjs --live --baseline settings-local.json --record` 单独记录皮肤和功能两个设置页。复查时去掉 `--record`，保持相同窗口尺寸和缩放。
+
+在设置页或 F8 面板点击「复制诊断」，或运行 `npm run doctor -- --sanitize`，检查脱敏结果后再提交问题。
 
 ```powershell
 # 运行全部自动化测试（回归、模型选择器、红线/浅色护盾、双层点阵、WCAG 对比度、颜色审计与视觉回归）
@@ -378,14 +409,13 @@ npm run release:suggest
 - **Q：我只想用七大实用功能（模型选择器、统计条、航行日志等），不想要皮肤怎么办？**<br>
   打开左侧 **`Hakimi Universe`** 设置页，在「皮肤 · Hakimi Orbit」分页关闭总开关即可无损恢复官方原界面，`Hakimi Boost` 的 7 个功能会继续独立工作。
 - **Q：航行日志和本地天气会上传我的数据吗？**  
-  不会。两项功能均默认关闭并前置隐私知情同意协议；航行日志仅在本机只读目录时间戳并存于本地 `chronicle.json`，绝不读取聊天正文或代码路径，且两项权限均支持随时一键撤回并清空本地数据/缓存。
+  两项功能均默认关闭。航行日志仅在本机读取目录时间戳并存于本地 `chronicle.json`。启用天气后会请求 IP 定位和天气服务，详见[安全说明](SECURITY.md)。
 - **Q：如何查看或备份持久化配置？**  
   所有设置与分模型思考强度记忆均保存在 `~/.gemini/antigravity/hakimi-universe/state.json`。
 - **Q：之后如果用 nvm 切换了 Node 版本或挪动了 Node 安装路径，守护进程启动失败怎么办？**  
   `npm run build` 在本机安装时会将当前 `node.exe` 路径写入已安装的 `sidecar.json`；若后续更换了 Node 路径，重新执行一次 `npm run build` 即可自动刷新。
 - **Q：如何彻底关闭或卸载？**  
-  1. 在 `~/.gemini/config/config.json` 中将 `"hakimi-universe": { "enabled": false }`（或直接删除插件目录 `~/.gemini/config/plugins/hakimi-universe`）；
-  2. 重启 Antigravity 即可恢复完全干净的原始状态，零残留文件改动。
+  在源码目录执行 `npm run uninstall`，或在解压目录执行 `node uninstall.mjs`，然后重启 Antigravity。
 
 ---
 

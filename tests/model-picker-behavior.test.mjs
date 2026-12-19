@@ -202,7 +202,6 @@ function createMockEnvironment(options = {}) {
       this.style = new MockStyle();
       this.listeners = new Map();
       this.scrollTop = 0;
-      this.offsetWidth = 272;
       this.offsetHeight = 104;
       this.value = '';
       this.disabled = false;
@@ -226,7 +225,9 @@ function createMockEnvironment(options = {}) {
       notifyObservers('child', this);
     }
     get innerText() { return this.textContent; }
+    get offsetWidth() { metrics.layoutReads++; return this._rect.width; }
     set innerHTML(html) {
+      metrics.rebuilds++;
       this.childNodes = [];
       const nodes = parseHtmlToNodes(String(html || ''));
       nodes.forEach((n) => this.appendChild(n));
@@ -331,7 +332,7 @@ function createMockEnvironment(options = {}) {
     click() {
       this.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
     }
-    focus() {}
+    focus() { doc.activeElement = this; }
     setPointerCapture() {}
     releasePointerCapture() {}
     getBoundingClientRect() { return { ...this._rect }; }
@@ -348,7 +349,7 @@ function createMockEnvironment(options = {}) {
       this.clientX = opts.clientX ?? 0;
       this.clientY = opts.clientY ?? 0;
       this.key = opts.key || '';
-      this.isTrusted = opts.isTrusted !== false;
+      this.isTrusted = opts.isTrusted === true;
       this.defaultPrevented = false;
       this._stopped = false;
     }
@@ -390,6 +391,7 @@ function createMockEnvironment(options = {}) {
   doc.documentElement.setAttribute('data-orb-active', '1');
 
   // Simulated Antigravity native model selector (resets non-active models to Medium, parenthesized trigger, 3-level Orchestrator)
+  const metrics = { rebuilds: 0, layoutReads: 0, syncs: 0, rights: 0 };
   const nativeState = {
     activeModel: 'Gemini 4 Neon',
     activeEffort: options.effort || 'High',
@@ -537,9 +539,12 @@ function createMockEnvironment(options = {}) {
             openNativeEffortSubmenu(menu, m, false, '');
           }
         };
-        row.addEventListener('pointerover', openSub);
+        if (!options.keyboardOnly) row.addEventListener('pointerover', openSub);
         row.addEventListener('keydown', (e) => {
-          if (e.key === 'ArrowRight') openSub();
+          if (e.key === 'ArrowRight') {
+            metrics.rights++;
+            openSub();
+          }
           if (e.key === 'Enter') {
             // Base UI Enter on a top-level row selects the native default.
             nativeState.activeModel = m.name;
@@ -610,12 +615,13 @@ function createMockEnvironment(options = {}) {
 
   const src = fs.readFileSync(MODEL_PICKER_PATH, 'utf8');
   // Expose closure state in the VM only, to observe reconciliation and simulate failed intents.
-  const instrumented = src.replace('hub.registerModule(',
-    'window.picker = { state, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
+  win.metrics = metrics;
+  const instrumented = src.replace('function syncModelRowsInPlace(pop) {', 'function syncModelRowsInPlace(pop) { window.metrics.syncs++;').replace('hub.registerModule(',
+    'window.picker = { state, saveCatalogCache, saveEffortCache, dismissNativeMenuAndWait, ensureStealthNativeMenuOpen, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
   vm.runInNewContext(instrumented, win, { filename: 'model-picker.js' });
   registeredMod.mount();
 
-  return { win, doc, triggerBtn, nativeState, storage, registeredMod, events, picker: win.picker, syncTriggerText };
+  return { win, doc, triggerBtn, metrics, closeNativeMenu, nativeState, storage, registeredMod, events, picker: win.picker, syncTriggerText };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -771,8 +777,12 @@ test('E2E 2: Inline Orchestrator sub-model pills switch 3-level native menu & re
   // Click Claude Opus 5.5 -> drills into level-3 effort menu (orch3) so native actually switches!
   const opusBtn = subBtns.find((b) => b.getAttribute('data-sub-base') === 'Claude Opus 5.5');
   assert.ok(opusBtn, 'Found Claude Opus 5.5 in Orchestrator sub-list');
+  const orchRail = pop.querySelector('.hu-mp-rail');
   opusBtn.click();
+  assert.ok(pop.querySelector('.hu-mp-rail') === orchRail);
   await sleep(380);
+  assert.ok(pop.querySelectorAll('.hu-mp-sub-pill').includes(opusBtn));
+  assert.ok(pop.querySelector('.hu-mp-rail') === orchRail);
 
   assert.equal(nativeState.activeModel, 'Orchestrator', 'Native switched to Orchestrator');
   assert.equal(nativeState.orchSub, 'Claude Opus 5.5', 'Native Orchestrator sub-model actually changed to Claude Opus 5.5!');
@@ -1014,4 +1024,124 @@ test('Failed POST falls back to binding and retries with the original monotonic 
   events.get('bridge:updated')();
   await waitUntil(() => posts.length);
   assert.deepEqual(posts, [{ memory: { [key]: 'Extra High' }, _updatedAt: future + 1 }]);
+});
+
+async function openTestPicker(options) {
+  const env = createMockEnvironment(options);
+  const press = () => env.triggerBtn.dispatchEvent(new env.win.PointerEvent('pointerdown', { isTrusted: true, bubbles: true }));
+  press();
+  env.triggerBtn.click();
+  await sleep(120);
+  return { ...env, press, pop: env.doc.getElementById('hu-model-picker') };
+}
+
+test('Equal tiers reuse the rail and dots with one row sync through confirmation', async () => {
+  const { pop, metrics, registeredMod } = await openTestPicker();
+  const rail = pop.querySelector('.hu-mp-rail');
+  const dot = rail.querySelector('.hu-mp-dot');
+  const before = { ...metrics };
+  pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow').find(row => row.getAttribute('data-model') === 'Gemini 4 Carbon').click();
+  await sleep(230);
+  assert.ok(rail === pop.querySelector('.hu-mp-rail'));
+  assert.ok(dot === rail.querySelector('.hu-mp-dot'));
+  assert.equal(metrics.rebuilds, before.rebuilds);
+  assert.equal(metrics.syncs - before.syncs, 1);
+  assert.equal(metrics.rights, 0);
+  registeredMod.unmount();
+});
+
+test('Internal Escape keeps picker open and stealth opening leaves the next real press available', async () => {
+  const { picker, pop, doc, closeNativeMenu, press, registeredMod } = await openTestPicker();
+  let escapes = 0;
+  doc.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { escapes++; closeNativeMenu(); }
+  });
+  await picker.dismissNativeMenuAndWait();
+  assert.equal(escapes, 1);
+  assert.ok(pop.classList.contains('open'));
+  await picker.ensureStealthNativeMenuOpen();
+  assert.ok(pop.classList.contains('open'));
+  press();
+  assert.equal(pop.classList.contains('open'), false);
+  registeredMod.unmount();
+});
+
+test('Trusted outside press closes immediately while the committed switch finishes', async () => {
+  const { win, doc, pop, picker, nativeState, registeredMod } = await openTestPicker();
+  pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow').find(row => row.getAttribute('data-model') === 'Gemini 4 Carbon').click();
+  assert.ok(picker.state.busySwitching);
+  doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { isTrusted: true, bubbles: true }));
+  assert.equal(pop.classList.contains('open'), false);
+  await sleep(180);
+  assert.equal(nativeState.activeModel, 'Gemini 4 Carbon');
+  assert.equal(pop.classList.contains('open'), false);
+  registeredMod.unmount();
+});
+
+test('Peak sweep avoids rebuilding and forced width reads, blooming once on release', async () => {
+  const { win, doc, pop, picker, metrics, registeredMod } = await openTestPicker();
+  const rail = pop.querySelector('.hu-mp-rail');
+  const bloom = rail.querySelector('.hu-mp-bloom');
+  const before = { ...metrics };
+  const pointer = (type, clientX) => new win.PointerEvent(type, { clientX, bubbles: true, isTrusted: true });
+  rail.dispatchEvent(pointer('pointerdown', 35));
+  for (const x of [85, 135, 185, 135, 185]) {
+    doc.dispatchEvent(pointer('pointermove', x));
+    await sleep(20);
+    assert.equal(picker.state.bloomSeq, 0);
+  }
+  assert.ok(pop.classList.contains('hu-mp-peak'));
+  doc.dispatchEvent(pointer('pointerup', 185));
+  assert.equal(picker.state.bloomSeq, 1);
+  assert.ok(rail.querySelector('.hu-mp-bloom') === bloom);
+  assert.equal(metrics.rebuilds, before.rebuilds);
+  assert.equal(metrics.layoutReads, before.layoutReads);
+  assert.ok(doc.activeElement === rail);
+  registeredMod.unmount();
+});
+
+test('Keyboard retry returns focus to the rail when hover cannot open the native submenu', async () => {
+  const { win, doc, pop, metrics, picker, closeNativeMenu, registeredMod } = await openTestPicker({ keyboardOnly: true });
+  await waitUntil(() => !picker.state.probingModel);
+  closeNativeMenu();
+  const rail = pop.querySelector('.hu-mp-rail');
+  rail.focus();
+  const before = metrics.rights;
+  rail.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  await waitUntil(() => metrics.rights > before && !picker.state.busySwitching);
+  assert.ok(doc.activeElement === rail);
+  registeredMod.unmount();
+});
+
+test('A newer model selection supersedes an in-flight native open before the stale click', async () => {
+  const { pop, closeNativeMenu, nativeState, registeredMod } = await openTestPicker();
+  closeNativeMenu();
+  const choose = name => pop.querySelectorAll('.hu-mp-mrow').find(row => row.getAttribute('data-model') === name).click();
+  choose('Gemini 4 Hydrogen');
+  choose('Gemini 4 Carbon');
+  await sleep(240);
+  assert.deepEqual(nativeState.switchLog, ['model:Gemini 4 Carbon']);
+  registeredMod.unmount();
+});
+
+test('Catalog and tier writes coalesce, ignore identical snapshots and flush on unmount', async () => {
+  const { win, picker, registeredMod } = createMockEnvironment();
+  const writes = [];
+  win.localStorage.setItem = (key, value) => writes.push([key, JSON.parse(value)]);
+  const queue = () => {
+    picker.saveCatalogCache([{ baseName: 'Gemini 4 Neon' }], false);
+    picker.saveEffortCache({ model: [{ label: 'Low' }] });
+  };
+  queue();
+  queue();
+  assert.equal(writes.length, 0);
+  await sleep(160);
+  assert.equal(writes.length, 2);
+  queue();
+  await sleep(160);
+  assert.equal(writes.length, 2);
+  picker.saveEffortCache({ model: [{ label: 'High' }] });
+  registeredMod.unmount();
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2][1].model[0].label, 'High');
 });
