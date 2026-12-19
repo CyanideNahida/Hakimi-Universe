@@ -8,6 +8,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { FAUCET_DEFAULTS, sanitizeFaucets } from './faucet-settings.mjs';
+import { isTrustedOrigin, serveAsset } from './assets.mjs';
+import { PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
 import { getConversationStats } from './telemetry.mjs';
 import { handleLocalOpenPayload } from './local-open.mjs';
 
@@ -53,6 +56,7 @@ export const VALID_SETTINGS_KEYS = [
   'featChronicle',
   'chronicleConsent',
   'statsCapMode',
+  ...Object.keys(FAUCET_DEFAULTS),
 ];
 
 export function resolveStateFilePath(overridePath = null) {
@@ -81,7 +85,7 @@ function sanitizeLastSession(raw) {
   };
 }
 
-const VALID_EFFORT_VALUE_RX = /^(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra\s*High|Max|Ultra)$/i;
+const VALID_EFFORT_VALUE_RX = /^(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)$/i;
 
 export function assertWebSocketSupport(wsCtor = globalThis.WebSocket, nodeVersion = process.versions.node) {
   if (typeof wsCtor !== 'function') {
@@ -93,18 +97,24 @@ export function assertWebSocketSupport(wsCtor = globalThis.WebSocket, nodeVersio
   return wsCtor;
 }
 
+function canonicalizeEffortValue(raw) {
+  const value = String(raw || '').trim();
+  if (!VALID_EFFORT_VALUE_RX.test(value)) return '';
+  if (/^(ex|x)/i.test(value)) return 'Extra High';
+  if (/^(min|minimal)$/i.test(value)) return 'Minimal';
+  if (/^(med|mid|medium)$/i.test(value)) return 'Medium';
+  if (/^(off|none)$/i.test(value)) return 'Off';
+  if (/^low$/i.test(value)) return 'Low';
+  return /^high$/i.test(value) ? 'High' : 'Max';
+}
+
 export function sanitizeModelEffortMemory(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out = {};
-  let count = 0;
   for (const [k, v] of Object.entries(raw)) {
-    if (count >= 64) break;
     const key = String(k || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
-    const val = String(v || '').replace(/\s+/g, ' ').trim();
-    if (key && VALID_EFFORT_VALUE_RX.test(val)) {
-      out[key] = val;
-      count += 1;
-    }
+    const val = canonicalizeEffortValue(v);
+    if (key && val) out[key] = val;
   }
   return out;
 }
@@ -112,14 +122,11 @@ export function sanitizeModelEffortMemory(raw) {
 function sanitizeMemoryTimestamps(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out = {};
-  let count = 0;
   for (const [k, v] of Object.entries(raw)) {
-    if (count >= 64) break;
     const key = String(k || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
     const ts = Number(v);
     if (key && Number.isFinite(ts) && ts > 0) {
       out[key] = ts;
-      count += 1;
     }
   }
   return out;
@@ -163,6 +170,7 @@ export function sanitizeDiskSettings(raw) {
     }
   }
   if (!hasAny) return null;
+  Object.assign(out, sanitizeFaucets(raw));
   out.statsCapMode = out.statsCapMode === 'physical' ? 'physical' : 'compact';
   const ts = Number(raw._updatedAt);
   out._updatedAt = Number.isFinite(ts) && ts > 0 ? ts : Date.now();
@@ -175,14 +183,43 @@ export function resetSavedStateMetaCache() {
   savedStateMetaByPath.clear();
 }
 
-function readRawDiskJson(filePath, io = fs) {
+function readDiskJsonDetailed(filePath, io) {
+  let text;
   try {
-    if (io.existsSync(filePath)) {
-      const parsed = JSON.parse(io.readFileSync(filePath, 'utf8'));
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    }
-  } catch {}
-  return null;
+    if (!io.existsSync(filePath)) return { status: 'missing', data: null };
+    text = io.readFileSync(filePath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { status: 'missing', data: null };
+    return { status: 'read_error', data: null, error: error.message };
+  }
+  try {
+    return { status: 'ok', data: JSON.parse(text) };
+  } catch (error) {
+    return { status: 'parse_error', data: null, error: error.message };
+  }
+}
+
+function mergeDiskMemory(existing, patch, updatedAt, timestamps = {}) {
+  // Map insertion order breaks timestamp ties, oldest first.
+  const entries = new Map(Object.entries(existing?.modelEffortMemory || {}));
+  const times = { ...existing?._memoryTimestamps };
+  let accepted = false;
+  let changed = false;
+  for (const [key, value] of Object.entries(patch || {})) {
+    const ts = Object.hasOwn(timestamps, key) ? timestamps[key] : updatedAt;
+    if (ts < (Number(times[key]) || 0)) continue;
+    accepted = true;
+    changed ||= entries.get(key) !== value;
+    entries.delete(key);
+    entries.set(key, value);
+    times[key] = ts;
+  }
+  const recent = [...entries.keys()].sort((a, b) => (times[a] || 0) - (times[b] || 0)).slice(-64);
+  return {
+    memory: Object.fromEntries(recent.map(k => [k, entries.get(k)])),
+    timestamps: Object.fromEntries(recent.filter(k => Number(times[k]) > 0).map(k => [k, Number(times[k])])),
+    accepted, changed,
+  };
 }
 
 function buildStateCoreJson(obj) {
@@ -195,6 +232,7 @@ function buildStateCoreJson(obj) {
   }
   if (Object.prototype.hasOwnProperty.call(obj, 'modelEffortMemory')) {
     core.modelEffortMemory = obj.modelEffortMemory;
+    core._memoryTimestamps = obj._memoryTimestamps;
   }
   return JSON.stringify(core);
 }
@@ -219,10 +257,15 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
   if (!sanitized) return { ok: false, status: 'invalid' };
   const filePath = resolveStateFilePath(overridePath);
 
-  const existingRaw = readRawDiskJson(filePath, io);
+  const { status, data: existingRaw, error } = readDiskJsonDetailed(filePath, io);
+  if (status === 'read_error' || status === 'parse_error') return { ok: false, status: 'io_error', error };
   const existingSanitized = existingRaw ? sanitizeDiskSettings(existingRaw) : null;
-  if (!Object.hasOwn(raw, 'statsCapMode') && existingSanitized) {
-    sanitized.statsCapMode = existingSanitized.statsCapMode;
+  // Old windows and individual controls can send partial settings. Retain
+  // omitted preferences, including explicit false values and privacy choices.
+  if (existingSanitized) {
+    for (const key of VALID_SETTINGS_KEYS) {
+      if (raw[key] === undefined && Object.hasOwn(existingSanitized, key)) sanitized[key] = existingSanitized[key];
+    }
   }
   const existingUpdatedAt = existingSanitized && Number.isFinite(existingSanitized._updatedAt)
     ? existingSanitized._updatedAt
@@ -234,14 +277,12 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
     return { ok: false, status: 'stale', state: existingSanitized || undefined };
   }
 
-  // Preserve existing disk modelEffortMemory & per-key timestamps when callers save skin/feature settings without them
-  if (!Object.prototype.hasOwnProperty.call(sanitized, 'modelEffortMemory') && existingSanitized) {
-    if (existingSanitized.modelEffortMemory && Object.keys(existingSanitized.modelEffortMemory).length > 0) {
-      sanitized.modelEffortMemory = existingSanitized.modelEffortMemory;
-    }
-  }
-  if (!Object.prototype.hasOwnProperty.call(sanitized, '_memoryTimestamps') && existingSanitized && existingSanitized._memoryTimestamps) {
-    sanitized._memoryTimestamps = existingSanitized._memoryTimestamps;
+  if (sanitized.modelEffortMemory || existingSanitized?.modelEffortMemory) {
+    const merged = mergeDiskMemory(existingSanitized, sanitized.modelEffortMemory, sanitized._updatedAt, sanitized._memoryTimestamps);
+    sanitized.modelEffortMemory = merged.memory;
+    sanitized._memoryTimestamps = merged.timestamps;
+  } else {
+    delete sanitized._memoryTimestamps;
   }
   // Preserve lastSession if omitted (explicit lastSession: null clears it!)
   if (!Object.prototype.hasOwnProperty.call(sanitized, 'lastSession') && existingSanitized && Object.prototype.hasOwnProperty.call(existingSanitized, 'lastSession')) {
@@ -278,40 +319,17 @@ export function saveModelEffortMemoryToDiskDetailed(memoryObj, overridePath = nu
   }
   const io = opts.io || fs;
   const filePath = resolveStateFilePath(overridePath);
-  const existingRaw = readRawDiskJson(filePath, io);
+  const { status, data: existingRaw, error } = readDiskJsonDetailed(filePath, io);
+  if (status === 'read_error' || status === 'parse_error') return { ok: false, status: 'io_error', error };
   const existing = (existingRaw && sanitizeDiskSettings(existingRaw)) || {};
-  const existingMem = { ...(existing.modelEffortMemory || {}) };
-  const existingTs = { ...(existing._memoryTimestamps || {}) };
-
   const incomingTs = Number.isFinite(Number(opts.updatedAt)) && Number(opts.updatedAt) > 0
     ? Number(opts.updatedAt)
     : Date.now();
 
-  const mergedMem = { ...existingMem };
-  const mergedTs = { ...existingTs };
-  let appliedAny = false;
-  let skippedStale = false;
-  for (const [k, v] of Object.entries(cleanMem)) {
-    const prevKeyTs = Number(existingTs[k]) || 0;
-    if (prevKeyTs > 0 && incomingTs < prevKeyTs) {
-      skippedStale = true;
-      continue;
-    }
-    if (mergedMem[k] !== v) {
-      mergedMem[k] = v;
-      appliedAny = true;
-    }
-    if (incomingTs >= prevKeyTs) {
-      mergedTs[k] = incomingTs;
-    }
-  }
-
-  if (!appliedAny && io.existsSync(filePath)) {
-    return {
-      ok: !skippedStale,
-      status: skippedStale ? 'stale' : 'unchanged',
-      memory: mergedMem,
-    };
+  const { memory, timestamps, accepted, changed } = mergeDiskMemory(existing, cleanMem, incomingTs);
+  if (!accepted) return { ok: false, status: 'stale', memory, timestamps };
+  if (!changed && JSON.stringify(timestamps) === JSON.stringify(existing._memoryTimestamps)) {
+    return { ok: true, status: 'unchanged', memory, timestamps };
   }
 
   // Keep existing skin/feature _updatedAt untouched so model memory writes never reject valid skin updates!
@@ -320,17 +338,17 @@ export function saveModelEffortMemoryToDiskDetailed(memoryObj, overridePath = nu
     : incomingTs;
   const merged = {
     ...existing,
-    modelEffortMemory: mergedMem,
-    _memoryTimestamps: mergedTs,
+    modelEffortMemory: memory,
+    _memoryTimestamps: timestamps,
     _updatedAt: preservedSkinTs,
   };
   const written = writeDiskStateAtomic(filePath, merged, io);
   if (!written.ok) {
-    return { ok: false, status: 'io_error', error: written.error, memory: existingMem };
+    return { ok: false, status: 'io_error', error: written.error, memory: existing.modelEffortMemory, timestamps: existing._memoryTimestamps };
   }
   const coreJson = buildStateCoreJson(merged);
   savedStateMetaByPath.set(filePath, { coreJson, updatedAt: preservedSkinTs });
-  return { ok: true, status: 'saved', memory: mergedMem };
+  return { ok: true, status: changed ? 'saved' : 'unchanged', memory, timestamps };
 }
 
 export function saveModelEffortMemoryToDisk(memoryObj, overridePath = null) {
@@ -406,12 +424,11 @@ function readJsonBody(req, maxBytes = 65536) {
   });
 }
 
-function isValidApiToken(reqToken, expectedToken) {
-  if (typeof reqToken !== 'string' || typeof expectedToken !== 'string') return false;
-  const a = Buffer.from(reqToken, 'utf8');
-  const b = Buffer.from(expectedToken, 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+function isValidApiToken(input, expected) {
+  if (typeof input !== 'string' || typeof expected !== 'string' || !expected) return false;
+  const a = Buffer.from(input);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 const badges = ['first_ignition', 'element_collector', 'minimalist', 'big_bang', 'lost_civilization', 'fourth_wall'];
@@ -613,18 +630,27 @@ export function startUnifiedBridgeServer(options = {}) {
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
   const brainDirOverride = options.brainDir || null;
+  const assetRoot = options.assetRoot || path.join(PLUGIN_ROOT, 'bundle', 'assets');
   return new Promise((resolve) => {
     const token = crypto.randomBytes(16).toString('hex');
+    const assets = { root: assetRoot, verifyToken: input => isValidApiToken(input, token) };
     const server = http.createServer(async (req, res) => {
-      const origin = String(req.headers.origin || '');
-      const trusted = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin);
+      if (req.url?.startsWith('/api/asset/')) return serveAsset(req, res, assets);
+      const origin = req.headers.origin;
+      const trusted = isTrustedOrigin(origin);
       res.setHeader('Vary', 'Origin');
       if (req.headers.origin !== undefined && !trusted) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: false, error: 'forbidden_origin' }));
       }
       if (trusted) res.setHeader('Access-Control-Allow-Origin', origin);
-      const u = new URL(req.url || '/', 'http://127.0.0.1');
+      let u;
+      try {
+        u = new URL(req.url || '/', 'http://127.0.0.1');
+      } catch {
+        res.writeHead(400);
+        return res.end();
+      }
       if (u.pathname === '/api/chronicle') {
         const send = (status, result) => {
           res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' });
@@ -718,6 +744,10 @@ export function startUnifiedBridgeServer(options = {}) {
           return;
         }
         const body = await readJsonBody(req);
+        if (['vscode', 'terminal'].includes(body?.action) && !trusted) {
+          res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          return res.end(JSON.stringify({ ok: false, error: 'forbidden_origin' }));
+        }
         const { status, payload } = await handleLocalOpenPayload(body, { brainDir: brainDirOverride });
         res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(payload));
@@ -727,7 +757,7 @@ export function startUnifiedBridgeServer(options = {}) {
       if (req.method === 'GET' && u.pathname === '/api/model-memory') {
         const disk = loadDiskState(statePathOverride);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ ok: true, memory: (disk && disk.modelEffortMemory) || {} }));
+        res.end(JSON.stringify({ ok: true, memory: disk?.modelEffortMemory || {}, timestamps: disk?._memoryTimestamps || {} }));
         return;
       }
 
@@ -750,6 +780,7 @@ export function startUnifiedBridgeServer(options = {}) {
           status: result.status,
           ...(result.error ? { error: result.error } : {}),
           memory: result.memory || {},
+          timestamps: result.timestamps || {},
         }));
         return;
       }
@@ -903,7 +934,7 @@ function loadBundles() {
     .update(jsHash)
     .digest('hex')
     .slice(0, 16);
-  // Keep only lightweight metadata in daemon RAM; read 6.5MB+ payload lazily ONLY when injection is needed.
+  // Read bundle contents only when an injection or CSS refresh is needed.
   cachedBundle = {
     version,
     hash,
@@ -1000,13 +1031,7 @@ export async function withCdpPage(wsUrl, fn, timeoutMs = 8000, WebSocketCtor = g
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
         try {
-          ws.send(
-            JSON.stringify({
-              id,
-              method: 'Runtime.evaluate',
-              params: { expression, awaitPromise: true, returnByValue: true },
-            }),
-          );
+          ws.send(serializeEvaluation(expression, id));
         } catch (sendErr) {
           pending.delete(id);
           reject(sendErr);
@@ -1030,36 +1055,9 @@ export async function withCdpPage(wsUrl, fn, timeoutMs = 8000, WebSocketCtor = g
   }
 }
 
-async function injectIntoTarget(target, bundle, bridge = null) {
+export async function injectIntoTarget(target, bundle, bridge = null) {
   return withCdpPage(target.webSocketDebuggerUrl, async (evalJs) => {
-    const probe = await evalJs(`(() => {
-      if (!document.head || !document.body) return { ready: false };
-      const st = document.getElementById('agy-orbital-css');
-      const fst = document.getElementById('hakimi-universe-features-css');
-      const api = window.__AGY_ORBITAL__;
-      const hasSidebarEntry = Boolean(document.getElementById('agy-orbital-sidebar-entry'));
-      let lastHeadStyle = document.head.lastElementChild;
-      while (lastHeadStyle && lastHeadStyle.localName !== 'style') {
-        lastHeadStyle = lastHeadStyle.previousElementSibling;
-      }
-      return {
-        ready: true,
-        skinCssHash: st ? st.getAttribute('data-orb-css-hash') : null,
-        featCssHash: fst ? fst.getAttribute('data-hu-css-hash') : null,
-        jsHash: window.__HAKIMI_UNIVERSE_JS_HASH__ || null,
-        cssIsLast: Boolean(st && (lastHeadStyle === st || lastHeadStyle === fst)),
-        standalone: Boolean(window.__AGY_ORBITAL_STANDALONE__),
-        version: window.__HAKIMI_UNIVERSE_VERSION__ || null,
-        hasSidebarEntry,
-        settings: api && typeof api.getSettings === 'function' ? api.getSettings() : null,
-        lastSession: api && typeof api.getLastSession === 'function' ? api.getLastSession() : undefined,
-        settingsRev: Number(window.__AGY_ORBITAL_SETTINGS_REV__ || 0),
-        settingsUpdatedAt: Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ || 0),
-        apiBase: window.__HAKIMI_UNIVERSE_API_BASE__ || null,
-        apiToken: window.__HAKIMI_UNIVERSE_API_TOKEN__ || null,
-      };
-    })()`);
-
+    const probe = await evalJs(PROBE_EXPRESSION);
     if (!probe || !probe.ready) return { action: 'skipped_not_ready' };
 
     const diskSettings = loadDiskState();
@@ -1080,7 +1078,12 @@ async function injectIntoTarget(target, bundle, bridge = null) {
       probe.standalone &&
       probe.jsHash === bundle.jsHash &&
       probe.version === bundle.version &&
-      probe.hasSidebarEntry;
+      probe.runtimeReady;
+    const conflicts = probe.statsConflict ? ['external_stats_bar'] : [];
+    let repaired = false;
+    if (jsIntact && !probe.hasSidebarEntry) {
+      repaired = await evalJs('Boolean(window.__AGY_ORBITAL__?.repairSidebarEntry?.())');
+    }
     const cssIntact = probe.skinCssHash === bundle.skinCssHash && probe.featCssHash === bundle.featCssHash;
 
     if (jsIntact && bridge && (probe.apiBase !== bridge.baseUrl || probe.apiToken !== bridge.token)) {
@@ -1095,7 +1098,8 @@ async function injectIntoTarget(target, bundle, bridge = null) {
 
     const isStandbyNow = Boolean(probe.settings && probe.settings.enabled === false);
     if (jsIntact && cssIntact) {
-      return { action: 'intact', version: probe.version };
+      const action = probe.hasSidebarEntry ? 'intact' : repaired ? 'sidebar_repaired' : 'sidebar_pending';
+      return { action, version: probe.version, conflicts };
     }
 
     if (jsIntact && !cssIntact) {
@@ -1127,76 +1131,16 @@ async function injectIntoTarget(target, bundle, bridge = null) {
         window.__AGY_ORBITAL_BUNDLE_HASH__ = hash;
         return { cssUpdated: true, version };
       })(${JSON.stringify(skinCssText)}, ${JSON.stringify(featCssText)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(isStandbyNow)})`);
-      return { action: 'css_synced', ...cssOnly };
+      return { action: 'css_synced', ...cssOnly, conflicts };
     }
 
     const latestDiskSettings = loadDiskState();
-    const skinCssText = typeof bundle.readSkinCss === 'function' ? bundle.readSkinCss() : bundle.skinCss;
-    const featCssText = typeof bundle.readFeatCss === 'function' ? bundle.readFeatCss() : bundle.featCss;
-    const jsTextPayload = typeof bundle.readJs === 'function' ? bundle.readJs() : bundle.js;
-    const res = await evalJs(`((skinCss, featCss, jsText, version, hash, skinCssHash, featCssHash, jsHash, diskSettings, baseUrl, syncUrl, syncToken) => {
-      // Tear down any legacy standalone input-stats-bar if still mounted
-      if (window.__AGY_INPUT_STATS_BAR__ && typeof window.__AGY_INPUT_STATS_BAR__.dispose === 'function') {
-        try { window.__AGY_INPUT_STATS_BAR__.dispose(); } catch {}
-      }
-
-      let st = document.getElementById('agy-orbital-css');
-      const stNew = !st;
-      if (!st) { st = document.createElement('style'); st.id = 'agy-orbital-css'; }
-      const startStandby = Boolean(diskSettings && diskSettings.enabled === false);
-      if (startStandby) st.disabled = true;
-      if (st.getAttribute('data-orb-css-hash') !== skinCssHash) {
-        st.textContent = skinCss;
-        st.setAttribute('data-orb-version', version);
-        st.setAttribute('data-orb-hash', hash);
-        st.setAttribute('data-orb-css-hash', skinCssHash);
-      }
-      if (stNew || !st.isConnected) document.head.appendChild(st);
-      if (startStandby) st.disabled = true;
-
-      let fst = document.getElementById('hakimi-universe-features-css');
-      const fstNew = !fst;
-      if (!fst) { fst = document.createElement('style'); fst.id = 'hakimi-universe-features-css'; }
-      if (fst.getAttribute('data-hu-css-hash') !== featCssHash) {
-        fst.textContent = featCss;
-        fst.setAttribute('data-hu-css-hash', featCssHash);
-      }
-      fst.disabled = false;
-      if (fstNew || !fst.isConnected) document.head.appendChild(fst);
-
-      if (diskSettings && typeof diskSettings === 'object') {
-        window.__AGY_ORBITAL_DISK_SETTINGS__ = diskSettings;
-      }
-      if (baseUrl && syncToken) {
-        window.__HAKIMI_UNIVERSE_API_BASE__ = baseUrl;
-        window.__HAKIMI_UNIVERSE_API_TOKEN__ = syncToken;
-        window.__AGY_ORBITAL_SYNC_URL__ = syncUrl;
-        window.__AGY_ORBITAL_SYNC_TOKEN__ = syncToken;
-      }
-      window.__AGY_ORBITAL_STANDALONE__ = true;
-      window.__AGY_ORBITAL_BUNDLE_HASH__ = hash;
-      window.__AGY_ORBITAL_JS_HASH__ = jsHash;
-      window.__HAKIMI_UNIVERSE_JS_HASH__ = jsHash;
-      window.__HAKIMI_UNIVERSE_VERSION__ = version;
-
-      (0, eval)(jsText);
-      const status = window.__AGY_ORBITAL__ && typeof window.__AGY_ORBITAL__.status === 'function'
-        ? window.__AGY_ORBITAL__.status()
-        : null;
-      return {
-        injected: true,
-        version,
-        standalone: status ? status.standalone : null,
-        enabled: status ? status.enabled : null,
-        settings: status ? status.settings : null,
-        hostCount: document.querySelectorAll('[id^="agy-orbital"], [id^="hu-"]').length,
-      };
-    })(${JSON.stringify(skinCssText)}, ${JSON.stringify(featCssText)}, ${JSON.stringify(jsTextPayload)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(bundle.jsHash)}, ${JSON.stringify(latestDiskSettings)}, ${JSON.stringify(bridge ? bridge.baseUrl : null)}, ${JSON.stringify(bridge ? bridge.url : null)}, ${JSON.stringify(bridge ? bridge.token : null)})`);
+    const res = await evalJs(buildInjectionExpression(bundle, latestDiskSettings, bridge));
 
     if (!latestDiskSettings && res && res.settings) {
       saveDiskState({ ...res.settings, _updatedAt: Date.now() });
     }
-    return { action: 'injected', ...res };
+    return { action: 'injected', ...res, conflicts };
   });
 }
 
@@ -1397,7 +1341,8 @@ async function main() {
   }
 
   if (once) {
-    const out = await runCycle(bundle, 'inject');
+    // Preserve any live bridge. The persistent cycle publishes bridge:updated on bind.
+    const out = await runCycle(bundle, 'inject', null);
     console.log(JSON.stringify({ mode: 'once', version: bundle.version, hash: bundle.hash, ...out }, null, 2));
     return;
   }

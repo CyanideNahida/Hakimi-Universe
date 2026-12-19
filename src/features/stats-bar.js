@@ -12,11 +12,13 @@
   let lastConv = null;
   let lastConvId = '__init__';
   let requestSeq = 0;
-  let previousCompactions = null;
+  let lifetime;
+  let releaseBar, releasePopover;
+  const rendered = new WeakMap();
+  let deadline = 0;
+  const subscriptions = [];
   let activeAbort = null;
   let pollTimer = 0;
-  let origPushState = null;
-  let origReplaceState = null;
   function readCapMode() {
     const mode = hub.getSettings?.()?.statsCapMode;
     if (mode === 'physical' || mode === 'compact') return mode;
@@ -36,10 +38,10 @@
     } catch {}
     window.__AGY_ORBITAL_INTERNAL__?.updateSettings?.({ statsCapMode: capMode });
     renderBar();
-    const pop = document.getElementById(POP_ID);
-    const bar = document.getElementById(BAR_ID);
+    const pop = owned(POP_ID);
+    const bar = owned(BAR_ID);
     if (pop && bar) {
-      pop.remove();
+      closePopover();
       togglePopover(bar);
     }
   };
@@ -55,9 +57,11 @@
   const resolveContextMetrics = (c) => {
     if (!c) return { effectiveMax: COMPACT_CEILING_TOKENS, physicalMax: PHYSICAL_DEFAULT_TOKENS, pct: 0, capTag: '512K', physTag: '1M', canToggle: true };
     const rawMax = Number(c.contextMaxTokens) || 0;
-    const isSmallModel = rawMax > 0 && rawMax <= 262144; // <= 256K models (e.g. 128K GPT-OSS) keep native ceiling
-    const physicalMax = isSmallModel ? rawMax : (rawMax > COMPACT_CEILING_TOKENS ? rawMax : PHYSICAL_DEFAULT_TOKENS);
-    const canToggle = !isSmallModel && physicalMax > COMPACT_CEILING_TOKENS;
+    const isNominalCompactCeiling = rawMax === 512000 || rawMax === COMPACT_CEILING_TOKENS;
+    const physicalMax = isNominalCompactCeiling
+      ? PHYSICAL_DEFAULT_TOKENS
+      : (Number.isSafeInteger(rawMax) && rawMax > 0 ? rawMax : PHYSICAL_DEFAULT_TOKENS);
+    const canToggle = physicalMax > COMPACT_CEILING_TOKENS;
     const effectiveMax = capMode === 'compact' && canToggle ? COMPACT_CEILING_TOKENS : physicalMax;
     const tokens = Number(c.contextTokens);
     const pct = Number.isFinite(tokens) && effectiveMax > 0
@@ -75,29 +79,35 @@
     return String(Math.round(v));
   };
   const pctColor = (pct) => {
-    if (pct >= 85) return '#ef4444';
-    if (pct >= 65) return '#f59e0b';
-    return '#10b981';
+    if (pct >= 85) return 'var(--orb-danger-bright, var(--destructive, firebrick))';
+    if (pct >= 65) return 'var(--orb-neon-gold, var(--warning, darkorange))';
+    return 'var(--orb-success, var(--success, seagreen))';
   };
-  const findInputBox = () => {
-    const all = document.querySelectorAll('[data-testid="agent-input-box"]');
-    if (all.length === 1) return all[0];
-    for (const el of all) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 80 && r.height > 20) return el;
-    }
-    return all[0] || null;
+  const findInputBox = () => hub.host.findInputBox();
+  const owned = id => {
+    const node = document.getElementById(id);
+    return !lifetime || node?.getAttribute('data-hu-owner') === 'statsBar' ? node : null;
   };
 
   function closePopover() {
-    const p = document.getElementById(POP_ID);
+    releasePopover?.();
+    releasePopover = null;
+    const p = owned(POP_ID);
     if (p) p.remove();
   }
 
+  function paintBar(bar, html) {
+    if (rendered.get(bar) === html) return;
+    bar.innerHTML = html;
+    rendered.set(bar, html);
+    if (lifetime) bar.querySelectorAll('*').forEach(lifetime.own);
+  }
+
   function togglePopover(bar) {
-    const existing = document.getElementById(POP_ID);
-    if (existing) { existing.remove(); return; }
+    const existing = owned(POP_ID);
+    if (existing) return closePopover();
     const pop = document.createElement('div');
+    lifetime?.own(pop);
     pop.id = POP_ID;
     pop.className = 'notranslate';
     const c = lastConv;
@@ -127,13 +137,16 @@
         (c.tokPerSec > 0 ? `<div class="isb-pop-row"><span class="isb-muted">生成速度</span><span>${c.tokPerSec} tok/s</span></div>` : '') +
         (c.ttftMs > 0 ? `<div class="isb-pop-row"><span class="isb-muted">首字延迟 (TTFT)</span><span>${(c.ttftMs / 1000).toFixed(2)}s</span></div>` : '') +
         (groupsHtml ? `<div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--border,rgba(148,163,184,0.16));">${groupsHtml}</div>` : '');
-      pop.addEventListener('click', (e) => {
+      const chooseCap = (e) => {
         const btn = e.target && e.target.closest ? e.target.closest('button[data-isb-cap]') : null;
         if (!btn) return;
         e.stopPropagation();
         setCapMode(btn.getAttribute('data-isb-cap'));
-      });
+      };
+      if (lifetime) releasePopover = lifetime.listen(pop, 'click', chooseCap);
+      else pop.addEventListener('click', chooseCap);
     }
+    if (lifetime) pop.querySelectorAll('*').forEach(lifetime.own);
     document.body.appendChild(pop);
     const br = bar.getBoundingClientRect();
     const pr = pop.getBoundingClientRect();
@@ -144,7 +157,7 @@
   }
 
   function renderBar() {
-    const bar = document.getElementById(BAR_ID);
+    const bar = owned(BAR_ID);
     if (!bar) return;
     const r = 5;
     const circ = 2 * Math.PI * r;
@@ -163,7 +176,7 @@
           `<svg class="isb-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/></svg>` +
           '<span>0%</span>' +
         '</span>';
-      if (bar.innerHTML !== html) bar.innerHTML = html;
+      paintBar(bar, html);
       bar.title = '当前为新对话或暂无会话记录\n点击查看详情';
       return;
     }
@@ -172,7 +185,7 @@
     const hitStr = c.cacheHitPct != null ? `${c.cacheHitPct}%` : '—';
     const ctxM = resolveContextMetrics(c);
     const pct = ctxM.pct;
-    const col = pct != null ? pctColor(pct) : '#94a3b8';
+    const col = pct != null ? pctColor(pct) : 'var(--orb-text-tertiary, GrayText)';
     const fill = pct != null ? Math.max(0.04, Math.min(1, pct / 100)) * circ : 0;
 
     bar.title = [
@@ -201,12 +214,12 @@
         (ctxM.canToggle ? `<button type="button" class="isb-cap-chip" data-isb-cap-toggle="1" title="点击切换 512K 自动压缩线 / 物理上限">${ctxM.capTag}</button>` : '') +
         (c.compactions > 0 ? `<span class="isb-pill">压缩 ${c.compactions}次</span>` : '') +
       '</span>';
-    if (bar.innerHTML !== html) bar.innerHTML = html;
+    paintBar(bar, html);
   }
 
   function ensureBar() {
     if (!mounted) return false;
-    const existing = document.getElementById(BAR_ID);
+    const existing = owned(BAR_ID);
     if (
       existing &&
       existing.isConnected &&
@@ -221,9 +234,10 @@
     let bar = existing;
     if (!bar) {
       bar = document.createElement('div');
+      lifetime?.own(bar);
       bar.id = BAR_ID;
       bar.className = 'notranslate';
-      bar.addEventListener('click', (e) => {
+      const click = (e) => {
         e.stopPropagation();
         const capBtn = e.target && e.target.closest ? e.target.closest('[data-isb-cap-toggle="1"]') : null;
         if (capBtn) {
@@ -231,7 +245,10 @@
           return;
         }
         togglePopover(bar);
-      });
+      };
+      releaseBar?.();
+      if (lifetime) releaseBar = lifetime.listen(bar, 'click', click);
+      else bar.addEventListener('click', click);
       inputBox.insertAdjacentElement('afterend', bar);
       renderBar();
       return true;
@@ -242,13 +259,20 @@
     return true;
   }
 
+  function cancelRequest() {
+    requestSeq++;
+    if (deadline) window.clearTimeout(deadline);
+    deadline = 0;
+    activeAbort?.abort();
+    activeAbort = null;
+  }
+
   async function refresh(forceSwitch = false) {
     if (!mounted) return;
     ensureBar();
     const convId = hub.getConvId();
     const switched = convId !== lastConvId;
     if (switched) {
-      previousCompactions = null;
       lastConvId = convId;
       lastConv = null;
       if (typeof hub.setConvStats === 'function') hub.setConvStats(convId, null);
@@ -256,21 +280,20 @@
       renderBar();
     }
     if (!convId) {
-      if (activeAbort) { try { activeAbort.abort(); } catch {} activeAbort = null; }
+      cancelRequest();
       return;
     }
     const base = hub.getApiBase();
     if (!base) return;
     if (activeAbort && (switched || forceSwitch)) {
-      try { activeAbort.abort(); } catch {}
-      activeAbort = null;
+      cancelRequest();
     } else if (activeAbort) {
       return;
     }
     const seq = ++requestSeq;
     const ctrl = new AbortController();
     activeAbort = ctrl;
-    const deadline = window.setTimeout(() => ctrl.abort(), 6000);
+    deadline = window.setTimeout(() => ctrl.abort(), 6000);
     try {
       const token = hub.getApiToken?.() || window.__HAKIMI_UNIVERSE_API_TOKEN__ || window.__HAKIMI_UNIVERSE_TOKEN__ || '';
       const res = await fetch(`${base}/stats?convId=${encodeURIComponent(convId)}&_=${Date.now()}`, {
@@ -282,55 +305,47 @@
       if (res.ok) {
         const json = await res.json();
         if (!mounted || seq !== requestSeq || hub.getConvId() !== convId) return;
-        lastConv = json && json.conv ? json.conv : null;
-        const count = lastConv?.compactions;
-        if (lastConv?.id === convId && Number.isSafeInteger(count) && count >= 0) {
-          if (previousCompactions !== null && count > previousCompactions) {
-            hub.emit('chronicle:compaction', { convId, compactions: count });
-          }
-          previousCompactions = count;
-        }
+        if (json?.conv?.id && json.conv.id !== convId) return;
+        lastConv = json?.conv || null;
         if (typeof hub.setConvStats === 'function') hub.setConvStats(convId, lastConv);
         renderBar();
       }
     } catch {} finally {
-      window.clearTimeout(deadline);
-      if (activeAbort === ctrl) activeAbort = null;
+      if (activeAbort === ctrl) {
+        window.clearTimeout(deadline);
+        deadline = 0;
+        activeAbort = null;
+      }
     }
   }
 
   const onRouteChange = () => { void refresh(true); };
   const onVisChange = () => { if (!document.hidden) void refresh(true); };
   const onDocClick = (e) => {
-    const p = document.getElementById(POP_ID);
+    const p = owned(POP_ID);
     if (p && !p.contains(e.target) && !e.target?.closest?.(`#${BAR_ID}`)) closePopover();
   };
   const onKeyDown = (e) => { if (e.key === 'Escape') closePopover(); };
 
   hub.registerModule('statsBar', {
     key: 'featStatsBar',
-    mount() {
+    conflict() {
+      const other = [BAR_ID, POP_ID].some(id => {
+        const node = document.getElementById(id);
+        return node && node.getAttribute('data-hu-owner') !== 'statsBar';
+      });
+      return other || window.__AGY_INPUT_STATS_BAR__ ? 'external_stats_bar' : null;
+    },
+    mount(context) {
       if (mounted) return;
+      lifetime = context;
       capMode = readCapMode();
       mounted = true;
-      origPushState = history.pushState;
-      origReplaceState = history.replaceState;
-      if (typeof origPushState === 'function') {
-        history.pushState = function (...args) {
-          const ret = origPushState.apply(this, args);
-          queueMicrotask(onRouteChange);
-          return ret;
-        };
-      }
-      if (typeof origReplaceState === 'function') {
-        history.replaceState = function (...args) {
-          const ret = origReplaceState.apply(this, args);
-          queueMicrotask(onRouteChange);
-          return ret;
-        };
-      }
-      window.addEventListener('popstate', onRouteChange);
-      document.addEventListener('visibilitychange', onVisChange);
+      subscriptions.push(
+        hub.on('route:changed', onRouteChange),
+        hub.on('visibility:changed', onVisChange),
+        hub.on('bridge:updated', onRouteChange),
+      );
       document.addEventListener('click', onDocClick);
       document.addEventListener('keydown', onKeyDown);
       pollTimer = window.setInterval(() => {
@@ -345,22 +360,19 @@
     },
     unmount() {
       mounted = false;
-      if (typeof hub.setConvStats === 'function') hub.setConvStats('', null);
-      if (activeAbort) { try { activeAbort.abort(); } catch {} activeAbort = null; }
+      cancelRequest();
       if (pollTimer) { window.clearInterval(pollTimer); pollTimer = 0; }
-      if (origPushState && history.pushState !== origPushState) history.pushState = origPushState;
-      if (origReplaceState && history.replaceState !== origReplaceState) history.replaceState = origReplaceState;
-      origPushState = null;
-      origReplaceState = null;
-      window.removeEventListener('popstate', onRouteChange);
-      document.removeEventListener('visibilitychange', onVisChange);
+      for (const off of subscriptions.splice(0)) off();
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
       closePopover();
-      const b = document.getElementById(BAR_ID);
+      releaseBar?.();
+      releaseBar = null;
+      const b = owned(BAR_ID);
       if (b && b.parentNode) b.parentNode.removeChild(b);
       if (document.documentElement) document.documentElement.removeAttribute('data-orb-input-stats');
       lastConv = null;
+      lifetime = null;
       lastConvId = '__init__';
     },
   });

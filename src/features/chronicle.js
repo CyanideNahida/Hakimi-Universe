@@ -219,13 +219,14 @@
   }
 
   let dispose, scan;
-  function mount() {
+  function mount(context) {
     let hostFirstRunDate = '';
     let hostActiveDates = [];
     let hostActivity = null;
     let state, revision, fab, dialog, timer, dirty, busy, inFlightSave, stopped, unread, queuedAction, attemptedKey;
     let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '', failed = false, retryDelay = 0;
     let localConsentFallback = null;
+    let releaseDialog, releaseFab;
     const off = [], pending = [];
     const isConsented = () => {
       const settings = hub.getSettings?.();
@@ -262,6 +263,7 @@
         dialog.innerHTML = '<section><header><strong><span class="hc-head-star">✦</span>宇宙航行日志</strong>' +
           button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
           '</header>' + consentHtml + '</section>';
+        context?.ownTree(dialog);
         return;
       }
       const selected = key => 'aria-pressed="' + (tab === key) + '"';
@@ -297,10 +299,14 @@
         button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
         '</header><nav>' + button('report', '航行月报', selected('report')) + button('badges', '隐藏成就', selected('badges')) +
         '</nav>' + content + statusHtml + '</section>';
+      context?.ownTree(dialog);
       if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, hostActivity);
     }
 
     function close() {
+      releaseDialog?.();
+      releaseDialog = null;
+      dialog?.close?.();
       dialog?.remove();
       dialog = null;
     }
@@ -330,13 +336,14 @@
       fab?.removeAttribute('data-unread');
       tab = 'report';
       dialog = document.createElement('dialog');
+      context?.own(dialog);
       dialog.id = 'hu-chronicle-modal';
       dialog.classList.add('notranslate');
       dialog.setAttribute('aria-label', '宇宙航行日志');
       document.body.appendChild(dialog);
-      dialog.addEventListener('click', e => {
+      const onClick = e => {
         const btn = e.target.closest('[data-act]');
-        const action = btn?.dataset.act;
+        const action = btn?.dataset.act || btn?.getAttribute?.('data-act');
         if (e.target === dialog || action === 'close') return close();
         if (action === 'consent-accept') {
           persistConsent(true);
@@ -363,6 +370,7 @@
         if (action === 'pause' || action === 'confirm') return void sync(action);
         if (action === 'download') {
           const a = document.createElement('a');
+          context?.own(a);
           a.href = dialog.querySelector('canvas').toDataURL('image/png');
           a.download = 'Hakimi-' + dateKey() + '.png';
           a.click();
@@ -370,7 +378,9 @@
         }
         tab = action;
         render();
-      });
+      };
+      if (context) releaseDialog = context.listen(dialog, 'click', onClick);
+      else dialog.addEventListener('click', onClick);
       render();
       dialog.showModal();
       if (isConsented()) {
@@ -453,6 +463,7 @@
           unread = false;
           warning = '';
           fab?.removeAttribute('data-unread');
+          updateStar();
           render();
           return;
         }
@@ -503,14 +514,17 @@
       const hero = document.getElementById('agy-orbital-hero-stage');
       if (!hero || hero.getAttribute('data-hidden') === '1') return;
       if (fab?.parentNode !== hero) {
+        releaseFab?.();
         fab?.remove();
         fab = document.createElement('button');
+        context?.own(fab);
         fab.id = 'hu-chronicle-fab';
         fab.classList.add('notranslate');
         fab.type = 'button';
         fab.textContent = '✦ 航行日志';
         if (unread) fab.setAttribute('data-unread', '1');
-        fab.addEventListener('click', open);
+        if (context) releaseFab = context.listen(fab, 'click', open);
+        else fab.addEventListener('click', open);
         hero.appendChild(fab);
       }
       if (!fromEvent) record('hero-visible');
@@ -570,6 +584,7 @@
       window.clearTimeout(timer);
       for (const unsubscribe of off) unsubscribe();
       window.removeEventListener('keydown', key, true);
+      releaseFab?.();
       fab?.remove();
       close();
       scan = dispose = null;

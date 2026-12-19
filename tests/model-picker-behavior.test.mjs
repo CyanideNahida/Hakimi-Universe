@@ -11,7 +11,7 @@ const MODEL_PICKER_PATH = path.resolve(__dirname, '..', 'src', 'features', 'mode
 
 // Minimal DOM + Antigravity Base UI 3-level native menu simulator
 function createMockEnvironment(options = {}) {
-  const storage = new Map();
+  const storage = new Map(options.storage);
   const observers = [];
   let notifyScheduled = false;
   let pendingRecords = [];
@@ -392,7 +392,7 @@ function createMockEnvironment(options = {}) {
   // Simulated Antigravity native model selector (resets non-active models to Medium, parenthesized trigger, 3-level Orchestrator)
   const nativeState = {
     activeModel: 'Gemini 4 Neon',
-    activeEffort: 'High',
+    activeEffort: options.effort || 'High',
     orchSub: 'Gemini 4 Neon',
     orchEffort: 'High',
     models: [
@@ -568,8 +568,10 @@ function createMockEnvironment(options = {}) {
     setTimeout(() => openNativeMenu(), 25);
   });
 
+  const events = new Map();
   let registeredMod = null;
   const win = {
+    fetch: options.fetch,
     document: doc,
     innerWidth: 1280,
     innerHeight: 800,
@@ -598,6 +600,7 @@ function createMockEnvironment(options = {}) {
     __AGY_ORBITAL_DISK_SETTINGS__: options.diskSettings ? JSON.parse(JSON.stringify(options.diskSettings)) : null,
     __HAKIMI_UNIVERSE_HUB__: {
       escHtml: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+      on(name, fn) { events.set(name, fn); return () => events.delete(name); },
       getApiBase: () => '',
       getApiToken: () => '',
       registerModule: (_name, mod) => { registeredMod = mod; },
@@ -606,10 +609,13 @@ function createMockEnvironment(options = {}) {
   win.window = win;
 
   const src = fs.readFileSync(MODEL_PICKER_PATH, 'utf8');
-  vm.runInNewContext(src, win, { filename: 'model-picker.js' });
+  // Expose closure state in the VM only, to observe reconciliation and simulate failed intents.
+  const instrumented = src.replace('hub.registerModule(',
+    'window.picker = { state, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
+  vm.runInNewContext(instrumented, win, { filename: 'model-picker.js' });
   registeredMod.mount();
 
-  return { win, doc, triggerBtn, nativeState, storage, registeredMod };
+  return { win, doc, triggerBtn, nativeState, storage, registeredMod, events, picker: win.picker, syncTriggerText };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -839,8 +845,16 @@ test('E2E 3: Restart simulation (empty localStorage) restores effort memory acro
   assert.equal(nativeState.activeEffort, 'Extra High', 'Native switched directly to disk-remembered Extra High after restart');
 });
 
+async function waitUntil(pred, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!pred()) {
+    assert.ok(Date.now() < deadline, 'Timed out waiting for ' + pred);
+    await sleep(10);
+  }
+}
+
 test('E2E 4: Slow Base UI submenu (260ms) + stale submenu from previous model never resets to Medium or corrupts memory', async () => {
-  const { doc, triggerBtn, nativeState } = createMockEnvironment({
+  const { doc, triggerBtn, nativeState, picker } = createMockEnvironment({
     submenuDelayMs: 260,
     diskSettings: {
       modelEffortMemory: {
@@ -853,7 +867,7 @@ test('E2E 4: Slow Base UI submenu (260ms) + stale submenu from previous model ne
   // Open picker on Gemini 4 Neon (High) — triggers background probe that opens Neon's submenu after 260ms
   triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
   triggerBtn.click();
-  await sleep(360);
+  await waitUntil(() => nativeState.sub2El?.isConnected && doc.getElementById('hu-model-picker'));
 
   const pop = doc.getElementById('hu-model-picker');
   // Neon's stale submenu is still sitting open in the native menu!
@@ -864,9 +878,140 @@ test('E2E 4: Slow Base UI submenu (260ms) + stale submenu from previous model ne
   // Switch to Gemini 4 Hydrogen (remembered High) directly while Neon's stale submenu is open AND Hydrogen's submenu takes 260ms
   const hydroRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini 4 Hydrogen');
   hydroRow.click();
-  await sleep(550);
+  await waitUntil(() => nativeState.switchLog.length && !picker.state.intent &&
+    !picker.state.busySwitching && !picker.state.reconciling);
+  assert.equal(picker.getRememberedEffort('Gemini 4 Neon'), 'High');
+  assert.equal(picker.getRememberedEffort('Gemini 4 Hydrogen'), 'High');
 
   assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen', 'Switched to Hydrogen instead of clicking stale Neon submenu');
   assert.equal(nativeState.activeEffort, 'High', 'Landed directly on remembered High despite 260ms delay (no Enter -> Medium!)');
   assert.deepEqual(nativeState.switchLog, ['sub2:Gemini 4 Hydrogen:High'], 'Zero fallback-to-model or Enter-to-Medium clicks');
+});
+
+const memoryStore = 'hu-mp-effort-memory:v2';
+const timeStore = 'hu-mp-effort-memory-ts:v2';
+
+test('Passive Medium on mount, conversation change, menu and failed intent preserves High until Reset', async () => {
+  const { picker, nativeState, syncTriggerText, registeredMod, triggerBtn, doc, storage } = createMockEnvironment({
+    effort: 'Medium',
+    diskSettings: { modelEffortMemory: { 'gemini 4 neon': 'High', 'gemini 4 hydrogen': 'High' } },
+  });
+  assert.equal(picker.getRememberedEffort('Gemini 4 Neon'), 'High');
+  nativeState.activeModel = 'Gemini 4 Hydrogen';
+  syncTriggerText();
+  registeredMod.onDomMutation();
+  const key = 'gemini 4 hydrogen';
+  assert.equal(picker.getRememberedEffort(key), 'High');
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  const reset = () => doc.getElementById('hu-model-picker')?.querySelector('[data-hu-reset="1"]');
+  await waitUntil(reset);
+  assert.equal(picker.getRememberedEffort(key), 'High');
+  picker.settleIntentFromTruth({ model: nativeState.activeModel, effort: 'High' }, false);
+  triggerBtn.textContent += ' ';
+  registeredMod.onDomMutation();
+  assert.equal(picker.getRememberedEffort(key), 'High');
+  reset().click();
+  await waitUntil(() => picker.getRememberedEffort(key) === 'Medium');
+  assert.equal(JSON.parse(storage.get(memoryStore))[key], 'Medium');
+});
+
+test('Disk freshness, confirmed aliases, nested aliases and exact ties', () => {
+  const key = 'gemini 4 neon';
+  const nested = 'orchestrator::gemini helium';
+  const { picker, storage } = createMockEnvironment({
+    storage: [[memoryStore, JSON.stringify({ [key]: 'Low', other: 'High', newer: 'Mid' })],
+      [timeStore, JSON.stringify({ [key]: 10, newer: 50 })]],
+    diskSettings: {
+      modelEffortMemory: { [key]: 'High', 'gemini neon': 'Extra', [nested]: 'Min',
+        'orchestrator::gemini 4 helium': 'High', 'claude 5.5': 'High', other: 'None', newer: 'Low' },
+      _memoryTimestamps: { [key]: 20, 'gemini neon': 30, [nested]: 40, 'orchestrator::gemini 4 helium': 30, newer: 20 },
+    },
+  });
+  const get = picker.getRememberedEffort;
+  assert.equal(picker.state.effortMemory[key], 'High');
+  assert.equal(get(key), 'Extra High');
+  assert.equal(get('orchestrator::gemini 4 helium'), 'Minimal');
+  assert.equal(get('claude'), '');
+  assert.equal(get('other'), 'Off');
+  assert.equal(get('newer'), 'Medium');
+  picker.state.memoryTimestamps[key] = 30;
+  assert.equal(get(key), 'High');
+  picker.rememberModelEffort(key, 'Med');
+  assert.equal(get('gemini neon'), 'Medium');
+  const ts = JSON.parse(storage.get(timeStore));
+  assert.equal(ts[key], ts['gemini neon']);
+});
+
+test('Bridge recovery replays original timestamps and reordered POST snapshots cannot roll back either model', async () => {
+  const posts = [];
+  const { win, events, picker, registeredMod } = createMockEnvironment({
+    fetch: (_, opts) => opts.method === 'POST'
+      ? new Promise(resolve => posts.push({ ...JSON.parse(opts.body), resolve }))
+      : Promise.resolve(Response.json({ ok: true, memory: { other: 'Extra' }, timestamps: { other: 100 } })),
+  });
+  const key = 'gemini 4 neon';
+  picker.rememberModelEffort(key, 'Low');
+  const first = picker.state.memoryTimestamps[key];
+  win.__HAKIMI_UNIVERSE_API_BASE__ = 'mock';
+  win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'mock';
+  events.get('bridge:updated')();
+  await waitUntil(() => picker.getRememberedEffort('other') === 'Extra High');
+  assert.equal(posts[0]._updatedAt, first);
+  picker.rememberModelEffort(key, 'High');
+  assert.ok(posts[1]._updatedAt > first);
+  posts[1].resolve(Response.json({ ok: true, memory: { [key]: 'High', other: 'Max' },
+    timestamps: { [key]: posts[1]._updatedAt, other: 200 } }));
+  await waitUntil(() => picker.getRememberedEffort('other') === 'Max');
+  posts[0].resolve(Response.json({ ok: true, memory: { [key]: 'Low', other: 'Low', marker: 'High' },
+    timestamps: { [key]: first, other: 150 } }));
+  await waitUntil(() => picker.getRememberedEffort('marker'));
+  assert.equal(picker.getRememberedEffort(key), 'High');
+  assert.equal(picker.getRememberedEffort('other'), 'Max');
+  registeredMod.unmount();
+  assert.equal(events.has('bridge:updated'), false);
+});
+
+test('Orbit settings keep memory in-window and omit it from the settings bridge', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/skin-orbit/orbital-runtime.js'), 'utf8');
+  const snapshot = { modelEffortMemory: { neon: 'High' }, _memoryTimestamps: { neon: 123 } };
+  let sent;
+  const window = { __AGY_ORBITAL_DISK_SETTINGS__: { ...snapshot } };
+  const start = source.indexOf('const persistSettings =');
+  const end = source.indexOf('\n    };', start);
+  vm.runInNewContext(source.slice(start, end) + '}; persistSettings();', {
+    window, settings: { enabled: false }, lastSession: null, safeSetStorage() {},
+    ORB_SETTINGS_STORE: '', ORB_ELEMENT_STORE: '', ORB_CRT_STORE: '', ORB_ACCESS_STORE: '',
+    syncSettingsToDiskBridge(payload) { sent = payload; },
+  });
+  for (const key of Object.keys(snapshot)) {
+    assert.deepEqual(window.__AGY_ORBITAL_DISK_SETTINGS__[key], snapshot[key]);
+    assert.equal(key in sent, false);
+  }
+  assert.equal(sent.enabled, false);
+});
+
+test('Failed POST falls back to binding and retries with the original monotonic timestamp', async () => {
+  const key = 'gemini helium';
+  const future = Date.now() + 10000;
+  const { win, picker, events, storage } = createMockEnvironment({
+    diskSettings: { modelEffortMemory: { [key]: 'High', 'gemini 4 neon': 'High' }, _memoryTimestamps: { [key]: future } },
+    fetch: async () => { throw new Error('offline'); },
+  });
+  const bindings = [];
+  win.__agyOrbitalPersistState = raw => bindings.push(JSON.parse(raw));
+  win.__HAKIMI_UNIVERSE_API_BASE__ = 'mock';
+  win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'mock';
+  picker.rememberModelEffort(key, 'Ex High');
+  await waitUntil(() => bindings.length);
+  assert.deepEqual(bindings[0], { modelEffortMemory: { [key]: 'Extra High' }, _updatedAt: future + 1 });
+  assert.equal(JSON.parse(storage.get(timeStore))[key], future + 1);
+  const posts = [];
+  win.fetch = async (_, opts) => {
+    if (opts.body) posts.push(JSON.parse(opts.body));
+    return Response.json({ ok: true, memory: {}, timestamps: {} });
+  };
+  events.get('bridge:updated')();
+  await waitUntil(() => posts.length);
+  assert.deepEqual(posts, [{ memory: { [key]: 'Extra High' }, _updatedAt: future + 1 }]);
 });

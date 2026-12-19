@@ -110,7 +110,7 @@
       canvas.style.cssText = 'width:' + w + 'px;height:' + h + 'px';
       figure.append(canvas, caption);
       document.querySelector('main').append(figure);
-      return { canvas, caption, renderer: createOrbitalTerminalCanvasRenderer(canvas) };
+      return { canvas, caption, renderer: createOrbitalTerminalCanvasRenderer(canvas, { atlasUrl: '../assets/terminal/hakimi-leap-atlas.webp' }) };
     });
     for (const key of Object.keys(TERMINAL_PALETTES))
       $('palette').add(new Option(key === 'pixel' ? 'pixel / ink' : key, key));

@@ -10,9 +10,9 @@
   const MP_MEMORY_STORE = 'hu-mp-effort-memory:v2';
 
   const MODEL_NAME_RX = /\b(Gemini|Claude|GPT|Orchestrator|Opus|Sonnet|Haiku|Flash|Pro|Neon|Carbon|Argon|Hydrogen|Helium)\b/i;
-  const EFFORT_PAREN_TAIL_RX = /^(.*?)\s*\(\s*(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*\)\s*$/i;
-  const EFFORT_TAIL_RX = /^(.*?)\s+(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*$/i;
-  const EFFORT_WORD_RX = /^(Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)$/i;
+  const EFFORT_PAREN_TAIL_RX = /^(.*?)\s*\(\s*(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*\)\s*$/i;
+  const EFFORT_TAIL_RX = /^(.*?)\s+(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*$/i;
+  const EFFORT_WORD_RX = /^(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)$/i;
   const BADGE_TOKEN_RX = /^(New|新|Preview|Beta|Exp|Experimental|Canary|预览|内测|实验|Leaving\s*Soon|即将下线|即将停用|Notice|Hint|提示)$/i;
   const TRAILING_BADGE_RX = /\s+(?:New|新|Preview|Beta|Exp|Experimental|Canary|预览|内测|实验|Leaving\s*Soon|即将下线|即将停用)$/i;
 
@@ -294,7 +294,7 @@
     if (pm) return { base: pm[1].trim(), effort: pm[2].trim() };
     const m = s.match(EFFORT_TAIL_RX);
     if (m) return { base: m[1].trim(), effort: m[2].trim() };
-    const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Low|Medium|High|Extra(?:\s*High)?|Ex\s*High|X-?High|Max|Ultra)$/i);
+    const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|Extra(?:\s*High)?|Ex\s*High|X-?High|Max|Ultra)$/i);
     if (glued) return { base: glued[1].trim(), effort: glued[2].trim() };
     return { base: s, effort: '' };
   }
@@ -381,33 +381,68 @@
     return String(key || '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
-  function mergeMemoryEntries(target, obj) {
-    if (!obj || typeof obj !== 'object') return false;
-    let changed = false;
-    Object.keys(obj).forEach((k) => {
-      const normKey = normalizeMemoryKey(k);
-      const val = String(obj[k] || '').trim();
-      if (normKey && EFFORT_WORD_RX.test(val) && target[normKey] !== val) {
-        target[normKey] = val;
-        changed = true;
+  const MP_MEMORY_TS_STORE = 'hu-mp-effort-memory-ts:v2';
+  const pendingMemoryDelta = new Map();
+  let offMemoryBridge;
+
+  function memoryKeys(modelKey) {
+    const key = normalizeMemoryKey(modelKey);
+    const parts = key.split('::');
+    const keys = [key];
+    if (parts.length > 2) return keys;
+    for (let i = 0; i < parts.length; i++) {
+      const match = parts[i].match(/^gemini (4 )?(neon|carbon|hydrogen|helium|argon)$/);
+      if (!match) continue;
+      for (const candidate of [...keys]) {
+        const alias = candidate.split('::');
+        alias[i] = 'gemini ' + (match[1] ? '' : '4 ') + match[2];
+        keys.push(alias.join('::'));
       }
-    });
+    }
+    return keys;
+  }
+
+  function mergeMemorySnapshot(incomingMem, incomingTs, { allowEqual = false } = {}) {
+    let changed = false;
+    for (const [raw, value] of Object.entries(incomingMem || {})) {
+      const key = normalizeMemoryKey(raw);
+      const val = displayEffortWord(value);
+      if (!key || !EFFORT_WORD_RX.test(val)) continue;
+      const stamp = Number(incomingTs?.[raw] ?? incomingTs?.[key]);
+      const ts = Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
+      const prev = state.memoryTimestamps[key] || 0;
+      if (ts < prev || (ts === prev && state.effortMemory[key] && (!allowEqual || pendingMemoryDelta.has(key)))) continue;
+      state.effortMemory[key] = val;
+      state.memoryTimestamps[key] = ts;
+      if (ts > prev) pendingMemoryDelta.delete(key);
+      changed = true;
+    }
     return changed;
   }
 
   function loadEffortMemory() {
-    const out = Object.create(null);
-    // 1. Synchronous disk state injected by hakimi-universe daemon (survives Antigravity port changes & restarts!)
+    const disk = window.__AGY_ORBITAL_DISK_SETTINGS__;
+    mergeMemorySnapshot(disk?.modelEffortMemory, disk?._memoryTimestamps);
+    try {
+      const memory = JSON.parse(localStorage.getItem(MP_MEMORY_STORE));
+      let times;
+      try { times = JSON.parse(localStorage.getItem(MP_MEMORY_TS_STORE)); } catch {}
+      mergeMemorySnapshot(memory, times);
+    } catch {}
+  }
+
+  function cacheMemory() {
+    try {
+      localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(state.effortMemory));
+      localStorage.setItem(MP_MEMORY_TS_STORE, JSON.stringify(state.memoryTimestamps));
+    } catch {}
     try {
       const disk = window.__AGY_ORBITAL_DISK_SETTINGS__;
-      if (disk && disk.modelEffortMemory) mergeMemoryEntries(out, disk.modelEffortMemory);
+      if (disk) {
+        disk.modelEffortMemory = { ...disk.modelEffortMemory, ...state.effortMemory };
+        disk._memoryTimestamps = { ...disk._memoryTimestamps, ...state.memoryTimestamps };
+      }
     } catch {}
-    // 2. Same-origin localStorage overlay (catches in-session updates if page reloaded)
-    try {
-      const raw = localStorage.getItem(MP_MEMORY_STORE);
-      if (raw) mergeMemoryEntries(out, JSON.parse(raw));
-    } catch {}
-    return out;
   }
 
   function sendMemoryViaBinding(delta, updatedAt) {
@@ -418,48 +453,35 @@
     } catch {}
   }
 
-  function persistMemoryToDaemon(delta, updatedAt = Date.now()) {
-    const patch = { ...delta };
+  async function persistMemoryToDaemon(key, delta) {
+    const { patch, updatedAt } = delta;
     try {
-      if (window.__AGY_ORBITAL_DISK_SETTINGS__ && typeof window.__AGY_ORBITAL_DISK_SETTINGS__ === 'object') {
-        window.__AGY_ORBITAL_DISK_SETTINGS__.modelEffortMemory = {
-          ...(window.__AGY_ORBITAL_DISK_SETTINGS__.modelEffortMemory || {}),
-          ...patch,
-        };
-      }
-    } catch {}
-    try {
-      const apiBase = typeof hub.getApiBase === 'function' ? hub.getApiBase() : (window.__HAKIMI_UNIVERSE_API_BASE__ || '');
-      const apiToken = typeof hub.getApiToken === 'function' ? hub.getApiToken() : (window.__HAKIMI_UNIVERSE_API_TOKEN__ || '');
-      if (apiBase && apiToken && typeof fetch === 'function') {
-        void fetch(`${apiBase}/api/model-memory`, {
+      const base = hub.getApiBase?.() || window.__HAKIMI_UNIVERSE_API_BASE__;
+      const token = hub.getApiToken?.() || window.__HAKIMI_UNIVERSE_API_TOKEN__ || window.__HAKIMI_UNIVERSE_TOKEN__;
+      if (base && token && typeof fetch === 'function') {
+        const res = await fetch(base + '/api/model-memory', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Universe-Token': apiToken },
+          headers: { 'Content-Type': 'application/json', 'X-Universe-Token': token },
           body: JSON.stringify({ memory: patch, _updatedAt: updatedAt }),
-        })
-          .then((res) => (res && res.ok ? res.json().catch(() => null) : null))
-          .then((data) => {
-            if (!data || !data.ok) {
-              sendMemoryViaBinding(patch, updatedAt);
-              return;
-            }
-            if (data.memory && typeof data.memory === 'object') {
-              mergeMemoryEntries(state.effortMemory, data.memory);
-              try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(state.effortMemory)); } catch {}
-            }
-          })
-          .catch(() => {
-            sendMemoryViaBinding(patch, updatedAt);
-          });
-        return;
+        });
+        const data = res.ok && await res.json().catch(() => null);
+        if (data?.ok || data?.status === 'stale') {
+          if (mergeMemorySnapshot(data.memory, data.timestamps)) {
+            cacheMemory();
+            if (state.open && !state.sliderDragging) renderAll();
+          }
+          if (pendingMemoryDelta.get(key) === delta) pendingMemoryDelta.delete(key);
+          return;
+        }
       }
     } catch {}
-    sendMemoryViaBinding(patch, updatedAt);
+    // A binding has no acknowledgement. Keep the original timestamp for replay.
+    if (pendingMemoryDelta.get(key) === delta) sendMemoryViaBinding(patch, updatedAt);
   }
 
   function hydrateEffortMemoryFromDaemon() {
     try {
-      const apiBase = typeof hub.getApiBase === 'function' ? hub.getApiBase() : (window.__HAKIMI_UNIVERSE_API_BASE__ || '');
+      const apiBase = hub.getApiBase?.() || window.__HAKIMI_UNIVERSE_API_BASE__;
       if (!apiBase || typeof fetch !== 'function') return;
       const apiToken = hub.getApiToken?.() || window.__HAKIMI_UNIVERSE_API_TOKEN__ || window.__HAKIMI_UNIVERSE_TOKEN__ || '';
       void fetch(`${apiBase}/api/model-memory`, {
@@ -469,45 +491,59 @@
         .then((r) => (r && r.ok ? r.json() : null))
         .then((data) => {
           if (!data || !data.ok || !data.memory || typeof data.memory !== 'object') return;
-          let added = false;
-          Object.keys(data.memory).forEach((k) => {
-            const normKey = normalizeMemoryKey(k);
-            const val = String(data.memory[k] || '').trim();
-            if (normKey && EFFORT_WORD_RX.test(val) && !state.effortMemory[normKey]) {
-              state.effortMemory[normKey] = val;
-              added = true;
-            }
-          });
-          if (added) {
-            try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(state.effortMemory)); } catch {}
+          if (mergeMemorySnapshot(data.memory, data.timestamps)) {
+            cacheMemory();
             if (state.open && !state.sliderDragging) renderAll();
           }
-        })
-        .catch(() => {});
+        }).catch(() => {});
     } catch {}
   }
 
-  function saveEffortMemory(mem, delta = null) {
-    try { localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(mem)); } catch {}
-    persistMemoryToDaemon(delta || mem, Date.now());
+  function recoverMemory() {
+    hydrateEffortMemoryFromDaemon();
+    for (const [key, delta] of pendingMemoryDelta) void persistMemoryToDaemon(key, delta);
   }
 
   function getRememberedEffort(modelKey) {
-    const k = normalizeMemoryKey(modelKey);
-    if (!k) return '';
-    return state.effortMemory[k] || '';
+    let best = '';
+    let newest = -1;
+    for (const key of memoryKeys(modelKey)) {
+      const ts = state.memoryTimestamps[key] || 0;
+      if (state.effortMemory[key] && ts > newest) {
+        best = state.effortMemory[key];
+        newest = ts;
+      }
+    }
+    return best;
   }
 
   function rememberModelEffort(modelKey, effortLabel) {
-    const k = normalizeMemoryKey(modelKey);
-    const val = String(effortLabel || '').trim();
+    const keys = memoryKeys(modelKey);
+    const k = keys[0];
+    const val = displayEffortWord(effortLabel);
     if (!k || !EFFORT_WORD_RX.test(val)) return;
-    if (state.effortMemory[k] === val) return;
-    state.effortMemory[k] = val;
-    saveEffortMemory(state.effortMemory, { [k]: val });
+    const prevTs = Math.max(...keys.map(key => state.memoryTimestamps[key] || 0));
+    const ts = Math.max(Date.now(), prevTs + 1);
+    for (const key of keys) {
+      if (key !== k && !state.effortMemory[key]) continue;
+      state.effortMemory[key] = val;
+      state.memoryTimestamps[key] = ts;
+      pendingMemoryDelta.delete(key);
+    }
+    cacheMemory();
+    const delta = { patch: { [k]: val }, updatedAt: ts };
+    pendingMemoryDelta.set(k, delta);
+    void persistMemoryToDaemon(k, delta);
+  }
+
+  function seedObservedEffort(modelKey, effortLabel) {
+    if (Date.now() >= state.passiveSuppressUntil && !getRememberedEffort(modelKey)) {
+      rememberModelEffort(modelKey, effortLabel);
+    }
   }
 
   let mounted = false;
+  let lifetime;
   let boundTriggerBtn = null;
   let globalListenersBound = false;
   let themeObs = null;
@@ -547,7 +583,9 @@
     bloomSeq: 0,
     effortCache: loadEffortCache(),
     catalogCache: loadCatalogCache(),
-    effortMemory: loadEffortMemory(),
+    effortMemory: Object.create(null),
+    memoryTimestamps: Object.create(null),
+    passiveSuppressUntil: 0,
     intent: null,
     reconciling: false,
     lastSubTrigger: null,
@@ -811,7 +849,7 @@
           effortLabel = sp.effort;
           hasSubmenu = true;
         } else {
-          const parenM = joined.match(/\((Off|None|Minimal|Low|Medium|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\)/i);
+          const parenM = joined.match(/\((Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\)/i);
           if (parenM) effortLabel = parenM[1].trim();
         }
       }
@@ -860,7 +898,24 @@
     }
   }
 
-  const waitMs = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+  const waitMs = ms => new Promise(resolve => {
+    const signal = lifetime?.signal;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', cancel);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', cancel, { once: true });
+  });
+
+  function scheduleTriggerRefresh(ms) {
+    const refresh = () => enhanceModelTriggerButton();
+    if (lifetime) lifetime.timeout(refresh, ms);
+    else window.setTimeout(refresh, ms);
+  }
 
   function findVisibleSubmenuOptions(excludeRoots, mode) {
     const isOrch = mode === 'orch' || mode === true;
@@ -943,6 +998,8 @@
     return new Promise((resolve) => {
       const first = finder();
       if (first) { resolve(first); return; }
+      const signal = lifetime?.signal;
+      const cancel = () => finish(null);
       let done = false;
       let obs = null;
       let timer = 0;
@@ -954,6 +1011,7 @@
         if (obs) try { obs.disconnect(); } catch {}
         if (timer) window.clearTimeout(timer);
         if (retryTimer) window.clearInterval(retryTimer);
+        signal?.removeEventListener('abort', cancel);
         resolve(val || null);
       };
       obs = new MutationObserver((mutations) => {
@@ -984,6 +1042,7 @@
         }, 36);
       }
       timer = window.setTimeout(() => finish(finder()), timeoutMs);
+      signal?.addEventListener('abort', cancel, { once: true });
     });
   }
 
@@ -998,6 +1057,8 @@
   }
 
   async function ensureStealthNativeMenuOpen() {
+    if (!mounted) return null;
+    const signal = lifetime?.signal;
     let root = findNativeModelRoot();
     if (root && root.isConnected && !isMenuClosingOrDetached(root)) {
       markStealth(root);
@@ -1011,6 +1072,7 @@
     state.rawBypassUntil = Date.now() + 900;
     dispatchRadixClick(trig);
     root = await waitForDomMatch(() => findNativeModelRoot(), 1400);
+    if (signal?.aborted) return null;
     if (!state.busySwitching && !state.probingModel) setCapturing(false);
     if (root) {
       markStealth(root);
@@ -1030,7 +1092,7 @@
 
     const isNested3 = Array.isArray(excludeRoots) && excludeRoots.length >= 2;
     if (isNested3) {
-      await waitMs(18);
+      if (!(await waitMs(18))) return null;
       if (!document.contains(trigEl)) return null;
     }
 
@@ -1215,10 +1277,12 @@
   }
 
   async function executeSwitchAction(action) {
-    if (!action) return;
+    if (!mounted || !action) return;
+    const signal = lifetime?.signal;
     setCapturing(true);
     try {
       const mainRoot = await ensureStealthNativeMenuOpen();
+      if (signal?.aborted) return;
       if (!mainRoot) return;
       if (action.type === 'usage') {
         const parsed = parseNativeModelMenu(mainRoot, '');
@@ -1234,7 +1298,7 @@
         if (live && live.el) {
           dispatchRadixClick(live.el);
           applyOptimisticSelection(live.baseName, live.effortLabel || '', false);
-          window.setTimeout(() => enhanceModelTriggerButton(), 50);
+          scheduleTriggerRefresh(50);
           if (state.pendingSwitch) await waitMs(40);
         }
         return;
@@ -1242,10 +1306,14 @@
       if (action.type === 'sub2') {
         let activeRoot = mainRoot;
         let sub = await openSubmenuForModel(activeRoot, action.modelBaseName);
+        if (signal?.aborted) return;
         if (!sub) {
           await dismissNativeMenuAndWait();
+          if (signal?.aborted) return;
           activeRoot = await ensureStealthNativeMenuOpen();
+          if (signal?.aborted) return;
           if (activeRoot) sub = await openSubmenuForModel(activeRoot, action.modelBaseName);
+          if (signal?.aborted) return;
         }
         if (sub) {
           state.effortCache[action.modelBaseName] = sortEffortOptions(
@@ -1279,7 +1347,7 @@
               const pop = document.getElementById(POP_ID);
               if (pop) syncModelRowsInPlace(pop);
             }
-            window.setTimeout(() => enhanceModelTriggerButton(), 70);
+            scheduleTriggerRefresh(70);
             if (state.pendingSwitch) await waitMs(90);
             return;
           }
@@ -1289,10 +1357,14 @@
       if (action.type === 'orch3') {
         let activeRoot = mainRoot;
         let sub2 = await openSubmenuForModel(activeRoot, action.orchName);
+        if (signal?.aborted) return;
         if (!sub2) {
           await dismissNativeMenuAndWait();
+          if (signal?.aborted) return;
           activeRoot = await ensureStealthNativeMenuOpen();
+          if (signal?.aborted) return;
           if (activeRoot) sub2 = await openSubmenuForModel(activeRoot, action.orchName);
+          if (signal?.aborted) return;
         }
         if (!sub2) return;
         const row2 = sub2.opts.find(
@@ -1300,6 +1372,7 @@
         );
         if (!row2 || !row2.el) return;
         const sub3 = await hoverElementForSubmenu(row2.el, [activeRoot, sub2.root], 'effort');
+        if (signal?.aborted) return;
         if (sub3 && sub3.opts.length > 0) {
           const cacheKey = `${action.orchName}::${action.subBase}`;
           state.effortCache[cacheKey] = sortEffortOptions(
@@ -1320,7 +1393,7 @@
               const pop = document.getElementById(POP_ID);
               if (pop) syncModelRowsInPlace(pop);
             }
-            window.setTimeout(() => enhanceModelTriggerButton(), 70);
+            scheduleTriggerRefresh(70);
             if (state.pendingSwitch) await waitMs(90);
             return;
           }
@@ -1374,7 +1447,7 @@
   async function waitForIntent(intent) {
     const delays = [45, 75, 110, 150];
     for (let i = 0; i < delays.length; i += 1) {
-      await waitMs(delays[i]);
+      if (!(await waitMs(delays[i]))) return false;
       if (state.intent !== intent || state.busySwitching || state.pendingSwitch) return false;
       if (intentSatisfied(intent, readTriggerState())) return true;
     }
@@ -1384,9 +1457,10 @@
   // Adopt whatever the native selector really ended up with; never overwrite saved memory on a failed switch
   function settleIntentFromTruth(intent, matched) {
     if (state.intent === intent) state.intent = null;
+    if (!matched) state.passiveSuppressUntil = Date.now() + 1500;
     const cur = readTriggerState();
     if (!cur || !cur.model) return;
-    const shouldSave = Boolean(matched || !intent || !intent.effort);
+    const shouldSave = Boolean(matched);
     if (cur.sub && cur.effort) {
       if (shouldSave) rememberModelEffort(`${cur.model}::${cur.sub}`, cur.effort);
       applyOptimisticSelection(cur.model, `${cur.sub} ${cur.effort}`, true);
@@ -1422,6 +1496,7 @@
     state.reconciling = true;
     try {
       await dismissNativeMenuAndWait();
+      if (!mounted || state.intent !== intent) return;
       if (intent.sub) {
         await runOrQueueSwitch({
           type: 'orch3',
@@ -2207,6 +2282,7 @@
     let pop = document.getElementById(POP_ID);
     if (pop) return pop;
     pop = document.createElement('section');
+    lifetime?.own(pop);
     pop.id = POP_ID;
     pop.className = 'notranslate';
     pop.setAttribute('role', 'dialog');
@@ -2378,7 +2454,7 @@
     state.usageEl = parsed.usageEl;
     state.hasUsage = Boolean(parsed.usageEl);
 
-    // Sync active model's live effort into memory, and hydrate inactive models from memory
+    // Seed only missing preferences from the active native row.
     for (let i = 0; i < parsed.items.length; i += 1) {
       const it = parsed.items[i];
       // Native rows are the source of truth. Only the selected row's real effort is recorded;
@@ -2386,9 +2462,9 @@
       if (!it.isSelected || state.busySwitching || state.intent) continue;
       if (it.family === 'orch') {
         const sp = splitModelAndEffort(it.subLabel || '');
-        if (sp.base && sp.effort) rememberModelEffort(`${it.baseName}::${sp.base}`, sp.effort);
+        if (sp.base && sp.effort) seedObservedEffort(`${it.baseName}::${sp.base}`, sp.effort);
       } else if (it.effortLabel) {
-        rememberModelEffort(it.baseName, it.effortLabel);
+        seedObservedEffort(it.baseName, it.effortLabel);
       }
     }
 
@@ -2542,7 +2618,7 @@
 
     const eff = effortOverride || sp.effort || '';
     if (!effortOverride && !state.busySwitching && !state.sliderDragging && !state.intent && sp.base && sp.effort && !/^Orchestrator\b/i.test(sp.base)) {
-      rememberModelEffort(sp.base, sp.effort);
+      seedObservedEffort(sp.base, sp.effort);
     }
     if (eff) {
       const pal = paletteFor(eff);
@@ -2607,8 +2683,9 @@
 
   hub.registerModule('modelPicker', {
     key: 'featModelPicker',
-    mount() {
+    mount(context) {
       if (mounted) return;
+      lifetime = context;
       mounted = true;
       if (!globalListenersBound) {
         globalListenersBound = true;
@@ -2617,7 +2694,9 @@
         window.addEventListener('resize', onWindowRelayout);
       }
       startThemeObserver();
-      hydrateEffortMemoryFromDaemon();
+      loadEffortMemory();
+      offMemoryBridge = hub.on?.('bridge:updated', recoverMemory);
+      recoverMemory();
       enhanceModelTriggerButton();
     },
     onDomMutation() {
@@ -2634,7 +2713,18 @@
     },
     unmount() {
       mounted = false;
+      offMemoryBridge?.();
+      offMemoryBridge = null;
+      state.userActionSeq++;
+      state.probingModel = '';
+      state.pendingSwitch = state.intent = null;
+      state.busySwitching = state.reconciling = false;
+      if (bloomCleanTimer) window.clearTimeout(bloomCleanTimer);
+      bloomCleanTimer = 0;
+      tickAudioCtx?.close?.()?.catch(() => {});
+      tickAudioCtx = null;
       closeModelPicker(false);
+      lifetime = null;
       detachTriggerBtn();
       stopThemeObserver();
       if (globalListenersBound) {

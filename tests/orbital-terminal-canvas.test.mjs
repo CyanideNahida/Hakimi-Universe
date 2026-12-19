@@ -207,3 +207,31 @@ test('bundled settings switch live and preserve ASCII when 2D context is unavail
   api.updateSettings({ terminalRenderer: 'ascii' });
   assert.equal(root.getAttribute('data-renderer'), 'ascii');
 });
+
+test('Leap atlas invalidates decode errors and wrong dimensions before retry', async t => {
+  let now = 100000;
+  t.mock.method(Date, 'now', () => now);
+  const { canvas } = display();
+  const doc = canvas.ownerDocument;
+  let img;
+  doc.defaultView.Image = class { constructor() { img = this; } };
+  doc.createElement = () => {
+    const tile = display();
+    tile.ctx.getImageData = () => {};
+    return tile.canvas;
+  };
+  let failed = 0;
+  const renderer = create(canvas, {
+    loadAtlas: () => 'blob:atlas-' + failed,
+    onAtlasFailed: () => failed++,
+  });
+  for (const event of ['onerror', 'onload']) {
+    renderer.render({ sceneIndex: 3, reduced: true });
+    await Promise.resolve();
+    assert.equal(img.src, 'blob:atlas-' + failed);
+    img[event]();
+    now += 15500;
+  }
+  assert.equal(failed, 2);
+  renderer.dispose();
+});

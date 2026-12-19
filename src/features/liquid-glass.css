@@ -1,0 +1,107 @@
+/* ==================== Liquid Glass Canary (html[data-hu-liquid="on"]) ==================== */
+/* Model picker stays crisp & zero-blur (no SVG displacement lag and no stretched translucent knob). */
+html[data-hu-liquid="on"] #hu-model-picker {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 20px 48px color-mix(in srgb, var(--orb-bg-gutter) 74%, transparent) !important;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-mrow {
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-mrow:hover {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), color-mix(in srgb, var(--orb-purple) 12%, transparent)) !important;
+  border-color: rgba(255, 255, 255, 0.20);
+}
+
+html[data-hu-liquid="on"] #hu-model-picker .hu-mp-mrow:active {
+  transform: scale(0.985);
+}
+
+/* Composer GlassButton micro-swell & specular rim on hover/press */
+html[data-hu-liquid="on"] [data-testid="model-selector-trigger"],
+html[data-hu-liquid="on"] [data-testid="voice-start-button"],
+html[data-hu-liquid="on"] [data-testid="send-button"],
+html[data-hu-liquid="on"] [data-testid="input-send-button"],
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"] {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1.40, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease !important;
+}
+
+html[data-hu-liquid="on"] [data-testid="model-selector-trigger"]:hover,
+html[data-hu-liquid="on"] [data-testid="voice-start-button"]:hover,
+html[data-hu-liquid="on"] [data-testid="send-button"]:hover:not(:disabled),
+html[data-hu-liquid="on"] [data-testid="input-send-button"]:hover:not(:disabled),
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:hover {
+  transform: scale(1.045);
+  background: radial-gradient(120px circle at var(--lg-mx, 50%) var(--lg-my, 50%), rgba(255, 255, 255, 0.16), color-mix(in srgb, var(--orb-purple) 8%, transparent) 60%, rgba(255, 255, 255, 0.04) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0.5px color-mix(in srgb, var(--orb-neon-gold) 22%, transparent),
+    0 4px 14px color-mix(in srgb, var(--orb-bg-gutter) 34%, transparent) !important;
+}
+
+html[data-hu-liquid="on"] [data-testid="model-selector-trigger"]:active,
+html[data-hu-liquid="on"] [data-testid="voice-start-button"]:active,
+html[data-hu-liquid="on"] [data-testid="send-button"]:active:not(:disabled),
+html[data-hu-liquid="on"] [data-testid="input-send-button"]:active:not(:disabled),
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:active {
+  transform: scale(0.94);
+}
+
+/* Unified Liquid Glass Popover on Stats Breakdown Card with SVG rim refraction */
+@keyframes hu-lg-pop-bloom {
+  0% { opacity: 0; transform: translateY(8px) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+html[data-hu-liquid="on"] #agy-input-stats-popover {
+  transform-origin: bottom center;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--orb-bg-layer-2) 64%, transparent) 0%, color-mix(in srgb, var(--orb-bg-base) 80%, transparent) 100%) !important;
+  backdrop-filter: url(#hu-lg-panel) blur(16px) saturate(205%) brightness(1.10) !important;
+  -webkit-backdrop-filter: url(#hu-lg-panel) blur(16px) saturate(205%) brightness(1.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    inset 0 1.25px 0.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1.25px 0.8px color-mix(in srgb, var(--orb-neon-gold) 30%, transparent),
+    0 20px 48px color-mix(in srgb, var(--orb-bg-gutter) 72%, transparent) !important;
+  animation: hu-lg-pop-bloom 280ms cubic-bezier(0.22, 1.36, 0.36, 1) forwards;
+}
+
+html[data-hu-liquid="on"] #agy-input-stats-popover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(200px circle at var(--lg-mx, 50%) var(--lg-my, 10%), rgba(255, 255, 255, 0.14), transparent 68%);
+  pointer-events: none;
+}
+
+/* GlassToast: floating liquid glass droplet toast */
+html[data-hu-liquid="on"] #hu-toast {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--orb-bg-layer-2) 70%, transparent), color-mix(in srgb, var(--orb-bg-base) 84%, transparent)) !important;
+  backdrop-filter: url(#hu-lg-lens) blur(10px) saturate(210%) brightness(1.12) !important;
+  -webkit-backdrop-filter: url(#hu-lg-lens) blur(10px) saturate(210%) brightness(1.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.46),
+    inset 0 -1px 0.5px color-mix(in srgb, var(--orb-neon-gold) 32%, transparent),
+    0 14px 36px color-mix(in srgb, var(--orb-bg-gutter) 65%, transparent) !important;
+  transition: opacity 180ms ease, transform 320ms cubic-bezier(0.22, 1.42, 0.36, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-hu-liquid="on"] #hu-model-picker,
+  html[data-hu-liquid="on"] #hu-model-picker .hu-mp-knob,
+  html[data-hu-liquid="on"] #agy-input-stats-popover {
+    transition: none !important;
+    animation: none !important;
+  }
+}

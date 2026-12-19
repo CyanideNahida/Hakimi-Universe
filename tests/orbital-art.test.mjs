@@ -386,7 +386,8 @@ test('21 curated welcome sprites (incl. rare Family photo), 3x4 guest groups, an
     assert.ok(packed.sprites[slot], `missing sprite slot: ${slot}`);
     assert.ok(packed.avatars[slot], `missing Hakimi avatar slot: ${slot}`);
     // Verify packed WebP preserves alpha (VP8X/ALPH chunk present in decoded WebP bytes)
-    const raw = Buffer.from(packed.sprites[slot].split(',')[1], 'base64');
+    const raw = packed.files.find(file => file.record === packed.sprites[slot]).data;
+    assert.equal(raw.length, packed.sprites[slot].bytes);
     assert.equal(raw.toString('ascii', 12, 16), 'VP8X', slot);
     assert.ok(raw[20] & 0x10, slot + ' must declare alpha');
     let hasAlpha = false;

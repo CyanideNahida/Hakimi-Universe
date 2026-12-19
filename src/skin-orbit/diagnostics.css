@@ -1,0 +1,126 @@
+@layer orbital.stage {
+  /* ==================== 7. WAVE 18: HERO ERROR JITTER (0.6s SCOPED TO VIEWPORT) & F8 DIAGNOSTICS PANEL ==================== */
+
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport {
+    animation: orb-error-viewport-jitter 600ms steps(4, end) 1;
+  }
+
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--orb-magenta) 14%, transparent) 0px,
+        color-mix(in srgb, var(--orb-magenta) 14%, transparent) 2px,
+        transparent 2px,
+        transparent 6px
+      );
+    animation: orb-signal-tear 600ms steps(4, end) 1;
+  }
+
+  @keyframes orb-error-viewport-jitter {
+    0%   { transform: translateX(0); filter: none; }
+    20%  { transform: translateX(-3px); filter: drop-shadow(2px 0 0 color-mix(in srgb, var(--orb-cyan) 55%, transparent)) drop-shadow(-2px 0 0 color-mix(in srgb, var(--orb-magenta) 55%, transparent)); }
+    45%  { transform: translateX(3px); filter: drop-shadow(-2px 0 0 color-mix(in srgb, var(--orb-cyan) 45%, transparent)); }
+    75%  { transform: translateX(-1px); filter: none; }
+    100% { transform: translateX(0); filter: none; }
+  }
+
+  #agy-orbital-diag-panel {
+    display: none;
+  }
+
+  html[data-agy-theme="orbital"][data-agy-browser-hole="1"] #agy-orbital-diag-panel {
+    display: none !important;
+  }
+
+  html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) #agy-orbital-diag-panel[data-open="1"] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: fixed;
+    right: 16px;
+    bottom: 34px;
+    z-index: 95 !important;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    background: color-mix(in srgb, var(--orb-bg-base) 96%, transparent);
+    background: color-mix(in srgb, var(--orb-bg-sidebar, #0e0b1f) 96%, #000);
+    border: 1px solid var(--orb-border-l3, #433575);
+    border-radius: 0;
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--orb-bg-gutter) 72%, transparent);
+    color: var(--orb-text-primary, #f0eeff);
+    font: 500 11px/1.45 var(--orb-font-mono);
+    font-variant-numeric: tabular-nums;
+    pointer-events: auto;
+    user-select: text;
+    -webkit-app-region: no-drag;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--orb-border-l2, #2e2454);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-title {
+    color: var(--orb-corner-b, #ffba52);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-close {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    padding: 2px 7px;
+    background: transparent;
+    border: 1px solid var(--orb-border-l3, #433575);
+    border-radius: 0;
+    color: var(--orb-text-secondary, #c2bddf);
+    font: 600 10px/1.2 var(--orb-font-mono);
+    cursor: pointer;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-close:hover {
+    border-color: var(--orb-corner-a, #b084ff);
+    color: var(--orb-text-primary, #f0eeff);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-grid {
+    display: grid;
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 5px 10px;
+    margin: 0;
+    padding: 0;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-k {
+    color: var(--orb-text-tertiary, #958eba);
+    white-space: nowrap;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-diag-panel .orb-diag-v {
+    color: var(--orb-text-primary, #f0eeff);
+    word-break: break-word;
+  }
+
+  @media (prefers-contrast: more) {
+    html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-avatar-wrap,
+    html[data-agy-theme="orbital"] #agy-orbital-diag-panel,
+    html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-section {
+      box-shadow: none !important;
+      border-color: var(--orb-border-l3, #927ed1) !important;
+    }
+  }
+}

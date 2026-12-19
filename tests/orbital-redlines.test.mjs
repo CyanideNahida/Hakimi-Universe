@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { buildOrbitSkinCss, buildStandbyCss, buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
+import { buildFeaturesCss, buildModuleStyles, buildOrbitSkinCss, buildStandbyCss, buildUniverseBundleJs, UNIVERSE_VERSION } from '../scripts/build-and-install.mjs';
 import {
   bumpSemver,
   suggestBumpFromDiff,
@@ -534,7 +534,7 @@ test('Secondary Page & CSS Contract Guard: Hero yields to host modals, Settings 
   assert.match(frameCss, /div\.agy-shell\.bg-background/, 'Only outer .agy-shell wrapper should be made transparent');
   assert.match(frameCss, /\.agy-inset-shell/, 'frame.css must bind Antigravity 2.37+ adaptive .agy-inset-shell tokens');
 
-  const featCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'universe-features.css'), 'utf8');
+  const featCss = [buildFeaturesCss(), ...Object.values(buildModuleStyles())].join('\n');
   assert.ok(!/body:has\(/i.test(featCss), 'universe-features.css must never use document-wide body:has() selectors (perf redline)');
   assert.ok(!/#hu-model-picker\s*\{[^}]*backdrop-filter\s*:/i.test(featCss), '#hu-model-picker base shell must stay free of heavy backdrop-filter blur');
 });
@@ -800,7 +800,7 @@ test('Frame and CRT stay blur-free and inherited palette tokens are precomputed'
   assert.doesNotMatch(css('stage.css'), /@keyframes orb-signal-scan\s*\{[^}]*clip-path/);
   assert.doesNotMatch(css('stage.css') + css('pixel-dither.css'), /\.orb-stage-warning::before/);
   assert.match(css('stage.css'), /\.orb-stage-flip\s*\{[^}]*top: 10px;\s*left: 12px;\s*right: auto;/);
-  assert.match(css('stage.css'), /\.orb-element-grid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css('settings.css'), /\.orb-element-grid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
 });
 
 test('Bridge requests carry scoped tokens and avoid keepalive in Chromium', () => {

@@ -797,16 +797,9 @@ function compositeHandoff(ctx, previous, mode, progress, seed) {
     }
 }
 
-function createLeapAtlasDecoder(doc, explicitUrl) {
-  const win = doc?.defaultView;
-  const ImageCtor = win?.Image;
-  const url =
-    explicitUrl !== undefined
-      ? explicitUrl
-      : typeof AGY_ORBITAL_LEAP_ATLAS === 'string' && AGY_ORBITAL_LEAP_ATLAS
-        ? AGY_ORBITAL_LEAP_ATLAS
-        : '../assets/terminal/hakimi-leap-atlas.webp';
-  if (!ImageCtor || !url) return { getFramePixels: () => null, dispose: () => {} };
+function createLeapAtlasDecoder(doc, { atlasUrl, loadAtlas, onAtlasFailed }) {
+  const ImageCtor = doc?.defaultView?.Image;
+  if (!ImageCtor || (!atlasUrl && !loadAtlas)) return { getFramePixels: () => null, dispose: () => {} };
 
   const tile = doc.createElement('canvas');
   tile.width = LEAP_ATLAS_SPEC.frameWidth;
@@ -818,26 +811,66 @@ function createLeapAtlasDecoder(doc, explicitUrl) {
   let cachedFrame = -1;
   let cachedData = null;
   const img = new ImageCtor();
+  let disposed = false;
+  let loading = false;
+  let retryAt = 0;
+  const unavailable = () => {
+    ready = loading = false;
+    retryAt = Date.now() + 15000;
+  };
+  const decodeFailed = () => {
+    if (disposed) return;
+    onAtlasFailed?.();
+    unavailable();
+  };
   img.onload = () => {
+    if (disposed) return;
+    loading = false;
     ready =
       img.naturalWidth === LEAP_ATLAS_SPEC.columns * LEAP_ATLAS_SPEC.frameWidth &&
       img.naturalHeight === LEAP_ATLAS_SPEC.rows * LEAP_ATLAS_SPEC.frameHeight;
+    if (!ready) decodeFailed();
   };
-  img.src = url;
+  img.onerror = decodeFailed;
+
+  // Decode only when the leap scene is drawn. The procedural renderer stays
+  // available while loading or when an offline bridge or image policy blocks it.
+  async function request() {
+    loading = true;
+    try {
+      const url = atlasUrl || await loadAtlas();
+      if (disposed) return;
+      if (url) img.src = url;
+      else unavailable();
+    } catch {
+      unavailable();
+    }
+  }
 
   return {
     getFramePixels(fi) {
-      if (!ready) return null;
+      if (!ready) {
+        if (!disposed && !loading && Date.now() >= retryAt) void request();
+        return null;
+      }
       if (fi === cachedFrame && cachedData) return cachedData;
       const c = fi % LEAP_ATLAS_SPEC.columns;
       const r = Math.floor(fi / LEAP_ATLAS_SPEC.columns);
       const { frameWidth: fw, frameHeight: fh } = LEAP_ATLAS_SPEC;
-      tctx.drawImage(img, c * fw, r * fh, fw, fh, 0, 0, fw, fh);
-      cachedData = tctx.getImageData(0, 0, fw, fh).data;
+      try {
+        tctx.drawImage(img, c * fw, r * fh, fw, fh, 0, 0, fw, fh);
+        cachedData = tctx.getImageData(0, 0, fw, fh).data;
+      } catch {
+        unavailable();
+        return null;
+      }
       cachedFrame = fi;
       return cachedData;
     },
     dispose() {
+      disposed = true;
+      img.onload = img.onerror = null;
+      img.removeAttribute?.('src');
       ready = false;
       cachedData = null;
       cachedFrame = -1;
@@ -856,7 +889,7 @@ export function createOrbitalTerminalCanvasRenderer(canvas, opts = {}) {
     snapshot = previous.getContext('2d');
   if (!coarse?.createImageData || !snapshot) return null;
 
-  const atlasState = createLeapAtlasDecoder(canvas.ownerDocument, opts.atlasUrl);
+  const atlasState = createLeapAtlasDecoder(canvas.ownerDocument, opts);
 
   let samples,
     persist,

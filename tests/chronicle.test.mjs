@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
+import { createEventBus } from '../src/core/event-bus.js';
+import { createFeatureRegistry } from '../src/core/feature-registry.js';
+import { createConversationState } from '../src/core/conversation-state.js';
+import { createHostAdapter } from '../src/core/host-adapter.js';
+import * as AGY_ORBITAL_CORE from '../src/skin-orbit/orbital-core.mjs';
 import { detectAntigravityActiveDates, detectAntigravityActivityMeta, detectAntigravityFirstRunDate, sanitizeDiskSettings, saveDiskStateDetailed, loadDiskState, sanitizeChronicleState, saveChronicleState, loadChronicleState, startUnifiedBridgeServer } from '../daemon/main.mjs';
 import { parseTranscript } from '../daemon/telemetry.mjs';
 
@@ -23,7 +28,11 @@ test('Hub isolates listeners, rolls back failed mounts and stops idle observatio
     disconnect() { active--; }
   }
   const window = { setTimeout: () => 7, clearTimeout: id => assert.equal(id, 7) };
-  vm.runInNewContext(source('shared'), { window, MutationObserver, document: { body: {}, getElementById() {} } });
+  vm.runInNewContext(source('shared'), {
+    window, MutationObserver, document: { body: {}, getElementById() {} },
+    createEventBus, createFeatureRegistry, createConversationState, createHostAdapter,
+    AGY_ORBITAL_CORE, AGY_ORBITAL_COPY: {}, HU_MODULE_STYLES: {},
+  });
   const hub = window.__HAKIMI_UNIVERSE_HUB__, api = window.__HAKIMI_UNIVERSE_FEATURES__;
   assert.equal(hub.getSettings().featChronicle, true);
   const off = hub.on('e', () => { throw Error('isolated'); });
@@ -222,6 +231,7 @@ function harness() {
     addEventListener() {}, removeEventListener() {} };
   const window = { __HAKIMI_UNIVERSE_HUB__: hub, addEventListener() {}, removeEventListener() {},
     setTimeout(fn, ms) { timers.set(ms, fn); return ms; }, clearTimeout(ms) { timers.delete(ms); } };
+  hub.host = createHostAdapter({ win: window, doc: document, bus: hub });
   return { modules, hub, timers, events, window, document, Date: Clock, AbortSignal, AbortController,
     advance(ms) { now += ms; } };
 }
@@ -265,7 +275,7 @@ test('Monthly report and card share the earliest valid departure and inclusive l
   }
 });
 
-test('Chronicle fires exactly six silent badges, deduplicates days and throttles interaction', async () => {
+test('Chronicle preserves the original six silent badges, deduplicates days and throttles interaction', async () => {
   const h = harness();
   let s = sanitizeChronicleState();
   h.fetch = async (_, opts) => {
@@ -344,6 +354,9 @@ test('Stats emits only on same-session increases and recovers after timeout', as
   h.window.setInterval = fn => { poll = fn; return 1; };
   h.window.clearInterval = () => {};
   h.hub.getConvId = () => id;
+  h.hub.setConvStats = createConversationState({
+    bus: h.hub, core: AGY_ORBITAL_CORE, getConvId: h.hub.getConvId,
+  }).setTelemetry;
   h.hub.on('chronicle:compaction', e => seen.push([e.convId, e.compactions]));
   h.fetch = async (_, { signal }) => count < 0 ? new Promise((_, reject) => signal.addEventListener('abort', reject)) :
     { ok: true, json: async () => ({ conv: { id, compactions: count } }) };

@@ -7,6 +7,7 @@ import {
   buildOrbitSkinCss,
   buildStandbyCss,
   buildFeaturesCss,
+  buildModuleStyles,
   buildUniverseBundleJs,
   buildAndInstallPlugin,
   REPO_ROOT,
@@ -24,7 +25,7 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
   assert.match(standbyCss, /\.orb-px-polarity-row\[data-hidden="1"\]\s*\{\s*display:\s*none !important/);
-  const featCss = buildFeaturesCss();
+  const featCss = [buildFeaturesCss(), ...Object.values(buildModuleStyles())].join('\n');
   const { js } = buildUniverseBundleJs();
 
   assert.ok(skinCss.includes('.hu-sv-tabs'), 'Skin CSS includes dual-tab bar rules');
@@ -37,7 +38,7 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
   assert.ok(featCss.includes('#hu-cq-bar'), 'Features CSS has codex quote');
   assert.ok(featCss.includes('#hu-chronicle-modal'));
   for (const id of ['hero-stage', 'brand-card', 'statusbar', 'settings-view']) {
-    assert.ok(skinCss.includes('#agy-orbital-' + id + ' { contain: layout style; }'));
+    assert.match(skinCss, new RegExp('#agy-orbital-' + id + '\\s*\\{\\s*contain:\\s*layout\\s+style;\\s*\\}'));
   }
   assert.match(skinCss, /#agy-orbital-pixel-sky\s*\{[^}]*contain:\s*strict;/);
   assert.ok(featCss.includes('#agy-input-stats-bar'), 'Features CSS has stats bar');
@@ -296,7 +297,7 @@ test('6. Transcript parser handles missing/invalid conversation IDs gracefully',
 
 test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, and Orbit CSS isolation', () => {
   const mpJs = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'model-picker.js'), 'utf8');
-  const featCss = buildFeaturesCss();
+  const featCss = [buildFeaturesCss(), ...Object.values(buildModuleStyles())].join('\n');
   const skinCss = buildOrbitSkinCss();
 
   // Pure model selector contract: never injects system prompts, English effort labels
@@ -334,9 +335,18 @@ test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, 
 test('Performance: CSS bundles stay within budget and retain layer and glass contracts', () => {
   const skin = buildOrbitSkinCss();
   const features = buildFeaturesCss();
-  assert.ok(Buffer.byteLength(skin) < 265000);
-  assert.ok(Buffer.byteLength(features) < 53000);
-  assert.match(skin, /@layer orbital\.tokens, orbital\.stage, orbital\.crt, orbital\.frame/);
+  const { bytes, lazyCss } = buildAndInstallPlugin({ check: true });
+  assert.equal(bytes.skinCss, Buffer.byteLength(skin));
+  assert.equal(bytes.featCss, Buffer.byteLength(features));
+  assert.equal(bytes.lazyCss, Object.values(lazyCss).reduce((sum, n) => sum + n, 0));
+  assert.equal(bytes.cssTotal, bytes.skinCss + bytes.featCss + bytes.lazyCss);
+  assert.ok(bytes.skinCss <= 230_000);
+  assert.ok(bytes.featCss <= 45_000);
+  assert.ok(bytes.js <= 1_200_000);
+  assert.ok(bytes.lazyCss <= 130_000);
+  assert.ok(bytes.cssTotal <= 380_000);
+  assert.ok(bytes.serializedCdp <= 1_600_000);
+  assert.match(skin, /@layer orbital\.tokens, orbital\.stage, orbital\.crt, orbital\.frame, orbital\.standalone, orbital\.override;/);
   assert.match(skin, /backdrop-filter: url\(#hu-lg-lens\)/);
 });
 

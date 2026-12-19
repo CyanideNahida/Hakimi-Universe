@@ -200,11 +200,11 @@ export function createOrbitalDomHarness() {
     remove() { if (this.parentNode) this.parentNode.removeChild(this); }
     insertAdjacentElement(pos, el) {
       if (!this.parentNode || !el) return el;
-      if (pos === 'afterend') {
+      if (pos === 'afterend' || pos === 'beforebegin') {
         if (el.parentNode) el.parentNode.removeChild(el);
         const idx = this.parentNode.children.indexOf(this);
         el.parentNode = this.parentNode;
-        this.parentNode.children.splice(idx + 1, 0, el);
+        this.parentNode.children.splice(idx + (pos === 'afterend' ? 1 : 0), 0, el);
       } else {
         this.appendChild(el);
       }
@@ -329,6 +329,7 @@ export function createOrbitalDomHarness() {
     devicePixelRatio: 1,
     location: { pathname: '/', hash: '', href: 'http://127.0.0.1:4000/' },
     history: { pushState() {}, replaceState() {} },
+    AbortController, queueMicrotask, URL,
     navigator: { userAgent: 'Chrome/134' },
     performance: { now: () => nowMs },
     Element: MiniElement,

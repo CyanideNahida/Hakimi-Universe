@@ -6,11 +6,16 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { buildFeaturesCss, buildModuleStyles, skinStyles, standbyStyles } from './styles.mjs';
+import { buildInjectionExpression, PROBE_EXPRESSION, serializeEvaluation } from '../daemon/injection.mjs';
+import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
+
+export { buildFeaturesCss, buildModuleStyles };
 import {
   DEFAULT_AVATARS_DIR,
   DEFAULT_GUESTS_DIR,
   DEFAULT_SPRITES_DIR,
-  buildInlineAssetsSnippet,
+  buildAssetManifestSnippet,
   buildInlineCopySnippet,
   loadCopyTable,
   packSprites,
@@ -34,100 +39,42 @@ export function resolveHostConfigPath(overridePath = null) {
   return path.join(os.homedir(), '.gemini', 'config', 'config.json');
 }
 
-function expandOrbitSelectors(cssText, includeStandaloneOnSettings = true) {
-  return cssText
-    .split('\n')
-    .map((line) => {
-      let out = line;
-      if (out.includes('html[data-agy-theme="orbital"]')) {
-        const isSettingsViewLine = includeStandaloneOnSettings && out.includes('#agy-orbital-settings-view');
-        const target = isSettingsViewLine
-          ? 'html:is([data-agy-theme="orbital"], [data-orb-active="1"], [data-orb-standalone="1"])'
-          : 'html:is([data-agy-theme="orbital"], [data-orb-active="1"])';
-        out = out
-          .replaceAll(
-            'html[data-agy-theme="orbital"][data-agy-theme="orbital"]',
-            `${target}:is([data-agy-theme="orbital"], [data-orb-active="1"])`,
-          )
-          .replaceAll('html[data-agy-theme="orbital"]', target);
-      }
-      if (out.includes('data-agy-browser-hole="1"')) {
-        out = out
-          .replaceAll(
-            ':not([data-agy-browser-hole="1"])',
-            ':not([data-agy-browser-hole="1"]):not([data-orb-browser-hole="1"])',
-          )
-          .replace(
-            /(?<!:not\()\[data-agy-browser-hole="1"\]/g,
-            ':is([data-agy-browser-hole="1"], [data-orb-browser-hole="1"])',
-          );
-      }
-      return out;
-    })
-    .join('\n');
-}
+export const buildOrbitSkinCss = () => skinStyles(UNIVERSE_VERSION);
+export const buildStandbyCss = () => standbyStyles(UNIVERSE_VERSION);
 
-// Preserve strings, escapes and descendant combinators. Keep a token boundary
-// for comments between adjacent tokens (e.g. a/**/b).
-function compactCss(css) {
-  return css.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+/g,
-    (token, i) => {
-      if (token.startsWith('/*')) {
-        return !i || /\s/.test(css[i - 1]) || /\s/.test(css[i + token.length]) ? '' : '/**/';
-      }
-      return /^\s/.test(token) ? ' ' : token;
-    }).trim();
-}
+export const BYTE_BUDGETS = Object.freeze({
+  skinCss: 230_000,
+  featCss: 45_000,
+  js: 1_200_000,
+  lazyCss: 130_000,
+  cssTotal: 380_000,
+  serializedCdp: 1_600_000,
+});
 
-export function buildOrbitSkinCss() {
-  const parts = [
-    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'tokens.css'), 'utf8'),
-    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'frame.css'), 'utf8'),
-    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'stage.css'), 'utf8'),
-    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'pixel-dither.css'), 'utf8'),
-    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'crt.css'), 'utf8'),
-  ];
-  const expanded = expandOrbitSelectors(parts.join('\n\n'), true);
-  const standaloneCss = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'standalone.css'), 'utf8');
-  return [
-    `/* Hakimi Universe — Orbit Skin CSS Bundle (v${UNIVERSE_VERSION}) */`,
-    compactCss(expanded),
-    '',
-    compactCss(standaloneCss),
-    '',
-  ].join('\n');
-}
-
-export function buildStandbyCss() {
-  const standaloneCss = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'standalone.css'), 'utf8');
-  const stageCss = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'stage.css'), 'utf8');
-  const standbyMarker = '/* Standby mode (Standalone plugin active, master skin switch OFF):';
-  const standbyIdx = standaloneCss.indexOf(standbyMarker);
-  const standbyRules = standbyIdx >= 0 ? standaloneCss.slice(standbyIdx).replace(/\}\s*$/, '').trimEnd() : '';
-
-  const svStartMarker = '/* ==================== 6. FIRST-CLASS MAIN-PANE SETTINGS VIEW (#agy-orbital-settings-view) ==================== */';
-  const svEndMarker = '/* ==================== 7. WAVE 18:';
-  const svStart = stageCss.indexOf(svStartMarker);
-  const svEnd = stageCss.indexOf(svEndMarker, svStart > 0 ? svStart : 0);
-  const rawSettingsView = svStart >= 0 ? stageCss.slice(svStart, svEnd > svStart ? svEnd : stageCss.length).trimEnd() : '';
-  const settingsViewRules = expandOrbitSelectors(rawSettingsView, true);
-
-  return [
-    `/* Hakimi Universe Standby-Only CSS (v${UNIVERSE_VERSION}) — zero host skin selectors */`,
-    '@layer orbital.stage, orbital.standalone;',
-    '@layer orbital.stage {',
-    '  #agy-orbital-settings-view { display: none; }',
-    settingsViewRules,
-    '}',
-    '@layer orbital.standalone {',
-    standbyRules,
-    '}',
-    '',
-  ].join('\n');
-}
-
-export function buildFeaturesCss() {
-  return compactCss(fs.readFileSync(path.join(FEATURES_SRC_DIR, 'universe-features.css'), 'utf8'));
+// Measure the actual wire encoding with representative populated settings and
+// both evaluation envelopes. Never read the operator's profile during a build.
+export function estimateInitialInject(bundle) {
+  const baseUrl = 'http://127.0.0.1:65535';
+  const bridge = { baseUrl, url: baseUrl + '/settings', token: '0'.repeat(32) };
+  const state = {
+    ...FAUCET_DEFAULTS, enabled: true, element: 'hydrogen', pixelPolarity: 'blueprint',
+    showHero: true, guestNetwork: true, showStatusBar: true, motion: true, resumeLastSession: true,
+    accessMode: 'standard', fullAccessTint: 'border', heroStageMode: 'terminal', terminalRenderer: 'canvas',
+    crtScanlines: true, crtEnhanced: false, liquidGlass: false, bootIntro: true, bootIntroStyle: 'pixel-globe',
+    pixelSky: true, pixelSkyMode: 'starfield', weatherConsent: false, chronicleConsent: false,
+    featModelPicker: true, featCodexQuote: true, featMediaModalFix: true, featFileCtx: true,
+    featStatsBar: true, statsCapMode: 'physical', featChronicle: true,
+    lastSession: { path: '/c/' + 'a'.repeat(36), title: 'x'.repeat(120), updatedAt: 1_800_000_000_000 },
+    modelEffortMemory: {}, _memoryTimestamps: {}, _updatedAt: 1_800_000_000_000,
+  };
+  for (let i = 0; i < 64; i++) {
+    const label = String(i).padEnd(120, 'x');
+    state.modelEffortMemory[label] = 'Extra High';
+    state._memoryTimestamps[label] = state._updatedAt;
+  }
+  const expression = buildInjectionExpression(bundle, state, bridge);
+  return Buffer.byteLength(serializeEvaluation(PROBE_EXPRESSION, 1))
+    + Buffer.byteLength(serializeEvaluation(expression, 2));
 }
 
 function buildInlineCoreSnippet() {
@@ -150,64 +97,67 @@ export function buildUniverseBundleJs(options = {}) {
     options.spritesDir || DEFAULT_SPRITES_DIR,
     options.avatarsDir || DEFAULT_AVATARS_DIR,
     options.guestsDir || DEFAULT_GUESTS_DIR,
-    { allowOversize: Boolean(options.allowOversize) },
+    { allowOversize: Boolean(options.allowOversize), terminalDir: options.terminalDir },
   );
   const copy = loadCopyTable(options.copyPath || path.join(ORBIT_SRC_DIR, 'copy.json'));
-  const assetsSnippet = buildInlineAssetsSnippet(packed);
+  const assetsSnippet = buildAssetManifestSnippet(packed);
   const copySnippet = buildInlineCopySnippet(copy);
   const coreSnippet = buildInlineCoreSnippet();
-  const standbyCssSnippet = `const AGY_ORBITAL_STANDBY_CSS = ${JSON.stringify(buildStandbyCss())};`;
+  const standby = buildStandbyCss();
+  const moduleStyles = buildModuleStyles();
   const runtimeSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-runtime.js'), 'utf8');
   const pixelEnginesSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'pixel-engines.js'), 'utf8');
   const stageSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-stage.js'), 'utf8');
 
   const featureFiles = [
-    'shared.js',
     'media-modal-fix.js',
     'file-ctx.js',
     'model-picker.js',
     'codex-quote.js',
     'stats-bar.js',
     'chronicle.js',
+    'command-deck.js',
     'liquid-glass.js',
     'bootstrap.js',
   ];
   const featureSources = featureFiles.map((f) => fs.readFileSync(path.join(FEATURES_SRC_DIR, f), 'utf8').trimEnd());
 
-  const leapAtlasPath = path.join(REPO_ROOT, 'assets', 'terminal', 'hakimi-leap-atlas.webp');
-  const leapAtlasSnippet = fs.existsSync(leapAtlasPath)
-    ? `const AGY_ORBITAL_LEAP_ATLAS = ${JSON.stringify('data:image/webp;base64,' + fs.readFileSync(leapAtlasPath).toString('base64'))};`
-    : 'const AGY_ORBITAL_LEAP_ATLAS = "";';
-
   const js = [
     `// Hakimi Universe Unified JS Bundle (v${UNIVERSE_VERSION})`,
     `if (typeof window !== 'undefined') window.__HAKIMI_UNIVERSE_VERSION__ = ${JSON.stringify(UNIVERSE_VERSION)};`,
+    '(() => {',
     assetsSnippet.trimEnd(),
     '',
     copySnippet.trimEnd(),
     '',
     coreSnippet.trimEnd(),
+    fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'faucet-settings.mjs'), 'utf8').replace(/^export /gm, ''),
     '',
-    standbyCssSnippet,
+    'const AGY_ORBITAL_STANDBY_CSS = ' + JSON.stringify(standby) + ';',
+    'const HU_MODULE_STYLES = ' + JSON.stringify(moduleStyles) + ';',
     '',
+    ...['event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader']
+      .map(name => fs.readFileSync(path.join(REPO_ROOT, 'src/core', name + '.js'), 'utf8').replace(/^export /gm, '')),
     runtimeSrc.trimEnd(),
+    fs.readFileSync(path.join(FEATURES_SRC_DIR, 'shared.js'), 'utf8').trimEnd(),
     '',
     pixelEnginesSrc.trimEnd(),
     '',
     '(() => {',
-    leapAtlasSnippet,
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-art.mjs'), 'utf8').replace(/^export /gm, ''),
     fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-terminal-canvas.mjs'), 'utf8').replace(/^export /gm, ''),
     'const scenes = ' + JSON.stringify(JSON.parse(fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-scenes.json'), 'utf8'))) + ';',
+    fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-craft.js'), 'utf8').replace(/^export /gm, ''),
     stageSrc.trimEnd(),
     '})();',
     '',
     ...featureSources.flatMap((s) => [s, '']),
-  ].join('\n');
+    '})();',
+  ].join('\n').replaceAll('\r\n', '\n');
 
   // Strict syntax verification before writing anything to disk
   new vm.Script(js, { filename: 'universe-bundle.js' });
-  return { js, packed, copy };
+  return { js, packed, copy, lazyStyles: { standby, ...moduleStyles } };
 }
 
 function atomicWrite(filePath, content) {
@@ -224,7 +174,7 @@ export function buildAndInstallPlugin(options = {}) {
 
   const skinCss = buildOrbitSkinCss();
   const featCss = buildFeaturesCss();
-  const { js, packed } = buildUniverseBundleJs(options);
+  const { js, packed, lazyStyles } = buildUniverseBundleJs(options);
 
   const skinCssHash = crypto.createHash('sha256').update(skinCss).digest('hex').slice(0, 16);
   const featCssHash = crypto.createHash('sha256').update(featCss).digest('hex').slice(0, 16);
@@ -243,20 +193,29 @@ export function buildAndInstallPlugin(options = {}) {
     guestsCount: Object.keys(packed.guests || {}).length,
   };
 
+  const lazyCss = Object.fromEntries(Object.entries(lazyStyles).map(([key, css]) => [key, Buffer.byteLength(css)]));
   const bytes = {
     skinCss: Buffer.byteLength(skinCss),
     featCss: Buffer.byteLength(featCss),
     js: Buffer.byteLength(js),
+    lazyCss: Object.values(lazyCss).reduce((sum, n) => sum + n, 0),
+    assetsBytes: packed.meta.combinedBytes,
+    serializedCdp: estimateInitialInject({ ...meta, hash: '0'.repeat(16), skinCss, featCss, js }),
   };
-  if (options.check) {
-    if (bytes.skinCss >= 265000) throw new Error(`Orbit CSS must be < 265000 bytes, got ${bytes.skinCss}`);
-    const counts = { sprites: meta.spritesCount, avatars: meta.avatarsCount, guests: meta.guestsCount };
-    return { ok: true, version: meta.version, bytes, counts };
+  bytes.cssTotal = bytes.skinCss + bytes.featCss + bytes.lazyCss;
+  for (const [key, limit] of Object.entries(BYTE_BUDGETS)) {
+    if (bytes[key] > limit) throw new Error(key + ' exceeds ' + limit + ' UTF-8 bytes: ' + bytes[key]);
   }
+  const counts = { sprites: meta.spritesCount, avatars: meta.avatarsCount, guests: meta.guestsCount };
+  if (options.check) return { ok: true, version: meta.version, bytes, budgets: BYTE_BUDGETS, lazyCss, counts };
 
   atomicWrite(path.join(pluginDir, 'plugin.json'), fs.readFileSync(path.join(REPO_ROOT, 'plugin.json')));
   atomicWrite(path.join(pluginDir, 'assets', 'logo.svg'), fs.readFileSync(path.join(REPO_ROOT, 'assets', 'logo.svg')));
 
+  for (const { record, ext, data } of packed.files) {
+    atomicWrite(path.join(pluginDir, 'bundle', 'assets', record.group, record.id + ext), data);
+  }
+  atomicWrite(path.join(pluginDir, 'bundle', 'assets.json'), JSON.stringify(packed.manifest) + '\n');
   atomicWrite(path.join(pluginDir, 'bundle', 'orbit-skin.css'), skinCss);
   atomicWrite(path.join(pluginDir, 'bundle', 'universe-features.css'), featCss);
   atomicWrite(path.join(pluginDir, 'bundle', 'universe-bundle.js'), js);
@@ -268,7 +227,7 @@ export function buildAndInstallPlugin(options = {}) {
     sidecarCfg.command = process.execPath.replace(/\\/g, '/');
   }
   atomicWrite(path.join(daemonDst, 'sidecar.json'), JSON.stringify(sidecarCfg, null, 2) + '\n');
-  for (const f of ['main.mjs', 'telemetry.mjs', 'local-open.mjs']) {
+  for (const f of ['assets.mjs', 'injection.mjs', 'rpc-client.mjs', 'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'main.mjs']) {
     atomicWrite(path.join(daemonDst, f), fs.readFileSync(path.join(REPO_ROOT, 'daemon', f)));
   }
 
@@ -293,6 +252,7 @@ export function buildAndInstallPlugin(options = {}) {
     meta,
     configUpdated,
     bytes,
+    lazyCss,
   };
 }
 

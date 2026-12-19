@@ -1,0 +1,91 @@
+/* ==================== 2. Local File / Artifact Context Menu ==================== */
+#hu-file-ctx-menu {
+  position: fixed;
+  z-index: 9999998;
+  min-width: 214px;
+  max-width: 308px;
+  padding: 5px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1px solid #dde5f0;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+  color: #1b1f24;
+  font-size: 12px;
+  display: none;
+  user-select: none;
+  animation: hu-pop-in 0.11s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+body.theme-dark #hu-file-ctx-menu,
+html.dark #hu-file-ctx-menu {
+  background: #1a212b;
+  border-color: #2c3543;
+  color: #e8edf4;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+}
+html[data-orb-active="1"] #hu-file-ctx-menu {
+  background: var(--orb-bg-layer-1, #14102a);
+  border-color: var(--orb-border-l3, #433575);
+  color: var(--orb-text-primary, #f0eeff);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--orb-bg-gutter) 72%, transparent), 0 0 0 1px color-mix(in srgb, var(--orb-purple) 16%, transparent);
+}
+#hu-file-ctx-menu.open { display: block; }
+.hu-fctx-head {
+  padding: 5px 9px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #eef2f7;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.theme-dark .hu-fctx-head,
+html.dark .hu-fctx-head { border-bottom-color: #27303d; color: #9aa4b2; }
+html[data-orb-active="1"] .hu-fctx-head {
+  border-bottom-color: var(--orb-border-l2, #2e2454);
+  color: var(--orb-corner-b, #ffba52);
+}
+.hu-fctx-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 6.5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.hu-fctx-item:hover {
+  background: rgba(26, 115, 232, 0.10);
+  color: #1a73e8;
+}
+body.theme-dark .hu-fctx-item:hover,
+html.dark .hu-fctx-item:hover {
+  background: rgba(96, 165, 250, 0.14);
+  color: #93c5fd;
+}
+html[data-orb-active="1"] .hu-fctx-item:hover {
+  background: color-mix(in srgb, var(--orb-purple) 16%, transparent);
+  color: var(--orb-corner-b, #ffba52);
+}
+.hu-fctx-item svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.hu-fctx-sep {
+  height: 1px;
+  margin: 4px 4px;
+  background: #eef2f7;
+}
+body.theme-dark .hu-fctx-sep,
+html.dark .hu-fctx-sep { background: #27303d; }
+html[data-orb-active="1"] .hu-fctx-sep { background: var(--orb-border-l2, #2e2454); }

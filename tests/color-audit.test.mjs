@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { STAGE_SOURCES } from '../scripts/styles.mjs';
 
 // Multiset of legacy declaration fingerprints. Removing one never buys a different literal.
 const baseline = {
@@ -64,7 +65,8 @@ test('Audit recognizes literals beside fallbacks and ignores tokens and comments
 });
 
 for (const file of ['stage', 'frame', 'pixel-dither']) {
-  const css = readFileSync(new URL('../src/skin-orbit/' + file + '.css', import.meta.url), 'utf8');
+  const sources = file === 'stage' ? STAGE_SOURCES : [file];
+  const css = sources.map(name => readFileSync(new URL('../src/skin-orbit/' + name + '.css', import.meta.url), 'utf8')).join('\n');
   test(file + '.css has no new hardcoded color declarations', () => {
     const remaining = baseline[file].trim().split(/\s+/);
     const additions = [];

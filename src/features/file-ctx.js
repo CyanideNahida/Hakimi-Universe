@@ -5,7 +5,8 @@
 
   const MENU_ID = 'hu-file-ctx-menu';
   const artifactCache = new Map();
-  let bound = false;
+  let lifetime, releaseClick;
+  let generation = 0;
 
   function normalizeClientFilePath(raw) {
     if (!raw || typeof raw !== 'string') return '';
@@ -30,28 +31,25 @@
     if (!(target instanceof Element)) return null;
     if (target.closest(`#${MENU_ID}, #agy-orbital-settings-view, #hu-model-picker`)) return null;
 
+    const location = (raw, selText = '') => {
+      const loc = { path: normalizeClientFilePath(raw) };
+      return loc?.path ? { ...loc, label: loc.path.split(/[\\/]/).pop(), selText } : null;
+    };
     const a = target.closest('a[href]');
     if (a) {
       const href = a.getAttribute('href') || '';
       if (/^file:\/\//i.test(href)) {
-        const fp = normalizeClientFilePath(href);
-        if (fp) return { path: fp, label: (a.textContent || '').trim() || fp.split(/[\\/]/).pop() };
+        return location(href);
       }
     }
 
     const selText = (window.getSelection ? String(window.getSelection()) : '').trim();
     const winPathRx = /^[A-Za-z]:[\\/][^<>:"|?*\r\n]{2,260}$/;
-    if (selText && winPathRx.test(selText)) {
-      const fp = normalizeClientFilePath(selText);
-      return { path: fp, label: fp.split(/[\\/]/).pop(), selText };
-    }
+    if (selText && winPathRx.test(selText)) return location(selText, selText);
     const codeEl = target.closest('code');
     if (codeEl) {
       const ct = (codeEl.textContent || '').trim();
-      if (winPathRx.test(ct)) {
-        const fp = normalizeClientFilePath(ct);
-        return { path: fp, label: fp.split(/[\\/]/).pop(), selText };
-      }
+      if (winPathRx.test(ct)) return location(ct, selText);
     }
 
     const inChat = target.closest('main, [data-quotable="true"], [data-testid*="conversation"], [data-testid*="message"]');
@@ -60,8 +58,7 @@
       for (let depth = 0; depth < 7 && el && el !== inChat; depth += 1) {
         const attrPath = el.getAttribute('data-path') || el.getAttribute('data-file-path') || el.getAttribute('data-uri') || el.getAttribute('title') || '';
         if (/^file:\/\//i.test(attrPath) || winPathRx.test(attrPath.trim())) {
-          const fp = normalizeClientFilePath(attrPath);
-          return { path: fp, label: fp.split(/[\\/]/).pop(), selText };
+          return location(attrPath, selText);
         }
         const cls = String(el.className || '');
         const hasCardLook = /rounded-(?:lg|xl|2xl)|border|cursor-pointer/.test(cls);
@@ -84,13 +81,14 @@
     return null;
   }
 
-  async function callLocalOpenApi(payload) {
+  async function callLocalOpenApi(payload, owner = lifetime) {
     const base = hub.getApiBase();
     const token = hub.getApiToken();
-    if (!base || !token) return { ok: false, error: 'no_bridge' };
+    if (!/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(base) || !token) return { ok: false, error: 'no_bridge' };
     try {
       const res = await fetch(`${base}/api/local-open`, {
         method: 'POST',
+        signal: owner.signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
         headers: {
           'Content-Type': 'application/json',
           'X-Universe-Token': token,
@@ -104,14 +102,18 @@
   }
 
   function closeMenu() {
+    generation++;
+    releaseClick?.();
+    releaseClick = null;
     const m = document.getElementById(MENU_ID);
-    if (m) m.classList.remove('open');
+    if (m) { m.classList.remove('open'); m.textContent = ''; }
   }
 
   function showMenu(x, y, resolved, selText) {
+    const active = lifetime;
     let menu = document.getElementById(MENU_ID);
     if (!menu) {
-      menu = document.createElement('div');
+      menu = active.own(document.createElement('div'));
       menu.id = MENU_ID;
       menu.className = 'notranslate';
       document.body.appendChild(menu);
@@ -134,20 +136,23 @@
       `<button type="button" class="hu-fctx-item" data-act="copy-path">${iconCopy}<span>复制完整路径</span></button>` +
       (selText ? `<button type="button" class="hu-fctx-item" data-act="copy-sel">${iconCopy}<span>复制选中文字</span></button>` : '');
 
-    menu.querySelectorAll('.hu-fctx-item').forEach((btn) => {
-      btn.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        const act = btn.getAttribute('data-act');
-        closeMenu();
-        if (act === 'copy-path') {
-          try { await navigator.clipboard.writeText(filePath); hub.showToast('已复制路径'); } catch {}
-        } else if (act === 'copy-sel' && selText) {
-          try { await navigator.clipboard.writeText(selText); hub.showToast('已复制选中文字'); } catch {}
-        } else if (act === 'reveal' || act === 'open' || act === 'open-with') {
-          const res = await callLocalOpenApi({ action: act, path: filePath });
-          if (!res || !res.ok) hub.showToast('打开失败，文件可能已被移动', 2200);
-        }
-      });
+    menu.querySelectorAll('*').forEach(active.own);
+    releaseClick?.();
+    releaseClick = active.listen(menu, 'click', async (ev) => {
+      const btn = ev.target.closest('[data-act]');
+      if (!btn || btn.disabled) return;
+      ev.stopPropagation();
+      const act = btn.getAttribute('data-act');
+      closeMenu();
+      if (act === 'copy-path' || act === 'copy-sel') {
+        try {
+          await navigator.clipboard.writeText(act === 'copy-path' ? filePath : selText);
+          if (!active.signal.aborted) hub.showToast(act === 'copy-path' ? '已复制路径' : '已复制选中文字', 1600, active);
+        } catch {}
+      } else if (act === 'reveal' || act === 'open' || act === 'open-with') {
+        const res = await callLocalOpenApi({ action: act, path: filePath }, active);
+        if (!active.signal.aborted && !res?.ok) hub.showToast('打开失败，文件可能已被移动', 2200, active);
+      }
     });
 
     menu.classList.add('open');
@@ -192,9 +197,12 @@
       event.stopPropagation();
       const cx = event.clientX;
       const cy = event.clientY;
+      const active = lifetime;
+      const seq = generation;
       void callLocalOpenApi({ action: 'resolve', path: info.path }).then((res) => {
-        if (res && res.ok && res.path) showMenu(cx, cy, res, info.selText || '');
-        else showMenu(cx, cy, { path: info.path, name: info.label, isDirectory: false }, info.selText || '');
+        if (active.signal.aborted || seq !== generation) return;
+        const resolved = res?.ok && res.path ? res : { path: info.path, name: info.label, isDirectory: false };
+        showMenu(cx, cy, resolved, info.selText || '');
       });
       return;
     }
@@ -220,29 +228,20 @@
 
   hub.registerModule('fileCtx', {
     key: 'featFileCtx',
-    mount() {
-      if (bound) return;
-      bound = true;
-      document.addEventListener('mousedown', onMouseDown, true);
-      document.addEventListener('contextmenu', onContextMenu, true);
-      document.addEventListener('pointerdown', onPointerDown, true);
-      document.addEventListener('keydown', onKeyDown, true);
-      window.addEventListener('scroll', closeMenu, true);
-      window.addEventListener('blur', closeMenu);
+    mount(context) {
+      lifetime = context;
+      context.listen(document, 'mousedown', onMouseDown, true);
+      context.listen(document, 'contextmenu', onContextMenu, true);
+      context.listen(document, 'pointerdown', onPointerDown, true);
+      context.listen(document, 'keydown', onKeyDown, true);
+      context.listen(window, 'scroll', closeMenu, true);
+      context.listen(window, 'blur', closeMenu);
+      context.on('route:changed', closeMenu);
     },
     unmount() {
-      if (bound) {
-        bound = false;
-        document.removeEventListener('mousedown', onMouseDown, true);
-        document.removeEventListener('contextmenu', onContextMenu, true);
-        document.removeEventListener('pointerdown', onPointerDown, true);
-        document.removeEventListener('keydown', onKeyDown, true);
-        window.removeEventListener('scroll', closeMenu, true);
-        window.removeEventListener('blur', closeMenu);
-      }
+      closeMenu();
+      lifetime = null;
       artifactCache.clear();
-      const m = document.getElementById(MENU_ID);
-      if (m && m.parentNode) m.parentNode.removeChild(m);
     },
   });
 })();

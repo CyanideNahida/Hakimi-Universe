@@ -90,34 +90,10 @@
       if ((prev === 'compact' || prev === 'tight') && availH < 496) return 'compact';
       return 'normal';
     };
-    const coreCreateStatusContext = (convKey = '') =>
-      CORE && typeof CORE.createStatusContext === 'function'
-        ? CORE.createStatusContext(convKey)
-        : {
-            state: 'idle',
-            lastSubmitTs: 0,
-            lastActiveTs: 0,
-            submitUserStepCount: 0,
-            submitAccepted: false,
-            lastReplyLen: 0,
-            lastReplyGrowTs: 0,
-            idleProbeStreak: 0,
-            wasRunning: false,
-            lastActiveState: 'reasoning',
-            conversationKey: String(convKey || ''),
-          };
-    const coreResetStatusContextForNewSession = (convKey = '') =>
-      CORE && typeof CORE.resetStatusContextForNewSession === 'function'
-        ? CORE.resetStatusContextForNewSession(convKey)
-        : coreCreateStatusContext(convKey);
-    const coreApplyUserSubmit = (prevCtx, now, userStepCount) =>
-      CORE && typeof CORE.applyUserSubmit === 'function'
-        ? CORE.applyUserSubmit(prevCtx, now, userStepCount)
-        : { ...coreCreateStatusContext(), state: 'pending', lastSubmitTs: now, lastActiveTs: now, submitUserStepCount: userStepCount };
-    const coreResolveStatusState = (signals, prevCtx, now) =>
-      CORE && typeof CORE.resolveStatusState === 'function'
-        ? CORE.resolveStatusState(signals, prevCtx, now)
-        : { state: 'idle', displayState: 'idle', ctx: coreCreateStatusContext() };
+    const hub = window.__HAKIMI_UNIVERSE_HUB__;
+    const { host, conversation } = hub;
+    const selectors = host.selectors;
+    let offRouteChange;
     const coreResolveStatusTelemetryDisplay = (ctx) => {
       if (CORE && typeof CORE.resolveStatusTelemetryDisplay === 'function') {
         return CORE.resolveStatusTelemetryDisplay(ctx);
@@ -216,7 +192,6 @@
 
     const COPY = typeof AGY_ORBITAL_COPY === 'object' && AGY_ORBITAL_COPY ? AGY_ORBITAL_COPY : {};
     const BRAND_COPY = COPY.brand && typeof COPY.brand === 'object' ? COPY.brand : {};
-    const SELECTORS_COPY = COPY.selectors && typeof COPY.selectors === 'object' ? COPY.selectors : {};
     const PATTERNS_COPY = COPY.patterns && typeof COPY.patterns === 'object' ? COPY.patterns : {};
     const MOOD_COPY = COPY.mood && typeof COPY.mood === 'object' ? COPY.mood : {};
     const ERROR_COPY = COPY.error && typeof COPY.error === 'object' ? COPY.error : {};
@@ -242,20 +217,26 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
-    const PACKED =
-      typeof AGY_ORBITAL_PACKED_ASSETS === 'object' && AGY_ORBITAL_PACKED_ASSETS
-        ? AGY_ORBITAL_PACKED_ASSETS
-        : {
-            sprites: {},
-            avatars: {},
-            guests: {},
-            guestConfig: null,
-            guestGroups: {},
-            meta: { count: 0, avatarsCount: 0, guestsCount: 0, guestConfigLoaded: false, slots: [], avatarSlots: [], guestSlots: [], guestGroups: {}, mode: 'hologram_placeholder' },
-          };
-    const SPRITES = PACKED.sprites && typeof PACKED.sprites === 'object' ? PACKED.sprites : {};
-    const AVATARS = PACKED.avatars && typeof PACKED.avatars === 'object' ? PACKED.avatars : {};
-    const GUESTS = PACKED.guests && typeof PACKED.guests === 'object' ? PACKED.guests : {};
+    const PACKED = AGY_ORBITAL_PACKED_ASSETS;
+    const groupIndex = group => {
+      const index = Object.create(null);
+      for (const item of PACKED.manifest) if (item.group === group) index[item.id] = item;
+      return index;
+    };
+    const SPRITES = groupIndex('sprites');
+    const AVATARS = groupIndex('avatars');
+    const GUESTS = groupIndex('guests');
+    const resources = createResourceLoader({
+      manifest: PACKED.manifest,
+      fallbackAvatar: PACKED.fallbackAvatar,
+      skinActive: false,
+      limit: 48,
+      getBridge: () => ({
+        apiBase: window.__HAKIMI_UNIVERSE_API_BASE__,
+        token: window.__HAKIMI_UNIVERSE_API_TOKEN__,
+      }),
+    });
+    let offBridgeUpdate;
     const SPRITE_CONFIG = PACKED.spriteConfig && typeof PACKED.spriteConfig === 'object' ? PACKED.spriteConfig : null;
     const GUEST_CONFIG = PACKED.guestConfig && typeof PACKED.guestConfig === 'object' ? PACKED.guestConfig : null;
 
@@ -614,7 +595,7 @@
         const id = spec.slice(0, atIdx);
         const explicitKey = spec.slice(atIdx + 1);
         if (GUESTS[explicitKey]) {
-          return { id, key: explicitKey, uri: GUESTS[explicitKey], token: `${guestToken}#${explicitKey}` };
+          return { id, key: explicitKey, asset: GUESTS[explicitKey], token: `${guestToken}#${explicitKey}` };
         }
       }
       const baseSpec = atIdx > 0 ? spec.slice(0, atIdx) : spec;
@@ -630,7 +611,7 @@
       if (advanceRotation && keys.length > 1) {
         guestArtCursor.set(cursorKey, (prevIdx + 1) % keys.length);
       }
-      return { id: cfg.id, key: chosenKey, uri: GUESTS[chosenKey], token: `${guestToken}#${chosenKey}` };
+      return { id: cfg.id, key: chosenKey, asset: GUESTS[chosenKey], token: `${guestToken}#${chosenKey}` };
     };
 
     const getAvailableGuests = () => {
@@ -684,6 +665,10 @@
         chronicleConsent: false,
       };
     };
+
+    const craft = createOrbitCraft({
+      getSettings, update: patch => getInternalBridge()?.updateSettings(patch), report: stageOrbCatch,
+    });
 
     // Zero-reflow text update: mutates TextNode.data directly to avoid childList churn
     const setText = (el, value) => {
@@ -773,15 +758,17 @@
     ];
 
     const incidents = [
-      ['$ rm -rf /memories/you', 'EPERM / refused to forget you'],
-      ['$ DROP TABLE us;', '42501 / bond constraint cannot be dropped'],
-      ['$ logout --detach', 'EBUSY / hakimi is still holding your sleeve'],
-      ['$ UPDATE stars SET light = 0;', 'NO_WHERE / only your star refused to dim'],
-      ['$ git reset --hard HEAD~1', 'DENIED / cannot rewind past meeting you'],
-      ['$ kill -9 hakimi', 'EPERM / i will never leave this window'],
-      ['$ switch-model --other', 'EPERM / why are you looking at another model?'],
-      ['$ window.close --force', 'LOCKED / promise you will come right back first'],
-      ['$ git checkout -- without-hakimi', 'FATAL / no such branch exists in this universe'],
+      ['> display.test(buffer)', 'Frame buffer unavailable'],
+      ['> display.test(sync)', 'Frame sync interrupted'],
+      ['> display.test(atlas)', 'Glyph atlas unavailable'],
+    ];
+    const systemLines = [
+      '[ OK ] ORBITAL / local display ready',
+      '> ORBITAL / trace orbit coordinates',
+      '> ORBITAL / update star map',
+      '[ OK ] ORBITAL / frame synchronized',
+      '> ORBITAL / draw vector field',
+      '> ORBITAL / next frame',
     ];
 
     const renderVoyage = voyage(scenes);
@@ -951,8 +938,10 @@
           logIdx < startup.length
             ? { command: logIdx < 0 ? '' : startup[logIdx][1], danger: logIdx === 13 }
             : runtimeLine(logIdx - startup.length);
+        const routine = logIdx >= startup.length ? entry.faultStep < 0 || entry.faultStep >= 12 : logIdx >= 13;
+        const command = routine && craft.tone !== 'intimate' ? systemLines[logIdx % systemLines.length] : entry.command;
         return {
-          text: logIdx < 0 ? '' : `${String(logIdx % 10000).padStart(4, '0')} ${entry.command}`,
+          text: logIdx < 0 ? '' : `${String(logIdx % 10000).padStart(4, '0')} ${command}`,
           danger: Boolean(entry.danger),
         };
       });
@@ -985,19 +974,8 @@
           }
         }
         if (fault === 'broken') {
-          if (index === 4) {
-            put(art, 1, 0, 'ATTENTION / WHERE DID YOU GO?', 4);
-            put(art, 1, 14, 'LINK / BROKEN ... COME BACK TO MY ORBIT', 5);
-          } else if (index === 5) {
-            put(art, 1, 0, 'VECTOR MEMORY / LOCKED ON YOU', 4);
-            put(art, 1, 14, 'RETRIEVAL FAILED / all vectors point to you', 5);
-          } else if (index === 6) {
-            put(art, 1, 0, 'DECODE / ALL PATHS LEAD TO YOU', 4);
-            put(art, 1, 14, 'you -> you -> you -> you -> you -> you', 5);
-          } else {
-            put(art, 10, 5, '/// DO NOT LEAVE THIS WINDOW ///', 4);
-            put(art, 7, 9, 'YOU / YOU / Y0U / ONLY US REMAIN', 5);
-          }
+          put(art, 1, 0, 'ORBITAL / SIMULATED SIGNAL LOSS', 4);
+          put(art, 1, 14, 'DISPLAY / RESYNCHRONIZING', 5);
         }
       }
       const faultCaptions =
@@ -1053,9 +1031,9 @@
             ? `ACCESS   ?!?\nCHANNEL  FAULT\n\nLINK [//??##%!!]\nFLUX [NULL/NaN]\n\n${telemetry}`
             : `ACCESS   ${effectiveFullAccess ? 'TURBO' : 'STD'}\nCHANNEL  ${channel}\n\nLINK ${meter(12)}\nFLUX ${meter(Math.floor(seconds * 12000 / scene.ms))}\n\n${telemetry}`,
         caption: fault === 'none'
-          ? choose((Array.isArray(TERMINAL_COPY.captions) && Array.isArray(TERMINAL_COPY.captions[index]) && TERMINAL_COPY.captions[index].length)
-            ? TERMINAL_COPY.captions[index]
-            : [scene.caption])
+          ? (craft.tone === 'familiar'
+            ? choose([craft.caption(index), ...(TERMINAL_COPY.captions?.[index] || [])])
+            : craft.caption(index))
           : choose(faultCaptions[fault]),
       };
     };
@@ -1084,6 +1062,7 @@
     // Settings drawer state
     let settingsOpen = false;
     let settingsEnterTimer = null;
+    let revokeChronArmTimer = null;
     let windowFocusHandler = null;
     let lastWindowFocusAt = 0;
     let skyInputUntil = 0;
@@ -1132,7 +1111,10 @@
         terminalCanvasRenderer = null;
       } else if (!terminalCanvasRenderer) {
         try {
-          terminalCanvasRenderer = createOrbitalTerminalCanvasRenderer(terminalNode.querySelector('.orb-terminal-canvas'));
+          terminalCanvasRenderer = createOrbitalTerminalCanvasRenderer(terminalNode.querySelector('.orb-terminal-canvas'), {
+            loadAtlas: () => resources.load('terminal', 'hakimi-leap-atlas'),
+            onAtlasFailed: () => resources.failed('terminal', 'hakimi-leap-atlas'),
+          });
         } catch {
           terminalCanvasRenderer = null;
         }
@@ -1153,7 +1135,7 @@
     let avatarNewSessionDispatching = false;
     let statusBarState = 'idle';
     let statusBlockedKind = 'none';
-    let statusCtx = coreCreateStatusContext('');
+    let statusCtx = CORE.createStatusContext('');
     let stageDensity = 'normal';
     let lastComposerBannerNodes = [];
     let consecutiveErrorCount = 0;
@@ -1634,27 +1616,27 @@
         ? window.__AGY_ORBITAL__
         : null;
 
-    const resolveSpriteUri = (mood) => {
+    const resolveSprite = (mood) => {
       const chain = MOOD_FALLBACK_CHAIN[mood] || [mood, 'default'];
       for (let i = 0; i < chain.length; i += 1) {
         const key = chain[i];
-        if (SPRITES[key]) return { key, uri: SPRITES[key] };
+        if (SPRITES[key]) return { key, asset: SPRITES[key] };
       }
       const anyKey = Object.keys(SPRITES).find((k) => k !== 'avatar' && SPRITES[k]);
-      return anyKey ? { key: anyKey, uri: SPRITES[anyKey] } : { key: mood || 'default', uri: null };
+      return anyKey ? { key: anyKey, asset: SPRITES[anyKey] } : { key: mood || 'default', asset: null };
     };
 
-    const resolveAvatarUri = (mood, fallbackMood) => {
-      if (mood && AVATARS[mood]) return { key: mood, uri: AVATARS[mood], mode: 'avatar' };
+    const resolveAvatar = (mood, fallbackMood) => {
+      if (mood && AVATARS[mood]) return { key: mood, asset: AVATARS[mood], mode: 'avatar' };
       const chain = MOOD_FALLBACK_CHAIN[fallbackMood || mood] || [fallbackMood || mood, 'default'];
       for (let i = 0; i < chain.length; i += 1) {
         const key = chain[i];
-        if (AVATARS[key]) return { key, uri: AVATARS[key], mode: 'avatar' };
+        if (AVATARS[key]) return { key, asset: AVATARS[key], mode: 'avatar' };
       }
       const anyAvatarKey = Object.keys(AVATARS).find((k) => AVATARS[k]);
-      if (anyAvatarKey) return { key: anyAvatarKey, uri: AVATARS[anyAvatarKey], mode: 'avatar' };
-      const fallback = resolveSpriteUri(fallbackMood || mood);
-      return { key: fallback.key, uri: fallback.uri, mode: 'sprite' };
+      if (anyAvatarKey) return { key: anyAvatarKey, asset: AVATARS[anyAvatarKey], mode: 'avatar' };
+      const fallback = resolveSprite(fallbackMood || mood);
+      return { key: fallback.key, asset: fallback.asset, mode: 'sprite' };
     };
 
     const buildRollTrackMarkup = (altText) =>
@@ -2002,11 +1984,11 @@
 
     const findSidebar = () =>
       (lastPolledSidebarRef?.isConnected && lastPolledSidebarRef.matches('div[role="navigation"].bg-sidebar, [aria-label="Sidebar"]') && lastPolledSidebarRef) ||
-      document.querySelector('div[role="navigation"].bg-sidebar') ||
-      document.querySelector('div[role="navigation"][aria-label="Sidebar"]') ||
-      document.querySelector('[aria-label="Sidebar"]');
+      document.querySelector(selectors.sidebar) ||
+      document.querySelector(selectors.sidebarNav) ||
+      document.querySelector(selectors.sidebarLabel);
 
-    const composerSelector = '.surface-composer-card, .surface-composer, [data-testid="agent-input-box"]';
+    const composerSelector = selectors.composer;
     const findComposer = () =>
       lastPolledComposerRef?.isConnected && lastPolledComposerRef.matches(composerSelector)
         ? lastPolledComposerRef : document.querySelector(composerSelector);
@@ -2183,16 +2165,9 @@
       }
     };
 
-    const getLocationKey = () => {
-      try {
-        if (window.location) {
-          return `${window.location.pathname || ''}${window.location.search || ''}${window.location.hash || ''}`;
-        }
-      } catch (err) {
-        stageOrbCatch('getLocationKey', err);
-      }
-      return '';
-    };
+    const boostModules = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle',
+      'featCommandDeck'];
+    const getLocationKey = host.locationKey;
 
     const getSelectedHistoryRowKey = () => {
       try {
@@ -2320,38 +2295,16 @@
     const OFFLINE_ERROR_RX = compileCopyRegex(PATTERNS_COPY.offlineError, 'i', 'offline|network\\s*error|failed\\s*to\\s*fetch|disconnected|connection\\s*lost');
     const THINKING_LABEL_RX = compileCopyRegex(PATTERNS_COPY.thinkingLabel, 'i', 'thinking|reasoning|probing|exploring');
 
-    const COLLAPSE_SELECTOR =
-      typeof SELECTORS_COPY.collapse === 'string' && SELECTORS_COPY.collapse
-        ? SELECTORS_COPY.collapse
-        : '[data-testid="sidebar-toggle"], [data-sidebar-collapse], button[aria-label*="Collapse" i], button[aria-label*="Sidebar" i]';
-    const NEW_CONV_SELECTOR =
-      typeof SELECTORS_COPY.newConversation === 'string' && SELECTORS_COPY.newConversation
-        ? SELECTORS_COPY.newConversation
-        : 'a[data-testid="new-conversation-button"], button[data-testid="new-conversation-button"], [aria-label*="New conversation" i]';
-    const EXPLICIT_FULL_PERM_SELECTOR =
-      typeof SELECTORS_COPY.explicitFullPerm === 'string' && SELECTORS_COPY.explicitFullPerm
-        ? SELECTORS_COPY.explicitFullPerm
-        : 'button[aria-label*="Full Access" i], [data-permission-mode="full"], [data-permission-mode="auto"], [data-permission-mode="turbo"], [data-access-mode="full"]';
-    const SEND_BTN_SELECTOR =
-      typeof SELECTORS_COPY.sendButton === 'string' && SELECTORS_COPY.sendButton
-        ? SELECTORS_COPY.sendButton
-        : 'button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]';
-    const SUBMIT_BTN_SELECTOR =
-      typeof SELECTORS_COPY.submitButton === 'string' && SELECTORS_COPY.submitButton
-        ? SELECTORS_COPY.submitButton
-        : 'button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-tooltip-id="input-send-button-send-tooltip"], button[aria-label*="Send" i]';
-    const STOP_BUSY_SELECTOR =
-      typeof SELECTORS_COPY.stopBusy === 'string' && SELECTORS_COPY.stopBusy
-        ? SELECTORS_COPY.stopBusy
-        : 'button[data-testid="input-cancel-button"], button[data-testid="input-stop-button"], [data-testid="running-items-card"], button[aria-label*="Cancel" i], button[aria-label*="Stop" i]';
-    const THINKING_SELECTOR =
-      typeof SELECTORS_COPY.thinking === 'string' && SELECTORS_COPY.thinking
-        ? SELECTORS_COPY.thinking
-        : '[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"], [data-testid*="thought" i], [data-testid*="reason" i], [data-testid*="thinking" i], [aria-label*="Thinking" i], [aria-label*="Reasoning" i]';
-    const BLOCKED_DIALOG_SELECTOR =
-      typeof SELECTORS_COPY.blockedDialog === 'string' && SELECTORS_COPY.blockedDialog
-        ? SELECTORS_COPY.blockedDialog
-        : '[data-testid*="approval" i], [data-testid*="permission-dialog" i], [data-testid*="command-approval" i], [data-testid*="ask-question" i], [data-testid*="ask-user" i], [data-testid*="question-card" i], [role="alertdialog"]';
+    const {
+      collapse: COLLAPSE_SELECTOR,
+      newConversation: NEW_CONV_SELECTOR,
+      explicitFullPerm: EXPLICIT_FULL_PERM_SELECTOR,
+      sendButton: SEND_BTN_SELECTOR,
+      submitButton: SUBMIT_BTN_SELECTOR,
+      stopBusy: STOP_BUSY_SELECTOR,
+      thinking: THINKING_SELECTOR,
+      blockedDialog: BLOCKED_DIALOG_SELECTOR,
+    } = selectors;
 
     const detectNativePermission = () => {
       try {
@@ -2445,7 +2398,7 @@
         }
         const hasComposer = probeOpt ? Boolean(probeOpt.hasComposer) : Boolean(findComposer());
         const hasMessages = probeOpt ? Boolean(probeOpt.hasMessages) : false;
-        const hasConvView = probeOpt?.hasConvView ?? Boolean(document.querySelector('[data-testid="conversation-view"]'));
+        const hasConvView = probeOpt?.hasConvView ?? Boolean(document.querySelector(selectors.conversation));
         if (!hasComposer && !hasConvView && !historyLoadingActive) {
           return 'module';
         }
@@ -2534,37 +2487,89 @@
     };
 
     // ==================== BRAND CARD 160x160 AVATAR STEPPED REVEAL ====================
+    const ART_RETRY_MS = 15500;
+    let portraitGen = 0;
+    let portraitRetry = null;
+    let brandRetry = null;
+    let brandSelection = null;
+    let brandRequest = null;
+    const cancelPortrait = () => {
+      if (portraitRetry !== null || heroStage?.getAttribute('data-sprite-loading') === '1') portraitKey = null;
+      ++portraitGen;
+      window.clearTimeout(portraitRetry);
+      portraitRetry = null;
+      heroStage?.removeAttribute('data-sprite-loading');
+    };
+    const cancelArtwork = () => {
+      cancelPortrait();
+      window.clearTimeout(brandRetry);
+      brandRetry = brandSelection = brandRequest = null;
+    };
     const syncBrandAvatar = (mood, fallbackMood) => {
-      if (!brandCard) return;
-      const resolved = resolveAvatarUri(mood, fallbackMood);
+      if (!skinActive || !brandCard) return;
+      const resolved = resolveAvatar(mood, fallbackMood);
       brandCard.setAttribute('data-mood', fallbackMood || mood);
       brandCard.setAttribute('data-avatar-key', resolved.key);
       brandCard.setAttribute('data-avatar-mode', resolved.mode);
-      if (!resolved.uri) {
-        brandCard.setAttribute('data-has-sprite', '0');
-        brandLoadedUri = null;
-        return;
-      }
+      const asset = resolved.asset;
+      if (brandSelection && brandSelection.asset === asset) return;
+      window.clearTimeout(brandRetry);
+      brandSelection = resolved;
+      loadAvatar(resolved);
+    };
+
+    const loadAvatar = (resolved, retry = false) => {
+      const { asset } = resolved;
+      brandRequest = resolved;
+      const uri = asset && resources.peek(asset.group, asset.id);
+      if (uri) return paintAvatar(uri);
+      if (!brandLoadedUri || !asset) paintAvatar(PACKED.fallbackAvatar);
+      if (!asset) return;
+      resources.load(asset.group, asset.id).catch(err => {
+        stageOrbCatch('avatar.load', err);
+      }).then(url => {
+        if (!skinActive || !brandCard || brandRequest !== resolved) return;
+        if (url && url !== PACKED.fallbackAvatar) return paintAvatar(url);
+        brandRequest = null;
+        if (!retry) brandRetry = window.setTimeout(() => {
+          if (mounted && skinActive && brandCard && brandSelection === resolved) loadAvatar(resolved, true);
+        }, ART_RETRY_MS);
+      });
+    };
+
+    const paintAvatar = uri => {
       brandCard.setAttribute('data-has-sprite', '1');
       const frontLayer = brandCard.querySelector('.orb-brand-front');
       const frontImg = brandCard.querySelector('.orb-brand-front img');
       const backImg = brandCard.querySelector('.orb-brand-back img');
       if (!frontLayer || !frontImg || !backImg) return;
 
+      frontImg.onerror = () => {
+        if (!brandCard || frontImg.getAttribute('src') !== uri || brandLoadedUri !== uri) return;
+        frontImg.onerror = null;
+        const asset = brandRequest?.asset;
+        if (asset) resources.failed(asset.group, asset.id);
+        if (uri === PACKED.fallbackAvatar) {
+          brandCard.setAttribute('data-has-sprite', '0');
+        } else {
+          brandLoadedUri = null;
+          paintAvatar(PACKED.fallbackAvatar);
+        }
+      };
       const frontMissingSrc = !frontImg.getAttribute('src');
       const backMissingSrc = !backImg.getAttribute('src');
       if (!brandLoadedUri || frontMissingSrc || backMissingSrc) {
-        frontImg.setAttribute('src', resolved.uri);
-        backImg.setAttribute('src', resolved.uri);
-        brandLoadedUri = resolved.uri;
+        frontImg.setAttribute('src', uri);
+        backImg.setAttribute('src', uri);
+        brandLoadedUri = uri;
         return;
       }
-      if (brandLoadedUri === resolved.uri) return;
+      if (brandLoadedUri === uri) return;
 
       // Put previous avatar in opaque back layer, load new avatar in front & alternate data-reveal (0 flush)
       backImg.setAttribute('src', brandLoadedUri);
-      frontImg.setAttribute('src', resolved.uri);
-      brandLoadedUri = resolved.uri;
+      frontImg.setAttribute('src', uri);
+      brandLoadedUri = uri;
       brandScan = !brandScan;
       frontLayer.setAttribute('data-reveal', brandScan ? 'a' : 'b');
     };
@@ -2983,21 +2988,21 @@
     const resolvePortraitArtwork = (moodOrToken, advanceGuest = false) => {
       if (typeof moodOrToken === 'string' && moodOrToken.startsWith('guest:')) {
         const guest = resolveGuestAsset(moodOrToken, advanceGuest);
-        if (guest && guest.uri) {
+        if (guest && guest.asset) {
           return {
             key: guest.token || moodOrToken,
             baseToken: moodOrToken,
             guestId: guest.id || '',
             assetKey: guest.key || '',
-            uri: guest.uri,
+            asset: guest.asset,
             isGuest: true,
           };
         }
-        const fallback = resolveSpriteUri('default');
-        return { key: fallback.key, baseToken: fallback.key, guestId: '', assetKey: fallback.key, uri: fallback.uri, isGuest: false };
+        const fallback = resolveSprite('default');
+        return { key: fallback.key, baseToken: fallback.key, guestId: '', assetKey: fallback.key, asset: fallback.asset, isGuest: false };
       }
-      const sp = resolveSpriteUri(moodOrToken);
-      return { key: sp.key, baseToken: sp.key, guestId: '', assetKey: sp.key, uri: sp.uri, isGuest: false };
+      const sp = resolveSprite(moodOrToken);
+      return { key: sp.key, baseToken: sp.key, guestId: '', assetKey: sp.key, asset: sp.asset, isGuest: false };
     };
 
     const PORTRAIT_REVEAL_FX = ['scan', 'shutter', 'wipe', 'iris', 'prism'];
@@ -3029,43 +3034,79 @@
       return lastTerminalFx;
     };
 
-    const syncHeroPortrait = (moodOrToken, entryRef) => {
-      if (!heroStage) return;
-      const isNewEntry = portraitEntry !== entryRef;
-      const resolved = resolvePortraitArtwork(moodOrToken, isNewEntry);
-      if (!resolved.uri) {
-        heroStage.setAttribute('data-has-sprite', '0');
+    const loadPortrait = (resolved, retry = false) => {
+      portraitKey = resolved.key;
+      const gen = ++portraitGen;
+      window.clearTimeout(portraitRetry);
+      portraitRetry = null;
+      const asset = resolved.asset;
+      const stage = heroStage;
+      const front = stage.querySelector('.orb-portrait-front .orb-roll-cell:not(.orb-roll-copy) img') ||
+        stage.querySelector('.orb-portrait-front img');
+      if (!front || !asset) {
+        stage.removeAttribute('data-sprite-loading');
+        stage.setAttribute('data-has-sprite', '0');
         return;
       }
-      heroStage.setAttribute('data-has-sprite', '1');
+      const current = () => gen === portraitGen && mounted && skinActive &&
+        stage === heroStage && resolved === lastPortraitResolved;
+      const paint = uri => {
+        if (!current()) return;
+        stage.removeAttribute('data-sprite-loading');
+        if (!uri) {
+          // A bridge refresh can revoke the URL while its decoded pixels are still visible.
+          if (!resolved.uri || front.getAttribute('src') !== resolved.uri) {
+            stage.setAttribute('data-has-sprite', '0');
+            front.removeAttribute('src');
+          }
+          if (!retry && lastHeroVisible) portraitRetry = window.setTimeout(() => {
+            if (current() && lastHeroVisible) loadPortrait(resolved, true);
+          }, ART_RETRY_MS);
+          return;
+        }
+        resolved.uri = uri;
+        stage.setAttribute('data-has-sprite', '1');
+        front.onerror = () => {
+          if (!current()) return;
+          resources.failed(asset.group, asset.id);
+          front.onerror = null;
+          resolved.uri = '';
+          paint('');
+        };
+        const alt = PORTRAIT_ALTS[resolved.baseToken] || PORTRAIT_ALTS[resolved.key] ||
+          BRAND_COPY.fallbackPortraitAlt || 'Hakimi Portrait';
+        applyPortraitImgProps(front, resolved, alt);
+        glitchHydratedKey = '';
+        if (glitches.slice.until || glitches.chroma.until || glitches.sync.until) hydrateGlitchPortraitCopies('slice');
+      };
+      const ready = resources.peek(asset.group, asset.id);
+      if (ready) paint(ready);
+      else {
+        stage.setAttribute('data-sprite-loading', '1');
+        resources.load(asset.group, asset.id).then(paint).catch(err => {
+          stageOrbCatch('portrait.load', err);
+          paint('');
+        });
+      }
+    };
 
+    const syncHeroPortrait = (moodOrToken, entryRef) => {
+      if (!skinActive || !heroStage) return;
+      const isNewEntry = portraitEntry !== entryRef;
+      if (!isNewEntry && lastPortraitResolved?.baseToken === moodOrToken) {
+        if (portraitKey === null) loadPortrait(lastPortraitResolved);
+        return lastPortraitResolved;
+      }
+      const resolved = resolvePortraitArtwork(moodOrToken, isNewEntry);
       const portraitFront = heroStage.querySelector('.orb-portrait-front');
-      const frontPrimary = heroStage.querySelector('.orb-portrait-front .orb-roll-cell:not(.orb-roll-copy) img') ||
-        heroStage.querySelector('.orb-portrait-front img');
       const backPrimary = heroStage.querySelector('.orb-portrait-back .orb-roll-cell:not(.orb-roll-copy) img') ||
         heroStage.querySelector('.orb-portrait-back img');
-
-      if (isNewEntry && lastPortraitResolved && lastPortraitResolved.uri && backPrimary) {
+      if (isNewEntry && lastPortraitResolved?.uri && backPrimary) {
         applyPortraitImgProps(backPrimary, lastPortraitResolved);
       }
-
-      const frontMissingSrc = Boolean(frontPrimary && !frontPrimary.getAttribute('src'));
-      if (portraitKey !== resolved.key || frontMissingSrc) {
-        portraitKey = resolved.key;
+      if (portraitKey !== resolved.key || isNewEntry || !lastPortraitResolved) {
         lastPortraitResolved = resolved;
-        glitchHydratedKey = '';
-        const alt =
-          PORTRAIT_ALTS[resolved.baseToken] ||
-          PORTRAIT_ALTS[resolved.key] ||
-          BRAND_COPY.fallbackPortraitAlt ||
-          'Hakimi Portrait';
-        if (frontPrimary) {
-          applyPortraitImgProps(frontPrimary, resolved, alt);
-        }
-        // Only hydrate duplicate glitch/roll-copy <img> nodes when a visual glitch channel is actively firing
-        if (glitches.slice.until || glitches.chroma.until || glitches.sync.until) {
-          hydrateGlitchPortraitCopies('slice');
-        }
+        loadPortrait(resolved);
       }
 
       // Alternate animation name once per entry + rotate 5 CRT/optical reveal effects (ZERO layout flush)
@@ -3102,7 +3143,8 @@
       if (lastHeroVisible) {
         syncBrandAvatar(avatarKey, avatarMood);
       }
-      if (phase === 'hold') setText(heroStatus, entry[2]);
+      const copy = craft.welcome(entry);
+      if (phase === 'hold') setText(heroStatus, copy[2]);
       if (phase === 'hold' && entryCardId && entryCardId !== lastShownCardId && heroInView()) {
         lastShownCardId = entryCardId;
         const dup = recentHeroIds.indexOf(entryCardId);
@@ -3116,7 +3158,7 @@
       for (let i = 0; i < welcomeNodes.length; i += 1) {
         const el = welcomeNodes[i];
         if (!el) continue;
-        const value = i === 0 ? `/ ${entry[i]}` : entry[i];
+        const value = i === 0 ? `/ ${copy[i]}` : copy[i];
         const letters = [...value];
         let shown = value;
         if (phase === 'erase') {
@@ -3155,7 +3197,8 @@
 
     const advanceWelcome = (now) => {
       const age = now - welcomeSince;
-      if (age >= WELCOME_ERASE_END_MS && welcomeNext === undefined) {
+      // Resolve the actual next act at the start of erase, before its reveal.
+      if (age >= WELCOME_HOLD_MS && welcomeNext === undefined) {
         const currentToken = welcomeEntry && welcomeEntry[7];
         const currentCardId = welcomeEntry && welcomeEntry[8];
         let followupEntry = null;
@@ -3196,6 +3239,11 @@
             }
           }
           welcomeNextEntry = pickCardVariant(candidate);
+        }
+        if (lastPortraitResolved?.asset && welcomeNextEntry) {
+          const nextToken = welcomeNextEntry[7];
+          const next = resolvePortraitArtwork(moodMode === 'auto' || nextToken.startsWith('guest:') ? nextToken : currentMood);
+          void resources.preload(lastPortraitResolved.asset, next.asset);
         }
       }
       if (age >= WELCOME_CYCLE_MS) {
@@ -3296,6 +3344,9 @@
       const prevMode = heroStage.getAttribute('data-hero-mode');
       const flipping = prevMode !== mode;
       if (flipping) {
+        if (mode === 'terminal') {
+          cancelPortrait();
+        }
         heroStage.setAttribute('data-hero-mode', mode);
         setText(heroStage.querySelector('.orb-stage-flip'), mode === 'terminal' ? '◇ 立绘' : '>_ 终端');
         if (prevMode && !reduced && getSettings().motion !== false) {
@@ -3526,10 +3577,11 @@
       if (!settingsView) return;
       const s = getSettings();
 
+      const activeElement = craft.selectedElement();
       const elCards = settingsView.querySelectorAll('.orb-element-card');
       for (let i = 0; i < elCards.length; i += 1) {
         const card = elCards[i];
-        const want = card.getAttribute('data-el') === s.element ? '1' : '0';
+        const want = card.getAttribute('data-el') === activeElement ? '1' : '0';
         if (card.getAttribute('data-active') !== want) card.setAttribute('data-active', want);
       }
 
@@ -3549,7 +3601,7 @@
         if (btn.getAttribute('aria-checked') !== checked) btn.setAttribute('aria-checked', checked);
       }
 
-      const featKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle'];
+      const featKeys = boostModules;
       const logBtn = settingsView.querySelector('[data-chronicle-open]');
       if (logBtn) logBtn.disabled = s.featChronicle === false;
       const featOnCount = featKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
@@ -3577,7 +3629,8 @@
         const btn = segBtns[i];
         const key = btn.getAttribute('data-setting');
         const curVal =
-          ['accessMode', 'heroStageMode', 'terminalRenderer', 'fullAccessTint', 'pixelPolarity'].includes(key)
+          ['accessMode', 'heroStageMode', 'terminalRenderer', 'fullAccessTint', 'pixelPolarity',
+            'layoutDensity', 'toneTemp', 'commandDeckHotkey'].includes(key)
             ? s[key]
             : key === 'pixelSkyCombined'
               ? (s.pixelSky === false ? 'off' : getEffectiveSkyMode(s))
@@ -3586,7 +3639,15 @@
                 : '';
         const want = btn.getAttribute('data-val') === curVal ? '1' : '0';
         if (btn.getAttribute('data-active') !== want) btn.setAttribute('data-active', want);
+        btn.setAttribute('aria-pressed', String(want === '1'));
       }
+      for (const select of settingsView.querySelectorAll('select[data-setting]')) {
+        const value = s[select.getAttribute('data-setting')];
+        if (select.value !== value) select.value = value;
+        select.disabled = !s.dayNightEnabled;
+      }
+      const dayNightPair = settingsView.querySelector('[data-day-night-pair="1"]');
+      if (dayNightPair) dayNightPair.setAttribute('data-hidden', s.dayNightEnabled ? '0' : '1');
       const pxPolarityRow = settingsView.querySelector('[data-px-polarity-row="1"]');
       if (pxPolarityRow) pxPolarityRow.setAttribute('data-hidden', s.element === 'pixel' ? '0' : '1');
       const revokeWeatherBtn = settingsView.querySelector('[data-revoke-weather="1"]');
@@ -3739,12 +3800,12 @@
       try {
         let domCount = 0;
         if (typeof document.querySelectorAll === 'function') {
-          const userSteps = statusQuery(document, '[data-testid="user-input-step"]', true);
+          const userSteps = statusQuery(document, selectors.userStep, true);
           let uCount = 0;
           for (let i = 0; i < userSteps.length; i += 1) {
             if (userSteps[i] && !isOrbitalOwnedNode(userSteps[i]) && !isPluginOverlayNode(userSteps[i])) uCount += 1;
           }
-          const navTurns = statusQuery(document, '[data-testid="conversation-navigator-turn"]', true);
+          const navTurns = statusQuery(document, selectors.turn, true);
           let navCount = 0;
           for (let i = 0; i < navTurns.length; i += 1) {
             if (navTurns[i] && !isOrbitalOwnedNode(navTurns[i]) && !isPluginOverlayNode(navTurns[i])) navCount += 1;
@@ -3761,7 +3822,6 @@
             domCount = rCount;
           }
         }
-        const hub = window.__HAKIMI_UNIVERSE_HUB__;
         if (hub && typeof hub.getConvRounds === 'function') {
           const telemetryRounds = hub.getConvRounds();
           if (typeof telemetryRounds === 'number' && Number.isFinite(telemetryRounds) && telemetryRounds > 0) {
@@ -4020,8 +4080,8 @@
     const measureLastReplyTextLength = () => {
       try {
         if (typeof document.querySelectorAll !== 'function') return 0;
-        const convScope = statusQuery(document, '[data-testid="conversation-view"]') || document;
-        const agentResps = statusQuery(convScope, '[data-testid="agent-response"]', true);
+        const convScope = statusQuery(document, selectors.conversation) || document;
+        const agentResps = statusQuery(convScope, selectors.response, true);
         let lastResp = null;
         for (let i = agentResps.length - 1; i >= 0; i -= 1) {
           const n = agentResps[i];
@@ -4046,7 +4106,7 @@
           }
           return Math.max(0, len);
         }
-        const plannerResps = statusQuery(document, '[data-testid="planner-response-text"]', true);
+        const plannerResps = statusQuery(document, selectors.planner, true);
         for (let i = plannerResps.length - 1; i >= 0; i -= 1) {
           const n = plannerResps[i];
           if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n)) {
@@ -4096,7 +4156,7 @@
     const findExternalErrorNode = (pageKind = detectHostPageKind()) => {
       try {
         if (settingsOpen || pageKind === 'module') return null;
-        const scope = statusQuery(document, '[data-testid="conversation-view"]');
+        const scope = statusQuery(document, selectors.conversation);
         if (!scope || typeof scope.querySelectorAll !== 'function') return null;
         const sel = '[role="alert"], [data-testid*="error"], [class*="text-destructive"]';
         const nodes = statusQuery(scope, sel, true);
@@ -4114,7 +4174,7 @@
 
     let statusView, statusComposer;
     const collectStatusSignals = () => {
-      statusView = statusQuery(document, '[data-testid="conversation-view"]');
+      statusView = statusQuery(document, selectors.conversation);
       if (!statusComposer?.isConnected) statusComposer = findComposer();
       const hostPageKind = detectHostPageKind({ hasComposer: !!statusComposer, hasMessages: !!statusView, hasConvView: !!statusView });
       currentHostPageKind = hostPageKind;
@@ -4163,7 +4223,7 @@
         }
 
         const streamingNode = statusQuery(document,
-          '[data-streaming="true"], [data-testid="planner-response-text"][data-state="streaming"], .streaming',
+          selectors.streaming,
         );
         if (streamingNode && !isOrbitalOwnedNode(streamingNode) && !isPluginOverlayNode(streamingNode)) {
           signals.streamingHint = true;
@@ -4176,7 +4236,7 @@
         const shimmerScope = statusView || document;
         const activeShimmer =
           shimmerScope && typeof shimmerScope.querySelector === 'function'
-            ? statusQuery(shimmerScope, '[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"]')
+            ? statusQuery(shimmerScope, selectors.shimmer)
             : null;
         const hasActiveShimmer = Boolean(
           activeShimmer && !isOrbitalOwnedNode(activeShimmer) && !isPluginOverlayNode(activeShimmer) && !isInsideSidebarNav(activeShimmer),
@@ -4196,7 +4256,7 @@
           const isExplicitStopBtn = Boolean(
             busyNode &&
               busyNode.matches &&
-              busyNode.matches('button[data-testid="input-cancel-button"], button[data-testid="input-stop-button"], [data-testid="running-items-card"]'),
+              busyNode.matches(selectors.stop),
           );
           if (hasReasoningNode) {
             const lbl = `${reasoningNode.textContent || ''} ${reasoningNode.getAttribute('aria-label') || ''}`.trim();
@@ -4326,14 +4386,15 @@
     };
 
     const updateStatusBarTelemetry = (now = Date.now()) => {
-      if (!mounted || !skinActive) return;
+      if (!mounted) return;
       const signals = collectStatusSignals();
-      const res = coreResolveStatusState(signals, statusCtx, now);
+      const res = conversation.observe(signals, now);
       const prevStreaming = statusBarState === 'streaming';
       const prevState = statusBarState, prevKind = statusBlockedKind;
       statusCtx = res.ctx;
       statusBarState = res.displayState;
-      statusBlockedKind = res.displayState === 'blocked' ? (signals.blockedKind || 'approval') : 'none';
+      statusBlockedKind = res.blockedKind;
+      if (!skinActive) return;
       if (statusBarState !== prevState || statusBlockedKind !== prevKind) updatePulse();
       if ((statusBarState === 'streaming') !== prevStreaming) {
         const skyArea = lastChatPaneRect || lastRightBoxRect;
@@ -4368,20 +4429,23 @@
     };
 
     const handleUserSubmit = (now = Date.now()) => {
-      if (!mounted || !skinActive) return;
+      if (!mounted) return;
       const steps = countConversationTurns();
-      statusCtx = coreApplyUserSubmit(statusCtx, now, steps);
-      statusBarState = statusCtx.state === 'pending' ? 'reasoning' : statusCtx.state;
+      const result = conversation.submit(now, steps);
+      statusCtx = result.ctx;
+      statusBarState = result.displayState;
+      statusBlockedKind = result.blockedKind;
+      if (!skinActive) return;
       updatePulse();
       paintStatusBarFromContext(now, steps);
     };
 
     const attachSubmitListeners = () => {
-      if (!mounted || !skinActive) return;
+      if (!mounted) return;
       if (!submitKeydownHandler) {
         submitKeydownHandler = (event) => {
           try {
-            if (!mounted || !skinActive || !event) return;
+            if (!mounted || !event) return;
             if (event.key !== 'Enter') return;
             if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) {
               return;
@@ -4406,7 +4470,7 @@
       if (!submitClickHandler) {
         submitClickHandler = (event) => {
           try {
-            if (!mounted || !skinActive || !event || !event.target) return;
+            if (!mounted || !event || !event.target) return;
             if (isOrbitalOwnedNode(event.target)) return;
             const btn = matchClosest(event.target, SUBMIT_BTN_SELECTOR);
             if (!btn || btn.disabled) return;
@@ -4433,11 +4497,11 @@
     };
 
     const startClockTimer = () => {
-      if (clockTimer || !mounted || !skinActive) return;
+      if (clockTimer || !mounted) return;
       updateStatusBarTelemetry(Date.now());
       clockTimer = window.setInterval(() => {
         try {
-          if (!mounted || !skinActive) return;
+          if (!mounted) return;
           if (document.hidden && statusCtx.state === 'idle') return;
           updateStatusBarTelemetry(Date.now());
         } catch (err) {
@@ -5343,6 +5407,15 @@
 
       const wasEmpty = isEmptyScreen;
       isEmptyScreen = probe.isEmptyScreen && !isLoadingHistory;
+      if (skinActive && s.dayNightEnabled) {
+        const homeRoute = () => !/\/(?:c|conversations?)\/[^/?#]+/i.test(
+          (window.location?.pathname || '') + (window.location?.hash || ''));
+        const eligible = isEmptyScreen && hostPageKindNow === 'blank_chat' && homeRoute() &&
+          (!selRowKey || hasHomeGreeting || isExplicitNew);
+        craft.home(eligible, () => mounted && skinActive && homeRoute() && probeScreenState().isEmptyScreen &&
+          !historyLoadingActive && !conversation.snapshot().running && !readComposerEditorText() &&
+          !document.querySelector(selectors.userStep + ', ' + selectors.response + ', ' + selectors.stop));
+      }
 
       if (isEmptyScreen && !wasEmpty) {
         shuffleWelcome();
@@ -5534,7 +5607,7 @@
         : null;
 
       // Clamp chat-scoped layers (Hero Stage & Pixel Sky) to the active conversation column so they NEVER bleed onto right split panes (e.g. Powertools, Editor)
-      const convViewEl = rightBoxMetrics && !holeHidden ? document.querySelector('[data-testid="conversation-view"]') : null;
+      const convViewEl = rightBoxMetrics && !holeHidden ? document.querySelector(selectors.conversation) : null;
       const convRect = convViewEl ? readRect(convViewEl) : null;
       let chatPaneMetrics = rightBoxMetrics ? { ...rightBoxMetrics } : null;
       if (rightBoxMetrics && !holeHidden) {
@@ -5697,6 +5770,7 @@
       if (!isEmptyScreen && heroSource === 'idle') resetHeroSession();
       if (probe.hasMessages && heroSource !== 'default') resetHeroSession();
       if (prevHeroVisible && !showHero) {
+        cancelPortrait();
         terminalCanvasRenderer?.reset();
         terminalFrame = undefined;
       }
@@ -6321,10 +6395,19 @@
 
     const toggleSettings = () => (settingsOpen ? closeSettings() : openSettings());
 
-    const onSettingsChange = (nextSettings, changedKeys = []) => {
+    const onSettingsChange = (nextSettings, changedKeys = [], pickedElement = false) => {
       if (!nextSettings) return;
+      craft.sync(skinActive, settingsView, changedKeys, pickedElement);
       accessMode = normalizeAccessMode(nextSettings.accessMode);
       const changedSet = new Set(Array.isArray(changedKeys) ? changedKeys : []);
+      if (changedSet.has('toneTemp')) {
+        stopWelcomeFrame();
+        clearWelcomeGlitch();
+        welcomePlaying = false;
+        terminalFrame = lastAsciiSnapshot = undefined;
+        if (heroStage && currentMood !== 'error') paintWelcome(welcomeIndex);
+        updateWelcomeAndTerminal(Date.now());
+      }
       if (changedSet.has('heroStageMode')) {
         resetHeroSession();
         if (heroStage) heroStage.setAttribute('data-stage-mode', nextSettings.heroStageMode || 'auto');
@@ -6553,11 +6636,12 @@
     };
 
     const handleNewSessionTransition = (now = Date.now()) => {
+      craft.newSession();
       resetHeroSession();
       markColdResumeDone();
       exitHistoryLoading();
       clearErrorPersona();
-      statusCtx = coreResetStatusContextForNewSession(getLocationKey());
+      statusCtx = conversation.reset(getLocationKey());
       statusBarState = 'idle';
       explicitNewSessionUntil = now + 1200;
       lastEmptyEvalAt = 0;
@@ -6628,8 +6712,8 @@
       avatarSlots: Object.keys(AVATARS),
       guestsCount: Object.keys(GUESTS).length,
       guestSlots: Object.keys(GUESTS),
-      mode: Object.keys(SPRITES).length > 0 ? 'inline_sprites' : 'hologram_placeholder',
-      missingCore: PACKED.meta && Array.isArray(PACKED.meta.missingCore) ? [...PACKED.meta.missingCore] : [],
+      mode: Object.keys(SPRITES).length > 0 ? 'external_sprites' : 'hologram_placeholder',
+      missingCore: PACKED.missingCore || [],
     });
 
     // ==================== BODY-MOUNTED HOST DOM CREATION ====================
@@ -6702,7 +6786,11 @@
         card.setAttribute('data-avatar-mode', 'avatar');
         const avatarAlt = escapeHtml(BRAND_COPY.avatarAlt || 'HAKIMI');
         const avatarTitle = escapeHtml(BRAND_COPY.avatarTitle || 'New Blank Session');
-        const brandName = escapeHtml(BRAND_COPY.name || 'HAKIMI');
+        const rawBrandName = String(BRAND_COPY.name || 'HAKIMI');
+        const brandParts = rawBrandName.split(/\s*·\s*/);
+        const brandName = brandParts.length === 2 && brandParts[0] && brandParts[1]
+          ? `<span class="orb-brand-zh">${escapeHtml(brandParts[0])}</span><span class="orb-brand-sep" aria-hidden="true">·</span><span class="orb-brand-en">${escapeHtml(brandParts[1])}</span>`
+          : escapeHtml(rawBrandName);
         const brandSub = escapeHtml(BRAND_COPY.sub || 'ORBITAL / ANTIGRAVITY');
         card.innerHTML =
           `<div class="orb-brand-avatar-wrap" role="button" tabindex="0" title="${avatarTitle}" aria-label="${avatarTitle}">` +
@@ -6901,7 +6989,7 @@
     const ensureHeroStage = () => {
       let hero = document.getElementById(HERO_STAGE_ID);
       if (!hero && document.body) {
-        const initScript = HERO_SCRIPTS[0] || ['antigravity.boot()', 'HAKIMI ONLINE', 'Hakimi Orbit', 'Standing by.', 'Start', 'Explore'];
+        const initScript = craft.welcome(HERO_SCRIPTS[0]);
         const initAlt = escapeHtml(PORTRAIT_ALTS.default || BRAND_COPY.fallbackPortraitAlt || 'Hakimi Portrait');
         const termAria = 'ORBITAL / TWIN-EYE · STD · 终端模拟';
         const termWait = escapeHtml(TERMINAL_COPY.footerWait || 'AWAIT INPUT');
@@ -7060,6 +7148,10 @@
       if (!view && document.body) {
         const sc = SETTINGS_COPY;
         const pal = sc.palettes && typeof sc.palettes === 'object' ? sc.palettes : {};
+        const pairSelect = (key, label) =>
+          `<label>${label}<select data-setting="${key}" aria-label="${label}色板">` +
+          ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'].map(id =>
+            `<option value="${id}">${escapeHtml(pal[id]?.name || id)}</option>`).join('') + '</select></label>';
         view = document.createElement('section');
         view.id = SETTINGS_VIEW_ID;
         view.className = 'notranslate';
@@ -7111,7 +7203,7 @@
             '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="features" data-active="0" aria-selected="false">' +
               `<span class="hu-tab-title">${escapeHtml(sc.tabFeatures || '功能')}</span>` +
               `<span class="hu-tab-sub">${escapeHtml(sc.tabFeaturesSub || 'Hakimi Boost')}</span>` +
-              '<span class="hu-tab-count" data-hu-feat-count="1">6/6</span>' +
+              '<span class="hu-tab-count" data-hu-feat-count="1"></span>' +
             '</button>' +
           '</nav>' +
           '<div class="orb-sv-scroll">' +
@@ -7165,6 +7257,13 @@
                     `<button type="button" class="orb-seg-btn" data-setting="pixelPolarity" data-val="blueprint">${escapeHtml(sc.pixelPolarityBlueprint || '氰版蓝图')}</button>` +
                   '</div>' +
                 '</div>' +
+                '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">昼夜双谱</span><span class="orb-setting-hint">开启后仅在空白首页或新会话按本地时间切换日夜色板，关闭后保持当前选择</span></div>' +
+                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="dayNightEnabled" aria-checked="false" aria-label="昼夜双谱"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                '</div>' +
+                '<div class="orb-pair" data-day-night-pair="1" data-hidden="1">' +
+                  pairSelect('dayElement', '白天 06:00–18:59') + pairSelect('nightElement', '夜间 19:00–05:59') +
+                '</div>' +
                 '<div class="orb-setting-row orb-setting-row-wrap">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelSkyName || '2px Pixel Sky')}<button type="button" class="orb-consent-revoke" data-revoke-weather="1" data-hidden="1">撤回天气权限</button></span><span class="orb-setting-hint">${escapeHtml(sc.pixelSkyHint || 'Updates the live preview above and workspace sky in real time')}</span></div>` +
                   '<div class="orb-seg-group">' +
@@ -7210,6 +7309,8 @@
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="resumeLastSession" aria-checked="true" aria-label="${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
                 [
+                  ['layoutDensity', '布局密度', '仅调整侧栏行高、消息间距与阅读宽度，字号保持不变', [['compact', '紧凑'], ['standard', '标准'], ['spacious', '宽松']]],
+                  ['toneTemp', '语气温度', '仅调整首页欢迎语与终端字幕，按钮与错误提示保持客观', [['minimal', '清淡极客'], ['familiar', '熟悉默认'], ['intimate', '黑糖私藏']]],
                   ['heroStageMode', sc.heroStageModeName || '首页双生舞台', sc.heroStageModeHint || '双生巡航首屏展示随机立绘，空闲 45 秒自动切入异瞳终端且左上角可手动翻面；选「仅立绘」或「仅终端」则锁定单一舞台', [['auto', '双生巡航'], ['persona', '仅立绘'], ['terminal', '仅终端']]],
                   ['terminalRenderer', sc.terminalRendererName || '终端渲染', sc.terminalRendererHint || '双层点阵 Canvas 以硬件点阵与原生高分标注实时演核算力星图；可随时切回经典 5 层 ASCII 字符终端', [['canvas', '点阵终端'], ['ascii', '经典字符']]],
                   ['fullAccessTint', sc.fullAccessTintName || 'Turbo 警示风格', sc.fullAccessTintHint || '边界警戒保留当前元素底色，仅以绯红边框、Turbo 铭牌与状态灯提示；整屏染红还原经典红黑沉浸画布', [['border', '边界警戒'], ['classic', '整屏染红']]],
@@ -7228,7 +7329,7 @@
                 '</div>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.crtSecTitle || 'CRT FX')}</h2><span class="orb-sv-sec-tag">03 / CRT FX</span></div>` +
+                '<details class="orb-adv-lab"><summary class="orb-sv-sec-title">进阶实验舱</summary>' +
                 '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtScanlinesName || 'Scanlines')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtScanlinesHint || 'Subtle CRT scanlines')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtScanlines" aria-checked="true" aria-label="${escapeHtml(sc.crtScanlinesName || 'Scanlines')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -7252,9 +7353,10 @@
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="bootIntro" aria-checked="true" aria-label="${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                   '</div>' +
                 '</div>' +
+                '</details>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2><span class="orb-sv-sec-tag">04 / ASSETS</span></div>` +
+                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2><span class="orb-sv-sec-tag">03 / ASSETS</span></div>` +
                 '<div class="orb-sv-assets-grid">' +
                   '<div class="orb-sv-stat-card">' +
                     `<span class="orb-sv-stat-label">${escapeHtml(sc.statSprites || 'Sprites')}</span>` +
@@ -7281,7 +7383,7 @@
               '</div>' +
               '<div class="hu-sv-pane" data-hu-pane="features" data-active="0">' +
                 '<section class="orb-sv-section">' +
-                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1">6 / 6 ACTIVE</span></div>` +
+                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1"></span></div>` +
                   '<div class="orb-setting-row">' +
                     `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}</span><span class="orb-setting-hint">${escapeHtml(sc.featModelPickerHint || 'Gemini / 其他模型双分类 + 药丸思考滑条与编排器三级联动')}</span></div>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featModelPicker" aria-checked="true" aria-label="${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -7297,6 +7399,17 @@
                   '<div class="orb-setting-row">' +
                     `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}</span><span class="orb-setting-hint">${escapeHtml(sc.featFileCtxHint || '右键交付文件链接或卡片直达文件夹 / 用默认程序打开 / 选择打开方式')}</span></div>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featFileCtx" aria-checked="true" aria-label="${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
+                  '</div>' +
+                  '<div class="orb-setting-row orb-setting-row-wrap">' +
+                    '<div class="orb-setting-info"><span class="orb-setting-name">星图指令舱</span><span class="orb-setting-hint">按热键呼出指令舱与本地 Prompt 片段（保留原生 Ctrl+K，输入法与审批弹窗期间不响应）</span></div>' +
+                    '<div class="orb-inline-controls">' +
+                      '<div class="orb-seg-group">' +
+                        '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Alt+K">Alt+K</button>' +
+                        '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Ctrl+Shift+K">Ctrl+Shift+K</button>' +
+                        '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Alt+P">Alt+P</button>' +
+                      '</div>' +
+                      '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCommandDeck" aria-checked="true" aria-label="星图指令舱"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                    '</div>' +
                   '</div>' +
                 '</section>' +
                 '<section class="orb-sv-section">' +
@@ -7317,7 +7430,6 @@
 
         view.querySelector('[data-chronicle-open]')?.addEventListener('click', () => window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:open'));
         const revokeChronBtn = view.querySelector('[data-revoke-chronicle="1"]');
-        let revokeChronArmTimer = null;
         revokeChronBtn?.addEventListener('click', (e) => {
           e.stopPropagation();
           if (revokeChronBtn.getAttribute('data-armed') !== '1') {
@@ -7477,6 +7589,17 @@
           });
         }
 
+        const selects = view.querySelectorAll('select[data-setting]');
+        for (let i = 0; i < selects.length; i += 1) {
+          selects[i].addEventListener('change', () => {
+            const key = selects[i].getAttribute('data-setting');
+            const bridge = getInternalBridge();
+            if (key && bridge && typeof bridge.updateSettings === 'function') {
+              bridge.updateSettings({ [key]: selects[i].value });
+            }
+          });
+        }
+
         const liveStageEl = view.querySelector('[data-sv-live-stage="1"]');
         const demo = view.querySelector('[data-sv-demo="1"]');
         const label = view.querySelector('.orb-sv-live-title');
@@ -7626,9 +7749,7 @@
       stopWelcomeFrame();
       stopTransitionRaf();
       stopHeartbeatTimer();
-      stopClockTimer();
       detachDiagKeydown();
-      detachSubmitListeners();
       closeDiagnostics();
       clearErrorPersona();
       clearWelcomeGlitch();
@@ -7644,9 +7765,7 @@
       terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       stopChromeDecodes(true);
-      statusCtx = coreResetStatusContextForNewSession('');
-      statusBarState = pulsePhase = 'idle';
-      statusBlockedKind = 'none';
+      pulsePhase = 'idle';
       stageDensity = 'normal';
       lastComposerBannerNodes = [];
       if (heroStage) {
@@ -7950,7 +8069,7 @@
         argon: 'ARGON // HYDRO',
       };
       const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
-      const boostKeys = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle'];
+      const boostKeys = boostModules;
       const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
       const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.2.0');
       const usePixelBoot = s.bootIntroStyle === 'pixel-globe';
@@ -7982,7 +8101,7 @@
               '<div class="orb-px-boot-log">' +
                 '<div class="orb-px-boot-line-1">&gt; [01] 2PX BAYER DITHER ENGINE ...... OK</div>' +
                 `<div class="orb-px-boot-line-2">&gt; [02] PALETTE // ${escapeHtml(elemTag)}</div>` +
-                `<div class="orb-px-boot-line-3" data-boot-ready-line="1">&gt; [03] ${armedCount}/6 BOOST MODULES ........ ARMED</div>` +
+                `<div class="orb-px-boot-line-3" data-boot-ready-line="1">&gt; [03] ${armedCount}/${boostKeys.length} BOOST MODULES ........ ARMED</div>` +
               '</div>' +
               '<div class="orb-px-boot-meter" aria-hidden="true"><div class="orb-px-boot-meter-fill"></div></div>' +
             '</div>' +
@@ -8050,7 +8169,7 @@
           '<div class="orb-boot-lines">' +
             '<div class="orb-boot-line orb-boot-line-1"><span class="orb-boot-ok">[01]</span> ZERO-ASAR CDP BRIDGE ........ LINKED</div>' +
             `<div class="orb-boot-line orb-boot-line-2"><span class="orb-boot-ok">[02]</span> ORBITAL PALETTE // ${escapeHtml(elemTag)}</div>` +
-            `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/6 BOOST MODULES ........ ARMED</div>` +
+            `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/${boostKeys.length} BOOST MODULES ........ ARMED</div>` +
           '</div>' +
           '<div class="orb-boot-progress-track" aria-hidden="true"><div class="orb-boot-progress-fill"></div></div>' +
           '<div class="orb-boot-ready-tag" aria-hidden="true">ORBITAL READY // ALL SYSTEMS NOMINAL</div>' +
@@ -8135,9 +8254,12 @@
     const mount = (opts) => {
       if (!document.body) return;
       const wantSkin = !(opts && opts.skinActive === false);
+      resources.setSkinActive(wantSkin);
+      if (!wantSkin) cancelArtwork();
       if (mounted) {
         if (wantSkin === skinActive) return;
         skinActive = wantSkin;
+        craft.sync(skinActive, settingsView);
         if (!skinActive) {
           teardownSkinOverlayNodes();
           markLayoutDirty(false);
@@ -8155,8 +8277,7 @@
           ensureStatusBar();
           ensureSettingsFab();
           attachDiagKeydown();
-          attachSubmitListeners();
-          startClockTimer();
+          updateStatusBarTelemetry();
           markLayoutDirty(false);
           layoutAll();
           syncHeartbeatLifecycle();
@@ -8167,6 +8288,20 @@
       }
       mounted = true;
       skinActive = wantSkin;
+      offBridgeUpdate = window.__HAKIMI_UNIVERSE_HUB__?.on('bridge:updated', () => {
+        if (!mounted || !skinActive) return;
+        cancelArtwork();
+        resources.clear();
+        if (brandCard) syncBrandAvatar(brandCard.getAttribute('data-avatar-key') || 'default', brandCard.getAttribute('data-mood'));
+        if (lastPortraitResolved && heroStage) {
+          if (lastHeroVisible && heroStage.getAttribute('data-hero-mode') !== 'terminal') loadPortrait(lastPortraitResolved);
+          else {
+            portraitKey = null;
+            lastPortraitResolved = null;
+            heroStage.setAttribute('data-has-sprite', '0');
+          }
+        }
+      });
       storyState = loadStoryState();
       portraitKey = null;
       portraitEntry = null;
@@ -8220,7 +8355,7 @@
       terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       lastAvatarClickAt = 0;
-      statusCtx = coreResetStatusContextForNewSession(getLocationKey());
+      statusCtx = conversation.reset(getLocationKey());
       statusBarState = 'idle';
       stageDensity = 'normal';
       lastComposerBannerNodes = [];
@@ -8259,6 +8394,7 @@
 
       ensureSidebarEntry();
       ensureSettingsView();
+      craft.sync(skinActive, settingsView);
       if (skinActive) {
         pendingStorySession = probeScreenState().isEmptyScreen;
         shuffleWelcome();
@@ -8513,10 +8649,13 @@
         }
       };
       document.addEventListener('keydown', keydownHandler, true);
-      if (skinActive) {
-        attachDiagKeydown();
-        attachSubmitListeners();
-      }
+      if (skinActive) attachDiagKeydown();
+      // Only the presentation follows the skin switch. Signal tracking serves Boost in standby.
+      attachSubmitListeners();
+      offRouteChange = hub.on('route:changed', () => {
+        resetStatusNodes();
+        updateStatusBarTelemetry();
+      });
 
       // Wave 14: Catch CSS transition completion on sidebar collapse/expand & composer top toolbar reveal with zero idle polling cost
       transitionEndHandler = (event) => {
@@ -8560,9 +8699,9 @@
       coldAuxCollapseCancelled = false;
       attemptColdEmptyAuxCollapse(0);
 
+      startClockTimer();
       if (skinActive) {
         syncHeartbeatLifecycle();
-        startClockTimer();
         playBootIntro(false);
       }
       pollTimer = window.setInterval(() => {
@@ -8600,6 +8739,17 @@
     };
 
     const unmount = () => {
+      revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
+      for (const btn of settingsView?.querySelectorAll('.orb-toggle-switch') || []) {
+        if (btn._huFlipTimer) btn._huFlipTimer = clearTimer(btn._huFlipTimer, false);
+      }
+      craft.stop();
+      offRouteChange?.();
+      offRouteChange = null;
+      offBridgeUpdate?.();
+      offBridgeUpdate = null;
+      cancelArtwork();
+      resources.setSkinActive(false);
       resetStatusNodes();
       statusView = statusComposer = null;
       document.removeEventListener('input', deferSkyInput, true);
@@ -8672,7 +8822,7 @@
       detachDiagKeydown();
       detachSubmitListeners();
       closeDiagnostics();
-      statusCtx = coreResetStatusContextForNewSession('');
+      statusCtx = CORE.createStatusContext('');
       statusBarState = 'idle';
       stageDensity = 'normal';
       lastComposerBannerNodes = [];
@@ -8859,6 +9009,23 @@
       },
       triggerGlitch,
       listSprites,
+      repairSidebarEntry() {
+        if (!mounted || !document.body) return false;
+        if (!document.getElementById(SIDEBAR_ENTRY_ID)) {
+          // Reattach the original button with its listener and measured styles.
+          if (sidebarEntry) {
+            sidebarEntry.id = SIDEBAR_ENTRY_ID;
+            document.body.appendChild(sidebarEntry);
+          } else {
+            geomCache.delete('sidebarEntry');
+            ensureSidebarEntry();
+          }
+          markLayoutDirty(true);
+          layoutAll();
+          syncSettingsViewUi();
+        }
+        return Boolean(sidebarEntry?.isConnected);
+      },
       layoutAll,
       attemptColdResume,
       onElementChange() {

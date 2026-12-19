@@ -8,6 +8,7 @@
   const SVG_ID = 'hu-liquid-svg-defs';
   const SWEEP_ID = 'hu-lg-sweep-wave';
   let mounted = false;
+  let lifetime;
   let moveRaf = 0;
   let lastPointerEvt = null;
   let lastTrackedEl = null;
@@ -91,6 +92,7 @@
 
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
+    lifetime.own(svg);
     svg.id = SVG_ID;
     svg.setAttribute('aria-hidden', 'true');
     svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;opacity:0;overflow:hidden;';
@@ -154,6 +156,8 @@
     // Read geometry before clearing the previous surface's hover styles.
     const rc = target?.getBoundingClientRect();
     if (lastTrackedEl && lastTrackedEl !== target) {
+      lastTrackedEl.style.removeProperty('--lg-mx');
+      lastTrackedEl.style.removeProperty('--lg-my');
       lastTrackedEl.style.removeProperty('--lg-rx');
       lastTrackedEl.style.removeProperty('--lg-ry');
       lastTrackedEl.removeAttribute('data-lg-hover');
@@ -187,6 +191,7 @@
     const old = document.getElementById(SWEEP_ID);
     if (old && old.parentNode) old.parentNode.removeChild(old);
     const wave = document.createElement('div');
+    lifetime.own(wave);
     wave.id = SWEEP_ID;
     wave.setAttribute('aria-hidden', 'true');
     if (accentColor) wave.style.setProperty('--hu-sweep-accent', accentColor);
@@ -194,7 +199,7 @@
     wave.addEventListener('animationend', () => {
       if (wave.parentNode) wave.parentNode.removeChild(wave);
     }, { once: true });
-    window.setTimeout(() => {
+    lifetime.timeout(() => {
       if (wave.parentNode) wave.parentNode.removeChild(wave);
     }, 620);
   }
@@ -218,24 +223,27 @@
   hub.registerModule('liquidGlass', {
     key: 'liquidGlass',
     defaultOff: true,
-    mount() {
+    mount(context) {
       if (mounted) return;
+      lifetime = context;
       mounted = true;
       ensureSvgFilters();
-      document.addEventListener('pointermove', onPointerMove, { passive: true });
-      document.addEventListener('click', onClick, true);
+      context.listen(document, 'pointermove', onPointerMove, { passive: true });
+      context.listen(document, 'click', onClick, true);
     },
     unmount() {
       mounted = false;
       if (moveRaf) { window.cancelAnimationFrame(moveRaf); moveRaf = 0; }
       if (lastTrackedEl) {
+        lastTrackedEl.style.removeProperty('--lg-mx');
+        lastTrackedEl.style.removeProperty('--lg-my');
         lastTrackedEl.style.removeProperty('--lg-rx');
         lastTrackedEl.style.removeProperty('--lg-ry');
         lastTrackedEl.removeAttribute('data-lg-hover');
         lastTrackedEl = null;
       }
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('click', onClick, true);
+      lastPointerEvt = null;
+      lifetime = null;
       removeSvgFilters();
     },
   });

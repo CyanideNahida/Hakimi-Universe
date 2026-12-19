@@ -1,0 +1,14 @@
+/* The navigator rail has its own fixed hit targets. Scale the reading lane only. */
+html[data-orb-density="compact"] { --orb-row-height: 28px; --orb-turn-gap: 8px; --orb-reading-width: 720px; }
+html[data-orb-density="standard"] { --orb-row-height: 32px; --orb-turn-gap: 12px; --orb-reading-width: 840px; }
+html[data-orb-density="spacious"] { --orb-row-height: 38px; --orb-turn-gap: 20px; --orb-reading-width: 960px; }
+html[data-orb-density] [role="navigation"] [data-testid="conversation-row-sidebar"] {
+  height: var(--orb-row-height) !important;
+  min-height: var(--orb-row-height) !important;
+}
+html[data-orb-density] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] > .mx-auto.w-full {
+  max-width: var(--orb-reading-width) !important;
+}
+html[data-orb-density] [data-testid="conversation-view"] :is(.flex.flex-col.gap-y-3:has(> .items-start), [data-testid="conversation-turns"]) {
+  row-gap: var(--orb-turn-gap) !important;
+}

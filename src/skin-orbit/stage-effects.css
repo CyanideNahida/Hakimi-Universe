@@ -1,0 +1,167 @@
+@layer orbital.stage {
+  /* ==================== 4. KEYFRAMES & REDUCED-MOTION COMPLIANCE ==================== */
+
+  @keyframes orb-boot {
+    from { opacity: 0; transform: translateY(5px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes orb-materialize{from{clip-path:var(--mc,inset(0 0 100%));transform:var(--mt,none);opacity:var(--mo,1)}to{clip-path:var(--mct,inset(0));transform:none;opacity:1}}
+  @keyframes orb-materialize-next{from{clip-path:var(--mc,inset(0 0 100%));transform:var(--mt,none);opacity:var(--mo,1)}to{clip-path:var(--mct,inset(0));transform:none;opacity:1}}
+
+  @keyframes orb-caret-blink {
+    0%, 45%  { opacity: 1; }
+    50%, 95% { opacity: 0; }
+  }
+
+  @keyframes orb-signal-tear {
+    0%   { transform: translateX(10px); opacity: 0.95; }
+    30%  { transform: translateX(-8px); opacity: 0.85; }
+    65%  { transform: translateX(5px);  opacity: 0.65; }
+    100% { transform: none;             opacity: 0; }
+  }
+
+  @keyframes orb-text-noise {
+    0%, 35% { text-shadow: 3px 0 var(--orb-cyan), -3px 0 var(--orb-magenta); translate: 3px 0; }
+    55%     { text-shadow: -2px 0 var(--orb-cyan);                  translate: -3px 1px; }
+    75%     { translate: 1px -1px; }
+    100%    { text-shadow: none;                              translate: 0 0; }
+  }
+
+  @keyframes orb-sync-roll {
+    from { transform: translateY(0); }
+    to   { transform: translateY(-100%); }
+  }
+
+  @keyframes orb-sync-lines {
+    0%   { translate: 8px 0;   opacity: 0.95; }
+    25%  { translate: -11px 0; opacity: 0.85; }
+    50%  { translate: 6px 0;   opacity: 0.95; }
+    75%  { translate: -4px 0;  opacity: 0.7; }
+    100% { translate: 0 0;     opacity: 0; }
+  }
+
+  @keyframes orb-monitor-on {
+    0%, 40% { transform: scale(1, 0.003); opacity: 0; }
+    45%     { transform: scale(1, 0.003); opacity: 1; }
+    100%    { transform: scale(1);        opacity: 1; }
+  }
+
+  @keyframes orb-monitor-off {
+    0%        { transform: scale(1);        opacity: 1; }
+    45%       { transform: scale(1, 0.003); opacity: 1; }
+    50%, 100% { transform: scale(1, 0.003); opacity: 0; }
+  }
+
+  @keyframes orb-monitor-beam-on {
+    0%        { transform: scaleX(0.005); opacity: 0; }
+    12%, 20%  { transform: scaleX(0.005); opacity: 1; }
+    45%       { transform: scaleX(1);     opacity: 1; }
+    65%, 100% { transform: scaleX(1);     opacity: 0; }
+  }
+
+  @keyframes orb-monitor-beam-off {
+    0%, 35%   { transform: scaleX(1);     opacity: 0; }
+    45%, 50%  { transform: scaleX(1);     opacity: 1; }
+    78%, 85%  { transform: scaleX(0.005); opacity: 1; }
+    100%      { transform: scaleX(0.005); opacity: 0; }
+  }
+
+  @keyframes orb-terminal-tear {
+    0%, 100% {
+      transform: translateX(-7px);
+      clip-path: polygon(0 0, 100% 0, 100% 37%, 8% 37%, 8% 43%, 100% 43%, 100% 100%, 0 100%);
+    }
+    50% {
+      transform: translateX(9px);
+      clip-path: polygon(0 0, 100% 0, 100% 66%, 0 66%, 0 72%, 100% 72%, 100% 100%, 0 100%);
+    }
+  }
+
+  @keyframes orb-star-spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  @keyframes orb-star-spin-rev {
+    from { transform: rotate(360deg); }
+    to   { transform: rotate(0deg); }
+  }
+
+  @keyframes orb-core-pulse {
+    0%, 100% { opacity: 0.78; transform: scale(1); }
+    50%      { opacity: 1;    transform: scale(1.04); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html[data-agy-theme="orbital"] #agy-orbital-hero-stage *,
+    html[data-agy-theme="orbital"] #agy-orbital-hero-stage *::before,
+    html[data-agy-theme="orbital"] #agy-orbital-hero-stage *::after,
+    html[data-agy-theme="orbital"] #agy-orbital-brand-card * {
+      animation: none !important;
+      transition: none !important;
+    }
+    html[data-agy-theme="orbital"] #agy-orbital-hero-stage .orb-signal-glitch,
+    html[data-agy-theme="orbital"] #agy-orbital-hero-stage .orb-root-terminal::before {
+      display: none !important;
+    }
+  }
+
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage *,
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage *::before,
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage *::after,
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-brand-card *,
+  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage *,
+  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage *::before,
+  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage *::after,
+  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-brand-card * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage .orb-signal-glitch,
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage .orb-root-terminal::before,
+  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage .orb-signal-glitch,
+  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage .orb-root-terminal::before {
+    display: none !important;
+  }
+
+  /* ==================== 5. HISTORY LOADING ANTI-FLASH HINT (#agy-orbital-loading-hint) ==================== */
+
+  html[data-agy-theme="orbital"]:not([data-agy-browser-hole="1"]) #agy-orbital-loading-hint:not([data-hidden="1"]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    z-index: 15 !important;
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
+    user-select: none;
+    font-family: var(--orb-font-mono);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-loading-hint .orb-loading-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 7px 14px;
+    background: var(--orb-bg-sidebar);
+    border: 1px solid var(--orb-border-l3);
+    border-radius: 0;
+    box-shadow: 3px 3px 0 color-mix(in srgb, var(--orb-bg-gutter) 78%, transparent);
+    color: var(--orb-text-secondary);
+    font: 500 12px/1.4 var(--orb-font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-loading-hint .orb-loading-prefix {
+    color: var(--orb-corner-b);
+  }
+
+  html[data-agy-theme="orbital"] #agy-orbital-loading-hint .orb-loading-caret {
+    color: var(--orb-cyan);
+    animation: orb-caret-blink 1s steps(1, end) infinite;
+  }
+}

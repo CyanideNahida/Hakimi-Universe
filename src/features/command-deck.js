@@ -1,0 +1,407 @@
+// The deck reads context on explicit invocation. Only a confirmed snippet is saved.
+(() => {
+  const hub = window.__HAKIMI_UNIVERSE_HUB__;
+  if (!hub) return;
+  const storeKey = 'hu-prompt-snippets:v1';
+  const maxSnippets = 80, maxText = 16000;
+  const selectors = hub.host.selectors;
+  const editors = 'textarea, [contenteditable="true"], [contenteditable="plaintext-only"]';
+
+  function snapshot() {
+    const focus = document.activeElement;
+    const selection = window.getSelection?.();
+    const field = focus?.matches?.('textarea, input') && typeof focus.selectionStart === 'number';
+    const start = field ? focus.selectionStart : null;
+    const end = field ? focus.selectionEnd : null;
+    const direction = field ? focus.selectionDirection : null;
+    const range = !field && selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    const anchor = selection?.anchorNode, offset = selection?.anchorOffset;
+    const tip = selection?.focusNode, extent = selection?.focusOffset;
+    const text = field ? (focus.type === 'password' ? '' : focus.value.slice(start, end)) : String(selection || '');
+    return {
+      focus, text, start, end,
+      restore() {
+        if (focus?.isConnected !== false) focus?.focus?.({ preventScroll: true });
+        // A host re-render may have detached the old range while the palette was open.
+        try {
+          if (field) focus.setSelectionRange(start, end, direction);
+          else if (range && anchor?.isConnected !== false && tip?.isConnected !== false) {
+            if (selection.setBaseAndExtent && anchor && tip) selection.setBaseAndExtent(anchor, offset, tip, extent);
+            else { selection.removeAllRanges(); selection.addRange(range); }
+          }
+        } catch {}
+      },
+    };
+  }
+
+  function contextFor(previous) {
+    const active = previous.focus;
+    const anchor = window.getSelection?.()?.anchorNode;
+    const origin = anchor?.nodeType === 1 ? anchor : anchor?.parentElement;
+    const fileMatch = '[data-file-path], [data-active-file], a[href^="file:"]';
+    const file = origin?.closest?.(fileMatch) || active?.closest?.(fileMatch) ||
+      document.querySelector('[data-active-file], [data-testid="active-file"], [data-testid="file-tab"][aria-selected="true"], ' +
+        '[data-file-path][data-active="true"], [data-file-path][aria-current="true"]');
+    const projectMatch = '[data-cwd], [data-workspace-path], [data-project-path]';
+    const project = active?.closest?.(projectMatch) || origin?.closest?.(projectMatch) ||
+      document.querySelector('[data-cwd], [data-workspace-path][data-active="true"], [data-project-path][aria-current="true"]') ||
+      document.querySelector('[data-workspace-path], [data-project-path][data-active="true"]');
+    function read(node, names) {
+      for (const name of names) {
+        let value = node?.getAttribute(name)?.trim();
+        if (!value || value === 'true' || value === 'false' || value.length > 4096) continue;
+        if (/^file:/i.test(value)) {
+          try { value = decodeURIComponent(new URL(value).pathname).replace(/^\/([a-z]:\/)/i, '$1'); }
+          catch { continue; }
+        }
+        if (!/[\x00-\x1f]/.test(value)) return value;
+      }
+      return '';
+    }
+    return {
+      selection: previous.text,
+      file: read(file, ['data-file-path', 'data-active-file', 'data-path', 'href', 'title']) ||
+        (file?.matches('[data-testid="file-tab"], [data-testid="active-file"]') ? file.textContent.trim().slice(0, 256) : ''),
+      cwd: read(project, ['data-cwd', 'data-workspace-path', 'data-project-path']),
+    };
+  }
+
+  function insert(editor, text, previous) {
+    if (!editor || !text || editor.disabled || editor.readOnly || !editor.isConnected) return false;
+    editor.focus({ preventScroll: true });
+    if (editor.tagName === 'TEXTAREA') {
+      const value = editor.value;
+      const start = previous.focus === editor ? previous.start : value.length;
+      const end = previous.focus === editor ? previous.end : value.length;
+      const next = value.slice(0, start) + text + value.slice(end);
+      const setter = window.HTMLTextAreaElement &&
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+      if (setter) setter.call(editor, next);
+      else editor.value = next;
+      editor.setSelectionRange(start + text.length, start + text.length);
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    const sel = window.getSelection?.();
+    if (!sel) return false;
+    if (previous.focus !== editor || !editor.contains(sel.anchorNode) || !editor.contains(sel.focusNode)) {
+      const end = document.createRange();
+      end.selectNodeContents(editor);
+      end.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(end);
+    }
+    // Let rich text editors (including Lexical) apply their own plain-text paste transaction.
+    if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
+      const data = new DataTransfer();
+      data.setData('text/plain', text);
+      const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+      if (!editor.dispatchEvent(paste) || paste.defaultPrevented) return true;
+    }
+    if (document.execCommand?.('insertText', false, text)) return true;
+    if (!sel.rangeCount || !editor.contains(sel.anchorNode) || !editor.contains(sel.focusNode)) return false;
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const content = document.createTextNode(text);
+    range.insertNode(content);
+    range.setStartAfter(content);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+
+  function blocked() {
+    const candidates = document.querySelectorAll(selectors.blockedDialog +
+      ', dialog[open], [aria-modal="true"], [role="dialog"], [data-testid="modal-backdrop"], ' +
+      '[data-testid="approval-card"], [data-testid="permission-dialog"], .settings-modal-container');
+    for (const node of candidates) {
+      if (node.id === 'hu-command-deck' || node.closest('[hidden], [inert], [aria-hidden="true"], [data-hidden="1"], [data-open="0"]')) continue;
+      const style = window.getComputedStyle(node);
+      if (style.display !== 'none' && style.visibility !== 'hidden' &&
+          (node.getClientRects?.().length ?? 1) > 0) return true;
+    }
+    return false;
+  }
+
+  function readSnippets() {
+    const entries = JSON.parse(window.localStorage.getItem(storeKey) || '[]');
+    if (!Array.isArray(entries)) throw new Error('Invalid snippet store');
+    return entries.filter(s => typeof s?.title === 'string' && s.title.length <= 64 &&
+      typeof s.text === 'string' && s.text.length <= maxText && s.text.trim()).slice(0, maxSnippets);
+  }
+
+  function mount(ctx) {
+    const { create } = ctx;
+    let dialog, search, results, status, title, body, previous, values, confirmDelete;
+    let snippets = [], actions = [], visible = [], active = 0, composing = false, storageOk;
+    const release = [];
+    const control = (key, label, name = '') => {
+      const btn = create('button', name, label);
+      btn.setAttribute('data-deck', key);
+      return btn;
+    };
+    const hint = msg => { status.textContent = msg; };
+    const toast = msg => hub.showToast(msg, 2200, ctx);
+    const update = patch => window.__AGY_ORBITAL_INTERNAL__?.updateSettings(patch);
+
+    function close() {
+      if (!dialog) return;
+      for (const off of release.splice(0)) off();
+      dialog.close?.();
+      dialog.remove();
+      previous?.restore();
+      dialog = search = results = status = title = body = previous = values = confirmDelete = null;
+      snippets = [];
+      actions = [];
+      visible = [];
+      composing = false;
+    }
+
+    function save(next) {
+      if (!storageOk) { hint('无法读取本地片段，暂时不能写入。'); return false; }
+      try {
+        window.localStorage.setItem(storeKey, JSON.stringify(next));
+        snippets = next;
+        return true;
+      } catch {
+        hint('未能保存片段，请检查本地存储空间。');
+        return false;
+      }
+    }
+
+    function edit(text) {
+      if (snippets.length >= maxSnippets) return hint('片段已满，请先删除不再使用的片段。');
+      if (text.length > maxText) return hint('选区超过 16,000 个字符，请缩小选区后重试。');
+      dialog.textContent = '';
+      search = null;
+      const head = dialog.appendChild(create('header'));
+      head.appendChild(create('strong', '', '新建 Prompt 片段'));
+      head.appendChild(control('back', '返回'));
+      title = dialog.appendChild(create('input'));
+      title.placeholder = '片段名称';
+      title.setAttribute('aria-label', '片段名称');
+      title.maxLength = 64;
+      body = dialog.appendChild(create('textarea'));
+      body.setAttribute('aria-label', '片段内容');
+      body.placeholder = '例如：请检查 {{file}} 中的这段代码：\n{{selection}}';
+      body.maxLength = maxText;
+      body.value = text;
+      dialog.appendChild(create('p', '', '{{selection}} 选区 · {{file}} 当前文件 · {{cwd}} 工作目录。缺失的值会留空。'));
+      const foot = dialog.appendChild(create('footer'));
+      status = foot.appendChild(create('span', '', '仅保存在本机，可随时删除。'));
+      status.setAttribute('role', 'status');
+      foot.appendChild(control('save', '保存片段', 'hu-deck-save'));
+      title.focus();
+    }
+
+    function applySnippet(snippet) {
+      const text = snippet.text.replace(/\{\{(selection|file|cwd)\}\}/g, (_, name) => values[name]);
+      const box = hub.host.findInputBox() || document.querySelector(selectors.composer);
+      const editor = box?.matches(editors) ? box : box?.querySelector(editors);
+      if (!editor || editor.disabled || editor.readOnly) return hint('当前页面没有可用的对话输入框。');
+      if (!text.trim()) return hint('展开后没有内容，请检查选区或文件信息。');
+      const source = previous;
+      close();
+      try {
+        if (insert(editor, text, source)) return;
+      } catch {}
+      toast('未能插入片段，请检查输入框。');
+    }
+
+    function commands() {
+      const s = hub.getSettings();
+      const api = window.__AGY_ORBITAL__;
+      const list = [];
+      const add = (key, label, detail, run, snippet) => list.push({ key, label, detail, run, snippet });
+      const done = fn => () => { close(); return fn(); };
+      if (values.selection.trim()) {
+        add('save-selection', '将选区保存为 Prompt 片段', '本机', () => edit(values.selection));
+        add('copy-selection', '复制选区', '剪贴板', () => {
+          const text = values.selection;
+          close();
+          return (async () => {
+            try { await navigator.clipboard.writeText(text); }
+            catch { if (!ctx.signal.aborted) toast('复制失败，请检查剪贴板权限。'); }
+          })();
+        });
+      }
+      for (const [i, snippet] of snippets.entries()) {
+        add('insert-' + i, snippet.title, '插入片段', () => applySnippet(snippet), snippet);
+      }
+      add('new', '新建 Prompt 片段', '本机', () => edit(''));
+      add('settings', '打开设置', 'Hakimi Universe', done(() => api.openSettings()));
+      add('chronicle', '打开航行日志', 'Chronicle', done(() => {
+        if (s.featChronicle === false) toast('请先在「功能」中开启航行日志。');
+        else hub.emit('chronicle:open');
+      }));
+      add('diagnostics', '打开诊断面板', 'Diagnostics', done(() => {
+        if (!api.openDiagnostics()) toast('请先开启 Hakimi Orbit 皮肤。');
+      }));
+      const palettes = AGY_ORBITAL_COPY.settings.palettes;
+      for (const key of ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon']) {
+        add('palette-' + key, palettes[key].name, '切换色板', done(() => update({ element: key })));
+      }
+      for (const [id, label] of [['compact', '紧凑'], ['standard', '标准'], ['spacious', '宽松']]) {
+        add('density-' + id, '布局密度 · ' + label, id, done(() => update({ layoutDensity: id })));
+      }
+      for (const [id, label] of [['minimal', '清淡极客'], ['familiar', '熟悉默认'], ['intimate', '黑糖私藏']]) {
+        add('tone-' + id, '语气温度 · ' + label, id, done(() => update({ toneTemp: id })));
+      }
+      for (const [key, label] of [
+        ['dayNightEnabled', '昼夜双谱'],
+        ['featCommandDeck', '星图指令舱'],
+      ]) {
+        add('toggle-' + key, (s[key] ? '关闭' : '开启') + label, '快捷开关', done(() => update({ [key]: !s[key] })));
+      }
+      return list;
+    }
+
+    function select(i, scroll = true) {
+      if (!visible.length) { search.removeAttribute('aria-activedescendant'); return; }
+      active = (i + visible.length) % visible.length;
+      for (let n = 0; n < results.children.length; n++) {
+        results.children[n].setAttribute('aria-selected', String(n === active));
+      }
+      const row = results.children[active];
+      search.setAttribute('aria-activedescendant', row.id);
+      if (scroll) row.scrollIntoView?.({ block: 'nearest' });
+    }
+
+    function filter() {
+      const query = search.value.trim().toLowerCase();
+      confirmDelete = null;
+      visible = actions.filter(({ key, label, detail }) => (label + ' ' + detail + ' ' + key).toLowerCase().includes(query));
+      results.textContent = '';
+      for (const [i, item] of visible.entries()) {
+        const row = results.appendChild(create('div', 'hu-deck-row'));
+        row.setAttribute('role', 'option');
+        row.id = 'hu-deck-row-' + i;
+        const btn = row.appendChild(control(item.key, '', 'hu-deck-action'));
+        btn.tabIndex = -1;
+        btn.appendChild(create('span', '', item.label));
+        btn.appendChild(create('small', '', item.detail));
+        if (item.snippet) {
+          const del = row.appendChild(control('delete', '删除'));
+          del.setAttribute('aria-label', '删除片段 ' + item.label);
+          del.setAttribute('data-entry', item.key);
+        }
+      }
+      hint(!storageOk ? '本地片段暂时不可用。' : !visible.length ? '没有匹配的指令。' : '↑ ↓ 选择　Enter 执行　Esc 关闭');
+      select(0, false);
+      results.scrollTop = 0;
+    }
+
+    function palette() {
+      dialog.textContent = '';
+      title = body = null;
+      const head = dialog.appendChild(create('header'));
+      head.appendChild(create('strong', '', '星图指令舱'));
+      head.appendChild(control('close', '关闭'));
+      search = dialog.appendChild(create('input'));
+      search.type = 'text';
+      search.value = '';
+      search.autocomplete = 'off';
+      search.placeholder = '搜索指令、色板或 Prompt 片段';
+      search.setAttribute('aria-label', '搜索指令与片段');
+      search.setAttribute('role', 'combobox');
+      search.setAttribute('aria-controls', 'hu-deck-results');
+      search.setAttribute('aria-expanded', 'true');
+      results = dialog.appendChild(create('div'));
+      results.id = 'hu-deck-results';
+      results.setAttribute('role', 'listbox');
+      status = dialog.appendChild(create('footer'));
+      status.setAttribute('role', 'status');
+      actions = commands();
+      filter();
+      search.focus();
+    }
+
+    function click(e) {
+      const btn = e.target.closest?.('button[data-deck]');
+      if (!btn) return;
+      e.stopPropagation();
+      const key = btn.getAttribute('data-deck');
+      if (key === 'close') return close();
+      if (key === 'back') return palette();
+      if (key === 'save') {
+        const name = title.value.trim(), text = body.value;
+        if (!name || !text.trim()) return hint('请填写片段名称和内容。');
+        if (name.length > 64 || text.length > maxText) return hint('名称最多 64 字，内容最多 16,000 字。');
+        if (save([{ title: name, text }, ...snippets])) palette();
+        return;
+      }
+      if (key === 'delete') {
+        const entry = visible.find(item => item.key === btn.getAttribute('data-entry'))?.snippet;
+        if (!entry) return;
+        if (confirmDelete !== btn) {
+          if (confirmDelete) confirmDelete.textContent = '删除';
+          confirmDelete = btn;
+          btn.textContent = '确认删除';
+        } else if (save(snippets.filter(s => s !== entry))) palette();
+        return;
+      }
+      return visible.find(item => item.key === key)?.run();
+    }
+
+    function open() {
+      if (!document.body || blocked()) return;
+      previous = snapshot();
+      values = contextFor(previous);
+      storageOk = true;
+      try { snippets = readSnippets(); } catch { storageOk = false; snippets = []; }
+      dialog = create('dialog', 'notranslate');
+      dialog.id = 'hu-command-deck';
+      dialog.setAttribute('aria-label', '星图指令舱');
+      dialog.setAttribute('spellcheck', 'false');
+      document.body.appendChild(dialog);
+      release.push(
+        ctx.listen(dialog, 'click', click),
+        ctx.listen(dialog, 'input', e => { if (e.target === search) filter(); }),
+        ctx.listen(dialog, 'cancel', e => { e.preventDefault(); if (!composing) close(); }),
+      );
+      dialog.showModal();
+      palette();
+    }
+
+    function keydown(e) {
+      if (e.isComposing || composing || e.keyCode === 229 || e.defaultPrevented) return;
+      const key = e.key;
+      const letter = String(key || '').toUpperCase();
+      const binding = hub.getSettings().commandDeckHotkey || 'Alt+K';
+      const hotkey = !e.metaKey && (
+        binding === 'Ctrl+Shift+K' ? e.ctrlKey && e.shiftKey && !e.altKey && letter === 'K' :
+        (binding === 'Alt+K' || binding === 'Alt+P') && e.altKey && !e.ctrlKey && !e.shiftKey && letter === binding.slice(-1)
+      );
+      if (hotkey) {
+        if (e.repeat || (!dialog && blocked())) return;
+        e.preventDefault();
+        e.stopImmediatePropagation?.();
+        if (dialog) close();
+        else open();
+        return;
+      }
+      if (!dialog) return;
+      if (key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation?.();
+        close();
+      } else if (search && (e.target === search || !e.target) && ['ArrowUp', 'ArrowDown', 'Enter'].includes(key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation?.();
+        if (key === 'Enter') { if (!e.repeat) return visible[active]?.run(); }
+        else select(active + (key === 'ArrowUp' ? -1 : 1));
+      }
+    }
+
+    ctx.onCleanup(close);
+    ctx.listen(window, 'compositionstart', () => { composing = true; }, true);
+    ctx.listen(window, 'compositionend', () => { composing = false; }, true);
+    ctx.listen(window, 'blur', () => { composing = false; });
+    ctx.listen(window, 'keydown', keydown, true);
+    ctx.on('route:changed', () => { if (dialog) close(); });
+  }
+
+  hub.registerModule('commandDeck', { key: 'featCommandDeck', mount });
+})();

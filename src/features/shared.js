@@ -4,56 +4,40 @@
     try { window.__HAKIMI_UNIVERSE_FEATURES__.teardown(); } catch {}
   }
 
-  const modules = new Map();
-  const activeState = new Map();
   const errorLog = [];
   let sharedObs = null;
   let mutFlushTimer = 0;
   let toastTimer = 0;
-  let convStatsCache = { convId: '', rounds: null, steps: null, updatedAt: 0 };
-
-  function setConvStats(convId, conv) {
-    const id = typeof convId === 'string' ? convId : '';
-    if (!id || !conv || typeof conv !== 'object') {
-      convStatsCache = { convId: id, rounds: null, steps: null, updatedAt: Date.now() };
-      return;
-    }
-    const rounds = Number(conv.rounds);
-    const steps = Number(conv.steps);
-    convStatsCache = {
-      convId: id,
-      rounds: Number.isFinite(rounds) && rounds >= 0 ? Math.floor(rounds) : null,
-      steps: Number.isFinite(steps) && steps >= 0 ? Math.floor(steps) : null,
-      updatedAt: Date.now(),
-    };
+  function report(scope, err) {
+    if (errorLog.length >= 30) errorLog.shift();
+    errorLog.push({ scope, message: err?.message || String(err || 'unknown'), at: Date.now() });
+    if (window.__AGY_ORBITAL_DEBUG__) console.warn('[hakimi-universe:' + scope + ']', err);
   }
-
-  function getConvRounds(expectedConvId) {
-    const id = typeof expectedConvId === 'string' && expectedConvId ? expectedConvId : getConvId();
-    if (!id || convStatsCache.convId !== id) return null;
-    return typeof convStatsCache.rounds === 'number' && Number.isFinite(convStatsCache.rounds)
-      ? convStatsCache.rounds
-      : null;
-  }
-
   function safeCall(scope, fn) {
     try {
-      fn();
+      const result = fn();
+      if (result?.then) Promise.resolve(result).catch(err => report(scope, err));
       return true;
     } catch (err) {
-      const entry = {
-        scope,
-        message: err && err.message ? err.message : String(err || 'unknown'),
-        at: Date.now(),
-      };
-      if (errorLog.length >= 30) errorLog.shift();
-      errorLog.push(entry);
-      if (window.__AGY_ORBITAL_DEBUG__ && typeof console !== 'undefined' && console.warn) {
-        console.warn(`[hakimi-universe:${scope}]`, err);
-      }
+      report(scope, err);
       return false;
     }
   }
+
+  const bus = createEventBus(report);
+  const host = createHostAdapter({
+    win: window, doc: document, bus, selectors: AGY_ORBITAL_COPY.selectors,
+  });
+  const conversation = createConversationState({
+    bus, core: AGY_ORBITAL_CORE, getConvId: host.getConvId,
+  });
+  const registry = createFeatureRegistry({
+    win: window, doc: document, bus, styles: HU_MODULE_STYLES, report,
+    onActivityChange() {
+      if (registry.needsObserver()) ensureSharedObserver();
+      else stopObserver();
+    },
+  });
 
   function escHtml(s) {
     return String(s == null ? '' : s)
@@ -62,15 +46,6 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
-  }
-
-  function getConvId() {
-    const pathname = window.location.pathname || '';
-    const pm = pathname.match(/\/(?:c|conversation|conversations)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-    if (pm) return pm[1];
-    const hash = window.location.hash || '';
-    const hm = hash.match(/\/(?:c|conversation|conversations)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-    return hm ? hm[1] : '';
   }
 
   function getApiBase() {
@@ -101,23 +76,39 @@
     return s[key] !== false;
   }
 
-  function showToast(msg, durationMs = 1600) {
+  function showToast(msg, durationMs = 1600, context) {
     if (!document.body || !msg) return;
     let el = document.getElementById('hu-toast');
+    if (el && el.getAttribute('data-hu-owner') !== (context?.id || null)) {
+      el.remove();
+      el = null;
+    }
     if (!el) {
       el = document.createElement('div');
       el.id = 'hu-toast';
       el.className = 'notranslate';
+      if (context) context.own(el);
       document.body.appendChild(el);
     }
     el.textContent = String(msg);
     el.classList.add('open');
-    if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
+    if (toastTimer) toastTimer();
+    const close = () => {
       toastTimer = 0;
       const cur = document.getElementById('hu-toast');
-      if (cur) cur.classList.remove('open');
-    }, durationMs);
+      if (cur === el) cur.remove();
+    };
+    if (context) {
+      const cancel = context.timeout(() => { release(); close(); }, durationMs);
+      const release = context.onCleanup(() => {
+        cancel();
+        if (toastTimer === release) toastTimer = 0;
+      });
+      toastTimer = release;
+    } else {
+      const id = window.setTimeout(close, durationMs);
+      toastTimer = () => window.clearTimeout(id);
+    }
   }
 
   function isOwnTransientMutationTarget(node) {
@@ -125,6 +116,7 @@
     while (cur && cur !== document.body) {
       const id = cur.id || '';
       if (
+        cur.hasAttribute?.('data-hu-owner') ||
         id.startsWith('agy-orbital-') ||
         id.startsWith('hu-') ||
         id === 'agy-input-stats-bar' ||
@@ -135,22 +127,6 @@
       cur = cur.parentElement;
     }
     return false;
-  }
-
-  const listeners = new Map();
-  function on(event, fn) {
-    if (!listeners.has(event)) listeners.set(event, new Set());
-    listeners.get(event).add(fn);
-    return () => off(event, fn);
-  }
-
-  function off(event, fn) {
-    const set = listeners.get(event);
-    if (set && set.delete(fn) && !set.size) listeners.delete(event);
-  }
-
-  function emit(event, payload) {
-    for (const fn of [...(listeners.get(event) || [])]) safeCall(event, () => fn(payload));
   }
 
   function ensureSharedObserver() {
@@ -170,34 +146,14 @@
       mutFlushTimer = window.setTimeout(() => {
         mutFlushTimer = 0;
         if (document.hidden) return;
-        for (const [name, mod] of modules.entries()) {
-          if (activeState.get(name) && typeof mod.onDomMutation === 'function') {
-            safeCall(`${name}.onDomMutation`, () => mod.onDomMutation());
-          }
-        }
+        registry.onDomMutation();
       }, 240);
     });
     sharedObs.observe(document.body, { childList: true, subtree: true });
   }
 
   function sync(settingsSnapshot) {
-    const s = settingsSnapshot || getSettings();
-    let anyActive = false;
-    for (const [name, mod] of modules.entries()) {
-      const want = mod.defaultOff ? s[mod.key] === true : s[mod.key] !== false;
-      const cur = Boolean(activeState.get(name));
-      if (want && !cur) {
-        const ok = safeCall(name + '.mount', () => mod.mount());
-        activeState.set(name, ok);
-        if (!ok) safeCall(name + '.rollback', () => mod.unmount());
-      } else if (!want && cur) {
-        safeCall(`${name}.unmount`, () => mod.unmount());
-        activeState.set(name, false);
-      }
-      if (activeState.get(name) && typeof mod.onDomMutation === 'function') anyActive = true;
-    }
-    if (anyActive) ensureSharedObserver();
-    else stopObserver();
+    registry.sync(settingsSnapshot || getSettings());
   }
 
   function stopObserver() {
@@ -213,54 +169,39 @@
 
   function teardown() {
     stopObserver();
-    listeners.clear();
+    registry.teardown();
+    host.dispose();
+    bus.clear();
     if (toastTimer) {
-      window.clearTimeout(toastTimer);
+      toastTimer();
       toastTimer = 0;
     }
     const toast = document.getElementById('hu-toast');
     if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
-    convStatsCache = { convId: '', rounds: null, steps: null, updatedAt: 0 };
-
-    for (const [name, mod] of modules.entries()) {
-      if (activeState.get(name)) {
-        safeCall(`${name}.unmount`, () => mod.unmount());
-        activeState.set(name, false);
-      }
-    }
-  }
-
-  function registerModule(name, def) {
-    if (!name || !def || !def.key) return;
-    modules.set(name, def);
-    activeState.set(name, false);
   }
 
   window.__HAKIMI_UNIVERSE_HUB__ = {
-    on, off, emit,
+    on: bus.on, off: bus.off, emit: bus.emit,
+    host, conversation,
     escHtml,
-    getConvId,
+    getConvId: host.getConvId,
     getApiBase,
     getApiToken,
     getSettings,
     isFeatureEnabled,
     showToast,
     safeCall,
-    registerModule,
-    setConvStats,
-    getConvRounds,
+    registerModule: registry.registerModule,
+    setConvStats: conversation.setTelemetry,
+    getConvRounds: conversation.getConvRounds,
   };
 
   window.__HAKIMI_UNIVERSE_FEATURES__ = {
     sync,
     teardown,
     status() {
-      const mods = {};
-      for (const [name, mod] of modules.entries()) {
-        mods[name] = { key: mod.key, active: Boolean(activeState.get(name)) };
-      }
       return {
-        modules: mods,
+        ...registry.status(),
         errorCount: errorLog.length,
         errors: errorLog.slice(),
       };

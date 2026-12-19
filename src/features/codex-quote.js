@@ -27,6 +27,7 @@
     '<path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>';
 
   let mounted = false;
+  let lifetime;
   let activeSentPopPill = null;
 
   const cqState = {
@@ -104,6 +105,7 @@
     let selPop = document.getElementById('hu-cq-sel-pop');
     if (!selPop) {
       selPop = document.createElement('div');
+      lifetime?.own(selPop);
       selPop.id = 'hu-cq-sel-pop';
       selPop.className = 'notranslate';
       selPop.innerHTML =
@@ -133,6 +135,7 @@
     let notePop = document.getElementById('hu-cq-note-pop');
     if (!notePop) {
       notePop = document.createElement('div');
+      lifetime?.own(notePop);
       notePop.id = 'hu-cq-note-pop';
       notePop.className = 'notranslate';
       notePop.innerHTML =
@@ -164,6 +167,7 @@
     let card = document.getElementById('hu-cq-card');
     if (!card) {
       card = document.createElement('div');
+      lifetime?.own(card);
       card.id = 'hu-cq-card';
       card.className = 'notranslate';
       card.innerHTML = '<div class="hu-cq-list" id="hu-cq-list"></div>';
@@ -286,6 +290,7 @@
     let bar = document.getElementById('hu-cq-bar');
     if (!bar) {
       bar = document.createElement('div');
+      lifetime?.own(bar);
       bar.id = 'hu-cq-bar';
       bar.className = 'notranslate';
       bar.innerHTML =
@@ -616,6 +621,7 @@
     let pop = document.getElementById('hu-cq-sent-pop');
     if (!pop) {
       pop = document.createElement('div');
+      lifetime?.own(pop);
       pop.id = 'hu-cq-sent-pop';
       pop.className = 'notranslate';
       pop.innerHTML = '<div class="hu-cq-list"></div>';
@@ -679,6 +685,7 @@
       const frame = bubble.closest('.agy-user-bubble-frame') || bubble;
       const hostParent = frame.parentElement;
       const row = document.createElement('div');
+      lifetime?.own(row);
       row.className = 'hu-cq-sent-row notranslate';
       const pill = document.createElement('button');
       pill.type = 'button';
@@ -693,6 +700,7 @@
 
       if (parsed.mainText) {
         const mainDiv = document.createElement('div');
+        lifetime?.own(mainDiv);
         mainDiv.className = 'hu-cq-sent-main';
         mainDiv.textContent = parsed.mainText;
         bubble.appendChild(mainDiv);
@@ -747,8 +755,9 @@
 
   hub.registerModule('codexQuote', {
     key: 'featCodexQuote',
-    mount() {
+    mount(context) {
       if (mounted) return;
+      lifetime = context;
       mounted = true;
       if (document.documentElement) document.documentElement.setAttribute('data-hu-codex-quote', '1');
       ensureElements();
@@ -782,6 +791,14 @@
       cancelPending();
       bubbleObserver?.disconnect();
       pendingBubbles.clear();
+      lifetime = null;
+      for (const bubble of document.querySelectorAll(bubbleSelector + '[data-hu-cq-sent="1"]')) {
+        bubble.removeAttribute('data-hu-cq-sent');
+        for (const raw of bubble.querySelectorAll('.hu-cq-raw-hidden')) raw.classList.remove('hu-cq-raw-hidden');
+        const frame = bubble.closest('.agy-user-bubble-frame') || bubble;
+        frame.classList.remove('hu-cq-sent-empty-bubble');
+        frame.parentElement?.classList.remove('hu-cq-sent-host');
+      }
       if (document.documentElement) document.documentElement.removeAttribute('data-hu-codex-quote');
       document.removeEventListener('mouseup', onMouseUp, true);
       document.removeEventListener('mousedown', onMouseDown, true);

@@ -373,12 +373,21 @@ test('Reliability #6: HTTP /api/model-memory preserves skin/session, reports sta
     const m1 = await fetch(`${bridge.baseUrl}/api/model-memory`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Universe-Token': bridge.token },
-      body: JSON.stringify({ memory: { 'gemini 4 neon': 'High' }, _updatedAt: 6000 }),
+      body: JSON.stringify({ memory: { 'gemini 4 neon': 'High', carbon: 'Extra' }, _updatedAt: 6000 }),
     });
     assert.equal(m1.status, 200);
     const m1Json = await m1.json();
     assert.equal(m1Json.ok, true);
     assert.equal(m1Json.status, 'saved');
+    assert.equal(m1Json.memory.carbon, 'Extra High');
+    assert.equal(m1Json.timestamps.carbon, 6000);
+    daemon.resetSavedStateMetaCache();
+    assert.equal(daemon.loadDiskState(stateFile).modelEffortMemory.carbon, 'Extra High');
+    const restored = await (await fetch(bridge.baseUrl + '/api/model-memory', {
+      headers: { 'X-Universe-Token': bridge.token },
+    })).json();
+    assert.deepEqual(restored.memory, m1Json.memory);
+    assert.deepEqual(restored.timestamps, m1Json.timestamps);
 
     // Duplicate same-content write returns ok:true, status:'unchanged'
     const m2 = await fetch(`${bridge.baseUrl}/api/model-memory`, {
@@ -460,4 +469,62 @@ test('Stage and tint settings survive disk reload with active and legacy palette
   const fallback = daemon.sanitizeDiskSettings({fullAccessTint: 'red', heroStageMode: 'full'});
   assert.equal(fallback.fullAccessTint, 'border');
   assert.equal(fallback.heroStageMode, 'auto');
+});
+
+function temporaryState(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-memory-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return path.join(dir, 'state.json');
+}
+
+test('Same-value writes advance timestamps and mixed settings merge each effort independently', t => {
+  const file = temporaryState(t);
+  const save = (value, updatedAt) => daemon.saveModelEffortMemoryToDiskDetailed({ neon: value }, file, { updatedAt });
+  assert.equal(save('High', 100).status, 'saved');
+  assert.equal(save('High', 300).status, 'unchanged');
+  assert.equal(save('Low', 200).status, 'stale');
+  assert.equal(daemon.loadDiskState(file)._memoryTimestamps.neon, 300);
+  daemon.saveModelEffortMemoryToDiskDetailed({ carbon: 'Min', helium: 'None' }, file, { updatedAt: 250 });
+  const result = daemon.saveDiskStateDetailed({ enabled: false, _updatedAt: 500,
+    modelEffortMemory: { neon: 'Low', carbon: 'Mid', hydrogen: 'Ultra' },
+    _memoryTimestamps: { neon: 150, carbon: 400 } }, file);
+  assert.equal(result.ok, true);
+  const disk = daemon.loadDiskState(file);
+  assert.deepEqual(disk.modelEffortMemory, { neon: 'High', carbon: 'Medium', helium: 'Off', hydrogen: 'Max' });
+  assert.deepEqual(disk._memoryTimestamps, { neon: 300, carbon: 400, helium: 250, hydrogen: 500 });
+});
+
+test('Both save paths preserve unreadable and malformed files', t => {
+  const file = temporaryState(t);
+  for (const [text, io] of [
+    ['{"enabled":false}', { ...fs, readFileSync() { throw new Error('EACCES'); } }],
+    ['{"enabled":', fs],
+  ]) {
+    fs.writeFileSync(file, text);
+    for (const save of [
+      () => daemon.saveDiskStateDetailed({ enabled: true }, file, io),
+      () => daemon.saveModelEffortMemoryToDiskDetailed({ neon: 'High' }, file, { io }),
+    ]) {
+      const result = save();
+      assert.equal(result.status, 'io_error');
+      assert.equal(result.ok, false);
+      assert.ok(result.error);
+      assert.equal(fs.readFileSync(file, 'utf8'), text);
+    }
+  }
+});
+
+test('Memory cap is applied after merge, sorting timestamps before insertion order', t => {
+  const file = temporaryState(t);
+  const keys = Array.from({ length: 64 }, (_, i) => 'model' + i);
+  daemon.saveDiskStateDetailed({
+    modelEffortMemory: Object.fromEntries(keys.map(k => [k, 'High'])),
+    _memoryTimestamps: Object.fromEntries(keys.map((k, i) => [k, 64 - i])),
+    _updatedAt: 100,
+  }, file);
+  daemon.saveModelEffortMemoryToDiskDetailed({ newest: 'Low' }, file, { updatedAt: 101 });
+  const disk = daemon.loadDiskState(file);
+  const expected = [...keys.slice(0, 63), 'newest'].sort();
+  assert.deepEqual(Object.keys(disk.modelEffortMemory).sort(), expected);
+  assert.deepEqual(Object.keys(disk._memoryTimestamps).sort(), expected);
 });

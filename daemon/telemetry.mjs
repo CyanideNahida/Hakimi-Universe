@@ -1,8 +1,18 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRpcClient } from './rpc-client.mjs';
 
 const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+function resolveTranscriptPath(convId, root) {
+  if (typeof convId !== 'string' || !/^[0-9a-f-]{16,64}$/i.test(convId)) return null;
+  try {
+    const base = fs.realpathSync(root || BRAIN_DIR);
+    const file = path.join(base, convId, '.system_generated', 'logs', 'transcript.jsonl');
+    if (path.relative(file, fs.realpathSync(file)) || !fs.lstatSync(file).isFile()) return null;
+    return file;
+  } catch { return null; }
+}
 const LS_ADDRESS = process.env.ANTIGRAVITY_LS_ADDRESS || '';
 const LS_CSRF = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
 
@@ -37,13 +47,12 @@ export function parseTranscript(convId, brainDirOverride = null) {
     mtimeMs: 0,
     size: 0,
   };
-  if (!convId || !/^[0-9a-f-]{16,64}$/i.test(convId)) return empty;
-  const baseDir = brainDirOverride || BRAIN_DIR;
-  const fp = path.join(baseDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
+  const fp = resolveTranscriptPath(convId, brainDirOverride);
+  if (!fp) return empty;
   try {
     if (!fs.existsSync(fp)) return empty;
     const st = fs.statSync(fp);
-    const cacheKey = `${baseDir}::${convId}`;
+    const cacheKey = fp;
     const cached = transcriptCache.get(cacheKey);
     const identity = [st.dev, st.ino, st.birthtimeMs].join(':');
     const same = cached?.identity === identity;
@@ -51,7 +60,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
       return cached.data;
     }
     const append = same && st.size > cached.lastOffset;
-    const out = { ...(append ? cached.totals : empty), exists: true, mtimeMs: st.mtimeMs, size: st.size };
+    const out = { ...structuredClone(append ? cached.totals : empty), exists: true, mtimeMs: st.mtimeMs, size: st.size };
     let lastOffset = append ? cached.lastOffset : 0;
     let tail = append ? cached.tail : Buffer.alloc(0);
     function consume(ln) {
@@ -64,7 +73,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
         }
         const t = obj.type || '';
         if (t === 'USER_INPUT') out.rounds += 1;
-        else if (t === 'CHECKPOINT') out.compactions += 1;
+        else if (t === 'CHECKPOINT' || t === 'COMPACTION') out.compactions += 1;
         else if (t === 'PLANNER_RESPONSE') {
           const i = Number(obj.input_tokens) || 0;
           const c = Number(obj.cache_read_tokens) || 0;
@@ -97,7 +106,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
       fs.closeSync(fd);
     }
     // A valid final record without LF counts now, but is replayed only once on append.
-    const totals = { ...out };
+    const totals = structuredClone(out);
     if (tail.length) consume(tail.toString('utf8'));
     out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
     const denom = out.inputTokens + out.cacheReadTokens;
@@ -114,7 +123,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
   }
 }
 
-async function callLsRpc(method, bodyObj, timeoutMs = 2500) {
+const callLsRpc = createRpcClient(async (method, bodyObj, timeoutMs = 2500) => {
   if (!LS_ADDRESS || !LS_CSRF) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -135,7 +144,7 @@ async function callLsRpc(method, bodyObj, timeoutMs = 2500) {
   } finally {
     clearTimeout(timer);
   }
-}
+});
 
 async function getModelLabelMap(force = false) {
   if (modelMapCache.pending) return modelMapCache.pending;

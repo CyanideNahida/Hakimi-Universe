@@ -79,6 +79,7 @@
     const VALID_BOOT_INTRO_STYLES = new Set(['crt', 'pixel-globe']);
 
     const DEFAULT_SETTINGS = Object.freeze({
+      ...FAUCET_DEFAULTS,
       enabled: true,
       element: 'neon',
       pixelPolarity: 'ink',
@@ -110,6 +111,7 @@
     });
 
     const SKIN_SETTINGS_DEFAULTS = Object.freeze({
+      ...SKIN_FAUCETS,
       enabled: true,
       element: 'neon',
       pixelPolarity: 'ink',
@@ -132,6 +134,7 @@
     });
 
     const FEATURE_SETTINGS_DEFAULTS = Object.freeze({
+      ...FEATURE_FAUCETS,
       featModelPicker: true,
       featCodexQuote: true,
       featMediaModalFix: true,
@@ -209,6 +212,7 @@
     };
 
     const normalizeSettingsObject = (obj) => ({
+      ...sanitizeFaucets(obj),
       enabled: normalizeBool(obj.enabled, DEFAULT_SETTINGS.enabled),
       element: normalizeElement(obj.element),
       pixelPolarity: normalizePixelPolarity(obj.pixelPolarity),
@@ -363,7 +367,12 @@
       const payload = { ...settings, lastSession: lastSession ? { ...lastSession } : null, _updatedAt: updatedAt };
       window.__AGY_ORBITAL_SETTINGS_REV__ = (Number(window.__AGY_ORBITAL_SETTINGS_REV__) || 0) + 1;
       window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ = updatedAt;
-      window.__AGY_ORBITAL_DISK_SETTINGS__ = payload;
+      const previous = window.__AGY_ORBITAL_DISK_SETTINGS__;
+      window.__AGY_ORBITAL_DISK_SETTINGS__ = {
+        ...payload,
+        ...(previous?.modelEffortMemory && { modelEffortMemory: previous.modelEffortMemory }),
+        ...(previous?._memoryTimestamps && { _memoryTimestamps: previous._memoryTimestamps }),
+      };
       safeSetStorage(ORB_SETTINGS_STORE, JSON.stringify({ ...settings, _updatedAt: updatedAt }));
       safeSetStorage(ORB_ELEMENT_STORE, settings.element);
       safeSetStorage(ORB_CRT_STORE, settings.crtEnhanced ? 'on' : 'off');
@@ -994,6 +1003,14 @@
         }
       }
 
+      const faucets = sanitizeFaucets(patch);
+      for (const key of Object.keys(FAUCET_DEFAULTS)) {
+        if (Object.hasOwn(patch, key) && next[key] !== faucets[key]) {
+          next[key] = faucets[key];
+          changed.push(key);
+        }
+      }
+
       settings = next;
       persistSettings();
       syncOrbitalBodyAttrs(false);
@@ -1015,7 +1032,7 @@
 
       if (stageController && typeof stageController.onSettingsChange === 'function') {
         try {
-          stageController.onSettingsChange(getSettingsSnapshot(), changed);
+          stageController.onSettingsChange(getSettingsSnapshot(), changed, Object.hasOwn(patch, 'element'));
         } catch (err) {
           orbCatch('stage.onSettingsChange', err);
         }
@@ -1155,6 +1172,7 @@
             version: ORB_VERSION,
             mode: isOrbitalActive() ? 'ONLINE' : 'STANDBY',
             ...stageDiag,
+            conflicts: window.__HAKIMI_UNIVERSE_FEATURES__?.status().conflicts || [],
             catchCounts: { ...catchCounts },
             lastError: lastError ? { ...lastError } : null,
             diagErrors: diagErrors.slice(),
@@ -1412,6 +1430,9 @@
           mode: 'hologram_placeholder',
           missingCore: ['default', 'cheerful', 'confused', 'serious'],
         };
+      },
+      repairSidebarEntry() {
+        return Boolean(stageController?.repairSidebarEntry?.());
       },
       relayout() {
         try {

@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { IMAGE_TYPES, isAssetId } from '../daemon/assets.mjs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +13,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 export const DEFAULT_SPRITES_DIR = path.join(REPO_ROOT, 'assets', 'sprites');
 export const DEFAULT_AVATARS_DIR = path.join(REPO_ROOT, 'assets', 'avatars');
 export const DEFAULT_GUESTS_DIR = path.join(REPO_ROOT, 'assets', 'guests');
-export const DEFAULT_COPY_PATH = path.join(REPO_ROOT, 'src', 'copy.json');
+export const DEFAULT_COPY_PATH = path.join(REPO_ROOT, 'src', 'skin-orbit', 'copy.json');
 export const CORE_SLOTS = ['default', 'cheerful', 'confused', 'serious'];
 export const OPTIONAL_SLOTS = ['default-r02', 'happy', 'patrol', 'companion', 'shy', 'angry', 'sleepy', 'family', 'avatar'];
 export const KNOWN_SLOTS = [...CORE_SLOTS, ...OPTIONAL_SLOTS];
@@ -19,25 +21,13 @@ export const KNOWN_SLOTS = [...CORE_SLOTS, ...OPTIONAL_SLOTS];
 export const MAX_SINGLE_BYTES = 600 * 1024;
 export const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
 
-const EXT_PRIORITY = new Map([
-  ['.webp', 0],
-  ['.png', 1],
-  ['.jpg', 2],
-  ['.jpeg', 3],
-]);
-
-const EXT_MIME = new Map([
-  ['.webp', 'image/webp'],
-  ['.png', 'image/png'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-]);
+const EXT_PRIORITY = new Map(Object.keys(IMAGE_TYPES).map((ext, index) => [ext, index]));
 
 function formatKB(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-function scanImageDir(resolvedDir, warnings, warnPrefix, oversizeErrors = []) {
+function scanImageDir(group, resolvedDir, warnings, oversizeErrors) {
   const chosen = new Map();
   if (fs.existsSync(resolvedDir) && fs.statSync(resolvedDir).isDirectory()) {
     const entries = fs.readdirSync(resolvedDir, { withFileTypes: true });
@@ -46,7 +36,7 @@ function scanImageDir(resolvedDir, warnings, warnPrefix, oversizeErrors = []) {
       const ext = path.extname(entry.name).toLowerCase();
       if (!EXT_PRIORITY.has(ext)) continue;
       const stem = path.basename(entry.name, path.extname(entry.name)).toLowerCase();
-      if (!stem) continue;
+      if (!isAssetId(stem)) throw new Error('Invalid asset id in ' + group + ': ' + stem);
 
       const prio = EXT_PRIORITY.get(ext);
       const prev = chosen.get(stem);
@@ -56,7 +46,7 @@ function scanImageDir(resolvedDir, warnings, warnPrefix, oversizeErrors = []) {
           fileName: entry.name,
           fullPath: path.join(resolvedDir, entry.name),
           ext,
-          mime: EXT_MIME.get(ext),
+          mime: IMAGE_TYPES[ext],
           prio,
         });
       }
@@ -66,7 +56,7 @@ function scanImageDir(resolvedDir, warnings, warnPrefix, oversizeErrors = []) {
   const map = Object.create(null);
   const files = [];
   let totalBytes = 0;
-  let totalInlineBytes = 0;
+
 
   const sortedSlots = [...chosen.keys()].sort((a, b) => {
     const ia = KNOWN_SLOTS.indexOf(a);
@@ -80,27 +70,22 @@ function scanImageDir(resolvedDir, warnings, warnPrefix, oversizeErrors = []) {
   for (const slot of sortedSlots) {
     const item = chosen.get(slot);
     const buf = fs.readFileSync(item.fullPath);
-    const dataUri = `data:${item.mime};base64,${buf.toString('base64')}`;
-    map[slot] = dataUri;
+    const record = {
+      id: slot, group, mime: item.mime, bytes: buf.length,
+      hash: createHash('sha256').update(buf).digest('hex'),
+    };
+    map[slot] = record;
     totalBytes += buf.length;
-    totalInlineBytes += Buffer.byteLength(dataUri, 'utf8');
-
-    files.push({
-      slot,
-      fileName: item.fileName,
-      mime: item.mime,
-      rawBytes: buf.length,
-      inlineBytes: Buffer.byteLength(dataUri, 'utf8'),
-    });
+    files.push({ record, ext: item.ext, data: buf });
 
     if (buf.length > MAX_SINGLE_BYTES) {
-      const msg = `${warnPrefix} "${item.fileName}" is ${formatKB(buf.length)} (> ${formatKB(MAX_SINGLE_BYTES)}). Recommend compressing to WebP to keep executeJavaScript fast.`;
+      const msg = `${group} "${item.fileName}" is ${formatKB(buf.length)} (> ${formatKB(MAX_SINGLE_BYTES)}). Recommend compressing to WebP to reduce decode cost.`;
       warnings.push(msg);
       oversizeErrors.push(msg);
     }
   }
 
-  return { map, files, sortedSlots, totalBytes, totalInlineBytes };
+  return { map, files, sortedSlots, totalBytes };
 }
 
 function loadOptionalJsonConfig(resolvedDir, fileName, displayPath, warnings) {
@@ -189,17 +174,20 @@ export function packSprites(spritesDir = DEFAULT_SPRITES_DIR, avatarsDir = null,
   const warnings = [];
   const oversizeErrors = [];
 
-  const spritePack = scanImageDir(resolvedDir, warnings, 'Sprite', oversizeErrors);
-  const avatarPack = scanImageDir(resolvedAvatarsDir, warnings, 'Avatar', oversizeErrors);
-  const guestPack = scanImageDir(resolvedGuestsDir, warnings, 'Guest', oversizeErrors);
+  const terminalDir = path.resolve(options.terminalDir || path.join(resolvedDir, '..', 'terminal'));
+  const spritePack = scanImageDir('sprites', resolvedDir, warnings, oversizeErrors);
+  const avatarPack = scanImageDir('avatars', resolvedAvatarsDir, warnings, oversizeErrors);
+  const guestPack = scanImageDir('guests', resolvedGuestsDir, warnings, oversizeErrors);
+  const terminalPack = scanImageDir('terminal', terminalDir, warnings, oversizeErrors);
+  const files = [spritePack, avatarPack, guestPack, terminalPack].flatMap(pack => pack.files);
+  const manifest = files.map(file => file.record);
   const spriteConfig = loadOptionalJsonConfig(resolvedDir, 'sprites.json', 'assets/sprites/sprites.json', warnings);
   const guestConfig = loadOptionalJsonConfig(resolvedGuestsDir, 'guests.json', 'assets/guests/guests.json', warnings);
   const guestGroups = groupGuestSlots(guestPack.sortedSlots);
 
-  const combinedInlineBytes =
-    spritePack.totalInlineBytes + avatarPack.totalInlineBytes + guestPack.totalInlineBytes;
-  if (combinedInlineBytes > MAX_TOTAL_BYTES) {
-    const totalMsg = `Total inline asset payload is ${formatKB(combinedInlineBytes)} (> ${formatKB(MAX_TOTAL_BYTES)}). Recommend compressing assets to WebP.`;
+  const combinedBytes = manifest.reduce((sum, entry) => sum + entry.bytes, 0);
+  if (combinedBytes > MAX_TOTAL_BYTES) {
+    const totalMsg = 'Total image payload exceeds ' + formatKB(MAX_TOTAL_BYTES) + '.';
     warnings.push(totalMsg);
     oversizeErrors.push(totalMsg);
   }
@@ -219,6 +207,8 @@ export function packSprites(spritesDir = DEFAULT_SPRITES_DIR, avatarsDir = null,
   const guestsCount = guestPack.sortedSlots.length;
 
   return {
+    files,
+    manifest,
     sprites: spritePack.map,
     avatars: avatarPack.map,
     guests: guestPack.map,
@@ -239,50 +229,31 @@ export function packSprites(spritesDir = DEFAULT_SPRITES_DIR, avatarsDir = null,
       spriteConfigLoaded: Boolean(spriteConfig),
       guestConfigLoaded: Boolean(guestConfig),
       totalBytes: spritePack.totalBytes,
-      totalInlineBytes: spritePack.totalInlineBytes,
       avatarsBytes: avatarPack.totalBytes,
-      avatarsInlineBytes: avatarPack.totalInlineBytes,
       guestsBytes: guestPack.totalBytes,
-      guestsInlineBytes: guestPack.totalInlineBytes,
-      combinedBytes: spritePack.totalBytes + avatarPack.totalBytes + guestPack.totalBytes,
-      combinedInlineBytes,
+      terminalBytes: terminalPack.totalBytes,
+      combinedBytes,
       missingCore,
-      mode: count > 0 ? 'inline_sprites' : 'hologram_placeholder',
-      files: spritePack.files,
-      avatarFiles: avatarPack.files,
-      guestFiles: guestPack.files,
+      mode: count > 0 ? 'external_sprites' : 'hologram_placeholder',
       warnings,
       allowOversize,
     },
   };
 }
 
-export function buildInlineAssetsSnippet(packed) {
+export function buildAssetManifestSnippet(packed) {
+  // The thumbnail is a pre-scaled copy of the default avatar for offline startup.
+  const fallback = fs.readFileSync(path.join(REPO_ROOT, 'assets', 'default-avatar.webp'));
+  if (fallback.length > 4096) throw new Error('Default avatar thumbnail exceeds 4 KiB');
   const payload = {
-    sprites: packed?.sprites || {},
-    avatars: packed?.avatars || {},
-    guests: packed?.guests || {},
-    spriteConfig: packed?.spriteConfig || null,
-    guestConfig: packed?.guestConfig || null,
-    guestGroups: packed?.guestGroups || packed?.meta?.guestGroups || {},
-    meta: {
-      count: packed?.meta?.count || 0,
-      slots: packed?.meta?.slots || [],
-      avatarsCount: packed?.meta?.avatarsCount || 0,
-      avatarSlots: packed?.meta?.avatarSlots || [],
-      guestsCount: packed?.meta?.guestsCount || 0,
-      guestSlots: packed?.meta?.guestSlots || [],
-      guestGroups: packed?.meta?.guestGroups || packed?.guestGroups || {},
-      spriteConfigLoaded: Boolean(packed?.meta?.spriteConfigLoaded),
-      guestConfigLoaded: Boolean(packed?.meta?.guestConfigLoaded),
-      totalBytes: packed?.meta?.totalBytes || 0,
-      avatarsBytes: packed?.meta?.avatarsBytes || 0,
-      guestsBytes: packed?.meta?.guestsBytes || 0,
-      missingCore: packed?.meta?.missingCore || [...CORE_SLOTS],
-      mode: packed?.meta?.mode || 'hologram_placeholder',
-    },
+    manifest: packed.manifest,
+    missingCore: packed.meta.missingCore,
+    fallbackAvatar: 'data:image/webp;base64,' + fallback.toString('base64'),
+    spriteConfig: packed.spriteConfig,
+    guestConfig: packed.guestConfig,
+    guestGroups: packed.guestGroups,
   };
-  return `const AGY_ORBITAL_PACKED_ASSETS = ${JSON.stringify(payload)};`;
+  return 'const AGY_ORBITAL_PACKED_ASSETS = ' + JSON.stringify(payload) + ';';
 }
 
 function parseArgs(argv = process.argv.slice(2)) {
@@ -325,7 +296,7 @@ if (isMain) {
     console.log(`${LOG_PREFIX} Sprites Dir  : ${packed.meta.dir}`);
     console.log(`${LOG_PREFIX} Mode         : ${packed.meta.mode}`);
     console.log(
-      `${LOG_PREFIX} Packed Count : sprites=${packed.meta.count} (raw=${formatKB(packed.meta.totalBytes)}), avatars=${packed.meta.avatarsCount} (raw=${formatKB(packed.meta.avatarsBytes)}), guests=${packed.meta.guestsCount} (raw=${formatKB(packed.meta.guestsBytes)}), combinedInline=${formatKB(packed.meta.combinedInlineBytes)}`,
+      `${LOG_PREFIX} Packed Count : sprites=${packed.meta.count} (raw=${formatKB(packed.meta.totalBytes)}), avatars=${packed.meta.avatarsCount} (raw=${formatKB(packed.meta.avatarsBytes)}), guests=${packed.meta.guestsCount} (raw=${formatKB(packed.meta.guestsBytes)}), combined=${formatKB(packed.meta.combinedBytes)}`,
     );
     console.log(
       `${LOG_PREFIX} Slots Found  : ${packed.meta.slots.length ? packed.meta.slots.join(', ') : '(none — holographic SVG core active)'}`,
