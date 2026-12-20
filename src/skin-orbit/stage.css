@@ -208,47 +208,45 @@
   html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-name {
     display: inline-flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
-    padding: 4px;
-    margin: -4px;
     color: var(--orb-text-primary);
     font: 600 14px/1 var(--orb-font-mono);
     letter-spacing: 0.04em;
     white-space: nowrap;
-    overflow: hidden;
+    overflow: visible;
+  }
+
+  /* Optical balance while preserving original YaHei + Consolas terminal typography */
+  html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-zh,
+  html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-en {
+    line-height: 1;
   }
 
   html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-zh {
-    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-    font-size: 0.86em;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+    font-size: 13px;
     font-weight: 600;
-    line-height: 1;
     letter-spacing: 0.04em;
-    transform: translateY(-1.5px);
   }
 
   html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-en {
     font-family: var(--orb-font-mono);
-    font-size: 1.28em;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.04em;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
   }
 
   html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-sep {
-    display: inline-block;
-    align-self: baseline;
     width: 3px;
     height: 3px;
     flex: 0 0 3px;
+    align-self: center;
+    margin-top: -1px;
     border-radius: 50%;
-    background: var(--orb-text-primary);
-    opacity: 0.88;
-    transform: translateY(-6.5px);
+    background: currentColor;
+    opacity: 0.82;
     font-size: 0;
-    line-height: 0;
-    overflow: hidden;
   }
 
   html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-led {
@@ -300,7 +298,7 @@
       flex: 0 0 40px;
     }
     html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-name {
-      font-size: 13px;
+      gap: 4px;
     }
     html[data-agy-theme="orbital"] #agy-orbital-brand-card .orb-brand-sub {
       font-size: 8.5px;
