@@ -150,6 +150,30 @@ test('Command Deck honors only the configured chord, skips IME and visible nativ
   }
 });
 
+test('Deck merges additions and confirmed deletes with the latest persisted IDs', t => {
+  const h = hostDom(t, { enabled: false });
+  textarea(h);
+  const read = () => JSON.parse(h.win.localStorage.getItem(snippetsKey));
+  const write = rows => h.win.localStorage.setItem(snippetsKey, JSON.stringify(rows));
+  write([{ title: 'legacy', text: 'one' }, { id: 'removed', title: 'old', text: 'two' }]);
+  h.hot();
+  h.command('save-selection');
+  const [legacy] = read();
+  assert.ok(legacy.id);
+  const other = { id: 'other', title: 'new', text: 'three' };
+  write([other, legacy]);
+  h.modal().querySelector('input').value = 'mine';
+  h.command('save');
+  const [mine] = read();
+  assert.ok(mine.id && mine.id !== legacy.id);
+  assert.deepEqual(read(), [mine, other, legacy]);
+  h.command('delete');
+  const changed = { ...other, text: 'updated' };
+  write([changed, mine]);
+  h.command('delete');
+  assert.deepEqual(read(), [changed]);
+});
+
 test('Snippet creation, search, insertion and confirmed deletion stay local and never submit the draft', t => {
   const h = hostDom(t, { enabled: false });
   const editor = textarea(h);

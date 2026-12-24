@@ -851,18 +851,17 @@ function resolvePortFileCandidates() {
   return candidates;
 }
 
-function discoverActivePort() {
+function* discoverActivePorts() {
   for (const filePath of resolvePortFileCandidates()) {
     try {
       if (!fs.existsSync(filePath)) continue;
       const lines = fs.readFileSync(filePath, 'utf8').trim().split(/\r?\n/);
       const port = Number(lines[0]);
       if (Number.isInteger(port) && port > 0 && port < 65536) {
-        return { port, filePath };
+        yield port;
       }
     } catch {}
   }
-  return null;
 }
 
 function isPluginEnabledInHostConfig() {
@@ -872,6 +871,10 @@ function isPluginEnabledInHostConfig() {
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''));
     const entry = cfg?.plugins?.[PLUGIN_ID];
     if (entry && entry.enabled === false) return false;
+    if (entry === undefined && cfg?.plugins && typeof cfg.plugins === 'object' && !Array.isArray(cfg.plugins)) {
+      return ['orbit-skin.css', 'universe-features.css', 'universe-bundle.js']
+        .every(file => fs.existsSync(path.join(PLUGIN_ROOT, 'bundle', file)));
+    }
     return true;
   } catch {
     return true;
@@ -1216,21 +1219,21 @@ async function teardownTarget(target) {
 }
 
 async function fetchEligibleTargets() {
-  const discovered = discoverActivePort();
-  if (!discovered) return { port: null, targets: [] };
-  try {
-    const res = await fetch(`http://127.0.0.1:${discovered.port}/json/list`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) return { port: discovered.port, targets: [] };
-    const list = await res.json();
-    return {
-      port: discovered.port,
-      targets: Array.isArray(list) ? list.filter(isEligibleHubTarget) : [],
-    };
-  } catch {
-    return { port: discovered.port, targets: [] };
+  let reachable = null;
+  for (const port of new Set(discoverActivePorts())) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
+        redirect: 'error', signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) continue;
+      const list = await res.json();
+      if (!Array.isArray(list)) continue;
+      reachable ??= port;
+      const targets = list.filter(isEligibleHubTarget);
+      if (targets.length) return { port, targets };
+    } catch {}
   }
+  return { port: reachable, targets: [] };
 }
 
 function probeExistingDaemonHealth(port, expectedPid, expectedNonce) {
@@ -1332,9 +1335,15 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   const once = args.has('--once');
   const teardown = args.has('--teardown');
-  const bundle = loadBundles();
+  const availableBundle = () => {
+    try { return loadBundles(); } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+      return null;
+    }
+  };
+  const bundle = teardown ? null : availableBundle();
 
-  if (teardown) {
+  if (teardown || !bundle) {
     const out = await runCycle(bundle, 'teardown');
     console.log(JSON.stringify({ mode: 'teardown', ...out }, null, 2));
     return;
@@ -1392,13 +1401,12 @@ async function main() {
     const inColdBurst = Date.now() - daemonStartedAt < COLD_BURST_WINDOW_MS;
     let nextDelay = inColdBurst ? COLD_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     try {
-      if (!isPluginEnabledInHostConfig()) {
-        await runCycle(bundle, 'teardown', bridge);
-        console.log(`${LOG_PREFIX} Plugin disabled in host config.json; torn down cleanly.`);
-        shutdown();
+      const currentBundle = isPluginEnabledInHostConfig() ? availableBundle() : null;
+      if (!currentBundle) {
+        try { await runCycle(cachedBundle || bundle, 'teardown', bridge); }
+        finally { shutdown(); }
         return;
       }
-      const currentBundle = loadBundles();
       const out = await runCycle(currentBundle, 'inject', bridge, true);
       for (const r of out.results) {
         if (r.action === 'injected') {

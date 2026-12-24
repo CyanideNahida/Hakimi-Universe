@@ -1561,6 +1561,17 @@
       if (btn.title !== nextTitle) btn.title = nextTitle;
     };
 
+    function hasAnchor({ name, selector }) {
+      if (name !== 'rightPaneZ0') return Boolean(document.querySelector(selector));
+      for (const content of [selectors.composer, selectors.conversation]) {
+        if (document.querySelector(content)?.closest(selector)) return true;
+      }
+      // Workspace-only views can unmount both chat and composer.
+      const split = document.querySelector('[data-testid="sidebar-split"]');
+      const pane = split?.lastElementChild;
+      return Boolean(pane && pane !== split.firstElementChild && pane.matches(selector));
+    }
+
     const runCanaryProbe = () => {
       const missing = [];
       const present = [];
@@ -1568,7 +1579,7 @@
         const item = CANARY_ANCHORS[i];
         let found = false;
         try {
-          found = Boolean(document.querySelector(item.selector));
+          found = hasAnchor(item);
         } catch (err) {
           stageOrbCatch(`canary.${item.name}`, err);
         }
@@ -8805,7 +8816,7 @@
           // A stationary host can lose an anchor without changing its screen signature.
           const criticalChanged = CANARY_ANCHORS.some(({ name, selector }) =>
             (name === 'sidebar' || name === 'rightPaneZ0') &&
-            Boolean(document.querySelector(selector)) !== canaryState.present.includes(name));
+            hasAnchor({ name, selector }) !== canaryState.present.includes(name));
           if (layoutDirty || refsChanged || sig !== lastPollSignature || criticalChanged || (criticalDriftStreak && !safeMode)) {
             if (refsChanged) sidebarAnchorDirty = true;
             layoutAll();

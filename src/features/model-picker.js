@@ -2539,12 +2539,12 @@
       return true;
     }
 
-    const prevSig = wasOpen
-      ? state.items.map((x) => `${x.baseName}|${x.isSelected ? 1 : 0}|${x.effortLabel || ''}|${x.subLabel || ''}`).join(';')
-      : '';
-    const nextSig = parsed.items
-      .map((x) => `${x.baseName}|${x.isSelected ? 1 : 0}|${x.effortLabel || ''}|${x.subLabel || ''}`)
-      .join(';');
+    const renderSignature = items => JSON.stringify(items.map(x => [
+      x.baseName, !!x.isSelected, x.effortLabel || '', x.subLabel || '',
+      !!x.isNew, !!x.isLeaving, !!x.hasSubmenu,
+    ]));
+    const prevSig = wasOpen ? renderSignature(state.items) : '';
+    const nextSig = renderSignature(parsed.items);
 
     state.items = parsed.items;
 

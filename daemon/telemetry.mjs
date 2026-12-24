@@ -30,6 +30,15 @@ function parseDurationMs(raw) {
   return 0;
 }
 
+// Compare only the old prefix, even when the file has grown.
+function fingerprint(fd, offset) {
+  const size = Math.min(256, offset);
+  const bytes = Buffer.alloc(size * 2);
+  if (fs.readSync(fd, bytes, 0, size, 0) !== size ||
+      fs.readSync(fd, bytes, size, size, offset - size) !== size) throw Error('Transcript changed during read');
+  return bytes;
+}
+
 export function parseTranscript(convId, brainDirOverride = null) {
   const empty = {
     exists: false,
@@ -49,6 +58,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
   };
   const fp = resolveTranscriptPath(convId, brainDirOverride);
   if (!fp) return empty;
+  let fd;
   try {
     if (!fs.existsSync(fp)) return empty;
     const st = fs.statSync(fp);
@@ -59,7 +69,10 @@ export function parseTranscript(convId, brainDirOverride = null) {
     if (same && cached.lastOffset === st.size && cached.mtimeMs === st.mtimeMs && cached.ctimeMs === st.ctimeMs) {
       return cached.data;
     }
-    const append = same && st.size > cached.lastOffset;
+    fd = fs.openSync(fp, 'r');
+    const append = same && st.size > cached.lastOffset &&
+      cached.fingerprint.equals(fingerprint(fd, cached.lastOffset));
+    const sample = fingerprint(fd, st.size);
     const out = { ...structuredClone(append ? cached.totals : empty), exists: true, mtimeMs: st.mtimeMs, size: st.size };
     let lastOffset = append ? cached.lastOffset : 0;
     let tail = append ? cached.tail : Buffer.alloc(0);
@@ -90,20 +103,15 @@ export function parseTranscript(convId, brainDirOverride = null) {
       } catch {}
     }
     // Keep raw bytes until a newline so split UTF-8 sequences survive appends.
-    const fd = fs.openSync(fp, 'r');
-    try {
-      const chunk = Buffer.allocUnsafe(65536);
-      while (lastOffset < st.size) {
-        const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, st.size - lastOffset), lastOffset);
-        if (!n) return empty;
-        lastOffset += n;
-        const bytes = Buffer.concat([tail, chunk.subarray(0, n)]);
-        const end = bytes.lastIndexOf(10) + 1;
-        for (const line of bytes.toString('utf8', 0, end).split('\n')) consume(line);
-        tail = Buffer.from(bytes.subarray(end));
-      }
-    } finally {
-      fs.closeSync(fd);
+    const chunk = Buffer.allocUnsafe(65536);
+    while (lastOffset < st.size) {
+      const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, st.size - lastOffset), lastOffset);
+      if (!n) return empty;
+      lastOffset += n;
+      const bytes = Buffer.concat([tail, chunk.subarray(0, n)]);
+      const end = bytes.lastIndexOf(10) + 1;
+      for (const line of bytes.toString('utf8', 0, end).split('\n')) consume(line);
+      tail = Buffer.from(bytes.subarray(end));
     }
     // A valid final record without LF counts now, but is replayed only once on append.
     const totals = structuredClone(out);
@@ -112,7 +120,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
     const denom = out.inputTokens + out.cacheReadTokens;
     out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
     if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-    transcriptCache.set(cacheKey, { identity, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, lastOffset, tail, totals, data: out });
+    transcriptCache.set(cacheKey, { identity, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, lastOffset, fingerprint: sample, tail, totals, data: out });
     if (transcriptCache.size > 60) {
       const firstKey = transcriptCache.keys().next().value;
       transcriptCache.delete(firstKey);
@@ -120,6 +128,8 @@ export function parseTranscript(convId, brainDirOverride = null) {
     return out;
   } catch {
     return empty;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 

@@ -21,7 +21,12 @@
   let pollTimer = 0;
   function readCapMode() {
     const mode = hub.getSettings?.()?.statsCapMode;
-    if (mode === 'physical' || mode === 'compact') return mode;
+    if (mode === 'physical' || mode === 'compact') {
+      try {
+        if (window.localStorage?.getItem(CAP_MODE_KEY) !== mode) window.localStorage?.setItem(CAP_MODE_KEY, mode);
+      } catch {}
+      return mode;
+    }
     try {
       const saved = typeof window.localStorage !== 'undefined' ? window.localStorage.getItem(CAP_MODE_KEY) : null;
       return saved === 'physical' ? 'physical' : 'compact';
@@ -29,14 +34,20 @@
       return 'compact';
     }
   }
-  let capMode = readCapMode();
 
   const setCapMode = (next) => {
-    capMode = next === 'physical' ? 'physical' : 'compact';
+    const capMode = next === 'physical' ? 'physical' : 'compact';
     try {
       if (typeof window.localStorage !== 'undefined') window.localStorage.setItem(CAP_MODE_KEY, capMode);
     } catch {}
     window.__AGY_ORBITAL_INTERNAL__?.updateSettings?.({ statsCapMode: capMode });
+    refreshCap();
+  };
+
+  let drawnMode;
+  function refreshCap() {
+    const mode = readCapMode();
+    if (mode === drawnMode) return;
     renderBar();
     const pop = owned(POP_ID);
     const bar = owned(BAR_ID);
@@ -44,7 +55,7 @@
       closePopover();
       togglePopover(bar);
     }
-  };
+  }
 
   const PHYSICAL_DEFAULT_TOKENS = 1048576; // 1M physical window for Gemini 4 / Claude models
 
@@ -62,7 +73,7 @@
       ? PHYSICAL_DEFAULT_TOKENS
       : (Number.isSafeInteger(rawMax) && rawMax > 0 ? rawMax : PHYSICAL_DEFAULT_TOKENS);
     const canToggle = physicalMax > COMPACT_CEILING_TOKENS;
-    const effectiveMax = capMode === 'compact' && canToggle ? COMPACT_CEILING_TOKENS : physicalMax;
+    const effectiveMax = readCapMode() === 'compact' && canToggle ? COMPACT_CEILING_TOKENS : physicalMax;
     const tokens = Number(c.contextTokens);
     const pct = Number.isFinite(tokens) && effectiveMax > 0
       ? Math.min(100, Math.round((tokens / effectiveMax) * 100))
@@ -106,6 +117,7 @@
   function togglePopover(bar) {
     const existing = owned(POP_ID);
     if (existing) return closePopover();
+    const capMode = readCapMode();
     const pop = document.createElement('div');
     lifetime?.own(pop);
     pop.id = POP_ID;
@@ -159,6 +171,7 @@
   function renderBar() {
     const bar = owned(BAR_ID);
     if (!bar) return;
+    drawnMode = readCapMode();
     const r = 5;
     const circ = 2 * Math.PI * r;
     const c = lastConv;
@@ -241,7 +254,7 @@
         e.stopPropagation();
         const capBtn = e.target && e.target.closest ? e.target.closest('[data-isb-cap-toggle="1"]') : null;
         if (capBtn) {
-          setCapMode(capMode === 'compact' ? 'physical' : 'compact');
+          setCapMode(readCapMode() === 'compact' ? 'physical' : 'compact');
           return;
         }
         togglePopover(bar);
@@ -339,9 +352,10 @@
     mount(context) {
       if (mounted) return;
       lifetime = context;
-      capMode = readCapMode();
+      readCapMode();
       mounted = true;
       subscriptions.push(
+        hub.on('settings:changed', refreshCap),
         hub.on('route:changed', onRouteChange),
         hub.on('visibility:changed', onVisChange),
         hub.on('bridge:updated', onRouteChange),

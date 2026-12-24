@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
-import { id, daemon, cdp, probe, read } from './shell.mjs';
+import { validateRuntime, id, daemon, cdp, probe, read } from './shell.mjs';
 
 const { values: v } = parseArgs({ options: {
   json: { type: 'boolean' }, sanitize: { type: 'boolean' },
@@ -35,7 +35,8 @@ const checks = {
     return /^node(?:\.exe)?$/i.test(path.basename(command)) && fs.statSync(command).isFile();
   }, false),
   bundle: { version: /^\d+\.\d+\.\d+$/.test(meta?.version) ? meta.version : null, assets,
-    matches: Object.entries(assets).every(([key, n]) => n > 0 && n === meta?.[key + 'Count']) },
+    matches: inspect(() => validateRuntime(plugin, false), false) &&
+      Object.entries(assets).every(([key, n]) => n > 0 && n === meta?.[key + 'Count']) },
   daemon: health?.ok === true && health.plugin === id,
 };
 if (v.json) console.log(JSON.stringify({ checks }, null, 2));

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -12,6 +13,32 @@ export function write(file, data) {
   const temp = file + '.' + process.pid + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   try { fs.renameSync(temp, file); } finally { fs.rmSync(temp, { force: true }); }
+}
+
+export function validateRuntime(root, requireHashes = true) {
+  const hashes = {
+    'orbit-skin.css': 'skinCssHash',
+    'universe-features.css': 'featCssHash',
+    'universe-bundle.js': 'jsHash',
+  };
+  const modules = ['main.mjs', 'sidecar.json', 'assets.mjs', 'injection.mjs', 'rpc-client.mjs',
+    'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs'];
+  for (const name of ['plugin.json', 'bundle/meta.json', ...modules.map(file => daemon + '/' + file),
+    ...Object.keys(hashes).map(file => 'bundle/' + file)]) {
+    const stat = fs.statSync(path.join(root, name), { throwIfNoEntry: false });
+    if (!stat?.isFile() || !stat.size) throw Error('Missing or empty runtime file: ' + name);
+  }
+  const manifest = read(path.join(root, 'plugin.json'));
+  const meta = read(path.join(root, 'bundle/meta.json'));
+  if (manifest.name !== id || !meta.version || manifest.version !== meta.version)
+    throw Error('Invalid plugin identity or bundle version');
+  for (const [file, key] of Object.entries(hashes)) {
+    if (!requireHashes && !Object.hasOwn(meta, key)) continue;
+    const bytes = fs.readFileSync(path.join(root, 'bundle', file));
+    if (createHash('sha256').update(bytes).digest('hex').slice(0, 16) !== meta[key])
+      throw Error('Missing or mismatched SHA-256: bundle/' + file);
+  }
+  return true;
 }
 
 export function destinations() {
@@ -52,14 +79,17 @@ export async function cdp(home = os.homedir(), isolated = false) {
     : (!isolated && process.env.XDG_CONFIG_HOME) || path.join(home, '.config');
   const files = [!isolated && process.env.ANTIGRAVITY_DEVTOOLS_PORT_FILE,
     path.join(base, 'Antigravity/DevToolsActivePort'), path.join(home, '.gemini/antigravity/DevToolsActivePort')];
+  let found = false;
   for (const file of files.filter(Boolean)) {
     try {
       const port = Number(fs.readFileSync(file, 'utf8').split('\n')[0]);
-      if (Number.isInteger(port) && port > 0 && port <= 65535)
-        return { found: true, reachable: Array.isArray(await probe(port, '/json/list')) };
+      if (Number.isInteger(port) && port > 0 && port <= 65535) {
+        found = true;
+        if (Array.isArray(await probe(port, '/json/list'))) return { found, reachable: true };
+      }
     } catch {}
   }
-  return { found: false, reachable: false };
+  return { found, reachable: false };
 }
 
 export function syncWindow(plugin, flag) {

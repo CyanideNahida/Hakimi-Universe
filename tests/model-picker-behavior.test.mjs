@@ -616,8 +616,10 @@ function createMockEnvironment(options = {}) {
   const src = fs.readFileSync(MODEL_PICKER_PATH, 'utf8');
   // Expose closure state in the VM only, to observe reconciliation and simulate failed intents.
   win.metrics = metrics;
-  const instrumented = src.replace('function syncModelRowsInPlace(pop) {', 'function syncModelRowsInPlace(pop) { window.metrics.syncs++;').replace('hub.registerModule(',
-    'window.picker = { state, saveCatalogCache, saveEffortCache, dismissNativeMenuAndWait, ensureStealthNativeMenuOpen, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
+  metrics.renders = 0;
+  const instrumented = src.replace('function renderAll(anchorBtn, shouldReposition) {',
+    'function renderAll(anchorBtn, shouldReposition) { window.metrics.renders++;').replace('function syncModelRowsInPlace(pop) {', 'function syncModelRowsInPlace(pop) { window.metrics.syncs++;').replace('hub.registerModule(',
+    'window.picker = { state, attachPickerFromRoot, saveCatalogCache, saveEffortCache, dismissNativeMenuAndWait, ensureStealthNativeMenuOpen, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
   vm.runInNewContext(instrumented, win, { filename: 'model-picker.js' });
   registeredMod.mount();
 
@@ -625,6 +627,25 @@ function createMockEnvironment(options = {}) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('Optimistic picker reconciles each badge and submenu flag without rebuilding identical rows', async () => {
+  const { picker, triggerBtn, metrics, registeredMod } = createMockEnvironment();
+  triggerBtn.dispatchEvent({ type: 'pointerdown', button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(120);
+  const attach = () => picker.attachPickerFromRoot(picker.state.nativeRoot, triggerBtn);
+  assert.ok(metrics.renders);
+  for (const key of ['isNew', 'isLeaving', 'hasSubmenu']) {
+    const previous = metrics.renders;
+    assert.ok(attach());
+    assert.equal(metrics.renders, previous);
+    const item = picker.state.items[0];
+    item[key] = !item[key];
+    assert.ok(attach());
+    assert.equal(metrics.renders, previous + 1, key);
+  }
+  registeredMod.unmount();
+});
 
 test('E2E 1: Single-screen dual-tab UI persists per-model effort memory, supports Bolt/Reset, and orders Gemini models', async () => {
   const { doc, triggerBtn, nativeState } = createMockEnvironment();

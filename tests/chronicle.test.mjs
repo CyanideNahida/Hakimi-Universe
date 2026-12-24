@@ -201,10 +201,18 @@ test('Transcript appends from byte offset, buffers split UTF-8 and resets on tru
   fs.appendFileSync(file, buf.subarray(-3));
   const spy = t.mock.method(fs,'readSync');
   assert.equal(read().model, '星');
-  assert.equal(spy.mock.calls[0].arguments[4], buf.length - 3);
+  assert.ok(spy.mock.calls.some(call => call.arguments[4] === buf.length - 3 && call.arguments[3] === 3));
   fs.appendFileSync(file, '\n{"type":"CHECKPOINT"}\n');
   assert.equal(read().inputTokens, 10);
   assert.equal(read().compactions, 1);
+  const row = n => JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: n }) + '\n';
+  const padding = ' '.repeat(600) + '\n';
+  fs.writeFileSync(file, row(1) + padding + row(2));
+  assert.equal(read().inputTokens, 3);
+  fs.writeFileSync(file, row(4) + padding + row(2) + row(3));
+  assert.equal(read().inputTokens, 9);
+  fs.writeFileSync(file, row(4) + padding + row(8) + row(3) + row(5));
+  assert.equal(read().inputTokens, 20);
   fs.writeFileSync(file,'{"type":"USER_INPUT"}');
   assert.equal(read().compactions, 0);
   fs.renameSync(file, file+'.old');
@@ -383,13 +391,15 @@ test('Cap chip persists physical via settings and restores 1M on a fresh origin'
   assert.equal(sanitizeDiskSettings({ statsCapMode: 'other' }).statsCapMode, 'compact');
   const start = async (settings, local = null) => {
     const h = harness();
-    let bar, click;
+    let bar, click, pop;
     const input = { parentElement: {}, getAttribute: () => 'agent-input-box',
       insertAdjacentElement(_, el) { bar = el; } };
     h.document.querySelectorAll = () => [input];
+    h.document.body = { appendChild(node) { pop = node; } };
     h.document.createElement = () => ({ isConnected: true, previousElementSibling: input,
-      addEventListener(_, fn) { click = fn; } });
-    h.document.getElementById = id => id === 'agy-input-stats-bar' ? bar : null;
+      getBoundingClientRect: () => ({}), style: {}, remove() { pop = null; },
+      addEventListener(_, fn) { if (!bar) click = fn; } });
+    h.document.getElementById = id => id === 'agy-input-stats-bar' ? bar : pop;
     h.history = {};
     h.window.localStorage = { getItem: () => local, setItem(_, val) { local = val; } };
     h.window.setInterval = () => 1;
@@ -398,13 +408,17 @@ test('Cap chip persists physical via settings and restores 1M on a fresh origin'
       const saved = saveDiskStateDetailed({ ...settings, ...patch, _updatedAt: Date.now() }, file);
       assert.ok(saved.ok);
     } };
+    h.hub.escHtml = String;
     h.hub.getSettings = () => settings;
     h.hub.getConvId = () => 'a';
-    h.fetch = async () => ({ ok: true, json: async () => ({ conv: { id: 'a', contextMaxTokens: 1048576, contextTokens: 1000 } }) });
+    h.fetch = async () => ({ ok: true, json: async () => ({ conv: { id: 'a', contextMaxTokens: 1048576, contextTokens: 262144 } }) });
     vm.runInNewContext(source('stats-bar'), h);
     h.modules.statsBar.mount();
     await tick();
-    return { bar, click: () => click({ stopPropagation() {}, target: { closest: () => true } }) };
+    return { bar, local: () => local, pop: () => pop,
+      open: () => click({ stopPropagation() {} }),
+      reset() { settings = { statsCapMode: 'compact' }; h.hub.emit('settings:changed', settings); },
+      click: () => click({ stopPropagation() {}, target: { closest: () => true } }) };
   };
   const first = await start({ statsCapMode: 'compact' });
   assert.match(first.bar.innerHTML, />512K<\/button>/);
@@ -414,6 +428,15 @@ test('Cap chip persists physical via settings and restores 1M on a fresh origin'
   for (const local of [null, 'compact']) {
     const reboot = await start(disk, local);
     assert.match(reboot.bar.innerHTML, />1M<\/button>/);
+    assert.equal(reboot.local(), 'physical');
+    reboot.open();
+    assert.match(reboot.pop().innerHTML, /data-isb-cap="physical" data-active="1"/);
+    assert.match(reboot.bar.innerHTML, /25%/);
+    reboot.reset();
+    assert.equal(reboot.local(), 'compact');
+    assert.match(reboot.bar.innerHTML, />512K<\/button>/);
+    assert.match(reboot.bar.innerHTML, /50%/);
+    assert.match(reboot.pop().innerHTML, /data-isb-cap="compact" data-active="1"/);
   }
 });
 

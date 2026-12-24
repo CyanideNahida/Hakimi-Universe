@@ -125,9 +125,23 @@
     return false;
   }
 
+  const newId = () => window.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
+
   function readSnippets() {
     const entries = JSON.parse(window.localStorage.getItem(storeKey) || '[]');
     if (!Array.isArray(entries)) throw new Error('Invalid snippet store');
+    // Assign legacy entries an identity once, before another window can reorder them.
+    const ids = new Set();
+    let migrated = false;
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      if (typeof entry.id !== 'string' || !entry.id || ids.has(entry.id)) {
+        entry.id = newId();
+        migrated = true;
+      }
+      ids.add(entry.id);
+    }
+    if (migrated) window.localStorage.setItem(storeKey, JSON.stringify(entries));
     return entries.filter(s => typeof s?.title === 'string' && s.title.length <= 64 &&
       typeof s.text === 'string' && s.text.length <= maxText && s.text.trim()).slice(0, maxSnippets);
   }
@@ -159,9 +173,18 @@
       composing = false;
     }
 
-    function save(next) {
+    function save(id, value) {
       if (!storageOk) { hint('无法读取本地片段，暂时不能写入。'); return false; }
       try {
+        const next = readSnippets();
+        const index = next.findIndex(entry => entry.id === id);
+        if (!id) {
+          if (next.length >= maxSnippets) return hint('片段已满，请先删除不再使用的片段。');
+          next.unshift({ ...value, id: newId() });
+        } else if (index >= 0) {
+          if (value) next[index] = { ...next[index], ...value, id };
+          else next.splice(index, 1);
+        }
         window.localStorage.setItem(storeKey, JSON.stringify(next));
         snippets = next;
         return true;
@@ -172,7 +195,6 @@
     }
 
     function edit(text) {
-      if (snippets.length >= maxSnippets) return hint('片段已满，请先删除不再使用的片段。');
       if (text.length > maxText) return hint('选区超过 16,000 个字符，请缩小选区后重试。');
       dialog.textContent = '';
       search = null;
@@ -329,7 +351,7 @@
         const name = title.value.trim(), text = body.value;
         if (!name || !text.trim()) return hint('请填写片段名称和内容。');
         if (name.length > 64 || text.length > maxText) return hint('名称最多 64 字，内容最多 16,000 字。');
-        if (save([{ title: name, text }, ...snippets])) palette();
+        if (save(null, { title: name, text })) palette();
         return;
       }
       if (key === 'delete') {
@@ -339,7 +361,7 @@
           if (confirmDelete) confirmDelete.textContent = '删除';
           confirmDelete = btn;
           btn.textContent = '确认删除';
-        } else if (save(snippets.filter(s => s !== entry))) palette();
+        } else if (save(entry.id)) palette();
         return;
       }
       return visible.find(item => item.key === key)?.run();

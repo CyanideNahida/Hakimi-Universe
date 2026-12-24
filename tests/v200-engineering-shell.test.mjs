@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { execFileSync } from 'node:child_process';
+import http from 'node:http';
+import { once } from 'node:events';
+import { cdp } from '../scripts/shell.mjs';
+import { spawn, execFileSync } from 'node:child_process';
 import { buildUniverseBundleJs, buildOrbitSkinCss } from '../scripts/build-and-install.mjs';
 import { createOrbitalDomHarness } from './orbital-dom.mjs';
 
@@ -12,7 +15,7 @@ function sandbox(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hu private-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const run = (file, ...args) => execFileSync(process.execPath, [path.resolve(file), ...args], {
-    cwd: home, encoding: 'utf8', env: { ...process.env, USERPROFILE: home, HOME: home, APPDATA: home,
+    cwd: home, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, USERPROFILE: home, HOME: home, APPDATA: home,
       XDG_CONFIG_HOME: home, ANTIGRAVITY_DEVTOOLS_PORT_FILE: '' },
   });
   return { home, run };
@@ -60,6 +63,24 @@ test('portable stage, install, diagnostics, upgrade and uninstall preserve sibli
   assert.doesNotMatch(report, /private-|nonce|token/i);
   const { checks } = JSON.parse(report);
   assert.ok(checks.registered && checks.sidecar && checks.bundle.matches);
+  const initialConfig = fs.readFileSync(config, 'utf8');
+  fs.writeFileSync(path.join(plugin, 'sentinel'), 'keep');
+  for (const name of ['bundle/universe-bundle.js', 'bundle/orbit-skin.css', 'bundle/universe-features.css', daemon + 'main.mjs']) {
+    const staged = path.join(stage, name);
+    const installed = path.join(plugin, name);
+    const originalBytes = fs.readFileSync(staged);
+    for (const file of [staged, installed]) {
+      if (name.endsWith('main.mjs')) fs.unlinkSync(file);
+      else fs.appendFileSync(file, 'corruption');
+    }
+    const broken = run(path.join(stage, 'doctor.mjs'), '--config-dir', home, '--json', '--sanitize');
+    assert.equal(JSON.parse(broken).checks.bundle.matches, false);
+    fs.writeFileSync(installed, originalBytes);
+    assert.throws(() => run(install, ...args), /Missing or (empty runtime file|mismatched SHA-256)/);
+    assert.equal(fs.readFileSync(config, 'utf8'), initialConfig);
+    assert.equal(fs.readFileSync(path.join(plugin, 'sentinel'), 'utf8'), 'keep');
+    fs.writeFileSync(staged, originalBytes);
+  }
   run(remove, ...args, '--dry-run');
   assert.ok(fs.existsSync(plugin) && json(config).plugins['hakimi-universe'].enabled);
   run(remove, ...args);
@@ -67,6 +88,65 @@ test('portable stage, install, diagnostics, upgrade and uninstall preserve sibli
   assert.ok(!fs.existsSync(plugin));
   run('scripts/install.mjs', ...args);
   assert.ok(fs.existsSync(path.join(plugin, daemon, 'main.mjs')));
+});
+
+test('Uninstall disables the registration before CDP teardown and preserves concurrent edits', async t => {
+  const { home, run } = sandbox(t);
+  const plugin = path.join(home, 'plugin');
+  const config = path.join(home, 'config.json');
+  const args = ['--plugin-dir', plugin, '--config-file', config];
+  run('scripts/install.mjs', ...args, '--skip-cdp');
+  const states = [];
+  const server = http.createServer((req, res) => {
+    const cfg = JSON.parse(fs.readFileSync(config, 'utf8'));
+    states.push([cfg.plugins['hakimi-universe']?.enabled, fs.existsSync(plugin)]);
+    fs.writeFileSync(config, JSON.stringify({ ...cfg, concurrent: true }));
+    res.end('[]');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const file = path.join(home, 'DevToolsActivePort');
+  fs.writeFileSync(file, String(server.address().port));
+  const child = spawn(process.execPath, ['scripts/uninstall.mjs', ...args], {
+    timeout: 12000, env: { ...process.env, HOME: home, USERPROFILE: home,
+      APPDATA: home, XDG_CONFIG_HOME: home, ANTIGRAVITY_DEVTOOLS_PORT_FILE: file },
+  });
+  assert.deepEqual(await once(child, 'close'), [0, null]);
+  assert.deepEqual(states, [[false, true], [false, true]]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), { plugins: {}, concurrent: true });
+  assert.equal(fs.existsSync(plugin), false);
+});
+
+test('Daemon skips stale CDP files and exits cleanly after bundle deletion', async t => {
+  const { home, run } = sandbox(t);
+  const plugin = path.join(home, 'release');
+  run('scripts/pack-release.mjs', '--stage-only', plugin);
+  const base = process.platform === 'win32' ? 'AppData/Roaming' :
+    process.platform === 'darwin' ? 'Library/Application Support' : '.config';
+  const stale = path.join(home, base, 'Antigravity/DevToolsActivePort');
+  const live = path.join(home, '.gemini/antigravity/DevToolsActivePort');
+  const server = http.createServer((req, res) => res.end('[]'));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  for (const file of [stale, live]) fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(stale, '1\n');
+  fs.writeFileSync(live, String(server.address().port));
+  assert.deepEqual(await cdp(home, true), { found: true, reachable: true });
+  const child = spawn(process.execPath, [path.join(plugin, 'sidecars/universe-daemon/main.mjs')], {
+    cwd: home, timeout: 8000, env: { ...process.env, HOME: home, USERPROFILE: home,
+      APPDATA: home, XDG_CONFIG_HOME: home, ANTIGRAVITY_DEVTOOLS_PORT_FILE: stale },
+  });
+  const closed = once(child, 'close');
+  const pid = path.join(home, '.gemini/antigravity/sidecar_data/hakimi-universe/daemon.pid');
+  let requests = 0;
+  server.on('request', () => {
+    if (++requests === 1) fs.unlinkSync(path.join(plugin, 'bundle/orbit-skin.css'));
+  });
+  assert.deepEqual(await closed, [0, null]);
+  assert.equal(requests, 2, 'injection and final teardown');
+  assert.equal(fs.existsSync(pid), false);
 });
 
 const bundle = buildUniverseBundleJs().js;
@@ -79,10 +159,19 @@ function mount(t) {
   return { ...h, api, probe() { api.relayout(); h.flushRafs(); return api.getDiagnostics().canary; } };
 }
 
+test('Conversation pane remains healthy while the composer is detached', t => {
+  const h = mount(t);
+  h.composer.remove();
+  h.rightPane.appendChild(h.doc.createElement('div')).setAttribute('data-testid', 'conversation-view');
+  for (let n = 0; n < 4; n++) assert.equal(h.probe().safeMode, false);
+});
+
 for (const key of ['sidebar', 'rightPane']) test('safe mode requires three critical misses and recovers for ' + key, t => {
   const h = mount(t);
   h.titleBar.remove();
   for (let n = 0; n < 4; n++) assert.equal(h.probe().safeMode, false);
+  const unrelated = h.body.appendChild(h.doc.createElement('div'));
+  unrelated.className = 'relative z-0';
   h[key].remove();
   for (let n = 1; n <= 3; n++) {
     const c = h.probe();

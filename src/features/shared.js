@@ -153,7 +153,9 @@
   }
 
   function sync(settingsSnapshot) {
-    registry.sync(settingsSnapshot || getSettings());
+    const settings = settingsSnapshot || getSettings();
+    registry.sync(settings);
+    bus.emit('settings:changed', settings);
   }
 
   function stopObserver() {

@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { daemon, destinations, id, read, write, syncWindow } from './shell.mjs';
+import { validateRuntime, daemon, destinations, id, read, write, syncWindow } from './shell.mjs';
 
 const { plugin, config, cfg, dry, skip } = destinations();
-const source = [path.join(import.meta.dirname, 'dist-plugin'), import.meta.dirname]
-  .find(dir => fs.existsSync(path.join(dir, daemon, 'main.mjs')));
+const dist = path.join(import.meta.dirname, 'dist-plugin');
+const source = fs.existsSync(dist) ? dist :
+  fs.existsSync(path.join(import.meta.dirname, 'build-and-install.mjs')) ? null : import.meta.dirname;
 if (dry) {
   console.log('Would install', source ? 'release' : 'source', plugin, config);
 } else {
@@ -23,8 +24,7 @@ if (dry) {
       const { buildAndInstallPlugin } = await import('./build-and-install.mjs');
       buildAndInstallPlugin({ pluginDir: next, registerConfig: false });
     }
-    if (read(path.join(next, 'plugin.json')).name !== id || !read(path.join(next, 'bundle/meta.json')).version)
-      throw Error('Invalid package');
+    validateRuntime(next);
     cfg.plugins[id] = { ...cfg.plugins[id], enabled: true };
     if (fs.existsSync(plugin)) fs.renameSync(plugin, old);
     try {

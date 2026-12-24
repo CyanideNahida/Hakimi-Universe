@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.2-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.3-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-197%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-202%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,7 +24,7 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.2 · 工程化交付外壳、一键安装与模型选择器丝滑升级**
+> **v1.9.3 · 安装包完整性校验、卸载清理与多窗口同步修复**
 > - **一键安装 / 升级 / 体检 / 卸载** · GitHub Release 自动附带便携安装包 `hakimi-universe-v*.zip`（内置 `install.cmd` / `install.ps1` / `install.sh`、`doctor.mjs` 与 `uninstall.mjs`），无需 Git 或 npm 即可开箱安装与原地升级。
 > - **视觉回归真门禁 + 安全模式 + 一键复制诊断** · 提交 `visual-baseline.json` 并接入双平台 CI；核心宿主锚点连续缺失 3 次自动进入纯 CSS 安全模式并在恢复后自动还原；设置页与 F8 面板支持一键复制严格脱敏诊断 JSON。
 > - **模型选择器零重排丝滑优化** · 切档与拖拽复用轨道 DOM、零强制回流、外部点击即关且后台完成切换。
@@ -423,16 +423,15 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.3 — 安装、卸载与多窗口状态修复 (2026-12-24 17:45)**
+  - **修复**：安装和体检校验资源哈希，卸载时清理守护进程，调试端口失效后自动重试其他端口。修复安全模式误判、统计上限与模型标记不同步、会话统计重复累加和跨窗口片段覆盖。
+  - **优化**：正式版 ZIP 收录品牌卡微软雅黑与 Consolas 字重、基线对齐调整（8148b6d）。
+- **v1.9.2 — 工程化交付与模型选择器优化 (2026-12-19 22:52)**
+  - **新增**：便携安装包、视觉回归检查、安全模式与脱敏诊断导出。模型选择器复用滑轨，减少界面重排。
 - **v1.9.1 — 星图指令舱与首页加载优化 (2026-12-19 22:00)**
   - **新增**：在原生设置中启用星图指令舱（Alt+K），随时调用本地 Prompt 片段。布局密度和语气温度各有三档，昼夜双谱在空白首页自动切换色板，进阶实验舱可折叠。
   - **修复**：校准品牌卡中英文的像素级光学对齐，保护 512K / 1M 上下文上限切换，统一氢、氦待机色板。
   - **优化**：CDP 注入载荷从 7.83 MB 降至约 1.26 MB（减少 84%）。图片通过 `/api/asset/*` 按需加载为 Blob，立绘和头像失败后限次重试。各功能按需挂载 CSS，并合并并发 RPC 请求。
-- **v1.9.0 — 官方 Gemini Helium 全链路适配、[He] 2 · 氦辉桃色板、`3×2` 六卡矩阵与模型选择器精细化打磨 (2026-12-19 02:20)**
-  - **新增**：推出 `[He] 2 · 氦辉桃`（日冕谱线 · 桃金）独立空间色板、双层点阵桃金双磷光、10 条专属台词与设置页对称 `3×2` 六卡布局；模型选择器完整适配无版本号 `Gemini Helium`（`Hydrogen → Helium → Neon → Carbon` 排位、`Extra` 别名与无记录 `High` 兜底）及 `Orchestrator` 会话级静默刷新；遥测补齐 `modelId` 兜底、`1M` 物理上下文默认窗与 15 秒缓存未命中刷新
-  - **优化与测试**：模型选择器收敛 `Gemini 4 Neon` 与 `Orchestrator` 过期 `新` 标并修复 `16px` 垂直居中对齐；航行日志 `element_collector` 成就同步升级至全 5 套在役色板（保留老用户已解锁状态）；全量测试增至 **145 / 145 全绿**
-- **v1.8.0 — 星轨双层点阵终端影院、64 帧「星轨奔月」全宽图集、全皮肤浅色宿主免疫护盾与私货台词扩编 (2026-12-15 20:55)**
-  - **新增**：推出默认启用的双分辨率异瞳点阵 Canvas 终端（含 64 帧全宽星光桥奔跑猫猫图集、眨眼异瞳、肉垫猫爪捕星、3D 猫耳跃迁座舱与 3 幕高密度星舰雷达，支持设置页一键热切经典 5 层 ASCII）；扩编首页与终端共 30+ 条偏执甜味私货台词与极客彩蛋日志
-  - **修复与测试**：落地全皮肤浅色宿主免疫护盾，彻底根治 Antigravity 浅色模式下的白底白字用户气泡、浅色代码语法高亮发黑与 Tooltip/Boost 漏色，同时保持待机态无损恢复原生浅色；全量测试增至 **140 / 140 全绿**
 
 ---
 
