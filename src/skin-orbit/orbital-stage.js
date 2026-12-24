@@ -1569,7 +1569,7 @@
       // Workspace-only views can unmount both chat and composer.
       const split = document.querySelector('[data-testid="sidebar-split"]');
       const pane = split?.lastElementChild;
-      return Boolean(pane && pane !== split.firstElementChild && pane.matches(selector));
+      return Boolean(pane && pane !== split.firstElementChild && (pane.matches(selector) || pane.querySelector(selector)));
     }
 
     const runCanaryProbe = () => {

@@ -129,6 +129,8 @@ export function createOrbitalDomHarness() {
     get parentElement() { return this.parentNode; }
     get firstChild() { return this.children[0] || null; }
     get firstElementChild() { return this.children[0] || null; }
+    get lastChild() { return this.children[this.children.length - 1] || null; }
+    get lastElementChild() { return this.children[this.children.length - 1] || null; }
     get nextElementSibling() { return this.nextSibling; }
     get nextSibling() {
       if (!this.parentNode) return null;

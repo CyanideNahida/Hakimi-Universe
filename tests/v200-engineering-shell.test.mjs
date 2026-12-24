@@ -166,6 +166,32 @@ test('Conversation pane remains healthy while the composer is detached', t => {
   for (let n = 0; n < 4; n++) assert.equal(h.probe().safeMode, false);
 });
 
+test('Non-chat full-page module inside wrapped sidebar-split stays out of safe mode', t => {
+  const h = mount(t);
+  h.composer.remove();
+  const split = h.body.appendChild(h.doc.createElement('div'));
+  split.setAttribute('data-testid', 'sidebar-split');
+  const leftWrap = split.appendChild(h.doc.createElement('div'));
+  leftWrap.appendChild(h.sidebar);
+  split.appendChild(h.doc.createElement('div')).className = 'w-[1px]';
+  const rightWrap = split.appendChild(h.doc.createElement('div'));
+  rightWrap.appendChild(h.rightPane);
+  for (let n = 0; n < 4; n++) {
+    const c = h.probe();
+    assert.equal(c.safeMode, false);
+    assert.deepEqual([...c.criticalMissing], []);
+  }
+  assert.equal(h.html.getAttribute('data-orb-safe-mode'), null);
+  const unrelated = h.body.appendChild(h.doc.createElement('div'));
+  unrelated.className = 'relative z-0';
+  h.rightPane.remove();
+  for (let n = 1; n <= 3; n++) {
+    const c = h.probe();
+    assert.equal(c.safeMode, n === 3);
+    assert.deepEqual([...c.criticalMissing], ['rightPaneZ0']);
+  }
+});
+
 for (const key of ['sidebar', 'rightPane']) test('safe mode requires three critical misses and recovers for ' + key, t => {
   const h = mount(t);
   h.titleBar.remove();

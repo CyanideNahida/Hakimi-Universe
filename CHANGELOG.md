@@ -8,6 +8,13 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.4 — 修复非聊天全页视图误触发安全模式隐藏品牌卡 (2026-12-24 21:20)
+
+### Fixed / 问题修复
+- 修复在 Powertools、插件、自动化等无输入框的全页视图中，`sidebar-split` 右侧包装层下方的 `div.relative.z-0` 未被识别而误触发安全模式（`data-orb-safe-mode="1"`）、导致左上角品牌卡消失的回归问题，并补充对应回归测试。
+
+---
+
 ## v1.9.3 — 安装、卸载与多窗口状态修复 (2026-12-24 17:45)
 
 ### Fixed / 问题修复
