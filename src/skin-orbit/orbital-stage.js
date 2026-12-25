@@ -7680,7 +7680,9 @@
                 '</div>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.paletteSecTitle || 'Live Preview & Palette')}</h2><span class="orb-sv-sec-tag">01 / LIVE PREVIEW</span></div>` +
+                '<details class="orb-sv-details" open>' +
+                `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.paletteSecTitle || 'Live Preview & Palette')}</h2></span><span class="orb-sv-sec-tag">01 / LIVE PREVIEW</span></summary>` +
+                '<div class="orb-sv-sec-body">' +
                 '<div class="orb-sv-live-stage" data-sv-live-stage="1" data-sky-off="0">' +
                   '<div class="orb-sv-live-sky" aria-hidden="true"></div>' +
                   '<div class="orb-sv-live-hud">' +
@@ -7748,9 +7750,13 @@
                     '<button type="button" class="orb-sv-btn" data-weather-consent="cancel">暂不启用</button>' +
                   '</div>' +
                 '</div>' +
+                '</div>' +
+                '</details>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.stageSecTitle || 'Stage')}</h2><span class="orb-sv-sec-tag">02 / STAGE</span></div>` +
+                '<details class="orb-sv-details" open>' +
+                `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.stageSecTitle || 'Stage')}</h2></span><span class="orb-sv-sec-tag">02 / STAGE</span></summary>` +
+                '<div class="orb-sv-sec-body">' +
                 '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.showHeroName || 'Hero Stage')}</span><span class="orb-setting-hint">${escapeHtml(sc.showHeroHint || 'Show mascot stage on empty sessions')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="showHero" aria-checked="true" aria-label="${escapeHtml(sc.showHeroName || 'Hero Stage')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -7790,9 +7796,13 @@
                     `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="full">${escapeHtml(sc.accessFull || '强制 Turbo')}</button>` +
                   '</div>' +
                 '</div>' +
+                '</div>' +
+                '</details>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                '<details class="orb-adv-lab"><summary class="orb-sv-sec-title">进阶实验舱</summary>' +
+                '<details class="orb-sv-details orb-adv-lab" open>' +
+                '<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">进阶实验舱</h2></span><span class="orb-sv-sec-tag">03 / LAB</span></summary>' +
+                '<div class="orb-sv-sec-body">' +
                 '<div class="orb-setting-row orb-setting-row-wrap">' +
                   '<div class="orb-setting-info"><span class="orb-setting-name">圣诞星轨彩蛋</span><span class="orb-setting-hint">12 月 24–26 日自动开启点阵雪幕、星愿铃音与节日台词；可随时常开或关闭</span></div>' +
                   '<div class="orb-seg-group">' +
@@ -7823,10 +7833,13 @@
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="bootIntro" aria-checked="true" aria-label="${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                   '</div>' +
                 '</div>' +
+                '</div>' +
                 '</details>' +
               '</section>' +
               '<section class="orb-sv-section">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2><span class="orb-sv-sec-tag">03 / ASSETS</span></div>` +
+                '<details class="orb-sv-details" open>' +
+                `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || 'Assets & Diagnostics')}</h2></span><span class="orb-sv-sec-tag">04 / ASSETS</span></summary>` +
+                '<div class="orb-sv-sec-body">' +
                 '<div class="orb-sv-assets-grid">' +
                   '<div class="orb-sv-stat-card">' +
                     `<span class="orb-sv-stat-label">${escapeHtml(sc.statSprites || 'Sprites')}</span>` +
@@ -7872,11 +7885,15 @@
                   '<button type="button" class="orb-sv-btn" data-settings-copy-diag="1">复制诊断</button>' +
                   `<button type="button" class="orb-sv-btn" data-settings-diag="1" data-canary-drift="0">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
                 '</div>' +
+                '</div>' +
+                '</details>' +
               '</section>' +
               '</div>' +
               '<div class="hu-sv-pane" data-hu-pane="features" data-active="0">' +
                 '<section class="orb-sv-section">' +
-                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1"></span></div>` +
+                  '<details class="orb-sv-details" open>' +
+                  `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2></span><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1"></span></summary>` +
+                  '<div class="orb-sv-sec-body">' +
                   '<div class="orb-setting-row">' +
                     `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}</span><span class="orb-setting-hint">${escapeHtml(sc.featModelPickerHint || 'Gemini / 其他模型双分类 + 药丸思考滑条与编排器三级联动')}</span></div>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featModelPicker" aria-checked="true" aria-label="${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -7904,9 +7921,13 @@
                       '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCommandDeck" aria-checked="true" aria-label="星图指令舱"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                     '</div>' +
                   '</div>' +
+                  '</div>' +
+                  '</details>' +
                 '</section>' +
                 '<section class="orb-sv-section">' +
-                  `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.featTelemetrySecTitle || '状态与上下文监测')}</h2><span class="orb-sv-sec-tag">02 / TELEMETRY</span></div>` +
+                  '<details class="orb-sv-details" open>' +
+                  `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.featTelemetrySecTitle || '状态与上下文监测')}</h2></span><span class="orb-sv-sec-tag">02 / TELEMETRY</span></summary>` +
+                  '<div class="orb-sv-sec-body">' +
                   '<div class="orb-setting-row">' +
                     `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}</span><span class="orb-setting-hint">${escapeHtml(sc.featStatsBarHint || '输入框下方紧凑显示轮次、速度、总 Token、缓存命中率与上下文占用')}</span></div>` +
                     `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featStatsBar" aria-checked="true" aria-label="${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
@@ -7916,6 +7937,8 @@
                     '<button type="button" data-chronicle-open>打开航行日志</button>' +
                     '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featChronicle" aria-label="宇宙航行日志" aria-checked="true"><span class="orb-toggle-thumb"></span></button>' +
                   '</div>' +
+                  '</div>' +
+                  '</details>' +
                 '</section>' +
               '</div>' +
             '</div>' +

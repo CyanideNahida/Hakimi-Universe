@@ -358,9 +358,6 @@
   #agy-orbital-settings-view [data-settings-diag="1"][data-canary-drift="1"]{color:var(--orb-neon-gold);border-color:currentColor}
 
   #agy-orbital-settings-view{
-    & .orb-adv-lab summary{display:list-item;cursor:pointer;user-select:none}
-    & .orb-adv-lab[open] summary{margin-bottom:10px}
-    & .orb-adv-lab summary::marker{color:var(--orb-corner-a)}
     & .orb-inline-controls{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;max-width:100%}
     & .orb-inline-controls .orb-seg-group{flex-wrap:wrap;max-width:100%;box-sizing:border-box}
     & .orb-pair{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:7px 12px;gap:10px;border-radius:8px;background:var(--orb-bg-sidebar,#0e0b1f);border:1px solid var(--orb-border-l1,#1f193b)}

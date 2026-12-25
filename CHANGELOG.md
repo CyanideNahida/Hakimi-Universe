@@ -8,6 +8,13 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.8.1 — 设置页全部分区统一箭头折叠与默认展开 (2026-12-25 21:38)
+
+### Improved / 优化与打磨
+- 统一设置页「皮肤」与「功能」两个分页下全部 6 个二级分区（`01 / LIVE PREVIEW`、`02 / STAGE`、`03 / LAB 进阶实验舱`、`04 / ASSETS`、`交互与体验增强`、`02 / TELEMETRY`）为同款带旋转箭头的可折叠标题栏，并全部默认展开，既一眼看清所有功能，也能按需随手收纳任意分区。
+
+---
+
 ## v1.9.8 — 设置页「已归档对话」快捷入口与 Windows GPU 合成层闪屏根治 (2026-12-25 21:30)
 
 ### Added / 新增功能

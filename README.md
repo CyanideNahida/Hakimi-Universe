@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.8-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.8.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -422,6 +422,8 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.8.1 — 设置页全部分区统一箭头折叠与默认展开 (2026-12-25 21:38)**
+  - **优化**：设置页两个分页的全部 6 个二级分区统一采用同款带旋转箭头的可折叠标题栏且全部默认展开，不再把「进阶实验舱」单独藏起来。
 - **v1.9.8 — 设置页「已归档对话」快捷入口与 GPU 合成层闪屏根治 (2026-12-25 21:30)**
   - **新增**：设置页「资源与诊断」新增 `已归档对话` 快捷入口，支持检索、点击直达与一键恢复归档会话。
   - **修复**：移除像素天幕全宽 `mask-image` 离屏合成层与框体过渡重绘，对输出/打字/滚动期间的天幕与数字滚轮图层做冷却隔离，根治 Windows 合成层闪屏。

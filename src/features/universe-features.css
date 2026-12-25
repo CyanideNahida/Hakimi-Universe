@@ -137,6 +137,16 @@ html[data-hu-media-fix="1"] [data-testid="media-modal-close"]:hover {
   .hu-nf-d, .hu-nf-d::before, #agy-orbital-toast-stack button { animation: none !important; transition: none !important; }
 }
 
+/* Settings Collapsible Sections (unified open-by-default chevrons) */
+#agy-orbital-settings-view .orb-sv-details { display: block; width: 100%; }
+#agy-orbital-settings-view .orb-sv-details > summary.orb-sv-sec-head { list-style: none; cursor: pointer; user-select: none; align-items: center; }
+#agy-orbital-settings-view .orb-sv-details > summary.orb-sv-sec-head::-webkit-details-marker { display: none; }
+#agy-orbital-settings-view .orb-sv-details:not([open]) > summary.orb-sv-sec-head { border-bottom-color: transparent; padding-bottom: 0; }
+#agy-orbital-settings-view .orb-sv-sec-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+#agy-orbital-settings-view .orb-sv-sec-chev { display: inline-flex; align-items: center; justify-content: center; width: 12px; color: var(--orb-corner-a, #b084ff); font-size: 11px; line-height: 1; transform: rotate(-90deg); transition: transform 140ms ease; }
+#agy-orbital-settings-view .orb-sv-details[open] > summary .orb-sv-sec-chev { transform: rotate(0deg); }
+#agy-orbital-settings-view .orb-sv-sec-body { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+
 /* Settings Archived Conversations Quick Drawer */
 #agy-orbital-settings-view .orb-archived-panel[data-hidden="1"] { display: none !important; }
 #agy-orbital-settings-view .orb-archived-panel {
