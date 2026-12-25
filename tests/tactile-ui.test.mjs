@@ -125,6 +125,7 @@ test('Floating clamps oversized panels, keeps ties and respects disabled options
 });
 
 test('Tactile UI preserves the skin byte baseline and seven faucet keys', () => {
-  assert.equal(Buffer.byteLength(buildOrbitSkinCss()), 226370);
+  const normalized = buildOrbitSkinCss().replace(/v\d+\.\d+\.\d+(?:\.\d+)?/, 'v0.0.0');
+  assert.equal(Buffer.byteLength(normalized), 226370);
   assert.equal(Object.keys(FAUCET_DEFAULTS).length, 7);
 });

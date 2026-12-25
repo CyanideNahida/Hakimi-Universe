@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.7-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.7.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -422,6 +422,8 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.7.1 — 修复统计条数字滚轮垂直对齐偏移 (2026-12-25 20:54)**
+  - **修复**：修复输入栏统计条数字滚轮在 `text-box-trim` 下偏高的问题，保持与圆环图标及 `512K / 1M` 胶囊严格居中对齐。
 - **v1.9.7 — 原生丝滑数字滚轮、星轨堆叠 Toast 与智能防裁切浮层 (2026-12-25 20:50)**
   - **新增**：新增零依赖 `number-flow` 按位数字滚轮、`sonner` 风格三层堆叠星轨 Toast 与 `floating-ui` 思路自动翻面防裁切定位，覆盖统计条、航行月报、指令舱、批注浮卡、模型选择器与设置反馈。
   - **测试与工程**：主皮肤 `skinCss` 零增重，新增 `tests/tactile-ui.test.mjs`，全量 229 项测试全绿。

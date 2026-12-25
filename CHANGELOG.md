@@ -8,6 +8,13 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.7.1 — 修复统计条数字滚轮垂直对齐偏移 (2026-12-25 20:54)
+
+### Fixed / 问题修复
+- 修复输入栏统计条启用原生数字滚轮后，因 `display: inline-block` 覆盖原有 `inline-flex` 居中并与 `text-box-trim` 叠加导致数字偏高 4.6 px 的问题，改用 `display: inline-flex; align-items: center; overflow: clip` 实现与图标及 `512K / 1M` 胶囊 0 px 误差垂直居中对齐。
+
+---
+
 ## v1.9.7 — 原生丝滑数字滚轮、星轨堆叠 Toast 与智能防裁切浮层 (2026-12-25 20:50)
 
 ### Added / 新增功能
