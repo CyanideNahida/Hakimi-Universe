@@ -152,8 +152,10 @@
     sharedObs.observe(document.body, { childList: true, subtree: true });
   }
 
+  const stack = createOrbitalToast({ win: window, doc: document, getSettings });
   function sync(settingsSnapshot) {
     const settings = settingsSnapshot || getSettings();
+    if (settings.enabled === false) stack.clear();
     registry.sync(settings);
     bus.emit('settings:changed', settings);
   }
@@ -171,6 +173,7 @@
 
   function teardown() {
     stopObserver();
+    stack.destroy();
     registry.teardown();
     host.dispose();
     bus.clear();
@@ -191,6 +194,7 @@
     getApiToken,
     getSettings,
     isFeatureEnabled,
+    toast: stack.show, clearToasts: stack.clear,
     showToast,
     safeCall,
     registerModule: registry.registerModule,

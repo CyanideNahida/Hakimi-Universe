@@ -107,11 +107,24 @@
     if (p) p.remove();
   }
 
-  function paintBar(bar, html) {
-    if (rendered.get(bar) === html) return;
-    bar.innerHTML = html;
-    rendered.set(bar, html);
-    if (lifetime) bar.querySelectorAll('*').forEach(lifetime.own);
+  function paintBar(bar, html, values = [], ringFill = '') {
+    const last = rendered.get(bar);
+    if (last?.html === html && last.fill === ringFill && values.every((v, i) => v === last.values[i])) return;
+    // Keep the six live readouts and the focused cap button across streaming ticks.
+    const rebuild = last?.html !== html || !last.nodes.length;
+    if (rebuild) bar.innerHTML = html;
+    const nodes = rebuild ? Array.from(bar.querySelectorAll?.('[data-hu-number]') || []) : last.nodes;
+    const settings = hub.getSettings?.();
+    nodes.forEach((el, i) => {
+      if (!rebuild && last.values[i] === values[i]) return;
+      renderNumberFlow(el, values[i], { settings, animateFrom: last?.values[i] });
+      if (!rebuild && lifetime) el.querySelectorAll('*').forEach(lifetime.own);
+    });
+    if (ringFill && (rebuild || last.fill !== ringFill)) {
+      bar.querySelector?.('[data-hu-ring]')?.setAttribute('stroke-dasharray', ringFill);
+    }
+    rendered.set(bar, { html, nodes, values, fill: ringFill });
+    if (rebuild && lifetime) bar.querySelectorAll('*').forEach(lifetime.own);
   }
 
   function togglePopover(bar) {
@@ -162,8 +175,10 @@
     document.body.appendChild(pop);
     const br = bar.getBoundingClientRect();
     const pr = pop.getBoundingClientRect();
-    const left = Math.max(8, Math.min(window.innerWidth - pr.width - 8, br.left + (br.width - pr.width) / 2));
-    const top = Math.max(8, br.top - pr.height - 8);
+    const { left, top, maxHeight } = computeFloatingPosition(br, pr, {
+      width: window.innerWidth, height: window.innerHeight,
+    });
+    pop.style.maxHeight = maxHeight + 'px';
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
   }
@@ -212,22 +227,24 @@
     const html =
       '<span class="isb-seg">' +
         '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><g transform="translate(0 1.5)"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></g></svg>' +
-        `<span>${c.rounds} 轮 ${c.steps} 步</span><span class="isb-sep" aria-hidden="true"></span><span>${speed}</span>` +
+        `<span class="isb-readout"><span data-hu-number></span> 轮 <span data-hu-number></span> 步</span><span class="isb-sep" aria-hidden="true"></span><span data-hu-number></span>` +
       '</span>' +
       '<span class="isb-seg">' +
         '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><g transform="translate(0 1)"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></g></svg>' +
-        `<span>${fmtTok(c.totalTokens)} tok</span><span class="isb-sep" aria-hidden="true"></span><span>缓存命中 ${hitStr}</span>` +
+        `<span data-hu-number></span><span class="isb-sep" aria-hidden="true"></span><span data-hu-number></span>` +
       '</span>' +
       '<span class="isb-seg">' +
         '<svg class="isb-ico" viewBox="0 0 16 16">' +
           `<circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>` +
-          (pct != null ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${col}" stroke-width="2.2" stroke-dasharray="${fill.toFixed(2)} ${circ.toFixed(2)}" transform="rotate(-90 8 8)" stroke-linecap="round"/>` : '') +
+          (pct != null ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${col}" stroke-width="2.2" data-hu-ring transform="rotate(-90 8 8)" stroke-linecap="round"/>` : '') +
         '</svg>' +
-        `<span style="color:${col};font-weight:600;">${pct != null ? `${pct}%` : fmtTok(c.contextTokens)}</span>` +
+        `<span data-hu-number style="color:${col};font-weight:600;"></span>` +
         (ctxM.canToggle ? `<button type="button" class="isb-cap-chip" data-isb-cap-toggle="1" title="点击切换 512K 自动压缩线 / 物理上限">${ctxM.capTag}</button>` : '') +
         (c.compactions > 0 ? `<span class="isb-pill">压缩 ${c.compactions}次</span>` : '') +
       '</span>';
-    paintBar(bar, html);
+    const values = [String(c.rounds), String(c.steps), speed, fmtTok(c.totalTokens) + ' tok',
+      '缓存命中 ' + hitStr, pct != null ? pct + '%' : fmtTok(c.contextTokens)];
+    paintBar(bar, html, values, fill.toFixed(2) + ' ' + circ.toFixed(2));
   }
 
   function ensureBar() {

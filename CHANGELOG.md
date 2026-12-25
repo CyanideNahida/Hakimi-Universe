@@ -8,6 +8,18 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.7 — 原生丝滑数字滚轮、星轨堆叠 Toast 与智能防裁切浮层 (2026-12-25 20:50)
+
+### Added / 新增功能
+- **原生数字滚轮（`src/core/number-flow.js`）**：借鉴 `number-flow` 手感，基于伪元素 `data-prev` 与纯 GPU `translateY` 实现按位平滑滚动，接入输入栏统计条（轮次、步数、速率、Token、缓存命中与上下文占比）与航行月报关键指标，严格保持 `.textContent` 原文不污染。
+- **原生星轨堆叠 Toast（`src/core/toast.js`）**：借鉴 `sonner` 手感，右下角最多叠放 3 张轻提示卡，悬停自动展开并暂停倒计时、点击即关；接入复制诊断、检查/热更新、指令舱保存删除与恢复默认设置。
+- **原生智能防裁切浮层定位（`src/core/floating.js`）**：借鉴 `floating-ui` 思路，纯几何实现上下自动翻面、视口边界收敛与 `maxHeight` 限制，接入统计条弹窗、划词批注浮卡与模型选择器。
+
+### Engineering & Tests / 测试加固
+- 零第三方依赖、主皮肤 `skinCss` 零增重，完整支持减弱动态、待机与安全模式清理；新增 `tests/tactile-ui.test.mjs`，全量测试增至 229 项全绿。
+
+---
+
 ## v1.9.6 — 零依赖检测更新与一键原子热更新 (2026-12-25 16:40)
 
 ### Added / 新增功能

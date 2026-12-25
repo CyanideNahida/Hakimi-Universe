@@ -351,7 +351,10 @@
         const name = title.value.trim(), text = body.value;
         if (!name || !text.trim()) return hint('请填写片段名称和内容。');
         if (name.length > 64 || text.length > maxText) return hint('名称最多 64 字，内容最多 16,000 字。');
-        if (save(null, { title: name, text })) palette();
+        if (save(null, { title: name, text })) {
+          hub.toast('已保存星图片段', { tone: 'ok' });
+          palette();
+        }
         return;
       }
       if (key === 'delete') {
@@ -361,7 +364,10 @@
           if (confirmDelete) confirmDelete.textContent = '删除';
           confirmDelete = btn;
           btn.textContent = '确认删除';
-        } else if (save(entry.id)) palette();
+        } else if (save(entry.id)) {
+          hub.toast('已删除星图片段', { tone: 'info' });
+          palette();
+        }
         return;
       }
       return visible.find(item => item.key === key)?.run();

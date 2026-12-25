@@ -91,14 +91,20 @@
     const pill = document.getElementById('hu-cq-pill');
     if (!card || !pill || !card.classList.contains('open')) return;
     const rect = pill.getBoundingClientRect();
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 720;
-    const cardW = Math.min(440, vw - 32);
-    const left = Math.max(12, Math.min(vw - cardW - 12, Math.round(rect.left)));
-    const bottom = Math.max(12, Math.round(vh - rect.top + 8));
-    card.style.left = `${left}px`;
-    card.style.bottom = `${bottom}px`;
-    card.style.top = 'auto';
+    placeQuote(card, rect, 'top-start', 440);
+  }
+
+  function placeQuote(el, rect, placement, width, offset = 8) {
+    const viewport = { width: window.innerWidth || 1280, height: window.innerHeight || 720 };
+    const size = {
+      width: el.offsetWidth || Math.min(width, viewport.width - 24),
+      height: el.offsetHeight || (placement === 'top' ? 36 : 180),
+    };
+    const pos = computeFloatingPosition(rect, size, viewport, { placement, padding: 12, offset });
+    el.style.left = pos.left + 'px';
+    el.style.top = pos.top + 'px';
+    el.style.bottom = 'auto';
+    el.style.maxHeight = placement === 'top' ? pos.maxHeight + 'px' : 'min(380px, 52vh, ' + pos.maxHeight + 'px)';
   }
 
   function ensureElements() {
@@ -563,13 +569,7 @@
     cqState.pendingQuote = text;
     cqState.pendingAnchorRect = { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
     selPop.classList.add('open');
-    const w = selPop.offsetWidth || 186;
-    const h = selPop.offsetHeight || 36;
-    let top = rect.top - h - 10;
-    if (top < 52) top = rect.bottom + 10;
-    const pos = clampPos(rect.left + rect.width / 2 - w / 2, top, w, h);
-    selPop.style.left = `${pos.left}px`;
-    selPop.style.top = `${pos.top}px`;
+    placeQuote(selPop, rect, 'top', 186, 10);
   }
 
   function parseSentQuoteText(raw) {
@@ -643,16 +643,7 @@
       ).join('');
     }
     pop.classList.add('open');
-    const rect = pillEl.getBoundingClientRect();
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 720;
-    const w = Math.min(440, vw - 32);
-    const h = pop.offsetHeight || 180;
-    const left = Math.max(12, Math.min(vw - w - 12, Math.round(rect.right - w)));
-    let top = rect.top - h - 8;
-    if (top < 52) top = Math.min(vh - h - 12, Math.round(rect.bottom + 8));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${Math.max(48, Math.round(top))}px`;
+    placeQuote(pop, pillEl.getBoundingClientRect(), 'top-end', 440);
   }
 
   const bubbleSelector = '[data-testid="user-message-bubble"]';

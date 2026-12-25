@@ -1857,13 +1857,17 @@
     if (!btn || !btn.isConnected) return;
     const r = btn.getBoundingClientRect();
     const width = Math.min(316, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12));
-    const bottom = Math.max(12, window.innerHeight - r.top + 8);
-    const maxH = Math.max(180, Math.min(540, window.innerHeight - bottom - 16));
-
-    pop.style.setProperty('--hu-mp-left', `${Math.round(left)}px`);
-    pop.style.setProperty('--hu-mp-bottom', `${Math.round(bottom)}px`);
-    pop.style.setProperty('--hu-mp-max-h', `${Math.round(maxH)}px`);
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    // Use the design cap, never measure the panel during pointer updates.
+    const pos = computeFloatingPosition(r, { width, height: 540 }, viewport, { padding: 12 });
+    const up = pos.placement === 'top-start';
+    const edge = up ? r.top - 8 : (r.bottom ?? r.top + r.height) + 8;
+    const room = up ? edge : viewport.height - edge;
+    const maxH = Math.max(0, Math.min(540, pos.maxHeight, room - 12));
+    pop.style.setProperty('--hu-mp-left', Math.round(pos.left) + 'px');
+    pop.style.setProperty('--hu-mp-bottom', up ? Math.round(viewport.height - edge) + 'px' : 'auto');
+    pop.style.setProperty('top', up ? 'auto' : Math.round(edge) + 'px');
+    pop.style.setProperty('--hu-mp-max-h', Math.floor(maxH) + 'px');
   }
 
   // ---------- Effort Area Rendering & Live 144Hz Paint ----------

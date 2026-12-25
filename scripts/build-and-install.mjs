@@ -136,8 +136,9 @@ export function buildUniverseBundleJs(options = {}) {
     'const AGY_ORBITAL_STANDBY_CSS = ' + JSON.stringify(standby) + ';',
     'const HU_MODULE_STYLES = ' + JSON.stringify(moduleStyles) + ';',
     '',
-    ...['event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader']
-      .map(name => fs.readFileSync(path.join(REPO_ROOT, 'src/core', name + '.js'), 'utf8').replace(/^export /gm, '')),
+    ...['event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader', 'number-flow', 'toast', 'floating']
+      .map(name => fs.readFileSync(path.join(REPO_ROOT, 'src/core', name + '.js'), 'utf8')
+        .replace("import { tactileMotion } from './number-flow.js';", '').replace(/^export /gm, '')),
     runtimeSrc.trimEnd(),
     fs.readFileSync(path.join(FEATURES_SRC_DIR, 'shared.js'), 'utf8').trimEnd(),
     '',

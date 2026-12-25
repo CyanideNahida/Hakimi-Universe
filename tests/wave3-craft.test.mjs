@@ -192,6 +192,7 @@ test('Snippet creation, search, insertion and confirmed deletion stay local and 
   h.modal().querySelector('input').value = '检查 <script>';
   h.modal().querySelector('textarea').value = '{{selection}} | {{file}} | {{cwd}} | {{selection}}';
   h.command('save');
+  assert.equal(h.doc.querySelector('#agy-orbital-toast-stack [data-index="0"]').textContent, '已保存星图片段');
   assert.equal(JSON.parse(h.win.localStorage.getItem(snippetsKey)).length, 1);
   assert.equal(h.modal().querySelector('script'), null);
   h.key('Escape');
@@ -207,6 +208,7 @@ test('Snippet creation, search, insertion and confirmed deletion stay local and 
   h.command('delete');
   assert.equal(h.modal().querySelector('[data-deck="delete"]').textContent, '确认删除');
   h.command('delete');
+  assert.equal(h.doc.querySelector('#agy-orbital-toast-stack [data-index="0"]').textContent, '已删除星图片段');
   assert.deepEqual(JSON.parse(h.win.localStorage.getItem(snippetsKey)), []);
   assert.equal(h.hub.conversation.snapshot().submitted, false);
 });
@@ -399,19 +401,35 @@ test('Settings groups only seven Boost modules, preserves legacy FX, persists ea
 
 test('Nominal 512K hosts keep their 512K / 1M chip functional across Wave 3 and skin toggles', async t => {
   const id = '12345678-1234-1234-1234-123456789abc';
-  const h = hostDom(t, { featStatsBar: true }, h => {
+  const conv = { id, rounds: 99, steps: 203, tokPerSec: 48.3, totalTokens: 2100, cacheHitPct: 36,
+    contextMaxTokens: 524288, contextTokens: 131072 };
+  const h = hostDom(t, { featStatsBar: true, motion: true }, h => {
     h.win.location.pathname = '/c/' + id;
     h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4012';
     h.win.fetch = async url => url.includes('/stats?')
-      ? { ok: true, json: async () => ({ conv: { id, contextMaxTokens: 524288, contextTokens: 131072 } }) }
+      ? { ok: true, json: async () => ({ conv }) }
       : { ok: false };
   });
   await tick();
   const bar = h.doc.getElementById('agy-input-stats-bar');
+  const readouts = () => bar.querySelectorAll('[data-hu-number]');
+  const before = readouts();
+  assert.deepEqual(before.map(el => el.textContent), ['99', '203', '48.3 tok/s', '2.1k tok', '缓存命中 36%', '25%']);
+  Object.assign(conv, { rounds: 100, tokPerSec: 51.2, cacheHitPct: 18 });
+  h.hub.emit('visibility:changed');
+  await tick();
+  const after = readouts();
+  assert.deepEqual(after.map(el => el.textContent), ['100', '203', '51.2 tok/s', '2.1k tok', '缓存命中 18%', '25%']);
+  assert.equal(after[1], before[1]);
+  assert.equal(after[0].children[1].dataset.roll, 'up');
+  assert.equal(after[4].querySelector('.hu-nf-d').dataset.roll, 'down');
   const chip = () => bar.querySelector('[data-isb-cap-toggle]');
   assert.equal(chip().textContent, '512K');
   h.click(chip(), bar);
   assert.equal(chip().textContent, '1M');
+  const pct = bar.querySelectorAll('[data-hu-number]').at(-1);
+  assert.equal(pct.textContent, '13%');
+  assert.equal(pct.children[0].dataset.roll, 'down');
   h.update({ enabled: false, featCommandDeck: false });
   assert.equal(chip().textContent, '1M');
   h.click(chip(), bar);

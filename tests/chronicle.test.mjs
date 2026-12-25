@@ -1,3 +1,7 @@
+import { renderNumberFlow } from '../src/core/number-flow.js';
+import { createOrbitalDomHarness } from './orbital-dom.mjs';
+import { createOrbitalToast } from '../src/core/toast.js';
+import { computeFloatingPosition } from '../src/core/floating.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -29,7 +33,7 @@ test('Hub isolates listeners, rolls back failed mounts and stops idle observatio
   }
   const window = { setTimeout: () => 7, clearTimeout: id => assert.equal(id, 7) };
   vm.runInNewContext(source('shared'), {
-    window, MutationObserver, document: { body: {}, getElementById() {} },
+    createOrbitalToast, window, MutationObserver, document: { body: {}, getElementById() {} },
     createEventBus, createFeatureRegistry, createConversationState, createHostAdapter,
     AGY_ORBITAL_CORE, AGY_ORBITAL_COPY: {}, HU_MODULE_STYLES: {},
   });
@@ -391,13 +395,20 @@ test('Cap chip persists physical via settings and restores 1M on a fresh origin'
   assert.equal(sanitizeDiskSettings({ statsCapMode: 'other' }).statsCapMode, 'compact');
   const start = async (settings, local = null) => {
     const h = harness();
+    h.computeFloatingPosition = computeFloatingPosition;
+    const { doc } = createOrbitalDomHarness();
+    h.renderNumberFlow = (el, value, opts) => {
+      el.ownerDocument = doc;
+      renderNumberFlow(el, value, opts);
+    };
     let bar, click, pop;
     const input = { parentElement: {}, getAttribute: () => 'agent-input-box',
-      insertAdjacentElement(_, el) { bar = el; } };
+      insertAdjacentElement(_, el) { bar = el; doc.body.appendChild(el); } };
+    doc.body.appendChild(doc.createElement('div')).setAttribute('data-testid', 'agent-input-box');
     h.document.querySelectorAll = () => [input];
     h.document.body = { appendChild(node) { pop = node; } };
-    h.document.createElement = () => ({ isConnected: true, previousElementSibling: input,
-      getBoundingClientRect: () => ({}), style: {}, remove() { pop = null; },
+    h.document.createElement = () => Object.assign(doc.createElement('div'), {
+      getBoundingClientRect: () => ({}), remove() { pop = null; },
       addEventListener(_, fn) { if (!bar) click = fn; } });
     h.document.getElementById = id => id === 'agy-input-stats-bar' ? bar : pop;
     h.history = {};
@@ -431,11 +442,11 @@ test('Cap chip persists physical via settings and restores 1M on a fresh origin'
     assert.equal(reboot.local(), 'physical');
     reboot.open();
     assert.match(reboot.pop().innerHTML, /data-isb-cap="physical" data-active="1"/);
-    assert.match(reboot.bar.innerHTML, /25%/);
+    assert.match(reboot.bar.textContent, /25%/);
     reboot.reset();
     assert.equal(reboot.local(), 'compact');
     assert.match(reboot.bar.innerHTML, />512K<\/button>/);
-    assert.match(reboot.bar.innerHTML, /50%/);
+    assert.match(reboot.bar.textContent, /50%/);
     assert.match(reboot.pop().innerHTML, /data-isb-cap="compact" data-active="1"/);
   }
 });

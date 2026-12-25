@@ -292,6 +292,7 @@
       } else if (state) {
         content = '<canvas></canvas><footer>' + button('report', '返回月报') + button('download', '导出 PNG') + '</footer>';
       }
+      const openingReport = tab === 'report' && !dialog.querySelector?.('.hc-line');
       const statusHtml = warning
         ? '<p role="status"><span>' + warning + '</span>' + (failed ? button('retry', '立即重试') : '') + '</p>'
         : !state ? '<p>读取本地记录…</p>' : '';
@@ -299,6 +300,13 @@
         button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
         '</header><nav>' + button('report', '航行月报', selected('report')) + button('badges', '隐藏成就', selected('badges')) +
         '</nav>' + content + statusHtml + '</section>';
+      if (openingReport) dialog.querySelectorAll?.('.hc-line').forEach(row => {
+        if (!['本月活跃', '本月对话'].includes(row.querySelector('span')?.textContent)) return;
+        const el = row.querySelector('b');
+        renderNumberFlow(el, el.textContent, {
+          animateFrom: el.textContent.replace(/\d/g, '0'), settings: hub.getSettings(),
+        });
+      });
       context?.ownTree(dialog);
       if (tab === 'preview' && state) draw(dialog.querySelector('canvas'), state, hostFirstRunDate, hostActiveDates, hostActivity);
     }

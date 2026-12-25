@@ -187,6 +187,12 @@ export function createOrbitalDomHarness() {
     getAttribute(k) { return this._attrs.has(String(k)) ? this._attrs.get(String(k)) : null; }
     hasAttribute(k) { return this._attrs.has(String(k)); }
     removeAttribute(k) { this._attrs.delete(String(k)); }
+    replaceChildren(...nodes) {
+      this.textContent = '';
+      for (const node of nodes) {
+        this.appendChild(typeof node === 'string' ? Object.assign(new MiniElement('text'), { textContent: node }) : node);
+      }
+    }
     appendChild(child) {
       if (!child) return child;
       if (child.parentNode) child.parentNode.removeChild(child);

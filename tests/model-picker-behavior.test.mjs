@@ -1,3 +1,4 @@
+import { computeFloatingPosition } from '../src/core/floating.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -620,6 +621,7 @@ function createMockEnvironment(options = {}) {
   const instrumented = src.replace('function renderAll(anchorBtn, shouldReposition) {',
     'function renderAll(anchorBtn, shouldReposition) { window.metrics.renders++;').replace('function syncModelRowsInPlace(pop) {', 'function syncModelRowsInPlace(pop) { window.metrics.syncs++;').replace('hub.registerModule(',
     'window.picker = { state, attachPickerFromRoot, saveCatalogCache, saveEffortCache, dismissNativeMenuAndWait, ensureStealthNativeMenuOpen, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
+  win.computeFloatingPosition = computeFloatingPosition;
   vm.runInNewContext(instrumented, win, { filename: 'model-picker.js' });
   registeredMod.mount();
 

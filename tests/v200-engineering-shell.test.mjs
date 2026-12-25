@@ -239,6 +239,7 @@ test('both copy actions export only safe fields and release feedback timers', as
     btn.click();
     await Promise.resolve();
     assert.equal(btn.textContent, '已复制');
+    assert.equal(h.doc.getElementById('agy-orbital-toast-stack').textContent.includes('已复制脱敏诊断 JSON'), true);
   }
   assert.equal(output.length, 2);
   for (const text of [...output, h.api.exportDiagnosticsText()]) {

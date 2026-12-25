@@ -1173,6 +1173,7 @@
         if (seq !== updateSequence) {
           if (installing && result.ok && window.__HAKIMI_UNIVERSE_VERSION__ === result.version) {
             const liveHint = document.getElementById(SETTINGS_VIEW_ID)?.querySelector('[data-update-hint]');
+            window.__HAKIMI_UNIVERSE_HUB__?.toast('已更新至 v' + result.version + ' 并热重载', { tone: 'ok' });
             if (liveHint) liveHint.textContent = '已更新至 v' + result.version + ' 并热重载';
           }
           return;
@@ -1182,6 +1183,11 @@
           hint.textContent = '已更新至 v' + result.version + (result.hotReloaded ? ' 并热重载' : '，等待窗口重载');
         } else if (result.latestVersion) {
           hint.textContent = result.updateAvailable === true ? '发现新版本 v' + result.latestVersion : '已是最新 v' + ORB_STAGE_VERSION;
+        }
+        if (installing) hub.toast(hint.textContent, { tone: 'ok' });
+        else if (force && result.latestVersion) {
+          if (result.updateAvailable === true) hub.toast('发现新版本 v' + result.latestVersion, { tone: 'info' });
+          else hub.toast('已是最新版本 v' + ORB_STAGE_VERSION, { tone: 'ok' });
         }
         if (!installing && result.updateAvailable === true) {
           apply.setAttribute('data-version', result.latestVersion);
@@ -1194,6 +1200,7 @@
       } catch {
         if (seq !== updateSequence || action === 'status') return;
         hint.textContent = installing ? '更新失败，请检查网络、校验文件和安装权限' : '检查失败：网络受限或服务未连接';
+        if (installing || force) hub.toast(hint.textContent, { tone: 'warn' });
         if (installing) apply.textContent = '更新至 v' + version;
         else {
           apply.removeAttribute('data-version');
@@ -1685,6 +1692,7 @@
       criticalDriftStreak = criticalMissing.length ? criticalDriftStreak + 1 : 0;
       if (safeMode !== (criticalDriftStreak >= 3)) {
         safeMode = criticalDriftStreak >= 3;
+        if (safeMode) hub.clearToasts();
         if (safeMode) document.documentElement.setAttribute('data-orb-safe-mode', '1');
         else document.documentElement.removeAttribute('data-orb-safe-mode');
         syncSeason();
@@ -6749,6 +6757,7 @@
       catch { label = '复制失败'; }
       if (!mounted || !button.isConnected) return;
       clearTimeout(copyTimers.get(button));
+      if (label === '已复制') hub.toast('已复制脱敏诊断 JSON', { tone: 'ok' });
       button.textContent = label;
       copyTimers.set(button, setTimeout(() => {
         button.textContent = '复制诊断';
@@ -8015,7 +8024,8 @@
               bridge.resetSkinSettings();
             } else if (bridge && typeof bridge.resetSettings === 'function') {
               bridge.resetSettings();
-            }
+            } else return;
+            hub.toast('已恢复默认设置', { tone: 'info' });
           });
         }
 
@@ -8544,6 +8554,7 @@
       if (!document.body) return;
       const wantSkin = !(opts && opts.skinActive === false);
       resources.setSkinActive(wantSkin);
+      if (!wantSkin) hub.clearToasts();
       if (!wantSkin) cancelArtwork();
       if (mounted) {
         if (wantSkin === skinActive) return;
@@ -9038,6 +9049,7 @@
       for (const btn of settingsView?.querySelectorAll('.orb-toggle-switch') || []) {
         if (btn._huFlipTimer) btn._huFlipTimer = clearTimer(btn._huFlipTimer, false);
       }
+      hub.clearToasts();
       craft.stop();
       offRouteChange?.();
       offRouteChange = null;

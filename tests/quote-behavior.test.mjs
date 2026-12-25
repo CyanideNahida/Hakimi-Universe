@@ -1,3 +1,4 @@
+import { computeFloatingPosition } from '../src/core/floating.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -95,7 +96,7 @@ function harness() {
     history.push(el);
     return el;
   }
-  vm.runInNewContext(source, { document, window, Element, Date: { now: () => now },
+  vm.runInNewContext(source, { computeFloatingPosition, document, window, Element, Date: { now: () => now },
     MutationObserver: class { constructor(fn) { notify = fn; } observe() {} disconnect() {} },
     DataTransfer: class { setData(_, text) { this.text = text; } },
     ClipboardEvent: class { constructor(type, opts) { Object.assign(this, { type }, opts); } },

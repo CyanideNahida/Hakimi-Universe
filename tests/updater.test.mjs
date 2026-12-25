@@ -243,12 +243,16 @@ test('settings DOM defaults silent, manual check and opt-in timer lifecycle', as
   const get = key => h.doc.querySelector('[data-' + key + '="1"]');
   const apply = get('settings-apply-update');
   assert.equal(apply.getAttribute('data-hidden'),'1');
+  const stack = () => h.doc.getElementById('agy-orbital-toast-stack');
+  await new Promise(setImmediate);
+  assert.equal(stack(), null);
   get('settings-check-update').click();
   await new Promise(setImmediate);
   assert.deepEqual(calls.map(c => c[0]),['status','check']);
   assert.equal(calls[1][1].headers.Authorization,'Bearer test');
   assert.equal(JSON.parse(calls[1][1].body).force,true);
   assert.match(get('update-hint').textContent,/发现新版本/);
+  assert.equal(stack().textContent, '发现新版本 v99.0.0');
   assert.equal(apply.textContent,'更新至 v99.0.0');
   assert.equal(apply.getAttribute('data-hidden'),null);
   const toggle = h.doc.querySelector('[data-setting="autoCheckUpdate"]');
@@ -257,6 +261,7 @@ test('settings DOM defaults silent, manual check and opt-in timer lifecycle', as
   assert.equal(timers(6000).length,1);
   await timers(6000)[0].fn();
   assert.equal(JSON.parse(calls.at(-1)[1].body).force,false);
+  assert.equal(stack().children.length, 1);
   assert.equal(timers(43200000).length,1);
   toggle.click();
   assert.equal(timers(43200000).length,0);
@@ -266,6 +271,7 @@ test('settings DOM defaults silent, manual check and opt-in timer lifecycle', as
   await new Promise(setImmediate);
   assert.equal(calls.at(-1)[0],'apply');
   assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{version:'99.0.0'});
+  assert.equal(stack().querySelector('[data-index="0"]').textContent, '已更新至 v99.0.0 并热重载');
   assert.equal(get('update-hint').textContent,'已更新至 v99.0.0 并热重载');
   assert.equal(apply.getAttribute('data-hidden'),'1');
 });

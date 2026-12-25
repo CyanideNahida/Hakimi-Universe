@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.6-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.7-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-218%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-229%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,10 +24,10 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.6 · 零依赖检测更新与一键原子热更新**
-> - 在设置的「资源与诊断」中点击 **检查更新**。自动检查默认关闭，开启后每 12 小时检查一次 GitHub Releases，仅提醒。
-> - 点击 **更新至 vX.Y.Z** 才会下载。插件核对发布包的 SHA-256、版本与运行文件后替换安装目录，替换失败时尝试回滚。
-> - 更新后立即尝试热重载窗口。正在运行的守护进程会在下次启动时加载新版后台代码。校验文件与 ZIP 来自同一发布页，校验值不能替代独立签名。
+> **v1.9.7 · 原生数字滚轮、星轨堆叠 Toast 与智能防裁切浮层**
+> - **丝滑数字滚轮（零依赖）** · 输入栏统计条与航行月报指标按变化位纯 GPU 纵向滚动，严格保持原生文本与拷贝整洁，流式刷新不再整条重建 DOM。
+> - **星轨堆叠轻提示** · 右下角最多叠放 3 条轻反馈（复制诊断、检查/热更新、指令舱保存删除、恢复默认设置），悬停展开暂停、点击即关。
+> - **智能视口防裁切** · 统计条弹窗、划词批注浮卡与模型选择器自动翻面并收敛到视口安全边距内；零第三方依赖、主皮肤 CSS 零增重。
 
 ---
 
@@ -422,6 +422,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.7 — 原生丝滑数字滚轮、星轨堆叠 Toast 与智能防裁切浮层 (2026-12-25 20:50)**
+  - **新增**：新增零依赖 `number-flow` 按位数字滚轮、`sonner` 风格三层堆叠星轨 Toast 与 `floating-ui` 思路自动翻面防裁切定位，覆盖统计条、航行月报、指令舱、批注浮卡、模型选择器与设置反馈。
+  - **测试与工程**：主皮肤 `skinCss` 零增重，新增 `tests/tactile-ui.test.mjs`，全量 229 项测试全绿。
 - **v1.9.6 — 零依赖检测更新与一键原子热更新 (2026-12-25 16:40)**
   - **新增**：设置页可手动检查 GitHub Releases。自动检查默认关闭，开启后每 12 小时仅检查版本，点击更新才下载。
   - **优化**：更新前校验 SHA-256 和运行文件，替换失败时回滚，成功后立即尝试热重载。
