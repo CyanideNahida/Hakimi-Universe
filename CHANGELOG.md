@@ -8,6 +8,15 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.5 — 适配 Antigravity 2.43.1 官方中文界面与中文档位兼容 (2026-12-25 08:45)
+
+### Fixed / 问题修复
+- **官方中文思考档位解析与切换**：`model-picker.js` 支持识别 Antigravity 2.43.1 官方中文宿主菜单中的档位词（`关闭` / `极低` / `低` / `中` / `高` / `超高` / `极高` / `最大` 及全角括号与繁体写法），确保分组排序、滑条联动与切换回写准确无误，同时保持选择器界面清爽的英文档位显示（`Low` / `Medium` / `High` / `Extra High`）。
+- **官方中文宿主选择器适配**：为 `frame.css`、`liquid-glass.css`、`copy.json` 与 `orbital-stage.js` 补全官方中文 `aria-label` 匹配（`边栏`、`消息输入`、`添加上下文`、`录制语音备忘录`、`关闭通知`、`新建对话`、`极速`），避免开启官方中文界面后局部样式或按钮高亮漏配；顺带将改动涉及的 3 处旧 `rgba` 悬停背景改为 `--orb-text-primary` 的 `color-mix` 令牌以通过色彩审计。
+- **回归测试补齐**：`tests/model-picker-behavior.test.mjs` 新增官方中文档位端到端回归测试，自动化测试总数提升至 204 项。
+
+---
+
 ## v1.9.4 — 修复非聊天全页视图误触发安全模式隐藏品牌卡 (2026-12-24 21:20)
 
 ### Fixed / 问题修复

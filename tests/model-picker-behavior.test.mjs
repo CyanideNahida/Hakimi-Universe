@@ -764,6 +764,39 @@ test('Helium honors the host default, switches all four tiers and normalizes Ext
   }
 });
 
+test('Official Chinese host effort labels (低/中/高/超高) parse, sort, switch and reconcile cleanly', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment();
+  const neon = nativeState.models.find((m) => m.name === 'Gemini 4 Neon');
+  neon.name = 'Gemini Neon';
+  neon.defaultEffort = '高';
+  neon.tiers = ['高', '低', '超高', '中'];
+  nativeState.activeModel = 'Gemini Neon';
+  nativeState.activeEffort = '高';
+  triggerBtn.textContent = 'Gemini Neon 高';
+  triggerBtn.setAttribute('aria-label', '选择模型，当前：Gemini Neon 高');
+
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await sleep(160);
+  const pop = doc.getElementById('hu-model-picker');
+  const row = () => Array.from(pop.querySelectorAll('.hu-mp-mrow')).find((r) => r.getAttribute('data-model') === 'Gemini Neon');
+  assert.equal(row().querySelector('.hu-mp-cnt').textContent, 'High', 'Chinese 高 normalizes to High badge');
+  assert.equal(pop.querySelector('[data-hu-head-label="1"]').textContent, 'High', 'Slider heading reflects High');
+
+  const rail = () => pop.querySelector('[data-hu-rail="1"]');
+  for (const [key, expectedNative, expectedDisplay] of [
+    ['ArrowRight', '超高', 'Extra High'],
+    ['ArrowLeft', '高', 'High'],
+    ['ArrowLeft', '中', 'Medium'],
+    ['ArrowLeft', '低', 'Low'],
+  ]) {
+    rail().dispatchEvent({ type: 'keydown', key, bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
+    await sleep(360);
+    assert.equal(nativeState.activeEffort, expectedNative, `Native Chinese leaf ${expectedNative} should be clicked`);
+    assert.equal(row().querySelector('.hu-mp-cnt').textContent, expectedDisplay, `Picker badge displays ${expectedDisplay}`);
+  }
+});
+
 test('Helium uses High only when native effort and memory are both absent', async () => {
   const { doc, triggerBtn, nativeState } = createMockEnvironment();
   nativeState.models.find((m) => m.name === 'Gemini Helium').defaultEffort = '';

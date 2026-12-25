@@ -1532,7 +1532,7 @@
     const CANARY_ANCHORS = [
       {
         name: 'sidebar',
-        selector: 'div[role="navigation"].bg-sidebar, div[role="navigation"][aria-label="Sidebar"], [aria-label="Sidebar"]',
+        selector: 'div[role="navigation"].bg-sidebar, div[role="navigation"][aria-label="Sidebar"], div[role="navigation"][aria-label="边栏"], [aria-label="Sidebar"], [aria-label="边栏"]',
       },
       {
         name: 'composer',
@@ -2011,7 +2011,7 @@
     };
 
     const findSidebar = () =>
-      (lastPolledSidebarRef?.isConnected && lastPolledSidebarRef.matches('div[role="navigation"].bg-sidebar, [aria-label="Sidebar"]') && lastPolledSidebarRef) ||
+      (lastPolledSidebarRef?.isConnected && lastPolledSidebarRef.matches('div[role="navigation"].bg-sidebar, [aria-label="Sidebar"], [aria-label="边栏"]') && lastPolledSidebarRef) ||
       document.querySelector(selectors.sidebar) ||
       document.querySelector(selectors.sidebarNav) ||
       document.querySelector(selectors.sidebarLabel);
@@ -6185,7 +6185,7 @@
               if (
                 tgt &&
                 tgt.nodeType === 1 &&
-                matchClosest(tgt, '[data-lexical-editor], [contenteditable="true"], [aria-label="Message input"]')
+                matchClosest(tgt, '[data-lexical-editor], [contenteditable="true"], [aria-label="Message input"], [aria-label="消息输入"]')
               ) {
                 continue;
               }

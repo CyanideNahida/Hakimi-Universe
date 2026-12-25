@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.4-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.5-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-203%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-204%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,7 +24,7 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.4 · 修复非聊天全页视图安全模式误判，完善安装校验与多窗口同步**
+> **v1.9.5 · 适配 Antigravity 2.43.1 官方中文界面与中文档位兼容**
 > - **一键安装 / 升级 / 体检 / 卸载** · GitHub Release 自动附带便携安装包 `hakimi-universe-v*.zip`（内置 `install.cmd` / `install.ps1` / `install.sh`、`doctor.mjs` 与 `uninstall.mjs`），无需 Git 或 npm 即可开箱安装与原地升级。
 > - **视觉回归真门禁 + 安全模式 + 一键复制诊断** · 提交 `visual-baseline.json` 并接入双平台 CI；核心宿主锚点连续缺失 3 次自动进入纯 CSS 安全模式并在恢复后自动还原；设置页与 F8 面板支持一键复制严格脱敏诊断 JSON。
 > - **模型选择器零重排丝滑优化** · 切档与拖拽复用轨道 DOM、零强制回流、外部点击即关且后台完成切换。
@@ -423,6 +423,8 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.5 — 适配 Antigravity 2.43.1 官方中文界面 (2026-12-25 08:45)**
+  - **修复**：`model-picker.js` 兼容官方中文思考档位解析、排序与切换（界面保持 `Low / Medium / High / Extra High` 英文显示）；补全皮肤与液态玻璃对官方中文 `aria-label`（`边栏`、`消息输入`、`添加上下文`、`录制语音备忘录`、`关闭通知`、`新建对话`、`极速`）的样式适配，并新增对应端到端回归测试（204 项测试全绿）。
 - **v1.9.4 — 修复非聊天全页视图误触发安全模式 (2026-12-24 21:20)**
   - **修复**：修复在 Powertools、插件、自动化等无输入框全页视图中，`sidebar-split` 右侧包装节点未匹配子级 `div.relative.z-0` 而误入安全模式、导致左上角品牌卡隐藏的问题。
 - **v1.9.3 — 安装、卸载与多窗口状态修复 (2026-12-24 17:45)**

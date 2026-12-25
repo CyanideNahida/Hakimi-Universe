@@ -11,9 +11,9 @@
     "fallbackPortraitAlt": "哈基米异瞳立绘"
   },
   "selectors": {
-    "collapse": "[data-testid=\"sidebar-toggle\"], [data-sidebar-collapse], button[aria-label*=\"折叠\"], button[aria-label*=\"Collapse\" i], button[aria-label*=\"Sidebar\" i], button[aria-label*=\"侧边栏\"], button[aria-label*=\"侧栏\"]",
-    "newConversation": "a[data-testid=\"new-conversation-button\"], button[data-testid=\"new-conversation-button\"], [aria-label*=\"新建会话\"], [aria-label*=\"New conversation\" i], [title*=\"新建会话\"]",
-    "explicitFullPerm": "button[aria-label*=\"完全权限\"], button[aria-label*=\"Full Access\" i], button[aria-label*=\"full-access\" i], button[aria-label*=\"Always Proceed\" i], [data-permission-mode=\"full\"], [data-permission-mode=\"auto\"], [data-permission-mode=\"turbo\"], [data-access-mode=\"full\"]",
+    "collapse": "[data-testid=\"sidebar-toggle\"], [data-sidebar-collapse], button[aria-label*=\"折叠\"], button[aria-label*=\"Collapse\" i], button[aria-label*=\"Sidebar\" i], button[aria-label*=\"侧边栏\"], button[aria-label*=\"边栏\"], button[aria-label*=\"侧栏\"]",
+    "newConversation": "a[data-testid=\"new-conversation-button\"], button[data-testid=\"new-conversation-button\"], [aria-label*=\"新建会话\"], [aria-label*=\"新建对话\"], [aria-label*=\"New conversation\" i], [title*=\"新建会话\"], [title*=\"新建对话\"]",
+    "explicitFullPerm": "button[aria-label*=\"完全权限\"], button[aria-label*=\"极速\"], button[aria-label*=\"Full Access\" i], button[aria-label*=\"full-access\" i], button[aria-label*=\"Always Proceed\" i], [data-permission-mode=\"full\"], [data-permission-mode=\"auto\"], [data-permission-mode=\"turbo\"], [data-access-mode=\"full\"]",
     "sendButton": "button[data-testid=\"send-button\"], button[data-testid=\"input-send-button\"], button[data-testid=\"input-stop-button\"], button[data-testid=\"input-cancel-button\"], button[aria-label*=\"Send\"], button[aria-label*=\"发送\"]",
     "submitButton": "button[data-testid=\"send-button\"], button[data-testid=\"input-send-button\"], button[data-tooltip-id=\"input-send-button-send-tooltip\"], button[aria-label*=\"Send\" i], button[aria-label*=\"发送\"]",
     "stopBusy": "button[data-testid=\"input-cancel-button\"], button[data-testid=\"input-stop-button\"], [data-testid=\"running-items-card\"], button[aria-label*=\"Cancel\" i], button[aria-label*=\"Stop\" i], button[aria-label*=\"停止\"], [data-testid*=\"status\"][data-state=\"running\"], [data-testid*=\"status\"][data-active=\"true\"]",

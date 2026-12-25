@@ -104,7 +104,8 @@ html[data-agy-theme="orbital"][data-orb-access="full"][data-orb-access-tint="cla
  * Wave 6: Row-2 A-icon toolbar stays in its native top band ABOVE the left frame (lTop = topToolbarBottom + 6).
  * Do NOT force large padding-top on sidebar; Brand Card space is reserved cleanly on new-conversation-button. */
 html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar,
-html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"] {
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"],
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="边栏"] {
   position: relative;
   box-sizing: border-box;
   background: var(--orb-bg-sidebar) !important;
@@ -117,14 +118,17 @@ html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"] {
 }
 
 html[data-agy-theme="orbital"][data-orb-statusbar="off"] div[role="navigation"].bg-sidebar,
-html[data-agy-theme="orbital"][data-orb-statusbar="off"] div[role="navigation"][aria-label="Sidebar"] {
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] div[role="navigation"][aria-label="Sidebar"],
+html[data-agy-theme="orbital"][data-orb-statusbar="off"] div[role="navigation"][aria-label="边栏"] {
   padding-bottom: 8px !important;
 }
 
 html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar::before,
 html[data-agy-theme="orbital"] div[role="navigation"].bg-sidebar::after,
 html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"]::before,
-html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"]::after {
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="Sidebar"]::after,
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="边栏"]::before,
+html[data-agy-theme="orbital"] div[role="navigation"][aria-label="边栏"]::after {
   display: none !important;
   content: none !important;
 }
@@ -1136,7 +1140,7 @@ html[data-agy-theme="orbital"][data-agy-theme="orbital"] body[data-agy-orbital] 
 ) :where(
   button,
   [role="button"],
-  [role="combobox"]:not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"]),
+  [role="combobox"]:not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([aria-label="消息输入"]):not([role="textbox"]),
   a,
   .agy-model-trigger,
   [data-hakimi-picker],
@@ -1158,7 +1162,7 @@ html[data-agy-theme="orbital"][data-agy-theme="orbital"] body[data-agy-orbital] 
   [data-testid="voice-start-button"],
   [data-testid="side-question-toolbar-button"],
   [data-tooltip-id="input-send-button-record-tooltip"]
-):where(:not([data-testid="input-stop-button"]):not([data-testid="input-cancel-button"]):not(.agy-cq-pill):not(.agy-cq-pill-clear):not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"])) {
+):where(:not([data-testid="input-stop-button"]):not([data-testid="input-cancel-button"]):not(.agy-cq-pill):not(.agy-cq-pill-clear):not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([aria-label="消息输入"]):not([role="textbox"])) {
   appearance: none !important;
   -webkit-appearance: none !important;
   background: transparent !important;
@@ -1189,10 +1193,12 @@ html[data-agy-theme="orbital"] body[data-agy-orbital] #agy-codex-ctx-btn[style*=
  * Wave 21 P0 #2: Do NOT match fuzzy aria-label*="Send"/发送 so labeled queue/steer/interrupt-send buttons keep full readable width */
 html[data-agy-theme="orbital"] body[data-agy-orbital] :is([data-testid="agent-input-box"], .surface-composer, .surface-composer-card, .agy-composer-footer) :is(
   button[aria-label="Add context"],
+  button[aria-label="添加上下文"],
   .agy-composer-footer > div:first-child > button:first-child,
   .agy-composer-footer > div:first-child > button[aria-haspopup="menu"],
   button[data-hakimi-picker],
   button[aria-label="Record voice memo"],
+  button[aria-label="录制语音备忘录"],
   button[data-tooltip-id="input-send-button-record-tooltip"],
   button[data-testid="voice-start-button"],
   [data-testid="voice-start-button"],
@@ -1212,7 +1218,7 @@ html[data-agy-theme="orbital"] body[data-agy-orbital] :where(
 ) :where(
   button,
   [role="button"],
-  [role="combobox"]:not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"]),
+  [role="combobox"]:not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([aria-label="消息输入"]):not([role="textbox"]),
   a,
   .agy-model-trigger,
   [data-hakimi-picker],
@@ -1234,9 +1240,9 @@ html[data-agy-theme="orbital"] body[data-agy-orbital] :where(
   [data-testid="voice-start-button"],
   [data-testid="side-question-toolbar-button"],
   [data-tooltip-id="input-send-button-record-tooltip"]
-):where(:not([data-testid="input-stop-button"]):not([data-testid="input-cancel-button"]):not(.agy-cq-pill):not(.agy-cq-pill-clear):not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([role="textbox"])):hover:not(:disabled):not([aria-disabled="true"]) {
-  background: rgba(255, 255, 255, 0.07) !important;
-  background-color: rgba(255, 255, 255, 0.07) !important;
+):where(:not([data-testid="input-stop-button"]):not([data-testid="input-cancel-button"]):not(.agy-cq-pill):not(.agy-cq-pill-clear):not([contenteditable="true"]):not([data-lexical-editor]):not([aria-label="Message input"]):not([aria-label="消息输入"]):not([role="textbox"])):hover:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--orb-text-primary) 7%, transparent) !important;
+  background-color: color-mix(in srgb, var(--orb-text-primary) 7%, transparent) !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -1313,6 +1319,7 @@ html[data-agy-theme="orbital"] body[data-agy-orbital] :is(button[data-testid="in
 /* Wave 15 P0 Fix: Guarantee clean >= 12px horizontal padding on Lexical editor & placeholder so "向智能体提问" never clips on left border */
 html[data-agy-theme="orbital"] .surface-composer-card [data-lexical-editor],
 html[data-agy-theme="orbital"] .surface-composer-card [aria-label="Message input"],
+html[data-agy-theme="orbital"] .surface-composer-card [aria-label="消息输入"],
 html[data-agy-theme="orbital"] .surface-composer-card [contenteditable="true"] {
   padding-left: 12px !important;
   padding-right: 12px !important;
@@ -1696,7 +1703,8 @@ html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-
   border-radius: 0 !important;
 }
 
-html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="Dismiss notification"] {
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="Dismiss notification"],
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="关闭通知"] {
   background: transparent !important;
   background-color: transparent !important;
   border: 1px solid transparent !important;
@@ -1704,8 +1712,9 @@ html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-
   flex: 0 0 auto !important;
 }
 
-html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="Dismiss notification"]:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="Dismiss notification"]:hover,
+html[data-agy-theme="orbital"] :is(.toast-root, .agy-toast, [data-testid="toast-notification"]) button[aria-label="关闭通知"]:hover {
+  background: color-mix(in srgb, var(--orb-text-primary) 8%, transparent) !important;
   color: var(--orb-text-primary) !important;
 }
 
@@ -1831,6 +1840,7 @@ html[data-agy-theme="orbital"][data-agy-scope="minimal"] body,
 html[data-agy-theme="orbital"][data-agy-scope="minimal"] main,
 html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"].bg-sidebar,
 html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"][aria-label="Sidebar"],
+html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"][aria-label="边栏"],
 html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"] .bg-sidebar:not(button):not([data-index="0"]):not([class*="group/section-header"]) {
   background-color: revert !important;
   background-image: revert !important;

@@ -26,7 +26,8 @@ html[data-hu-liquid="on"] [data-testid="model-selector-trigger"],
 html[data-hu-liquid="on"] [data-testid="voice-start-button"],
 html[data-hu-liquid="on"] [data-testid="send-button"],
 html[data-hu-liquid="on"] [data-testid="input-send-button"],
-html[data-hu-liquid="on"] button[aria-label="Record voice memo"] {
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"],
+html[data-hu-liquid="on"] button[aria-label="录制语音备忘录"] {
   transition:
     transform 240ms cubic-bezier(0.22, 1.40, 0.36, 1),
     background-color 160ms ease,
@@ -38,7 +39,8 @@ html[data-hu-liquid="on"] [data-testid="model-selector-trigger"]:hover,
 html[data-hu-liquid="on"] [data-testid="voice-start-button"]:hover,
 html[data-hu-liquid="on"] [data-testid="send-button"]:hover:not(:disabled),
 html[data-hu-liquid="on"] [data-testid="input-send-button"]:hover:not(:disabled),
-html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:hover {
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:hover,
+html[data-hu-liquid="on"] button[aria-label="录制语音备忘录"]:hover {
   transform: scale(1.045);
   background: radial-gradient(120px circle at var(--lg-mx, 50%) var(--lg-my, 50%), rgba(255, 255, 255, 0.16), color-mix(in srgb, var(--orb-purple) 8%, transparent) 60%, rgba(255, 255, 255, 0.04) 100%) !important;
   border-color: rgba(255, 255, 255, 0.22) !important;
@@ -52,7 +54,8 @@ html[data-hu-liquid="on"] [data-testid="model-selector-trigger"]:active,
 html[data-hu-liquid="on"] [data-testid="voice-start-button"]:active,
 html[data-hu-liquid="on"] [data-testid="send-button"]:active:not(:disabled),
 html[data-hu-liquid="on"] [data-testid="input-send-button"]:active:not(:disabled),
-html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:active {
+html[data-hu-liquid="on"] button[aria-label="Record voice memo"]:active,
+html[data-hu-liquid="on"] button[aria-label="录制语音备忘录"]:active {
   transform: scale(0.94);
 }
 

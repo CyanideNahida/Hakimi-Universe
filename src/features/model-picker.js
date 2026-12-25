@@ -10,9 +10,12 @@
   const MP_MEMORY_STORE = 'hu-mp-effort-memory:v2';
 
   const MODEL_NAME_RX = /\b(Gemini|Claude|GPT|Orchestrator|Opus|Sonnet|Haiku|Flash|Pro|Neon|Carbon|Argon|Hydrogen|Helium)\b/i;
-  const EFFORT_PAREN_TAIL_RX = /^(.*?)\s*\(\s*(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*\)\s*$/i;
-  const EFFORT_TAIL_RX = /^(.*?)\s+(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\s*$/i;
-  const EFFORT_WORD_RX = /^(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)$/i;
+  const EFFORT_TOKEN_PAT = 'Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\\s*High|Extra(?:\\s*High)?|Max|Ultra|关闭|關閉|无|無|极低|極低|最低|中等|超高|极高|極高|特高|额外高?|額外高?|最大|极限|極限|低|中|高';
+  const EFFORT_PAREN_TAIL_RX = new RegExp(`^(.*?)\\s*[\\(（]\\s*(${EFFORT_TOKEN_PAT})\\s*[\\)）]\\s*$`, 'i');
+  const EFFORT_TAIL_RX = new RegExp(`^(.*?)\\s+(${EFFORT_TOKEN_PAT})\\s*$`, 'i');
+  const EFFORT_WORD_RX = new RegExp(`^(${EFFORT_TOKEN_PAT})$`, 'i');
+  const EFFORT_GLUED_TAIL_RX = new RegExp(`^(.*?[A-Za-z0-9.])(${EFFORT_TOKEN_PAT})$`, 'i');
+  const EFFORT_PAREN_ANY_RX = new RegExp(`[\\(（]\\s*(${EFFORT_TOKEN_PAT})\\s*[\\)）]`, 'i');
   const BADGE_TOKEN_RX = /^(New|新|Preview|Beta|Exp|Experimental|Canary|预览|内测|实验|Leaving\s*Soon|即将下线|即将停用|Notice|Hint|提示)$/i;
   const TRAILING_BADGE_RX = /\s+(?:New|新|Preview|Beta|Exp|Experimental|Canary|预览|内测|实验|Leaving\s*Soon|即将下线|即将停用)$/i;
 
@@ -201,22 +204,24 @@
   }
 
   function effortBucket(raw) {
-    const k = String(raw || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const k = normEffortKey(raw);
     if (!k) return 'medium';
-    if (k === 'off' || k === 'none' || k === '关闭' || k === '无') return 'off';
-    if (k === 'minimal' || k === 'min') return 'minimal';
+    if (k === 'off') return 'off';
+    if (k === 'minimal') return 'minimal';
     if (k === 'low') return 'low';
-    if (k === 'medium' || k === 'med' || k === 'mid') return 'medium';
+    if (k === 'medium') return 'medium';
     if (k === 'high') return 'high';
-    if (k === 'xhigh' || k === 'x-high' || k === 'extra' || k === 'extra high' || k === 'ex high' || k === 'extra-high') return 'xhigh';
-    if (k === 'max' || k === 'ultra') return 'max';
+    if (k === 'xhigh') return 'xhigh';
+    if (k === 'max') return 'max';
     return 'low';
   }
 
   function effortRank(raw) {
     const k = String(raw || '').toLowerCase().replace(/\s+/g, ' ').trim();
     const idx = EFFORT_ORDER.indexOf(k);
-    return idx >= 0 ? idx : 50;
+    if (idx >= 0) return idx;
+    const normIdx = EFFORT_ORDER.indexOf(normEffortKey(raw));
+    return normIdx >= 0 ? normIdx : 50;
   }
 
   function sortEffortOptions(list) {
@@ -269,7 +274,7 @@
   }
 
   function shortEffortLabel(raw) {
-    const s = String(raw || '').trim();
+    const s = displayEffortWord(raw);
     if (/^Medium$/i.test(s)) return 'Med';
     if (/^Extra(?:\s*High)?$|^Ex\s*High$|^X-?High$/i.test(s)) return 'Ex High';
     if (/^Minimal$/i.test(s)) return 'Min';
@@ -278,13 +283,14 @@
 
   function displayEffortWord(raw) {
     const s = String(raw || '').trim();
-    if (/^Off$|^None$/i.test(s)) return 'Off';
-    if (/^Minimal$|^Min$/i.test(s)) return 'Minimal';
-    if (/^Low$/i.test(s)) return 'Low';
-    if (/^Medium$|^Med$|^Mid$/i.test(s)) return 'Medium';
-    if (/^High$/i.test(s)) return 'High';
-    if (/^X-?High$|^Ex\s*High$|^Extra(?:\s*High)?$/i.test(s)) return 'Extra High';
-    if (/^Max$|^Ultra$/i.test(s)) return 'Max';
+    const k = normEffortKey(s);
+    if (k === 'off') return 'Off';
+    if (k === 'minimal') return 'Minimal';
+    if (k === 'low') return 'Low';
+    if (k === 'medium') return 'Medium';
+    if (k === 'high') return 'High';
+    if (k === 'xhigh') return 'Extra High';
+    if (k === 'max') return 'Max';
     return s;
   }
 
@@ -294,7 +300,7 @@
     if (pm) return { base: pm[1].trim(), effort: pm[2].trim() };
     const m = s.match(EFFORT_TAIL_RX);
     if (m) return { base: m[1].trim(), effort: m[2].trim() };
-    const glued = s.match(/^(.*?[A-Za-z0-9.])(Off|None|Minimal|Min|Low|Medium|Med|Mid|High|Extra(?:\s*High)?|Ex\s*High|X-?High|Max|Ultra)$/i);
+    const glued = s.match(EFFORT_GLUED_TAIL_RX);
     if (glued) return { base: glued[1].trim(), effort: glued[2].trim() };
     return { base: s, effort: '' };
   }
@@ -875,7 +881,7 @@
           effortLabel = sp.effort;
           hasSubmenu = true;
         } else {
-          const parenM = joined.match(/\((Off|None|Minimal|Min|Low|Medium|Med|Mid|High|X-?High|Ex\s*High|Extra(?:\s*High)?|Max|Ultra)\)/i);
+          const parenM = joined.match(EFFORT_PAREN_ANY_RX);
           if (parenM) effortLabel = parenM[1].trim();
         }
       }
@@ -966,7 +972,11 @@
       if (!rawTxt || rawTxt.length > (isOrch ? 1800 : 600)) continue;
       if (/模型选择|查看用量|用量统计|View\s*Usage/i.test(rawTxt)) continue;
 
-      const looksEffort = !isOrch && (/Thinking\s*effort|思考强度/i.test(rawTxt) || (/\bLow\b/i.test(rawTxt) && /\bHigh\b/i.test(rawTxt)));
+      const looksEffort = !isOrch && (
+        /Thinking\s*effort|思考强度|推理强度|思考深度/i.test(rawTxt) ||
+        (/\bLow\b/i.test(rawTxt) && /\bHigh\b/i.test(rawTxt)) ||
+        (/(?:^|\s)低(?:\s|$)/.test(rawTxt) && /(?:^|\s)高(?:\s|$)/.test(rawTxt))
+      );
       let candEls = Array.from(p.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"], button')).filter((item) => {
         const ownerMenu = item.closest('[role="menu"], [role="listbox"]');
         return !ownerMenu || ownerMenu === p;
@@ -1453,7 +1463,16 @@
 
   // ---------- Native-truth verification: the composer trigger is the source of truth ----------
   function normEffortKey(raw) {
-    const k = String(raw || '').toLowerCase().replace(/[^a-z]/g, '');
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^(?:关闭|關閉|无|無)$/.test(s)) return 'off';
+    if (/^(?:极低|極低|最低)$/.test(s)) return 'minimal';
+    if (/^低$/.test(s)) return 'low';
+    if (/^(?:中|中等)$/.test(s)) return 'medium';
+    if (/^高$/.test(s)) return 'high';
+    if (/^(?:超高|极高|極高|特高|额外高?|額外高?)$/.test(s)) return 'xhigh';
+    if (/^(?:最大|极限|極限)$/.test(s)) return 'max';
+    const k = s.toLowerCase().replace(/[^a-z]/g, '');
     if (k === 'xhigh' || k === 'extra' || k === 'extrahigh' || k === 'exhigh') return 'xhigh';
     if (k === 'ultra') return 'max';
     if (k === 'med' || k === 'mid') return 'medium';
