@@ -78,10 +78,13 @@ html[data-hu-media-fix="1"] [data-testid="media-modal-close"]:hover {
   overflow: auto;
 }
 #agy-input-stats-bar .isb-seg > span.isb-readout:not(.isb-sep),
-#agy-input-stats-bar .isb-seg > span[data-hu-number]:not(.isb-sep) {
-  display: inline-block;
-  line-height: 16px;
-  overflow: hidden;
+#agy-input-stats-bar .isb-seg > span[data-hu-number]:not(.isb-sep),
+#agy-input-stats-bar .isb-readout > span[data-hu-number] {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  white-space: pre;
+  overflow: clip;
 }
 .hu-nf-d { display: inline-block; position: relative; font-variant-numeric: tabular-nums; }
 .hu-nf-d[data-roll] { --hu-step: 100%; animation: hu-digit-in 260ms cubic-bezier(.22,1,.36,1); }
