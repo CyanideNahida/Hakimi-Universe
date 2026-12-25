@@ -1,0 +1,63 @@
+html[data-agy-theme="orbital"][data-orb-christmas="1"]:not([data-orb-safe-mode="1"]) {
+  & #agy-orbital-statusbar .orb-sb-noel {
+    -webkit-app-region: no-drag;
+    appearance: none;
+    font: 600 10px/14px var(--orb-font-mono);
+    letter-spacing: .06em;
+    color: var(--orb-sb-ink-bright, var(--orb-purple-bright));
+    background: transparent;
+    border: 1px solid color-mix(in srgb, currentColor 42%, transparent) !important;
+    border-radius: 3px;
+    padding: 0 5px !important;
+    cursor: pointer;
+    pointer-events: auto;
+    white-space: nowrap;
+  }
+  & .orb-sb-noel::first-letter { color: #e1bf83; }
+  & #agy-orbital-statusbar .orb-sb-noel:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+  & #agy-orbital-statusbar .orb-sb-left:has(.orb-noel-whisper) :is(.orb-sb-cmd,.orb-sb-cursor) { display: none; }
+  & .orb-noel-whisper {
+    font: 11px/1.4 var(--orb-font-mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & #agy-orbital-hero-stage:not([data-hidden="1"])::after {
+    content: "✦  ·";
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    color: #e1bf83;
+    opacity: .55;
+    font: 12px monospace;
+    pointer-events: none;
+    animation: orb-frost 5s ease-in-out infinite alternate;
+  }
+  & #agy-orbital-christmas-burst {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2147483646;
+    color: var(--orb-purple-bright);
+  }
+  & #agy-orbital-christmas-burst i {
+    position: absolute;
+    font: 14px var(--orb-font-mono);
+    animation: orb-flake 1.2s ease-out both;
+  }
+  & #agy-orbital-christmas-burst i:nth-child(4n) { color: #e1bf83; }
+  &:is([data-agy-motion="off"],[data-orb-motion="off"]) {
+    & #agy-orbital-hero-stage::after { animation: none; }
+    & #agy-orbital-christmas-burst { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & #agy-orbital-hero-stage:not([data-hidden="1"])::after { animation: none; }
+    & #agy-orbital-christmas-burst { display: none; }
+  }
+}
+@keyframes orb-frost { from { opacity: .32 } to { opacity: .8 } }
+@keyframes orb-flake {
+  0% { opacity: 0; transform: translate3d(0,0,0) }
+  22% { opacity: .85 }
+  100% { opacity: 0; transform: translate3d(-12px,18vh,0) }
+}

@@ -763,6 +763,31 @@ function drawTerminalPlot(samples, cols, rows, pitch, tier, m, labels, atlasStat
   if (readout) labels.push({ x: cols - 2, y: margin / 2, text: readout, role: 'label', align: 'right' });
 }
 
+function drawNoel(samples, cols, rows, pitch, tier, t, labels) {
+  const margin = Math.ceil((tier === 'micro' ? 11 : 15) / pitch);
+  const span = rows - 2 * margin;
+  for (let i = 0; i < 20; i++) {
+    const x = Math.floor(cols * ((i * 0.618034 + 0.03) % 1));
+    const y = margin + Math.floor((i * 13.7 + t * (1.5 + i % 4 * 0.35)) % span);
+    const k = y * cols + x;
+    if ((samples[k] & 127) < 65) samples[k] = i % 4 ? 68 : 128 + Math.round(83 + 18 * Math.sin(t * 2 + i));
+  }
+  const top = margin / 2;
+  // Keep the scene title and formula ahead of the stamp in the collision pass.
+  const readout = labels.find(l => l.align === 'right' && l.y === top);
+  if (readout) readout.y += margin;
+  labels.push({ x: cols - 2, y: top, text: 'NOEL.ORBIT', role: 'labelAccent', align: 'right' });
+  if (tier === 'micro') return;
+  const root = (rows - margin - 2) * cols + cols - 9;
+  const widths = [0, 0, 4, 3, 2, 3, 2, 1, 2, 1, 0];
+  for (let y = 0; y < widths.length; y++) {
+    for (let x = -widths[y]; x <= widths[y]; x++) samples[root - y * cols + x] = 109;
+  }
+  const star = root - 13 * cols;
+  samples[star] = 255;
+  for (const offset of [-cols, -1, 1, cols]) samples[star + offset] = 128 + Math.round(98 + 22 * Math.cos(t * 2));
+}
+
 // Build ordered-dither lookup once per palette (native-endian RGBA word per cell x sample).
 function phosphorTable(p) {
   const bytes = new Uint8ClampedArray(16 * 256 * 4);
@@ -926,6 +951,7 @@ export function createOrbitalTerminalCanvasRenderer(canvas, opts = {}) {
     pixelPolarity = 'ink',
     turboClassic = false,
     reduced = false,
+    christmas = false,
     power = 'on',
     fault = 'none',
   }) {
@@ -1002,6 +1028,10 @@ export function createOrbitalTerminalCanvasRenderer(canvas, opts = {}) {
     else labels.push({ x: cols / 2, y: rows / 2, text: model.name, role: 'label', align: 'center' });
 
     if (usePersist) persist.set(samples);
+    // Seasonal dots never enter the phosphor persistence buffer.
+    if (christmas && power === 'on' && fault === 'none' && width >= 72 && height >= 48) {
+      drawNoel(samples, cols, rows, pitch, tier, model.t, labels);
+    }
 
     for (let y = 0, i = 0; y < rows; y++) {
       const row = (y & 3) << 10;

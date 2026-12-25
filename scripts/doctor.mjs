@@ -34,7 +34,7 @@ const checks = {
     fs.accessSync(command, fs.constants.X_OK);
     return /^node(?:\.exe)?$/i.test(path.basename(command)) && fs.statSync(command).isFile();
   }, false),
-  bundle: { version: /^\d+\.\d+\.\d+$/.test(meta?.version) ? meta.version : null, assets,
+  bundle: { version: /^\d+\.\d+\.\d+(?:\.\d+)?$/.test(meta?.version) ? meta.version : null, assets,
     matches: inspect(() => validateRuntime(plugin, false), false) &&
       Object.entries(assets).every(([key, n]) => n > 0 && n === meta?.[key + 'Count']) },
   daemon: health?.ok === true && health.plugin === id,

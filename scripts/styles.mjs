@@ -121,6 +121,7 @@ export function buildFeaturesCss() {
 // mounts only the sheets for enabled features and owns their entire lifetime.
 export function buildModuleStyles() {
   const sheets = {
+    christmas: compactCss(expandOrbitSelectors(css('skin-orbit', 'christmas'))),
     layoutDensity: compactCss(css('skin-orbit', 'density')),
   };
   for (const [id, name] of Object.entries(FEATURE_SOURCES)) {

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.5-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.4.5-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-204%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-209%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,11 +24,10 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.5 · 适配 Antigravity 2.43.1 官方中文界面与中文档位兼容**
-> - **一键安装 / 升级 / 体检 / 卸载** · GitHub Release 自动附带便携安装包 `hakimi-universe-v*.zip`（内置 `install.cmd` / `install.ps1` / `install.sh`、`doctor.mjs` 与 `uninstall.mjs`），无需 Git 或 npm 即可开箱安装与原地升级。
-> - **视觉回归真门禁 + 安全模式 + 一键复制诊断** · 提交 `visual-baseline.json` 并接入双平台 CI；核心宿主锚点连续缺失 3 次自动进入纯 CSS 安全模式并在恢复后自动还原；设置页与 F8 面板支持一键复制严格脱敏诊断 JSON。
-> - **模型选择器零重排丝滑优化** · 切档与拖拽复用轨道 DOM、零强制回流、外部点击即关且后台完成切换。
-> - **承接 `v1.9.1` 核心特性** · 星图指令舱（`Alt+K`）、布局密度 / 语气温度三档、昼夜双谱、进阶实验舱与 84% 注入瘦身（1.26 MB）。
+> **v1.9.4.5 · 圣诞星轨彩蛋「Noel Orbit」**
+> - 本地时间 **12 月 24–26 日**，点阵终端随当前元素配色落雪，右下角亮起一棵像素星树。减弱动态时，雪花会停成星点。
+> - 点击状态栏 **\* NOEL**，听四声轻铃，读一句节日问候。铃声只在点击时播放。
+> - 在 **进阶实验舱 → 圣诞星轨彩蛋** 选择自动、常开或关闭。待机和安全模式会卸载彩蛋。
 
 ---
 
@@ -423,19 +422,14 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.4.5 — 圣诞星轨彩蛋「Noel Orbit」 (2026-12-25 16:15)**
+  - **新增**：本地时间 12 月 24–26 日，点阵终端飘雪，星树亮起。点击状态栏 * NOEL，听四声轻铃，收下一句节日问候。
+  - **优化**：进阶实验舱可选自动、常开或关闭。减弱动态时雪点静止，清淡极客与错误提示保留原文。
+  - **测试与工程**：节日样式按需挂载，新增跨日、待机、安全模式、铃音回收及多色点阵回归测试。
 - **v1.9.5 — 适配 Antigravity 2.43.1 官方中文界面 (2026-12-25 08:45)**
   - **修复**：`model-picker.js` 兼容官方中文思考档位解析、排序与切换（界面保持 `Low / Medium / High / Extra High` 英文显示）；补全皮肤与液态玻璃对官方中文 `aria-label`（`边栏`、`消息输入`、`添加上下文`、`录制语音备忘录`、`关闭通知`、`新建对话`、`极速`）的样式适配，并新增对应端到端回归测试（204 项测试全绿）。
 - **v1.9.4 — 修复非聊天全页视图误触发安全模式 (2026-12-24 21:20)**
   - **修复**：修复在 Powertools、插件、自动化等无输入框全页视图中，`sidebar-split` 右侧包装节点未匹配子级 `div.relative.z-0` 而误入安全模式、导致左上角品牌卡隐藏的问题。
-- **v1.9.3 — 安装、卸载与多窗口状态修复 (2026-12-24 17:45)**
-  - **修复**：安装和体检校验资源哈希，卸载时清理守护进程，调试端口失效后自动重试其他端口。修复安全模式误判、统计上限与模型标记不同步、会话统计重复累加和跨窗口片段覆盖。
-  - **优化**：正式版 ZIP 收录品牌卡微软雅黑与 Consolas 字重、基线对齐调整（8148b6d）。
-- **v1.9.2 — 工程化交付与模型选择器优化 (2026-12-19 22:52)**
-  - **新增**：便携安装包、视觉回归检查、安全模式与脱敏诊断导出。模型选择器复用滑轨，减少界面重排。
-- **v1.9.1 — 星图指令舱与首页加载优化 (2026-12-19 22:00)**
-  - **新增**：在原生设置中启用星图指令舱（Alt+K），随时调用本地 Prompt 片段。布局密度和语气温度各有三档，昼夜双谱在空白首页自动切换色板，进阶实验舱可折叠。
-  - **修复**：校准品牌卡中英文的像素级光学对齐，保护 512K / 1M 上下文上限切换，统一氢、氦待机色板。
-  - **优化**：CDP 注入载荷从 7.83 MB 降至约 1.26 MB（减少 84%）。图片通过 `/api/asset/*` 按需加载为 Blob，立绘和头像失败后限次重试。各功能按需挂载 CSS，并合并并发 RPC 请求。
 
 ---
 

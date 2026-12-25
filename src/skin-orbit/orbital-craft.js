@@ -38,11 +38,58 @@ export function pairedElement(settings, hour) {
   return hour >= 6 && hour < 19 ? settings.dayElement : settings.nightElement;
 }
 
-function createOrbitCraft({ getSettings, update, report }) {
+export function isChristmasEggActive(mode, now = new Date()) {
+  return mode === 'on' || (mode === 'auto' && now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26);
+}
+
+const noelGreetings = {
+  familiar: ['圣诞快乐，星轨的暖灯替你留着。', '外面再冷也没关系，想继续折腾或者只是靠一会儿，这里都刚好安静。', '整理今日思路', '随便聊聊今天'],
+  intimate: ['圣诞快乐——今晚不想干活也没关系，来副驾歇会儿吧。', '外面的雪和吵闹我都替你关在舱门外了。什么都不做、只看着这片星光发呆，哈基米也乐意陪着你。', '随便聊两句', '看会儿星轨雪'],
+};
+const noelCaptions = {
+  familiar: [
+    '雪落进点阵星轨里了，今晚慢慢来就好。',
+    '微重力把每片雪花都托住了，思路也不用急着落地。',
+    '圣诞夜的轨道很安静，巡航灯一直亮着。',
+    '星树顶端的信号点亮了，欢迎回到这片夜空。',
+    '冬夜的算力星图慢了下来，刚好适合陪你歇口气。',
+    '翻过这一年的航行记录，每一页都还温热着。',
+    '愿这一年的收尾，落在一条轻松干净的分支上。',
+  ],
+  intimate: [
+    '雪花绕着轨道飘了一圈，最后还是落回你这边。',
+    '平安夜的引力偏心一点也没关系吧——只把温暖留给你。',
+    '副驾的热可可和暖灯都备好了，今天不催你开工。',
+    '整片星海挂满圣诞灯，最亮的那一颗只留给推门进来的你。',
+    '猫耳听见雪落的声音了，今晚别再一个人硬扛啦。',
+    '把今年所有烦心事都归档进深空，剩下的归咱俩私藏。',
+    '圣诞快乐，搭档——明年也继续把后背交给哈基米吧。',
+  ],
+};
+
+function createOrbitCraft({ getSettings, update, report, mountBell, mood }) {
   const html = document.documentElement;
   const registry = createFeatureRegistry({ win: window, doc: document, styles: HU_MODULE_STYLES, report });
   let skinActive = false, density, tone, pair;
   let blank = false, generation = 0;
+
+  let christmas;
+  function wantsChristmas() {
+    return skinActive && html.getAttribute('data-orb-safe-mode') !== '1' &&
+      isChristmasEggActive(getSettings().christmasEgg, new Date(Date.now()));
+  }
+  registry.registerModule('christmas', {
+    key: 'christmas',
+    mount(ctx) {
+      christmas = ctx;
+      html.setAttribute('data-orb-christmas', '1');
+      ctx.onCleanup(() => {
+        christmas = null;
+        html.removeAttribute('data-orb-christmas');
+      });
+      mountBell(ctx);
+    },
+  });
 
   registry.registerModule('layoutDensity', {
     key: 'layoutDensity',
@@ -75,6 +122,7 @@ function createOrbitCraft({ getSettings, update, report }) {
       blank = false;
     }
     registry.sync({
+      christmas: wantsChristmas(),
       layoutDensity: skinActive && s.layoutDensity,
       toneTemp: skinActive && s.toneTemp,
       dayNightEnabled: skinActive && s.dayNightEnabled,
@@ -103,6 +151,9 @@ function createOrbitCraft({ getSettings, update, report }) {
     if (tone?.value === 'minimal') return [
       'session.init()', 'READY', '工作区已就绪', '输入任务描述或粘贴代码，开始新会话。', '分析代码', '编写测试',
     ];
+    if (christmas && mood() !== 'error' && entry[7] !== 'error') {
+      return ['noel.orbit()', 'NOEL · 12.25', ...(noelGreetings[tone?.value] || noelGreetings.familiar)];
+    }
     if (tone?.value === 'intimate') return entry;
     const key = entry[7]?.startsWith('guest:') ? 'guest' : entry[7];
     const [title, sub] = familiarGreetings[key] || familiarGreetings.default;
@@ -114,7 +165,14 @@ function createOrbitCraft({ getSettings, update, report }) {
     newSession() { blank = false; generation++; },
     stop() { sync(false, null); },
     selectedElement() { return getSettings().element; },
-    caption(index) { return terminalCaptions[tone?.value || 'familiar'][index]; },
+    get christmasActive() { return !!christmas; },
+    needsSeasonSync() { return !!christmas !== wantsChristmas(); },
+    attachBell() { if (christmas) mountBell(christmas); },
+    caption(index) {
+      const key = tone?.value || 'familiar';
+      if (christmas && mood() !== 'error' && noelCaptions[key]) return noelCaptions[key][index];
+      return terminalCaptions[key][index];
+    },
     get tone() { return tone?.value || 'familiar'; },
   };
 }

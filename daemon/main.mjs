@@ -29,6 +29,7 @@ export const VALID_SETTINGS_KEYS = [
   // Skin: Hakimi Orbit
   'enabled',
   'element',
+  'christmasEgg',
   'pixelPolarity',
   'showHero',
   'guestNetwork',
@@ -139,6 +140,7 @@ export function sanitizeDiskSettings(raw) {
   for (const key of VALID_SETTINGS_KEYS) {
     if (Object.prototype.hasOwnProperty.call(raw, key) && raw[key] !== undefined) {
       let value = raw[key];
+      if (key === 'christmasEgg' && !['auto', 'on', 'off'].includes(value)) continue;
       if (key === 'element' && !elements.includes(value)) value = 'neon';
       if (key === 'pixelPolarity' && value !== 'blueprint') value = 'ink';
       if (key === 'fullAccessTint' && value !== 'classic') value = 'border';

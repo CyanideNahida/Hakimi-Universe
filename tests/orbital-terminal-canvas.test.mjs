@@ -235,3 +235,32 @@ test('Leap atlas invalidates decode errors and wrong dimensions before retry', a
   assert.equal(failed, 2);
   renderer.dispose();
 });
+
+test('Noel pixels and sharp stamp respect tier, motion, power and faults', () => {
+  for (const width of [510, 280, 210]) {
+    const { canvas, calls, labels } = display(width, 180);
+    const renderer = create(canvas);
+    function render(options) {
+      labels.length = 0;
+      renderer.reset();
+      renderer.render(options);
+      return Buffer.from(calls.at(-1)[0].getContext().pixels);
+    }
+    for (const element of ['neon', 'helium', 'hydrogen', 'carbon', 'argon', 'pixel', 'blueprint', 'classic']) {
+      const base = { element: element === 'blueprint' ? 'pixel' : element, pixelPolarity: element, turboClassic: element === 'classic' };
+      const festive = { ...base, christmas: true };
+      for (const reduced of [true, false]) {
+        const normal = render({ ...base, reduced });
+        const snow = render({ ...festive, reduced });
+        assert.ok(!normal.equals(snow));
+        assert.ok(labels.some(([label]) => label === 'NOEL.ORBIT'));
+        assert.equal(snow.equals(render({ ...festive, reduced, elapsed: 3000 })), reduced);
+      }
+      for (const state of [{ power: 'starting' }, { fault: 'broken' }]) {
+        assert.ok(render({ ...base, ...state }).equals(render({ ...festive, ...state })));
+        assert.ok(!labels.some(([label]) => label === 'NOEL.ORBIT'));
+      }
+    }
+    renderer.dispose();
+  }
+});

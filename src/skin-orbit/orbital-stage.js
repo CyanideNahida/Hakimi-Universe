@@ -667,6 +667,7 @@
     };
 
     const craft = createOrbitCraft({
+      mountBell: ctx => mountChristmasBell(ctx), mood: () => currentMood,
       getSettings, update: patch => getInternalBridge()?.updateSettings(patch), report: stageOrbCatch,
     });
 
@@ -1031,7 +1032,7 @@
             ? `ACCESS   ?!?\nCHANNEL  FAULT\n\nLINK [//??##%!!]\nFLUX [NULL/NaN]\n\n${telemetry}`
             : `ACCESS   ${effectiveFullAccess ? 'TURBO' : 'STD'}\nCHANNEL  ${channel}\n\nLINK ${meter(12)}\nFLUX ${meter(Math.floor(seconds * 12000 / scene.ms))}\n\n${telemetry}`,
         caption: fault === 'none'
-          ? (craft.tone === 'familiar'
+          ? (craft.tone === 'familiar' && !craft.christmasActive
             ? choose([craft.caption(index), ...(TERMINAL_COPY.captions?.[index] || [])])
             : craft.caption(index))
           : choose(faultCaptions[fault]),
@@ -1602,6 +1603,7 @@
         safeMode = criticalDriftStreak >= 3;
         if (safeMode) document.documentElement.setAttribute('data-orb-safe-mode', '1');
         else document.documentElement.removeAttribute('data-orb-safe-mode');
+        syncSeason();
       }
       canaryState = { checked: true, missing, present, criticalMissing };
       canaryDriftStreak = missing.length ? canaryDriftStreak + 1 : 0;
@@ -3462,7 +3464,7 @@
             const {element, pixelPolarity, fullAccessTint} = getSettings();
             terminalCanvasRenderer.render({
               sceneIndex: scene.index, elapsed: now - terminalSince, seed: terminalSeed,
-              element, pixelPolarity, reduced, power: powerAttr, fault: scene.fault, title: scene.title,
+              element, pixelPolarity, reduced, christmas: craft.christmasActive, power: powerAttr, fault: scene.fault, title: scene.title,
               turboClassic: effectiveFullAccess && fullAccessTint === 'classic' && element !== 'pixel',
             });
           }
@@ -3658,7 +3660,7 @@
         const key = btn.getAttribute('data-setting');
         const curVal =
           ['accessMode', 'heroStageMode', 'terminalRenderer', 'fullAccessTint', 'pixelPolarity',
-            'layoutDensity', 'toneTemp', 'commandDeckHotkey'].includes(key)
+            'layoutDensity', 'toneTemp', 'christmasEgg', 'commandDeckHotkey'].includes(key)
             ? s[key]
             : key === 'pixelSkyCombined'
               ? (s.pixelSky === false ? 'off' : getEffectiveSkyMode(s))
@@ -4524,12 +4526,29 @@
       }
     };
 
+    const refreshSeasonCopy = () => {
+      terminalCanvasRenderer?.reset();
+      stopWelcomeFrame();
+      clearWelcomeGlitch();
+      welcomePlaying = false;
+      terminalFrame = lastAsciiSnapshot = undefined;
+      if (heroStage && currentMood !== 'error') paintWelcome(welcomeIndex);
+      updateWelcomeAndTerminal(Date.now());
+    };
+
+    const syncSeason = () => {
+      if (!craft.needsSeasonSync()) return;
+      craft.sync(skinActive, settingsView);
+      refreshSeasonCopy();
+    };
+
     const startClockTimer = () => {
       if (clockTimer || !mounted) return;
       updateStatusBarTelemetry(Date.now());
       clockTimer = window.setInterval(() => {
         try {
           if (!mounted) return;
+          syncSeason();
           if (document.hidden && statusCtx.state === 'idle') return;
           updateStatusBarTelemetry(Date.now());
         } catch (err) {
@@ -6440,14 +6459,7 @@
       craft.sync(skinActive, settingsView, changedKeys, pickedElement);
       accessMode = normalizeAccessMode(nextSettings.accessMode);
       const changedSet = new Set(Array.isArray(changedKeys) ? changedKeys : []);
-      if (changedSet.has('toneTemp')) {
-        stopWelcomeFrame();
-        clearWelcomeGlitch();
-        welcomePlaying = false;
-        terminalFrame = lastAsciiSnapshot = undefined;
-        if (heroStage && currentMood !== 'error') paintWelcome(welcomeIndex);
-        updateWelcomeAndTerminal(Date.now());
-      }
+      if (changedSet.has('toneTemp') || changedSet.has('christmasEgg')) refreshSeasonCopy();
       if (changedSet.has('heroStageMode')) {
         resetHeroSession();
         if (heroStage) heroStage.setAttribute('data-stage-mode', nextSettings.heroStageMode || 'auto');
@@ -7210,7 +7222,91 @@
         document.body.appendChild(bar);
       }
       statusBar = bar;
+      craft.attachBell();
     };
+
+    function playCelesta() {
+      let audio;
+      const close = () => {
+        try { audio?.close()?.catch(() => {}); } catch {}
+        audio = null;
+      };
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return close;
+        audio = new AudioCtx();
+        const start = audio.currentTime;
+        [1046.5, 1318.5, 1568, 1975.5].forEach((hz, i) => {
+          const at = start + i * 0.075;
+          const gain = audio.createGain();
+          gain.connect(audio.destination);
+          gain.gain.setValueAtTime(0, at);
+          gain.gain.linearRampToValueAtTime(0.04, at + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+          for (const type of ['sine', 'triangle']) {
+            const osc = audio.createOscillator();
+            osc.type = type;
+            osc.frequency.value = hz;
+            osc.connect(gain);
+            osc.start(at);
+            osc.stop(at + 0.36);
+          }
+        });
+      } catch { close(); }
+      return close;
+    }
+
+    function mountChristmasBell(ctx) {
+      const right = statusBar?.querySelector('.orb-sb-right');
+      if (!right || right.querySelector('.orb-sb-noel')) return;
+      const bell = ctx.create('button', 'orb-sb-noel', '* NOEL');
+      bell.type = 'button';
+      bell.setAttribute('data-orb-christmas-bell', '1');
+      bell.title = '点击触发圣诞星雪彩蛋';
+      right.appendChild(bell);
+      const left = statusBar.querySelector('.orb-sb-left');
+      const toast = ctx.create('span', 'orb-noel-whisper');
+      toast.setAttribute('role', 'status');
+      const lines = [
+        '圣诞快乐——今晚不想写代码也没关系，靠着星轨歇会儿就好。',
+        '挂在轨道顶端的这颗星，只许亮给推门进来的你。',
+        '外面的风太冷啦，副驾的暖灯和热牛奶都替你留着。',
+        '雪落下来没有声音，但猫耳一直替你听着呢。',
+      ];
+      let index = 0, cancelToast, cancelBurst, cancelSound, closeSound, burst;
+      function clear() {
+        cancelToast?.();
+        cancelBurst?.();
+        cancelSound?.();
+        closeSound?.();
+        burst?.remove();
+        toast.remove();
+      }
+      ctx.onCleanup(clear);
+      ctx.listen(bell, 'click', e => {
+        e.stopPropagation();
+        clear();
+        closeSound = playCelesta();
+        cancelSound = ctx.timeout(closeSound, 750);
+        toast.textContent = 'NOEL // ' + lines[index++ % lines.length];
+        left.appendChild(toast);
+        cancelToast = ctx.timeout(() => toast.remove(), 5500);
+        if (isReducedMotion() || getSettings().motion === false) return;
+        burst = ctx.create('div');
+        burst.id = 'agy-orbital-christmas-burst';
+        burst.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 18; i++) {
+          const flake = document.createElement('i');
+          flake.textContent = '*+.'[i % 3];
+          flake.style.left = (2 + i * 37 % 96) + '%';
+          flake.style.top = (i * 17 % 76) + '%';
+          flake.style.animationDelay = (i * 71 % 200) + 'ms';
+          burst.appendChild(flake);
+        }
+        document.body.appendChild(burst);
+        cancelBurst = ctx.timeout(() => burst.remove(), 1450);
+      });
+    }
 
     const ensureSettingsFab = () => {
       let fab = document.getElementById(SETTINGS_FAB_ID);
@@ -7418,6 +7514,13 @@
               '</section>' +
               '<section class="orb-sv-section">' +
                 '<details class="orb-adv-lab"><summary class="orb-sv-sec-title">进阶实验舱</summary>' +
+                '<div class="orb-setting-row orb-setting-row-wrap">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">圣诞星轨彩蛋</span><span class="orb-setting-hint">12 月 24–26 日自动开启点阵雪幕、星愿铃音与节日台词；可随时常开或关闭</span></div>' +
+                  '<div class="orb-seg-group">' +
+                    '<button type="button" class="orb-seg-btn" data-setting="christmasEgg" data-val="auto">自动</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="christmasEgg" data-val="on">常开</button>' +
+                    '<button type="button" class="orb-seg-btn" data-setting="christmasEgg" data-val="off">关闭</button>' +
+                  '</div></div>' +
                 '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtScanlinesName || 'Scanlines')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtScanlinesHint || 'Subtle CRT scanlines')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtScanlines" aria-checked="true" aria-label="${escapeHtml(sc.crtScanlinesName || 'Scanlines')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +

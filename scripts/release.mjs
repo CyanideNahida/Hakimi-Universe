@@ -17,7 +17,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '..');
 
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
+const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$/;
 
 export function bumpSemver(current, bumpType) {
   const m = String(current || '').trim().match(SEMVER_RE);
@@ -166,7 +166,7 @@ export function updateChangelogContent(existing, entryMarkdown) {
 export function updateReadmeContent(existing, { version, testCount, summaryBullet, maxEntries = 3 }) {
   let out = existing;
   out = out.replace(
-    /https:\/\/img\.shields\.io\/badge\/Version-v\d+\.\d+\.\d+-7c6cff/g,
+    /https:\/\/img\.shields\.io\/badge\/Version-v\d+\.\d+\.\d+(?:\.\d+)?-7c6cff/g,
     `https://img.shields.io/badge/Version-v${version}-7c6cff`,
   );
   if (Number.isFinite(testCount) && testCount > 0) {
@@ -181,7 +181,7 @@ export function updateReadmeContent(existing, { version, testCount, summaryBulle
   if (m) {
     const body = m[2].trimEnd();
     const existingBlocks = body
-      .split(/\r?\n(?=- \*\*v\d+\.\d+\.\d+)/)
+      .split(/\r?\n(?=- \*\*v\d+\.\d+\.\d+(?:\.\d+)?)/)
       .map((s) => s.trimEnd())
       .filter(Boolean);
     const merged = [summaryBullet, ...existingBlocks].slice(0, maxEntries).join('\n');

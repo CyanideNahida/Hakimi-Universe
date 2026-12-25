@@ -82,6 +82,7 @@
       ...FAUCET_DEFAULTS,
       enabled: true,
       element: 'neon',
+      christmasEgg: 'auto',
       pixelPolarity: 'ink',
       showHero: true,
       guestNetwork: true,
@@ -114,6 +115,7 @@
       ...SKIN_FAUCETS,
       enabled: true,
       element: 'neon',
+      christmasEgg: 'auto',
       pixelPolarity: 'ink',
       showHero: true,
       guestNetwork: true,
@@ -199,6 +201,7 @@
     };
 
     const VALID_PX_POLARITIES = new Set(['ink', 'blueprint']);
+    const normalizeChristmas = value => ['on', 'off'].includes(value) ? value : 'auto';
     const normalizePixelPolarity = (val) => {
       const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
       return VALID_PX_POLARITIES.has(s) ? s : 'ink';
@@ -215,6 +218,7 @@
       ...sanitizeFaucets(obj),
       enabled: normalizeBool(obj.enabled, DEFAULT_SETTINGS.enabled),
       element: normalizeElement(obj.element),
+      christmasEgg: normalizeChristmas(obj.christmasEgg),
       pixelPolarity: normalizePixelPolarity(obj.pixelPolarity),
       showHero: normalizeBool(obj.showHero, DEFAULT_SETTINGS.showHero),
       guestNetwork: normalizeBool(obj.guestNetwork, DEFAULT_SETTINGS.guestNetwork),
@@ -1003,6 +1007,10 @@
         }
       }
 
+      if (Object.hasOwn(patch, 'christmasEgg')) {
+        const mode = normalizeChristmas(patch.christmasEgg);
+        if (mode !== next.christmasEgg) { next.christmasEgg = mode; changed.push('christmasEgg'); }
+      }
       const faucets = sanitizeFaucets(patch);
       for (const key of Object.keys(FAUCET_DEFAULTS)) {
         if (Object.hasOwn(patch, key) && next[key] !== faucets[key]) {
