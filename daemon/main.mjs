@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { FAUCET_DEFAULTS, sanitizeFaucets } from './faucet-settings.mjs';
 import { isTrustedOrigin, serveAsset } from './assets.mjs';
 import { PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
-import { getConversationStats } from './telemetry.mjs';
+import { getConversationStats, listArchivedConversations, unarchiveConversation } from './telemetry.mjs';
 import { getCachedUpdateStatus, checkForUpdates, applyUpdate } from './updater.mjs';
 import { handleLocalOpenPayload } from './local-open.mjs';
 
@@ -657,7 +657,8 @@ export function startUnifiedBridgeServer(options = {}) {
         return res.end();
       }
       const updateRoute = /^\/api\/update\/(status|check|apply)$/.exec(u.pathname)?.[1];
-      if (updateRoute || u.pathname === '/api/chronicle') {
+      const archivedRoute = u.pathname === '/api/archived' ? 'list' : u.pathname === '/api/archived/unarchive' ? 'unarchive' : null;
+      if (updateRoute || archivedRoute || u.pathname === '/api/chronicle') {
         const send = (status, result) => {
           res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' });
           res.end(JSON.stringify(result));
@@ -670,6 +671,31 @@ export function startUnifiedBridgeServer(options = {}) {
         }
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
         if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
+        if (archivedRoute) {
+          if (archivedRoute === 'list') {
+            if (req.method !== 'GET') return send(405, { ok: false });
+            return send(200, await listArchivedConversations({
+              fetchImpl: options.fetchImpl, lsAddress: options.lsAddress, lsCsrf: options.lsCsrf,
+            }));
+          }
+          if (req.method !== 'POST') return send(405, { ok: false });
+          let payload = {};
+          try {
+            let body = '';
+            req.setEncoding('utf8');
+            for await (const chunk of req) {
+              body += chunk;
+              if (body.length > 512) return send(413, { ok: false });
+            }
+            if (body) payload = JSON.parse(body);
+          } catch { return send(400, { ok: false }); }
+          if (!payload || typeof payload.id !== 'string' || !/^[0-9a-f-]{16,64}$/i.test(payload.id)) {
+            return send(400, { ok: false, error: '无效的对话 ID' });
+          }
+          return send(200, await unarchiveConversation(payload.id, {
+            fetchImpl: options.fetchImpl, lsAddress: options.lsAddress, lsCsrf: options.lsCsrf,
+          }));
+        }
         if (updateRoute) {
           if (req.method !== (updateRoute === 'status' ? 'GET' : 'POST')) return send(405, { ok: false });
           let payload = {};

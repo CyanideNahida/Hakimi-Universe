@@ -1067,7 +1067,17 @@
     let windowFocusHandler = null;
     let lastWindowFocusAt = 0;
     let skyInputUntil = 0;
-    const deferSkyInput = () => { skyInputUntil = performance.now() + 280; };
+    let skyResumeTimer = null;
+    const deferSkyInput = () => {
+      skyInputUntil = performance.now() + 650;
+      if (heroPixelSky && typeof heroPixelSky.setActive === 'function') heroPixelSky.setActive(false);
+      skyResumeTimer = clearTimer(skyResumeTimer, false);
+      skyResumeTimer = window.setTimeout(() => {
+        skyResumeTimer = null;
+        if (!mounted) return;
+        syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
+      }, 680);
+    };
     let scrollPauseHandler = null;
     let scrollPauseTimer = null;
     let workspaceScrolling = false;
@@ -1212,6 +1222,170 @@
           check.textContent = '检查更新';
         }
       }
+    };
+
+    let archivedItems = [];
+    let archivedLoading = false;
+
+    const formatArchivedTime = (raw) => {
+      if (!raw) return '';
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      const now = new Date();
+      if (d.getFullYear() === now.getFullYear()) {
+        return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+
+    const openConversationPath = (id, projectId) => {
+      const targetUrl = '/c/' + encodeURIComponent(id) + (projectId ? '?project=' + encodeURIComponent(projectId) : '');
+      closeSettings();
+      try {
+        const before = window.location.pathname + window.location.search;
+        window.history.pushState({}, '', targetUrl);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        window.setTimeout(() => {
+          const cur = window.location.pathname + window.location.search;
+          if (cur === before) window.location.assign(targetUrl);
+        }, 120);
+      } catch {
+        try { window.location.assign(targetUrl); } catch {}
+      }
+    };
+
+    const renderArchivedList = (view, errorText = '') => {
+      if (!view) return;
+      const listEl = view.querySelector('[data-archived-list="1"]');
+      const countEl = view.querySelector('[data-archived-count="1"]');
+      const filterEl = view.querySelector('[data-archived-filter="1"]');
+      if (!listEl || !countEl) return;
+      if (errorText) {
+        countEl.textContent = '不可用';
+        listEl.innerHTML = `<div class="orb-archived-empty">${escapeHtml(errorText)}</div>`;
+        return;
+      }
+      const q = String(filterEl?.value || '').trim().toLowerCase();
+      const shown = q ? archivedItems.filter((it) => it.title.toLowerCase().includes(q)) : archivedItems;
+      countEl.textContent = `共 ${shown.length} 条`;
+      if (!shown.length) {
+        listEl.innerHTML = `<div class="orb-archived-empty">${archivedItems.length ? '没有匹配的归档对话' : '当前没有已归档的对话'}</div>`;
+        return;
+      }
+      listEl.innerHTML = shown.map((it) =>
+        '<div class="orb-archived-item">' +
+          `<button type="button" class="orb-archived-open" data-archived-open="${escapeHtml(it.id)}" data-archived-project="${escapeHtml(it.projectId || '')}">` +
+            `<span class="orb-archived-title">${escapeHtml(it.title)}</span>` +
+            `<span class="orb-archived-time">${escapeHtml(formatArchivedTime(it.updateTime))}</span>` +
+          '</button>' +
+          `<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-archived-restore="${escapeHtml(it.id)}">恢复</button>` +
+        '</div>'
+      ).join('');
+    };
+
+    const loadArchivedConversations = async (view) => {
+      if (!view || archivedLoading) return;
+      const hint = view.querySelector('[data-archived-hint="1"]');
+      const listEl = view.querySelector('[data-archived-list="1"]');
+      archivedLoading = true;
+      if (listEl) listEl.innerHTML = '<div class="orb-archived-empty">正在读取已归档对话…</div>';
+      try {
+        const base = window.__HAKIMI_UNIVERSE_API_BASE__;
+        const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
+        if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw Error('本地桥接未连接');
+        const res = await fetch(base + '/api/archived', {
+          method: 'GET',
+          headers: { Authorization: 'Bearer ' + token },
+          redirect: 'error',
+        });
+        const data = await res.json();
+        if (!data?.ok) throw Error(data?.error || '读取失败');
+        archivedItems = Array.isArray(data.items) ? data.items : [];
+        if (hint) hint.textContent = `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
+        renderArchivedList(view);
+      } catch (err) {
+        archivedItems = [];
+        renderArchivedList(view, (err && err.message) || '无法读取已归档对话，请点击右侧「宿主搜索」查看');
+      } finally {
+        archivedLoading = false;
+      }
+    };
+
+    const bindArchivedControls = (view) => {
+      const toggleBtn = view.querySelector('[data-settings-archived-toggle="1"]');
+      const searchBtn = view.querySelector('[data-settings-archived-search="1"]');
+      const panel = view.querySelector('[data-archived-panel="1"]');
+      const filterEl = view.querySelector('[data-archived-filter="1"]');
+      const refreshBtn = view.querySelector('[data-archived-refresh="1"]');
+      const listEl = view.querySelector('[data-archived-list="1"]');
+
+      toggleBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!panel) return;
+        const opening = panel.getAttribute('data-hidden') === '1';
+        if (opening) {
+          panel.removeAttribute('data-hidden');
+          toggleBtn.textContent = '收起列表';
+          loadArchivedConversations(view);
+        } else {
+          panel.setAttribute('data-hidden', '1');
+          toggleBtn.textContent = '查看已归档';
+        }
+      });
+
+      searchBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeSettings();
+        window.setTimeout(() => {
+          const btn = document.querySelector('[data-testid="sidebar-search-button"]');
+          if (btn && typeof btn.click === 'function') btn.click();
+        }, 40);
+      });
+
+      filterEl?.addEventListener('input', () => renderArchivedList(view));
+      refreshBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadArchivedConversations(view);
+      });
+
+      listEl?.addEventListener('click', async (e) => {
+        const restoreBtn = e.target?.closest?.('[data-archived-restore]');
+        if (restoreBtn) {
+          e.stopPropagation();
+          const id = restoreBtn.getAttribute('data-archived-restore');
+          if (!id) return;
+          restoreBtn.disabled = true;
+          restoreBtn.textContent = '恢复中…';
+          try {
+            const base = window.__HAKIMI_UNIVERSE_API_BASE__;
+            const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
+            const res = await fetch(base + '/api/archived/unarchive', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+              redirect: 'error',
+              body: JSON.stringify({ id }),
+            });
+            const data = await res.json();
+            if (!data?.ok) throw Error(data?.error || '恢复失败');
+            archivedItems = archivedItems.filter((it) => it.id !== id);
+            renderArchivedList(view);
+            const hint = view.querySelector('[data-archived-hint="1"]');
+            if (hint) hint.textContent = `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
+            hub.toast('已恢复对话到侧边栏', { tone: 'ok' });
+          } catch {
+            restoreBtn.disabled = false;
+            restoreBtn.textContent = '恢复';
+            hub.toast('恢复归档失败，请稍后重试', { tone: 'warn' });
+          }
+          return;
+        }
+        const openBtn = e.target?.closest?.('[data-archived-open]');
+        if (openBtn) {
+          e.stopPropagation();
+          openConversationPath(openBtn.getAttribute('data-archived-open'), openBtn.getAttribute('data-archived-project') || '');
+        }
+      });
     };
 
     const bindUpdateButtons = view => {
@@ -7099,9 +7273,14 @@
       const s = getSettings();
       const motionOk = s.motion !== false && !isReducedMotion();
       const skyAllowed = Boolean(workspaceVisible && skinActive && s.pixelSky !== false && motionOk);
-      // Pause workspace sky animation while streaming AI tokens or scrolling so text & scroll stay locked at 60fps
-      const skyRunning = Boolean(skyAllowed && rightMetrics?.width > 0 && rightMetrics.height > 0 &&
-        statusBarState !== 'streaming' && !workspaceScrolling);
+      // Pause workspace sky animation while AI is generating, typing, or scrolling to eliminate D3D11 compositor flashes
+      const activeChatChurn =
+        statusBarState === 'streaming' ||
+        statusBarState === 'reasoning' ||
+        statusBarState === 'working' ||
+        workspaceScrolling ||
+        performance.now() < skyInputUntil;
+      const skyRunning = Boolean(skyAllowed && rightMetrics?.width > 0 && rightMetrics.height > 0 && !activeChatChurn);
       const skyHost = pixelSkyNode || document.getElementById(PIXEL_SKY_ID);
       if (skyHost) {
         const wantHidden = skyAllowed ? '0' : '1';
@@ -7125,7 +7304,12 @@
         }
       }
       if (heroPixelSky && typeof heroPixelSky.setActive === 'function') {
-        heroPixelSky.setActive(skyRunning);
+        if (!skyRunning) {
+          skyResumeTimer = clearTimer(skyResumeTimer, false);
+          heroPixelSky.setActive(false);
+        } else if (!skyResumeTimer) {
+          heroPixelSky.setActive(true);
+        }
       }
       syncStatusBarSkyBtn();
     };
@@ -7662,6 +7846,19 @@
                 '</div>' +
                 `<p class="orb-sv-assets-note">${escapeHtml(sc.assetsNotePrefix || 'Hot-swap assets in ')}<code>assets/sprites/</code>${escapeHtml(sc.assetsNoteMid1 || ', ')}<code>assets/avatars/</code>${escapeHtml(sc.assetsNoteMid2 || ' or ')}<code>assets/guests/</code>${escapeHtml(sc.assetsNoteMid3 || ' then run ')}<code>node scripts/build-and-install.mjs</code>${escapeHtml(sc.assetsNoteSuffix || '.')}</p>` +
                 '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">已归档对话</span><span class="orb-setting-hint" data-archived-hint="1">一键查看、直达或恢复被归档的历史会话</span></div>' +
+                  '<button type="button" class="orb-sv-btn" data-settings-archived-toggle="1">查看已归档</button>' +
+                  '<button type="button" class="orb-sv-btn" data-settings-archived-search="1" title="打开宿主搜索面板">宿主搜索</button>' +
+                '</div>' +
+                '<div class="orb-archived-panel" data-archived-panel="1" data-hidden="1">' +
+                  '<div class="orb-archived-bar">' +
+                    '<input type="search" class="orb-archived-filter" data-archived-filter="1" placeholder="筛选归档标题…" autocomplete="off" />' +
+                    '<span class="orb-archived-count" data-archived-count="1">共 0 条</span>' +
+                    '<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-archived-refresh="1">刷新</button>' +
+                  '</div>' +
+                  '<div class="orb-archived-list" data-archived-list="1"></div>' +
+                '</div>' +
+                '<div class="orb-setting-row">' +
                   '<div class="orb-setting-info"><span class="orb-setting-name">版本更新</span><span class="orb-setting-hint" data-update-hint="1">当前 v' + escapeHtml(ORB_STAGE_VERSION) + ' · 点击检查 GitHub 最新版本</span></div>' +
                   '<button type="button" class="orb-sv-btn" data-settings-check-update="1">检查更新</button>' +
                   '<button type="button" class="orb-sv-btn" data-settings-apply-update="1" data-hidden="1">立即更新</button>' +
@@ -7810,6 +8007,7 @@
         if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeSettings(); });
 
         bindCopy(view.querySelector('[data-settings-copy-diag="1"]'));
+        bindArchivedControls(view);
         bindUpdateButtons(view);
         const diagBtn = view.querySelector('[data-settings-diag="1"]');
         if (diagBtn) diagBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleDiagnostics(); });
@@ -8919,7 +9117,7 @@
           workspaceScrolling = false;
           if (!mounted) return;
           syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
-        }, 280);
+        }, 650);
       };
       document.addEventListener('input', deferSkyInput, true);
       document.addEventListener('scroll', scrollPauseHandler, { capture: true, passive: true });
@@ -9060,6 +9258,7 @@
       resetStatusNodes();
       statusView = statusComposer = null;
       document.removeEventListener('input', deferSkyInput, true);
+      skyResumeTimer = clearTimer(skyResumeTimer, false);
       skyInputUntil = 0;
       mounted = false;
       scheduleUpdates();

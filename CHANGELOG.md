@@ -8,6 +8,16 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.8 — 设置页「已归档对话」快捷入口与 Windows GPU 合成层闪屏根治 (2026-12-25 21:30)
+
+### Added / 新增功能
+- **设置页「已归档对话」快捷入口**：在设置页「资源与诊断」新增 `已归档对话` 入口与可展开检索面板（通过本地鉴权桥接直连宿主 `ConversationService`），支持关键词筛选、点击直达历史归档会话、一键恢复到侧边栏，并附带 `宿主搜索` 兜底入口。
+
+### Fixed / 问题修复
+- **根治聊天输出 / 打字 / 滚动时的 GPU 合成层闪屏**：移除 `#agy-orbital-pixel-sky` 上的全宽 `mask-image` 离屏合成层与 `translateZ(0)`（改由 1-bit 像素缓冲内置渐变完成过渡）；在 AI 思考/流式输出、打字与滚动期间统一暂停像素天幕并加入 650ms 恢复冷却；移除全视口框体 `.orb-frame-box` 边框过渡重绘；为输入栏统计条增加 `contain: layout style` 隔离、动画结束后自动清理 `data-roll` 伪元素并对高频流式数字滚轮做节流，大幅消除 Windows Electron D3D11 瓦片驱逐闪烁。
+
+---
+
 ## v1.9.7.1 — 修复统计条数字滚轮垂直对齐偏移 (2026-12-25 20:54)
 
 ### Fixed / 问题修复

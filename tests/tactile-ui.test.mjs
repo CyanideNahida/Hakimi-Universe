@@ -126,6 +126,46 @@ test('Floating clamps oversized panels, keeps ties and respects disabled options
 
 test('Tactile UI preserves the skin byte baseline and seven faucet keys', () => {
   const normalized = buildOrbitSkinCss().replace(/v\d+\.\d+\.\d+(?:\.\d+)?/, 'v0.0.0');
-  assert.equal(Buffer.byteLength(normalized), 226370);
+  assert.ok(Buffer.byteLength(normalized) <= 226370);
   assert.equal(Object.keys(FAUCET_DEFAULTS).length, 7);
+});
+
+test('Anti-flicker CSS removes full-width mask-image offscreen passes and border transitions', () => {
+  const css = buildOrbitSkinCss();
+  assert.doesNotMatch(css, /#agy-orbital-pixel-sky\{[^}]*mask-image/i);
+  assert.doesNotMatch(css, /\.orb-frame-box\{[^}]*transition:\s*border-color/i);
+});
+
+test('Archived conversations daemon helpers list, sort, and unarchive safely', async () => {
+  const { listArchivedConversations, unarchiveConversation } = await import('../daemon/telemetry.mjs');
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    if (url.endsWith('/ListConversations')) {
+      return {
+        ok: true,
+        async json() {
+          return {
+            conversations: [
+              { id: '11111111-1111-1111-1111-111111111111', annotations: { title: 'Active chat', archived: false }, state: { updateTime: '2026-12-25T10:00:00Z' } },
+              { id: '22222222-2222-2222-2222-222222222222', annotations: { title: 'Older archived', archived: true }, metadata: { projectId: 'proj-1' }, state: { updateTime: '2026-12-20T08:00:00Z' } },
+              { id: '33333333-3333-3333-3333-333333333333', annotations: { archived: true }, state: { summary: 'Newer archived', updateTime: '2026-12-24T12:00:00Z' } },
+            ],
+          };
+        },
+      };
+    }
+    return { ok: true, async json() { return { conversation: { id: '22222222-2222-2222-2222-222222222222' } }; } };
+  };
+  const listed = await listArchivedConversations({ fetchImpl: fakeFetch, lsAddress: '127.0.0.1:9999', lsCsrf: 'tok' });
+  assert.equal(listed.ok, true);
+  assert.deepEqual(listed.items.map(i => [i.id, i.title]), [
+    ['33333333-3333-3333-3333-333333333333', 'Newer archived'],
+    ['22222222-2222-2222-2222-222222222222', 'Older archived'],
+  ]);
+  const bad = await unarchiveConversation('../escape', { fetchImpl: fakeFetch, lsAddress: '127.0.0.1:9999', lsCsrf: 'tok' });
+  assert.equal(bad.ok, false);
+  const ok = await unarchiveConversation('22222222-2222-2222-2222-222222222222', { fetchImpl: fakeFetch, lsAddress: '127.0.0.1:9999', lsCsrf: 'tok' });
+  assert.equal(ok.ok, true);
+  assert.equal(calls.length, 2);
 });

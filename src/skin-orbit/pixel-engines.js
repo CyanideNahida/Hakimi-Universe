@@ -751,7 +751,7 @@
         img = ctx.createImageData(W, H);
         buf = new Uint32Array(img.data.buffer);
         cut = new Uint8Array(H);
-        const fadeLen = Math.min(FADE_ROWS, Math.max(12, Math.floor(H * 0.48)));
+        const fadeLen = Math.min(Math.max(8, H - 4), Math.max(FADE_ROWS, Math.floor(H * 0.56)));
         for (let y = 0; y < H; y += 1) {
           cut[y] = Math.round(clamp((y - (H - fadeLen)) / fadeLen, 0, 1) * 16);
         }

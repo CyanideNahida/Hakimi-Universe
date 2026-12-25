@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.7.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.8-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-229%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-231%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,10 +24,10 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.7 · 原生数字滚轮、星轨堆叠 Toast 与智能防裁切浮层**
-> - **丝滑数字滚轮（零依赖）** · 输入栏统计条与航行月报指标按变化位纯 GPU 纵向滚动，严格保持原生文本与拷贝整洁，流式刷新不再整条重建 DOM。
-> - **星轨堆叠轻提示** · 右下角最多叠放 3 条轻反馈（复制诊断、检查/热更新、指令舱保存删除、恢复默认设置），悬停展开暂停、点击即关。
-> - **智能视口防裁切** · 统计条弹窗、划词批注浮卡与模型选择器自动翻面并收敛到视口安全边距内；零第三方依赖、主皮肤 CSS 零增重。
+> **v1.9.8 · 设置页「已归档对话」快捷入口与 GPU 合成层闪屏根治**
+> - **已归档一键直达与恢复** · 设置页「资源与诊断」内置 `已归档对话` 面板，支持标题筛选、点击直达历史归档会话、一键恢复到侧边栏（含宿主搜索兜底）。
+> - **根治输出 / 打字 / 滚动闪屏** · 彻底移除像素天幕全宽 `mask-image` 离屏合成层，在思考/输出/打字/滚动时统一静默冷却，并对统计条数字滚轮做图层隔离与节流，消除 Windows D3D11 合成层黑闪。
+> - **承接 `v1.9.7` 触感套件** · 零依赖按位数字滚轮、星轨三层堆叠 Toast 与视口防裁切浮层定位。
 
 ---
 
@@ -422,6 +422,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.8 — 设置页「已归档对话」快捷入口与 GPU 合成层闪屏根治 (2026-12-25 21:30)**
+  - **新增**：设置页「资源与诊断」新增 `已归档对话` 快捷入口，支持检索、点击直达与一键恢复归档会话。
+  - **修复**：移除像素天幕全宽 `mask-image` 离屏合成层与框体过渡重绘，对输出/打字/滚动期间的天幕与数字滚轮图层做冷却隔离，根治 Windows 合成层闪屏。
 - **v1.9.7.1 — 修复统计条数字滚轮垂直对齐偏移 (2026-12-25 20:54)**
   - **修复**：修复输入栏统计条数字滚轮在 `text-box-trim` 下偏高的问题，保持与圆环图标及 `512K / 1M` 胶囊严格居中对齐。
 - **v1.9.7 — 原生丝滑数字滚轮、星轨堆叠 Toast 与智能防裁切浮层 (2026-12-25 20:50)**

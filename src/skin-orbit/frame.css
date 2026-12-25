@@ -305,7 +305,6 @@ html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-box {
   background: transparent !important;
   box-shadow: 0 0 0 3px var(--orb-bg-gutter) !important;
   pointer-events: none !important;
-  transition: border-color 220ms ease !important;
 }
 
 html[data-agy-theme="orbital"] #agy-orbital-frame-overlay .orb-frame-box[data-hidden="1"] {

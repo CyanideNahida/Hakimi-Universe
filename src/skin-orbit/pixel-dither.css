@@ -6,24 +6,18 @@
  * ============================================================================ */
 
 @layer orbital.stage {
-  /* ==================== A. PIXEL SKY BACKDROP (Body-level GPU Layer z:2 — strictly below Hero z:15 & split panes) ==================== */
+  /* ==================== A. PIXEL SKY BACKDROP (Body-level Layer z:2 — zero mask-image offscreen pass to prevent D3D11 tile-eviction flashes) ==================== */
   html[data-agy-theme="orbital"] #agy-orbital-pixel-sky {
     position: fixed;
     z-index: 2;
     overflow: hidden;
     pointer-events: none;
     contain: strict;
-    transform: translateZ(0);
     opacity: 0.24;
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 16%, transparent 36%);
-    mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 16%, transparent 36%);
-    transition: opacity 220ms steps(3);
   }
 
   html[data-agy-theme="orbital"][data-orb-empty="1"] #agy-orbital-pixel-sky {
     opacity: 0.88;
-    -webkit-mask-image: none;
-    mask-image: none;
   }
 
   html[data-agy-theme="orbital"] #agy-orbital-pixel-sky[data-hidden="1"],

@@ -300,6 +300,80 @@ async function getGeneratorMeta(convId, sig) {
   return data;
 }
 
+export async function listArchivedConversations({ fetchImpl = fetch, lsAddress = LS_ADDRESS, lsCsrf = LS_CSRF } = {}) {
+  if (!lsAddress || !lsCsrf) return { ok: false, items: [], error: '宿主对话服务未就绪' };
+  const items = [];
+  let pageToken = '';
+  for (let page = 0; page < 5; page += 1) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const body = { pageSize: 100, includeArchived: true };
+      if (pageToken) body.pageToken = pageToken;
+      const res = await fetchImpl(`http://${lsAddress}/product.v1.ConversationService/ListConversations`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Connect-Protocol-Version': '1',
+          'x-antigravity-csrf-token': lsCsrf,
+        },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return { ok: false, items: [], error: '读取已归档对话失败' };
+      const data = await res.json();
+      const convs = Array.isArray(data?.conversations) ? data.conversations : [];
+      for (const c of convs) {
+        if (!c || c.annotations?.archived !== true || typeof c.id !== 'string') continue;
+        const title = String(c.annotations?.title || c.state?.summary || '未命名对话').trim() || '未命名对话';
+        items.push({
+          id: c.id,
+          title: title.slice(0, 140),
+          projectId: typeof c.metadata?.projectId === 'string' ? c.metadata.projectId : '',
+          updateTime: typeof c.state?.updateTime === 'string' ? c.state.updateTime : '',
+          pinned: c.annotations?.pinned === true,
+          starred: c.annotations?.starred === true,
+        });
+      }
+      pageToken = typeof data?.nextPageToken === 'string' ? data.nextPageToken : '';
+      if (!pageToken) break;
+    } catch {
+      return { ok: false, items: [], error: '宿主对话服务连接超时' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  items.sort((a, b) => String(b.updateTime || '').localeCompare(String(a.updateTime || '')));
+  return { ok: true, items };
+}
+
+export async function unarchiveConversation(conversationId, { fetchImpl = fetch, lsAddress = LS_ADDRESS, lsCsrf = LS_CSRF } = {}) {
+  if (typeof conversationId !== 'string' || !/^[0-9a-f-]{16,64}$/i.test(conversationId)) {
+    return { ok: false, error: '无效的对话 ID' };
+  }
+  if (!lsAddress || !lsCsrf) return { ok: false, error: '宿主对话服务未就绪' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetchImpl(`http://${lsAddress}/product.v1.ConversationService/UpdateConversation`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Connect-Protocol-Version': '1',
+        'x-antigravity-csrf-token': lsCsrf,
+      },
+      body: JSON.stringify({ conversationId, annotations: { archived: false } }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return { ok: false, error: '恢复归档失败' };
+    return { ok: true, id: conversationId };
+  } catch {
+    return { ok: false, error: '恢复归档请求超时' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getConversationStats(convId, brainDirOverride = null) {
   if (!convId) return { ok: true, conv: null };
   const parsed = parseTranscript(convId, brainDirOverride);

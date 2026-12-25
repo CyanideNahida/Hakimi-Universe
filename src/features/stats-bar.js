@@ -35,8 +35,12 @@
     }
   }
 
+  let lastDigitAnimAt = 0;
+  let forceNextDigitAnim = false;
+
   const setCapMode = (next) => {
     const capMode = next === 'physical' ? 'physical' : 'compact';
+    forceNextDigitAnim = true;
     try {
       if (typeof window.localStorage !== 'undefined') window.localStorage.setItem(CAP_MODE_KEY, capMode);
     } catch {}
@@ -115,11 +119,17 @@
     if (rebuild) bar.innerHTML = html;
     const nodes = rebuild ? Array.from(bar.querySelectorAll?.('[data-hu-number]') || []) : last.nodes;
     const settings = hub.getSettings?.();
+    const now = Date.now();
+    const allowRoll = forceNextDigitAnim || (now - lastDigitAnimAt >= 1600 && !document.hidden);
+    forceNextDigitAnim = false;
+    let rolled = false;
     nodes.forEach((el, i) => {
       if (!rebuild && last.values[i] === values[i]) return;
-      renderNumberFlow(el, values[i], { settings, animateFrom: last?.values[i] });
+      renderNumberFlow(el, values[i], { settings, animateFrom: last?.values[i], animate: allowRoll });
+      if (allowRoll && last?.values[i] != null) rolled = true;
       if (!rebuild && lifetime) el.querySelectorAll('*').forEach(lifetime.own);
     });
+    if (rolled) lastDigitAnimAt = now;
     if (ringFill && (rebuild || last.fill !== ringFill)) {
       bar.querySelector?.('[data-hu-ring]')?.setAttribute('stroke-dasharray', ringFill);
     }
