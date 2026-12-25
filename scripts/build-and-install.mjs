@@ -227,7 +227,7 @@ export function buildAndInstallPlugin(options = {}) {
     sidecarCfg.command = process.execPath.replace(/\\/g, '/');
   }
   atomicWrite(path.join(daemonDst, 'sidecar.json'), JSON.stringify(sidecarCfg, null, 2) + '\n');
-  for (const f of ['assets.mjs', 'injection.mjs', 'rpc-client.mjs', 'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'main.mjs']) {
+  for (const f of ['assets.mjs', 'injection.mjs', 'rpc-client.mjs', 'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'updater.mjs', 'main.mjs']) {
     atomicWrite(path.join(daemonDst, f), fs.readFileSync(path.join(REPO_ROOT, 'daemon', f)));
   }
 

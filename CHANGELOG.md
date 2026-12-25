@@ -8,6 +8,19 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.6 — 零依赖检测更新与一键原子热更新 (2026-12-25 16:40)
+
+### Added / 新增功能
+- 设置页可手动检查 GitHub Releases。自动检查默认关闭，开启后每 12 小时仅检查版本，点击更新才下载。
+
+### Improved / 优化与加固
+- 更新前校验 SHA-256 和运行文件，替换失败时回滚，成功后立即尝试热重载。
+
+### Engineering & Tests / 测试加固
+- 覆盖重定向、解压边界、鉴权、设置开关和真实发布包回滚测试。
+
+---
+
 ## v1.9.4.5 — 圣诞星轨彩蛋「Noel Orbit」(2026-12-25 16:15)
 
 ### Added / 新增功能

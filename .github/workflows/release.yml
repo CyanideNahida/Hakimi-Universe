@@ -48,7 +48,9 @@ jobs:
       - name: Package portable installer
         env:
           TAG: ${{ steps.meta.outputs.tag }}
-        run: node scripts/pack-release.mjs --out "hakimi-universe-${TAG}.zip"
+        run: |
+          node scripts/pack-release.mjs --out "hakimi-universe-${TAG}.zip"
+          sha256sum "hakimi-universe-${TAG}.zip" > SHA256SUMS.txt
 
       - name: Extract Release Notes from CHANGELOG.md
         id: notes
@@ -104,4 +106,4 @@ jobs:
             fi
           fi
 
-          gh release upload "$TARGET_TAG" "hakimi-universe-${TARGET_TAG}.zip" --clobber
+          gh release upload "$TARGET_TAG" "hakimi-universe-${TARGET_TAG}.zip" SHA256SUMS.txt --clobber

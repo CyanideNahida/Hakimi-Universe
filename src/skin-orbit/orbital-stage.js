@@ -1127,6 +1127,90 @@
     let statusBar = null;
     let settingsFab = null;
     let settingsView = null;
+    let updateTimer = 0;
+    let updateBusy = false;
+    let updateSequence = 0;
+
+    const scheduleUpdates = (delay = 6000) => {
+      window.clearTimeout(updateTimer);
+      updateTimer = 0;
+      if (!mounted || !skinActive || getSettings().autoCheckUpdate !== true) return;
+      updateTimer = window.setTimeout(async () => {
+        updateTimer = 0;
+        if (!mounted || !skinActive || getSettings().autoCheckUpdate !== true) return;
+        await requestUpdate('check', false);
+        scheduleUpdates(12 * 3600 * 1000);
+      }, delay);
+    };
+
+    const requestUpdate = async (action, force = false) => {
+      if (!settingsView || updateBusy) return;
+      const check = settingsView.querySelector('[data-settings-check-update]');
+      const apply = settingsView.querySelector('[data-settings-apply-update]');
+      const hint = settingsView.querySelector('[data-update-hint]');
+      if (!check || !apply || !hint) return;
+      const installing = action === 'apply';
+      const version = apply.getAttribute('data-version');
+      if (installing && !version) return;
+      const seq = ++updateSequence;
+      if (action !== 'status') {
+        updateBusy = check.disabled = apply.disabled = true;
+        if (installing) apply.textContent = '更新中…';
+        else check.textContent = '检查中…';
+      }
+      try {
+        const base = window.__HAKIMI_UNIVERSE_API_BASE__;
+        const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
+        if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw Error();
+        const response = await fetch(base + '/api/update/' + action, {
+          method: action === 'status' ? 'GET' : 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          redirect: 'error',
+          body: action === 'status' ? undefined : JSON.stringify(installing ? { version } : { force }),
+        });
+        const result = await response.json();
+        // Injection replaces this stage before the apply response arrives.
+        if (seq !== updateSequence) {
+          if (installing && result.ok && window.__HAKIMI_UNIVERSE_VERSION__ === result.version) {
+            const liveHint = document.getElementById(SETTINGS_VIEW_ID)?.querySelector('[data-update-hint]');
+            if (liveHint) liveHint.textContent = '已更新至 v' + result.version + ' 并热重载';
+          }
+          return;
+        }
+        if (!result.ok) throw Error();
+        if (installing) {
+          hint.textContent = '已更新至 v' + result.version + (result.hotReloaded ? ' 并热重载' : '，等待窗口重载');
+        } else if (result.latestVersion) {
+          hint.textContent = result.updateAvailable === true ? '发现新版本 v' + result.latestVersion : '已是最新 v' + ORB_STAGE_VERSION;
+        }
+        if (!installing && result.updateAvailable === true) {
+          apply.setAttribute('data-version', result.latestVersion);
+          apply.textContent = '更新至 v' + result.latestVersion;
+          apply.removeAttribute('data-hidden');
+        } else {
+          apply.removeAttribute('data-version');
+          apply.setAttribute('data-hidden', '1');
+        }
+      } catch {
+        if (seq !== updateSequence || action === 'status') return;
+        hint.textContent = installing ? '更新失败，请检查网络、校验文件和安装权限' : '检查失败：网络受限或服务未连接';
+        if (installing) apply.textContent = '更新至 v' + version;
+        else {
+          apply.removeAttribute('data-version');
+          apply.setAttribute('data-hidden', '1');
+        }
+      } finally {
+        if (seq === updateSequence) {
+          updateBusy = check.disabled = apply.disabled = false;
+          check.textContent = '检查更新';
+        }
+      }
+    };
+
+    const bindUpdateButtons = view => {
+      view.querySelector('[data-settings-check-update]')?.addEventListener('click', () => requestUpdate('check', true));
+      view.querySelector('[data-settings-apply-update]')?.addEventListener('click', () => requestUpdate('apply'));
+    };
     let diagPanel = null;
     let crtLayer = null;
     let syncedSidebarMetricsAnchor = null;
@@ -6376,6 +6460,7 @@
       if (!mounted) return false;
       ensureSettingsView();
       settingsOpen = true;
+      requestUpdate('status');
       syncTerminalClock(Date.now());
       try { if (document.documentElement) document.documentElement.setAttribute('data-orb-settings-open', '1'); } catch {}
       // Dismiss any active chat text-selection / quote popups so they never float over Settings
@@ -6456,6 +6541,7 @@
 
     const onSettingsChange = (nextSettings, changedKeys = [], pickedElement = false) => {
       if (!nextSettings) return;
+      if (changedKeys.includes('autoCheckUpdate')) scheduleUpdates();
       craft.sync(skinActive, settingsView, changedKeys, pickedElement);
       accessMode = normalizeAccessMode(nextSettings.accessMode);
       const changedSet = new Set(Array.isArray(changedKeys) ? changedKeys : []);
@@ -7567,6 +7653,15 @@
                 '</div>' +
                 `<p class="orb-sv-assets-note">${escapeHtml(sc.assetsNotePrefix || 'Hot-swap assets in ')}<code>assets/sprites/</code>${escapeHtml(sc.assetsNoteMid1 || ', ')}<code>assets/avatars/</code>${escapeHtml(sc.assetsNoteMid2 || ' or ')}<code>assets/guests/</code>${escapeHtml(sc.assetsNoteMid3 || ' then run ')}<code>node scripts/build-and-install.mjs</code>${escapeHtml(sc.assetsNoteSuffix || '.')}</p>` +
                 '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">版本更新</span><span class="orb-setting-hint" data-update-hint="1">当前 v' + escapeHtml(ORB_STAGE_VERSION) + ' · 点击检查 GitHub 最新版本</span></div>' +
+                  '<button type="button" class="orb-sv-btn" data-settings-check-update="1">检查更新</button>' +
+                  '<button type="button" class="orb-sv-btn" data-settings-apply-update="1" data-hidden="1">立即更新</button>' +
+                '</div>' +
+                '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">自动检查更新</span><span class="orb-setting-hint">每 12 小时向 GitHub Releases 检查一次新版本（仅提醒，不自动下载）</span></div>' +
+                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="autoCheckUpdate" aria-checked="false" aria-label="自动检查更新"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                '</div>' +
+                '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.diagRowName || 'Diagnostics')}</span><span class="orb-setting-hint">${escapeHtml(sc.diagRowHint || 'Toggle diagnostics overlay (F8)')}</span></div>` +
                   '<button type="button" class="orb-sv-btn" data-settings-copy-diag="1">复制诊断</button>' +
                   `<button type="button" class="orb-sv-btn" data-settings-diag="1" data-canary-drift="0">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
@@ -7706,6 +7801,7 @@
         if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeSettings(); });
 
         bindCopy(view.querySelector('[data-settings-copy-diag="1"]'));
+        bindUpdateButtons(view);
         const diagBtn = view.querySelector('[data-settings-diag="1"]');
         if (diagBtn) diagBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleDiagnostics(); });
 
@@ -8452,6 +8548,7 @@
       if (mounted) {
         if (wantSkin === skinActive) return;
         skinActive = wantSkin;
+        scheduleUpdates();
         craft.sync(skinActive, settingsView);
         if (!skinActive) {
           teardownSkinOverlayNodes();
@@ -8481,6 +8578,7 @@
       }
       mounted = true;
       skinActive = wantSkin;
+      scheduleUpdates();
       offBridgeUpdate = window.__HAKIMI_UNIVERSE_HUB__?.on('bridge:updated', () => {
         if (!mounted || !skinActive) return;
         cancelArtwork();
@@ -8952,6 +9050,9 @@
       document.removeEventListener('input', deferSkyInput, true);
       skyInputUntil = 0;
       mounted = false;
+      scheduleUpdates();
+      updateSequence++;
+      updateBusy = false;
       isEmptyScreen = false;
       effectiveFullAccess = false;
       lastRightBoxRect = null;

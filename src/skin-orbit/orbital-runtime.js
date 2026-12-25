@@ -80,6 +80,7 @@
 
     const DEFAULT_SETTINGS = Object.freeze({
       ...FAUCET_DEFAULTS,
+      autoCheckUpdate: false,
       enabled: true,
       element: 'neon',
       christmasEgg: 'auto',
@@ -113,6 +114,7 @@
 
     const SKIN_SETTINGS_DEFAULTS = Object.freeze({
       ...SKIN_FAUCETS,
+      autoCheckUpdate: false,
       enabled: true,
       element: 'neon',
       christmasEgg: 'auto',
@@ -234,6 +236,7 @@
       bootIntroStyle: normalizeBootIntroStyle(obj.bootIntroStyle),
       pixelSky: normalizeBool(obj.pixelSky, DEFAULT_SETTINGS.pixelSky),
       pixelSkyMode: normalizePixelSkyMode(obj.pixelSkyMode),
+      autoCheckUpdate: obj.autoCheckUpdate === true,
       weatherConsent: normalizeBool(obj.weatherConsent, DEFAULT_SETTINGS.weatherConsent),
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
@@ -984,6 +987,10 @@
       if (Object.prototype.hasOwnProperty.call(patch, 'pixelSkyMode')) {
         const v = normalizePixelSkyMode(patch.pixelSkyMode);
         if (v !== next.pixelSkyMode) { next.pixelSkyMode = v; changed.push('pixelSkyMode'); }
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'autoCheckUpdate') && next.autoCheckUpdate !== (patch.autoCheckUpdate === true)) {
+        next.autoCheckUpdate = patch.autoCheckUpdate === true;
+        changed.push('autoCheckUpdate');
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'weatherConsent')) {
         const v = normalizeBool(patch.weatherConsent, next.weatherConsent);

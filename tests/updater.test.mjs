@@ -1,0 +1,271 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import http from 'node:http';
+import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { crc32 } from 'node:zlib';
+import { compareVersions, parseSha256Sums, safeFetch, extractZipSafe, checkForUpdates,
+  applyUpdate, validateStagedPlugin, REPO } from '../daemon/updater.mjs';
+import { startUnifiedBridgeServer, sanitizeDiskSettings, saveDiskState, loadDiskState } from '../daemon/main.mjs';
+import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
+import { buildUniverseBundleJs, UNIVERSE_VERSION as version } from '../scripts/build-and-install.mjs';
+import { validateRuntime, daemon } from '../scripts/shell.mjs';
+import { createOrbitalDomHarness } from './orbital-dom.mjs';
+
+function temp(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-update-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+  return root;
+}
+const redirect = location => new Response(null, { status: 302, headers: { location } });
+
+test('numeric release ordering, four parts, optional prefix and invalid versions', () => {
+  for (const [a,b] of [['1.9.6','1.9.5'], ['1.9.5','1.9.4.5'], ['1.9.4.5','1.9.4'], ['V1.10.0','v1.9.99']]) {
+    assert.equal(compareVersions(a,b), 1);
+    assert.equal(compareVersions(b,a), -1);
+  }
+  assert.equal(compareVersions('v1.2.3.0','1.2.3'), 0);
+  for (const bad of [null, '', '1.2', '1.2.3.4.5', '1.2.3-rc', {}, ' 1.2.3'])
+    assert.equal(compareVersions(bad, version), null);
+});
+
+test('checksum requires an unambiguous exact release filename', () => {
+  const hash = 'AB'.repeat(32);
+  for (const separator of ['  ', ' *']) {
+    const line = hash + separator + 'release.zip';
+    assert.equal(parseSha256Sums(line + '\r\n','release.zip'), hash.toLowerCase());
+    assert.equal(parseSha256Sums(line,'lease.zip'), null);
+    assert.equal(parseSha256Sums(line + '\n' + line,'release.zip'), null);
+  }
+});
+
+test('latest redirect, cache expiry, version change, force and sanitized failures', async t => {
+  let calls = 0;
+  const opts = { currentVersion: '1.9.4', cachePath: path.join(temp(t),'cache.json'), now: 500,
+    fetchImpl(url, init) {
+      calls++;
+      assert.equal(url, 'https://github.com/' + REPO + '/releases/latest');
+      assert.equal(init.redirect,'manual');
+      return redirect('/' + REPO + '/releases/tag/v1.9.4.5?secret=private');
+    } };
+  assert.equal((await checkForUpdates(opts)).updateAvailable,true);
+  assert.doesNotMatch(fs.readFileSync(opts.cachePath,'utf8'), /private/);
+  assert.equal((await checkForUpdates(opts)).cached,true);
+  assert.equal(calls,1);
+  await checkForUpdates({ ...opts, force: true });
+  opts.now += 43200000;
+  await checkForUpdates(opts);
+  await checkForUpdates({ ...opts, currentVersion: '1.9.5' });
+  assert.equal(calls,4);
+  const result = await checkForUpdates({ ...opts, fetchImpl() { throw Error(opts.cachePath); } });
+  assert.equal(result.ok,false);
+  assert.doesNotMatch(JSON.stringify(result), /hu-update/);
+});
+
+test('canonical and JSON fallbacks reject malformed tags', async () => {
+  for (const [body, ok] of [['<link href="/releases/tag/v2.1.0" rel="canonical">',true],
+    ['{"tag_name":"v2.1.0"}',true], ['<html></html>',false],['{"tag_name":"v1"}',false]]) {
+    const r = await checkForUpdates({ currentVersion: version, fetchImpl: () => new Response(body) });
+    assert.equal(r.ok,ok);
+    if (!ok) assert.equal(r.error,'无法解析最新版本信息');
+  }
+});
+
+test('redirect validation, loop limit and streamed response limit', async () => {
+  for (const bad of ['http://localhost', 'http://github.com', 'https://github.com.evil.test','https://github.com@evil.test']) {
+    let n = 0;
+    await assert.rejects(safeFetch('https://github.com', { fetchImpl() { n++; return redirect(bad); } }));
+    assert.equal(n,1);
+  }
+  await assert.rejects(safeFetch('https://github.com', { fetchImpl: () => redirect('/loop') }), /redirects/);
+  await assert.rejects(safeFetch('https://github.com', { fetchImpl: () => new Response('1234'), maxBytes: 3 }), /size/);
+});
+
+// Single stored entry with matching local and central names.
+function archive(name, mode = 0) {
+  const data = Buffer.from('ok'), file = Buffer.from(name);
+  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50);
+  local.writeUInt32LE(crc32(data),14);
+  local.writeUInt32LE(2,18);
+  local.writeUInt32LE(2,22);
+  local.writeUInt16LE(file.length,26);
+  central.writeUInt32LE(0x02014b50);
+  local.copy(central,6,4,30);
+  central.writeUInt16LE(mode,40);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(1,8);
+  end.writeUInt16LE(1,10);
+  end.writeUInt32LE(46 + file.length,12);
+  end.writeUInt32LE(32 + file.length,16);
+  return Buffer.concat([local,file,data,central,file,end]);
+}
+
+test('ZIP paths, symlink, CRC and resource limits', t => {
+  const root = temp(t), dest = path.join(root,'dest');
+  for (const bad of ['../escape.txt','/abs','\\abs','C:/drive','file:ads','a\0b','a\\..\\b','a/CON.txt'])
+    assert.throws(() => extractZipSafe(archive(bad), dest), /path/);
+  assert.equal(fs.existsSync(path.join(root,'escape.txt')),false);
+  assert.throws(() => extractZipSafe(archive('link',0o120000),dest),/symlink/);
+  const zip = archive('sub/ok');
+  assert.throws(() => extractZipSafe(zip,dest,{ maxEntries: 0 }),/limit/);
+  assert.throws(() => extractZipSafe(zip,dest,{ maxTotalBytes: 1 }),/limit/);
+  extractZipSafe(zip,dest);
+  assert.equal(fs.readFileSync(path.join(dest,'sub/ok'),'utf8'),'ok');
+  zip[36] ^= 1;
+  assert.throws(() => extractZipSafe(zip,dest),/CRC/);
+});
+
+test('real release via loopback checks digest, mutex, rollback, swap and runtime integrity', async t => {
+  const root = temp(t), pluginRoot = path.join(root,'plugin'), marker = path.join(pluginRoot,'old');
+  fs.mkdirSync(pluginRoot);
+  fs.writeFileSync(marker,'original');
+  const file = 'hakimi-universe-v' + version + '.zip';
+  const out = path.join(root,file);
+  execFileSync(process.execPath,['scripts/pack-release.mjs','--out',out]);
+  const zip = fs.readFileSync(out);
+  const digest = createHash('sha256').update(zip).digest('hex');
+  let tamper = true;
+  const server = http.createServer((req,res) => {
+    const prefix = '/' + REPO + '/releases/download/v' + version + '/';
+    if (req.url === prefix + 'SHA256SUMS.txt') return res.end(digest + '  ' + file);
+    if (req.url === prefix + file) return res.end(tamper ? zip.subarray(1) : zip);
+    res.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const opts = { pluginRoot, currentVersion:'0.0.1', targetVersion:version,
+    baseUrl:'http://127.0.0.1:' + server.address().port, allowLocalHttp:true };
+  const first = applyUpdate(opts);
+  assert.equal((await applyUpdate(opts)).busy,true);
+  assert.match((await first).error,/SHA-256/);
+  assert.equal(fs.readFileSync(marker,'utf8'),'original');
+  tamper = false;
+  const rename = fs.renameSync;
+  const mock = t.mock.method(fs,'renameSync',(from,to) => {
+    if (to === pluginRoot && path.basename(from) === 'next') throw Error('simulated lock');
+    return rename(from,to);
+  });
+  assert.equal((await applyUpdate(opts)).ok,false);
+  mock.mock.restore();
+  assert.equal(fs.readFileSync(marker,'utf8'),'original');
+  const result = await applyUpdate(opts);
+  assert.equal(result.ok,true, JSON.stringify(result));
+  assert.equal(fs.existsSync(marker),false);
+  assert.equal(validateRuntime(pluginRoot),true);
+  assert.equal(validateStagedPlugin(pluginRoot,version),true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pluginRoot,daemon,'sidecar.json'))).command,process.execPath.replaceAll('\\','/'));
+  assert.equal(fs.readdirSync(root).some(n => n.includes('.update-')),false);
+  // Activate the packaged bridge against this isolated installation. Simulate an
+  // older local manifest and an empty CDP target list, never touching live pages.
+  const installed = await import(pathToFileURL(path.join(pluginRoot,daemon,'main.mjs')).href);
+  fs.writeFileSync(path.join(pluginRoot,'plugin.json'), JSON.stringify({name:'hakimi-universe',version:'0.0.1'}));
+  const downloads = [];
+  const bridge = await installed.startUnifiedBridgeServer({
+    stateFile: path.join(root,'state.json'),
+    fetchImpl(url) {
+      downloads.push(url);
+      if (url.endsWith('/latest')) return redirect('/' + REPO + '/releases/tag/v' + version);
+      return new Response(url.endsWith('/SHA256SUMS.txt') ? digest + '  ' + file : zip);
+    },
+  });
+  t.after(bridge.close);
+  const localFetch = globalThis.fetch;
+  t.mock.method(globalThis,'fetch',async () => Response.json([]));
+  const call = async route => (await localFetch(bridge.baseUrl + '/api/update/' + route, {
+    method:route === 'status' ? 'GET' : 'POST',
+    headers:{Origin:'http://localhost',Authorization:'Bearer ' + bridge.token},
+  })).json();
+  assert.equal((await call('check')).updateAvailable,true);
+  assert.equal((await call('status')).latestVersion,version);
+  const applied = await call('apply');
+  assert.equal(applied.ok,true);
+  assert.equal(applied.hotReloaded,false);
+  assert.equal(applied.version,version);
+  assert.equal(downloads.length,3);
+  assert.equal((await call('status')).currentVersion,version);
+  assert.equal(validateRuntime(pluginRoot),true);
+  fs.appendFileSync(path.join(pluginRoot,'bundle/universe-bundle.js'),'!');
+  assert.throws(() => validateStagedPlugin(pluginRoot,version),/hash/);
+});
+
+test('all bridge routes require both trusted origin and bearer token', async t => {
+  let calls = 0;
+  const pluginRoot = temp(t);
+  const bridge = await startUnifiedBridgeServer({ stateFile:path.join(pluginRoot,'state.json'),
+    fetchImpl() { calls++; return redirect('/releases/tag/v99.0.0'); } });
+  t.after(bridge.close);
+  const origin = 'http://localhost:3000', authorization = 'Bearer ' + bridge.token;
+  for (const route of ['status','check','apply']) {
+    const request = headers => fetch(bridge.baseUrl + '/api/update/' + route, {
+      headers, method:route === 'status' ? 'GET' : 'POST',
+      body:route === 'apply' ? JSON.stringify({version}) : undefined });
+    assert.equal((await request({ origin })).status,403);
+    assert.equal((await request({ origin:'https://evil.test', authorization })).status,403);
+    const res = await request({ origin, authorization });
+    assert.equal(res.status,200);
+    const result = await res.json();
+    assert.equal(result.ok,route !== 'apply');
+    assert.equal(calls,route === 'status' ? 0 : 1);
+  }
+});
+
+test('settings DOM defaults silent, manual check and opt-in timer lifecycle', async t => {
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length,7);
+  for (const value of [true,false,'true',1])
+    assert.equal(sanitizeDiskSettings({ autoCheckUpdate:value }).autoCheckUpdate,value === true);
+  const stateFile = path.join(temp(t),'state.json');
+  saveDiskState({autoCheckUpdate:true,_updatedAt:1},stateFile);
+  assert.equal(loadDiskState(stateFile).autoCheckUpdate,true);
+  saveDiskState({autoCheckUpdate:false,_updatedAt:2},stateFile);
+  assert.equal(loadDiskState(stateFile).autoCheckUpdate,false);
+  const h = createOrbitalDomHarness(), calls = [];
+  h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
+  h.win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'test';
+  h.win.fetch = async (url,opts) => {
+    if (!url.includes('/api/update/')) return new Response(null,{status:404});
+    calls.push([url.split('/').pop(),opts]);
+    if (url.endsWith('apply')) return Response.json({ok:true,version:'99.0.0',hotReloaded:true});
+    return Response.json(url.endsWith('status') ? {ok:true} : { ok:true, latestVersion:'99.0.0',updateAvailable:true });
+  };
+  vm.runInContext('(()=>{\n' + buildUniverseBundleJs().js + '\n})();',h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  t.after(() => api.teardownStandalone());
+  h.flushRafs();
+  assert.equal(api.getSettings().autoCheckUpdate,false);
+  assert.equal(calls.length,0);
+  api.openSettings();
+  const get = key => h.doc.querySelector('[data-' + key + '="1"]');
+  const apply = get('settings-apply-update');
+  assert.equal(apply.getAttribute('data-hidden'),'1');
+  get('settings-check-update').click();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.map(c => c[0]),['status','check']);
+  assert.equal(calls[1][1].headers.Authorization,'Bearer test');
+  assert.equal(JSON.parse(calls[1][1].body).force,true);
+  assert.match(get('update-hint').textContent,/发现新版本/);
+  assert.equal(apply.textContent,'更新至 v99.0.0');
+  assert.equal(apply.getAttribute('data-hidden'),null);
+  const toggle = h.doc.querySelector('[data-setting="autoCheckUpdate"]');
+  toggle.click();
+  const timers = ms => [...h.activeTimeouts.values()].filter(x => x.ms === ms);
+  assert.equal(timers(6000).length,1);
+  await timers(6000)[0].fn();
+  assert.equal(JSON.parse(calls.at(-1)[1].body).force,false);
+  assert.equal(timers(43200000).length,1);
+  toggle.click();
+  assert.equal(timers(43200000).length,0);
+  assert.equal(calls.some(c => c[0] === 'apply'),false);
+  apply.click();
+  assert.equal(apply.disabled,true);
+  await new Promise(setImmediate);
+  assert.equal(calls.at(-1)[0],'apply');
+  assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{version:'99.0.0'});
+  assert.equal(get('update-hint').textContent,'已更新至 v99.0.0 并热重载');
+  assert.equal(apply.getAttribute('data-hidden'),'1');
+});

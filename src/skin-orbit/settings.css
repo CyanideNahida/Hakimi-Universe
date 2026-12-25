@@ -378,3 +378,5 @@
   }
   html[data-orbital-element="pixel"] #agy-orbital-settings-view :is(.orb-consent-box,.orb-consent-revoke){border-radius:0}
 }
+
+[data-settings-apply-update="1"][data-hidden="1"] { display: none !important; }

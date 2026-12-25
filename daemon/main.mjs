@@ -12,6 +12,7 @@ import { FAUCET_DEFAULTS, sanitizeFaucets } from './faucet-settings.mjs';
 import { isTrustedOrigin, serveAsset } from './assets.mjs';
 import { PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
 import { getConversationStats } from './telemetry.mjs';
+import { getCachedUpdateStatus, checkForUpdates, applyUpdate } from './updater.mjs';
 import { handleLocalOpenPayload } from './local-open.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,6 +57,7 @@ export const VALID_SETTINGS_KEYS = [
   'featStatsBar',
   'featChronicle',
   'chronicleConsent',
+  'autoCheckUpdate',
   'statsCapMode',
   ...Object.keys(FAUCET_DEFAULTS),
 ];
@@ -146,7 +148,7 @@ export function sanitizeDiskSettings(raw) {
       if (key === 'fullAccessTint' && value !== 'classic') value = 'border';
       if (key === 'terminalRenderer' && value !== 'ascii') value = 'canvas';
       if (key === 'heroStageMode' && !['persona', 'terminal'].includes(value)) value = 'auto';
-      if (key === 'weatherConsent' || key === 'chronicleConsent') value = value === true;
+      if (key === 'autoCheckUpdate' || key === 'weatherConsent' || key === 'chronicleConsent') value = value === true;
       out[key] = value;
       hasAny = true;
     }
@@ -629,6 +631,7 @@ export function detectAntigravityActiveDates(options = {}) {
 }
 
 export function startUnifiedBridgeServer(options = {}) {
+  let bridge;
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
   const brainDirOverride = options.brainDir || null;
@@ -653,7 +656,8 @@ export function startUnifiedBridgeServer(options = {}) {
         res.writeHead(400);
         return res.end();
       }
-      if (u.pathname === '/api/chronicle') {
+      const updateRoute = /^\/api\/update\/(status|check|apply)$/.exec(u.pathname)?.[1];
+      if (updateRoute || u.pathname === '/api/chronicle') {
         const send = (status, result) => {
           res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' });
           res.end(JSON.stringify(result));
@@ -666,6 +670,45 @@ export function startUnifiedBridgeServer(options = {}) {
         }
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
         if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
+        if (updateRoute) {
+          if (req.method !== (updateRoute === 'status' ? 'GET' : 'POST')) return send(405, { ok: false });
+          let payload = {};
+          try {
+            let body = '';
+            req.setEncoding('utf8');
+            for await (const chunk of req) {
+              body += chunk;
+              if (body.length > 1024) return send(413, { ok: false });
+            }
+            if (body) payload = JSON.parse(body);
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+                (payload.force !== undefined && typeof payload.force !== 'boolean') ||
+                (payload.version !== undefined && typeof payload.version !== 'string')) return send(400, { ok: false });
+          } catch { return send(400, { ok: false }); }
+          try {
+            const cachePath = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'update.json');
+            const installed = __dirname === path.join(PLUGIN_ROOT, 'sidecars', 'universe-daemon');
+            const pluginRoot = installed ? PLUGIN_ROOT : path.resolve(__dirname, '..');
+            const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'plugin.json'), 'utf8'));
+            if (manifest.name !== PLUGIN_ID) return send(400, { ok: false });
+            const currentVersion = manifest.version;
+            const params = { currentVersion, cachePath, fetchImpl: options.fetchImpl };
+            if (updateRoute === 'status') return send(200, getCachedUpdateStatus(cachePath, currentVersion));
+            if (updateRoute === 'check') return send(200, await checkForUpdates({ ...params, force: payload.force === true }));
+            if (!installed)
+              return send(200, { ok: false, error: '请在已安装插件中更新' });
+            const targetVersion = payload.version ?? (await checkForUpdates(params)).latestVersion;
+            const result = await applyUpdate({ ...params, pluginRoot, targetVersion });
+            if (!result.ok) return send(200, result);
+            cachedBundle = null;
+            let hotReloaded = false;
+            try {
+              const cycle = await runCycle(loadBundles(), 'inject', bridge, true);
+              hotReloaded = cycle.count > 0 && cycle.results.every(r => !r.error);
+            } catch { /* Installed successfully. The next daemon cycle will retry injection. */ }
+            return send(200, { ...result, hotReloaded });
+          } catch { return send(500, { ok: false, error: '更新服务暂不可用' }); }
+        }
         const hostFirstRunDate = day(options.hostFirstRunDate ?? detectAntigravityFirstRunDate());
         const scannedMeta = detectAntigravityActivityMeta(brainDirOverride ? { brainDir: brainDirOverride } : undefined);
         const rawHostActiveDates = Array.isArray(options.hostActiveDates)
@@ -820,7 +863,7 @@ export function startUnifiedBridgeServer(options = {}) {
         return;
       }
       const baseUrl = `http://127.0.0.1:${addr.port}`;
-      resolve({
+      bridge = {
         port: addr.port,
         nonce: instanceNonce,
         baseUrl,
@@ -829,7 +872,8 @@ export function startUnifiedBridgeServer(options = {}) {
         close: () => {
           try { server.close(); } catch {}
         },
-      });
+      };
+      resolve(bridge);
     });
   });
 }

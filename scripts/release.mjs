@@ -252,15 +252,9 @@ export function parseTestPassCount(output) {
 }
 
 export function runReleaseTestGate(repoRoot = REPO_ROOT) {
-  const testFiles = [
-    'tests/regression.test.mjs',
-    'tests/model-picker-behavior.test.mjs',
-    'tests/orbital-redlines.test.mjs',
-    'tests/daemon-reliability.test.mjs',
-    'tests/chronicle.test.mjs',
-    'tests/quote-behavior.test.mjs',
-    'tests/orbital-art.test.mjs',
-  ];
+  const testFiles = fs.readdirSync(path.join(repoRoot, 'tests'))
+    .filter(name => name.endsWith('.test.mjs'))
+    .map(name => path.join('tests', name));
   const out = execFileSync(process.execPath, ['--test', ...testFiles], {
     cwd: repoRoot,
     encoding: 'utf8',

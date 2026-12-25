@@ -22,7 +22,7 @@ export function validateRuntime(root, requireHashes = true) {
     'universe-bundle.js': 'jsHash',
   };
   const modules = ['main.mjs', 'sidecar.json', 'assets.mjs', 'injection.mjs', 'rpc-client.mjs',
-    'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs'];
+    'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'updater.mjs'];
   for (const name of ['plugin.json', 'bundle/meta.json', ...modules.map(file => daemon + '/' + file),
     ...Object.keys(hashes).map(file => 'bundle/' + file)]) {
     const stat = fs.statSync(path.join(root, name), { throwIfNoEntry: false });
