@@ -598,8 +598,13 @@ test('1-Bit Pixel Dither Suite (A+B+C): [Px] palette, live-workspace 2px Pixel S
 
   // Toggling motion while Settings is open must never re-trigger entrance animation
   sv.removeAttribute('data-entering');
-  h.win.__AGY_ORBITAL__.updateSettings({ motion: false });
-  h.win.__AGY_ORBITAL__.updateSettings({ motion: true });
+  const motionObserver = h.observers.find(({ target, options, observer }) =>
+    observer.connected && target === h.doc.documentElement && options?.attributeFilter?.includes('data-agy-motion'));
+  const notifyMotion = () => motionObserver.observer.cb([{ type: 'attributes', attributeName: 'data-agy-motion', target: h.doc.documentElement }]);
+  h.doc.documentElement.setAttribute('data-agy-motion', 'off');
+  notifyMotion();
+  h.doc.documentElement.removeAttribute('data-agy-motion');
+  notifyMotion();
   assert.equal(sv.getAttribute('data-entering'), null, 'Toggling motion must never re-trigger settings entrance flash');
 
   assert.equal(h.win.__AGY_ORBITAL__.closeSettings(), true);

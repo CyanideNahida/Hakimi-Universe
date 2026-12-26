@@ -152,7 +152,7 @@
     sharedObs.observe(document.body, { childList: true, subtree: true });
   }
 
-  const stack = createOrbitalToast({ win: window, doc: document, getSettings });
+  const stack = createOrbitalToast({ win: window, doc: document });
   function sync(settingsSnapshot) {
     const settings = settingsSnapshot || getSettings();
     if (settings.enabled === false) stack.clear();

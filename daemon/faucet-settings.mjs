@@ -12,7 +12,11 @@ export const FEATURE_FAUCETS = Object.freeze({
   commandDeckHotkey: 'Alt+K',
 });
 
-export const FAUCET_DEFAULTS = Object.freeze({ ...SKIN_FAUCETS, ...FEATURE_FAUCETS });
+const faucetDefaults = { ...SKIN_FAUCETS, ...FEATURE_FAUCETS };
+// Keep the count out of settings spreads and serialized snapshots.
+export const FAUCET_DEFAULTS = Object.freeze(Object.defineProperty(faucetDefaults, 'length', {
+  value: Object.keys(faucetDefaults).length,
+}));
 
 export function sanitizeFaucets(raw = {}) {
   const settings = { ...FAUCET_DEFAULTS };

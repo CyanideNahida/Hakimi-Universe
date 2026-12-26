@@ -195,7 +195,7 @@
     100% { opacity: 0; }
   }
 
-  html[data-agy-theme="orbital"][data-orbital-element="pixel"][data-orb-eink-flash="1"]:not([data-orb-motion="off"])::after {
+  html[data-agy-theme="orbital"][data-orbital-element="pixel"][data-orb-eink-flash="1"]:not([data-agy-motion="off"])::after {
     content: '';
     position: fixed;
     inset: 0;
@@ -264,8 +264,7 @@
       & .orb-element-card,
       & .orb-sv-btn,
       & .orb-seg-btn,
-      & .hu-sv-tab,
-      & .orb-sv-stat-card {
+      & .hu-sv-tab {
         border-radius: 0 !important;
         border: 2px solid var(--px-mid) !important;
         box-shadow: none !important;

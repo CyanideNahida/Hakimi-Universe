@@ -7,13 +7,13 @@ import { STAGE_SOURCES } from '../scripts/styles.mjs';
 // Multiset of legacy declaration fingerprints. Removing one never buys a different literal.
 const baseline = {
   'stage': `
-    48248b5872cb 36f0006a2d42 bdb9fff641dc e7f52322d3a3 bae2a5ce244e 97ead7a98783 9e2d7d743302 4d9f9f7b5689
+    48248b5872cb 470b871776fd dd5f226d91ea e7f52322d3a3 bae2a5ce244e 97ead7a98783 9e2d7d743302 4d9f9f7b5689
     dc3c853272b7 7f0a5e632e4a ff60ea8c60e9 1924f862402a 72f391795c33 7314886aace2 1bb840d9d954 3f5c1743cd8c
     8b61dc2d3bba ae1593c629d4 2def2c5965ba bd6b2f4c1723 1356742b8109 74a68ec4ce87 3b1909ce897e 42564076e681
     42f65f63f725 4f1ab2831cea aa4aa3310708 bf229164dba6 828d4fbf3eaa 166e9c68ff01 a33befde92ef 654306e25236
     895d3a08e0b0 738ae1de4138 94b30b828946 afbbd9afca0f 7bda403c995d 0af023539dec d1fb5fb981ba 181ca83aceae
     4c8a3bce1e76 e4ed2ad638ca a57056e1a8f3 4ff64ce42588 7f6a7faaa2a3 7692ad6bea1c 01939cbef022 0aaff781775f
-    b1c0fe936ee4
+    725d1a11e19d
   `,
   'frame': `
     5411b73fc8e0 afa13c7a6855 6329f3d5e8b1 8f4d2ae630d9 5dc762497418 c4880d62fc0c 7a80d651fd55 453281bbda3c

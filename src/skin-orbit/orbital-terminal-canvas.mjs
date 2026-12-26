@@ -33,13 +33,9 @@ export const LEAP_ATLAS_SPEC = {
   frameHeight: 78,
 };
 
-export function resolveTerminalPalette(element, pixelPolarity, opts = {}) {
+export function resolveTerminalPalette(element, pixelPolarity) {
   const key = element === 'pixel' && pixelPolarity === 'blueprint' ? 'blueprint' : element;
-  const p = Object.hasOwn(TERMINAL_PALETTES, key) ? TERMINAL_PALETTES[key] : TERMINAL_PALETTES.neon;
-  if (!opts.turboClassic || p === TERMINAL_PALETTES.pixel || p === TERMINAL_PALETTES.blueprint) return p;
-  const primary = p.primary.slice();
-  primary[3] = primary[3].map((v, i) => Math.round(0.72 * v + 0.28 * [255, 68, 108][i]));
-  return { ...p, primary };
+  return Object.hasOwn(TERMINAL_PALETTES, key) ? TERMINAL_PALETTES[key] : TERMINAL_PALETTES.neon;
 }
 
 export function computeLayoutTier(w, h) {
@@ -949,7 +945,6 @@ export function createOrbitalTerminalCanvasRenderer(canvas, opts = {}) {
     seed = 0,
     element = 'neon',
     pixelPolarity = 'ink',
-    turboClassic = false,
     reduced = false,
     christmas = false,
     power = 'on',
@@ -970,11 +965,11 @@ export function createOrbitalTerminalCanvasRenderer(canvas, opts = {}) {
     const cols = Math.max(1, Math.floor(width / pitch)),
       rows = Math.max(1, Math.floor(height / pitch));
     const tier = computeLayoutTier(width, height);
-    const key = [element, pixelPolarity, turboClassic].join('/');
+    const key = [element, pixelPolarity].join('/');
     if (key !== paletteKey) {
       reset();
       paletteKey = key;
-      palette = resolveTerminalPalette(element, pixelPolarity, { turboClassic });
+      palette = resolveTerminalPalette(element, pixelPolarity);
       table = phosphorTable(palette);
     }
     if (canvas.width !== W || canvas.height !== H) {

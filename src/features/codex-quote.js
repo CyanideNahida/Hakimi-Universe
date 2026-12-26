@@ -73,7 +73,11 @@
     cqState.pendingAnchorRect = null;
   }
 
+  let detachDrag;
   function closeCard() {
+    detachDrag?.();
+    detachDrag = null;
+    document.getElementById('hu-cq-list')?.querySelectorAll?.('.hu-drag-handle').forEach(el => el.remove());
     cqState.cardOpen = false;
     cqState.editingId = null;
     const card = document.getElementById('hu-cq-card');
@@ -333,6 +337,10 @@
     const list = card.querySelector('#hu-cq-list');
     if (!list) return;
     if (!cqState.items.length) { closeCard(); return; }
+    detachDrag?.();
+    detachDrag = null;
+    const draft = card.querySelector(`textarea[data-edit-id="${cqState.editingId}"]`)?.value;
+    const draggable = cqState.items.length >= 2 && tactileEnabled(hub.getSettings?.(), document);
     list.innerHTML = cqState.items.map((item, idx) => {
       const editing = cqState.editingId === item.id;
       const noteBlock = editing
@@ -346,6 +354,7 @@
         : item.note ? `<div class="hu-cq-comment">批注：${hub.escHtml(item.note)}</div>` : '';
       return (
         '<div class="hu-cq-item">' +
+          (draggable ? '<span class="hu-drag-handle" aria-hidden="true" title="拖拽排序">⋮⋮</span>' : '') +
           `<div class="hu-cq-idx">${idx + 1}。</div>` +
           '<div class="hu-cq-body">' +
             '<div class="hu-cq-lbl">所选文本:</div>' +
@@ -359,9 +368,22 @@
         '</div>'
       );
     }).join('');
+    if (draggable) detachDrag = attachFlipDragReorder(list, {
+      itemSelector: '.hu-cq-item', handleSelector: '.hu-drag-handle',
+      enabled: () => !hub.chatBusy?.() && tactileEnabled(hub.getSettings?.(), document),
+      reducedMotion: () => !tactileMotion(window, document),
+      onReorder(from, to) {
+        const items = cqState.items;
+        items.splice(0, items.length, ...reorderArray(items, from, to));
+        renderCard();
+        syncBarUI();
+        hub.toast('已调整批注发送顺序', { tone: 'ok' });
+      },
+    });
     positionCard();
     if (cqState.editingId !== null) {
       const ta = card.querySelector(`textarea[data-edit-id="${cqState.editingId}"]`);
+      if (ta && draft != null) ta.value = draft;
       if (ta) later(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
     }
   }
@@ -749,6 +771,7 @@
     mount(context) {
       if (mounted) return;
       lifetime = context;
+      context?.on?.('settings:changed', () => { if (cqState.cardOpen) renderCard(); });
       mounted = true;
       if (document.documentElement) document.documentElement.setAttribute('data-hu-codex-quote', '1');
       ensureElements();

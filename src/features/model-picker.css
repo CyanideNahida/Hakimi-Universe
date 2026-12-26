@@ -655,10 +655,7 @@ html[data-orb-active="1"] #hu-model-picker {
 #hu-model-picker:not(.open) .hu-mp-fill::before,
 #hu-model-picker:not(.open) .hu-mp-sp,
 #hu-model-picker:not(.hu-mp-peak) .hu-mp-sp,
-.hu-mp-rail.dragging .hu-mp-fill::before,
-.hu-mp-rail.dragging .hu-mp-sp,
-html[data-orb-motion="off"] .hu-mp-fill::before,
-html[data-orb-motion="off"] .hu-mp-sp {
+.hu-mp-rail.dragging .hu-mp-sp {
   animation-play-state: paused;
 }
 @keyframes hu-mp-shimmer {
@@ -808,10 +805,14 @@ html[data-orb-motion="off"] .hu-mp-sp {
   color: var(--hu-mp-ink-2);
 }
 
+html[data-agy-motion="off"] :is(#hu-model-picker, #hu-model-picker *),
+html[data-agy-motion="off"] #hu-model-picker .hu-mp-fill::before {
+  animation: none !important;
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  .hu-mp-sp { animation-duration: 7.5s !important; }
-  .hu-mp-bp, .hu-mp-halo { animation-duration: 0.01s !important; animation-delay: 0s !important; }
-  .hu-mp-rail.dragging .hu-mp-knob { transform: scale(1.06); transition: none; }
-  #hu-model-picker.hu-mp-message .hu-mp-warn-stack { animation: none; }
-  #hu-model-picker.hu-mp-message .hu-mp-warn-text { animation: none; }
+  #hu-model-picker, #hu-model-picker *, #hu-model-picker .hu-mp-fill::before {
+    animation: none !important;
+    transition: none !important;
+  }
 }

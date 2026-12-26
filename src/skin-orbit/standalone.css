@@ -40,15 +40,6 @@ html[data-orb-active="1"] body.theme-dark {
   --gs-pop-bg: var(--orb-bg-popup);
 }
 
-html[data-orb-active="1"][data-orb-access="full"][data-orb-access-tint="classic"]:not([data-orbital-element="pixel"]) .surface-composer,
-html[data-orb-active="1"][data-orb-access="full"][data-orb-access-tint="classic"]:not([data-orbital-element="pixel"]) .surface-composer-card {
-  --gs-side-elev: var(--orb-bg-input);
-  --gs-edge-soft: linear-gradient(#8c3b36, #8c3b36);
-  --gs-edge-focus: linear-gradient(#e5484d, #e5484d);
-  --gs-radius: 0px;
-  --gs-edge-w: 1px;
-}
-
 /* Bridge unscoped user-origin community-kit theme.css variables on sidebar & composer controls */
 html[data-orb-active="1"] a[data-testid="new-conversation-button"],
 html[data-orb-active="1"] button[data-testid="new-conversation-button"] {

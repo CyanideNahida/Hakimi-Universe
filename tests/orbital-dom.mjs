@@ -372,7 +372,6 @@ export function createOrbitalDomHarness() {
       showHero: true,
       guestNetwork: true,
       showStatusBar: true,
-      motion: true,
       resumeLastSession: false,
       accessMode: 'auto',
       crtScanlines: false,

@@ -58,8 +58,8 @@ export function estimateInitialInject(bundle) {
   const bridge = { baseUrl, url: baseUrl + '/settings', token: '0'.repeat(32) };
   const state = {
     ...FAUCET_DEFAULTS, enabled: true, element: 'hydrogen', pixelPolarity: 'blueprint',
-    showHero: true, guestNetwork: true, showStatusBar: true, motion: true, resumeLastSession: true,
-    accessMode: 'standard', fullAccessTint: 'border', heroStageMode: 'terminal', terminalRenderer: 'canvas',
+    showHero: true, guestNetwork: true, showStatusBar: true, resumeLastSession: true,
+    accessMode: 'standard', heroStageMode: 'terminal', terminalRenderer: 'canvas',
     crtScanlines: true, crtEnhanced: false, liquidGlass: false, bootIntro: true, bootIntroStyle: 'pixel-globe',
     pixelSky: true, pixelSkyMode: 'starfield', weatherConsent: false, chronicleConsent: false,
     featModelPicker: true, featCodexQuote: true, featMediaModalFix: true, featFileCtx: true,
@@ -136,7 +136,7 @@ export function buildUniverseBundleJs(options = {}) {
     'const AGY_ORBITAL_STANDBY_CSS = ' + JSON.stringify(standby) + ';',
     'const HU_MODULE_STYLES = ' + JSON.stringify(moduleStyles) + ';',
     '',
-    ...['event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader', 'number-flow', 'toast', 'floating']
+    ...['event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader', 'number-flow', 'drag-reorder', 'toast', 'floating']
       .map(name => fs.readFileSync(path.join(REPO_ROOT, 'src/core', name + '.js'), 'utf8')
         .replace("import { tactileMotion } from './number-flow.js';", '').replace(/^export /gm, '')),
     runtimeSrc.trimEnd(),

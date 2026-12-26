@@ -1,6 +1,6 @@
 import { tactileMotion } from './number-flow.js';
 
-export function createOrbitalToast({ win, doc, getSettings }) {
+export function createOrbitalToast({ win, doc }) {
   let root, paused = false, destroyed = false;
   const cards = [];
   const now = () => win.performance?.now() ?? Date.now();
@@ -43,7 +43,7 @@ export function createOrbitalToast({ win, doc, getSettings }) {
       root.addEventListener('mouseleave', leave);
       doc.body.appendChild(root);
     }
-    root.setAttribute('data-motion', tactileMotion(win, doc, getSettings?.()) ? 'on' : 'off');
+    root.setAttribute('data-motion', tactileMotion(win, doc) ? 'on' : 'off');
     const node = doc.createElement('button');
     node.type = 'button';
     node.textContent = String(message);

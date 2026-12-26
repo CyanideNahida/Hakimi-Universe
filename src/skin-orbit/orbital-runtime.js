@@ -18,7 +18,7 @@
   const classifyCatchScope = (scope) => {
     const s = String(scope || '').toLowerCase();
     if (/(storage|settings\.parse|story\.)/.test(s)) return 'storage';
-    if (/(obs|observer|matchmedia|motionmql)/.test(s)) return 'observer';
+    if (/(obs|observer|matchmedia|motionquery)/.test(s)) return 'observer';
     if (/(inject|bundle|copy|asset|css)/.test(s)) return 'inject';
     if (/(layout|rect|spacer|scroll|sidebarvisible|browserhole|canary|matchclosest|guard)/.test(s)) return 'layout';
     if (/(mount|unmount|stage|settings|diag|timer|welcome|hotreload|bootstrap|api\.)/.test(s)) return 'mount';
@@ -88,10 +88,8 @@
       showHero: true,
       guestNetwork: true,
       showStatusBar: true,
-      motion: true,
       resumeLastSession: true,
       accessMode: 'auto',
-      fullAccessTint: 'border',
       heroStageMode: 'auto',
       terminalRenderer: 'canvas',
       crtScanlines: true,
@@ -122,10 +120,8 @@
       showHero: true,
       guestNetwork: true,
       showStatusBar: true,
-      motion: true,
       resumeLastSession: true,
       accessMode: 'auto',
-      fullAccessTint: 'border',
       heroStageMode: 'auto',
       terminalRenderer: 'canvas',
       crtScanlines: true,
@@ -225,7 +221,6 @@
       showHero: normalizeBool(obj.showHero, DEFAULT_SETTINGS.showHero),
       guestNetwork: normalizeBool(obj.guestNetwork, DEFAULT_SETTINGS.guestNetwork),
       showStatusBar: normalizeBool(obj.showStatusBar, DEFAULT_SETTINGS.showStatusBar),
-      motion: normalizeBool(obj.motion, DEFAULT_SETTINGS.motion),
       resumeLastSession: normalizeBool(obj.resumeLastSession, DEFAULT_SETTINGS.resumeLastSession),
       accessMode: normalizeAccess(obj.accessMode),
       ...AGY_ORBITAL_CORE.normalizeStageSettings(obj),
@@ -820,6 +815,10 @@
           setOrCleanAttr(html, 'data-orb-active', null);
         }
 
+        setOrCleanAttr(html, 'data-orb-motion', null);
+        setOrCleanAttr(body, 'data-orb-motion', null);
+        setOrCleanAttr(html, 'data-orb-access-tint', null);
+
         if (active) {
           if (standalone) {
             captureHostStateIfNeeded(html, body);
@@ -841,13 +840,10 @@
           setOrCleanAttr(body, 'data-orb-px-polarity', settings.pixelPolarity);
           setOrCleanAttr(html, 'data-orb-px-polarity', settings.pixelPolarity);
           setOrCleanAttr(html, 'data-orb-hero', settings.showHero !== false ? '1' : '0');
-          setOrCleanAttr(html, 'data-orb-access-tint', settings.fullAccessTint);
           setOrCleanAttr(body, 'data-agy-crt', settings.crtEnhanced ? 'on' : 'off');
           setOrCleanAttr(body, 'data-agy-crt-scanlines', settings.crtScanlines ? 'on' : 'off');
           setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
-          setOrCleanAttr(body, 'data-orb-motion', settings.motion ? 'on' : 'off');
           setOrCleanAttr(body, 'data-orb-statusbar', settings.showStatusBar ? 'on' : 'off');
-          setOrCleanAttr(html, 'data-orb-motion', settings.motion ? 'on' : 'off');
           setOrCleanAttr(html, 'data-orb-statusbar', settings.showStatusBar ? 'on' : 'off');
         } else {
           if (standalone) {
@@ -863,15 +859,12 @@
           setOrCleanAttr(html, 'data-orb-px-polarity', null);
           setOrCleanAttr(html, 'data-orb-eink-flash', null);
           setOrCleanAttr(html, 'data-orb-hero', null);
-          setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
           setOrCleanAttr(html, 'data-hu-liquid', settings.liquidGlass ? 'on' : 'off');
-          setOrCleanAttr(body, 'data-orb-motion', null);
           setOrCleanAttr(body, 'data-orb-statusbar', null);
           setOrCleanAttr(body, 'data-orb-access', null);
           setOrCleanAttr(body, 'data-orb-wait', null);
-          setOrCleanAttr(html, 'data-orb-motion', null);
           setOrCleanAttr(html, 'data-orb-statusbar', null);
           setOrCleanAttr(html, 'data-orb-empty', null);
           setOrCleanAttr(html, 'data-orb-access', null);
@@ -896,7 +889,7 @@
         clearTimeout(einkFlashTimer);
         einkFlashTimer = 0;
       }
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      if (html.getAttribute('data-agy-motion') === 'off' || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
         setOrCleanAttr(html, 'data-orb-eink-flash', null);
         return;
       }
@@ -942,16 +935,12 @@
         const v = normalizeBool(patch.showStatusBar, next.showStatusBar);
         if (v !== next.showStatusBar) { next.showStatusBar = v; changed.push('showStatusBar'); }
       }
-      if (Object.prototype.hasOwnProperty.call(patch, 'motion')) {
-        const v = normalizeBool(patch.motion, next.motion);
-        if (v !== next.motion) { next.motion = v; changed.push('motion'); }
-      }
       if (Object.prototype.hasOwnProperty.call(patch, 'resumeLastSession')) {
         const v = normalizeBool(patch.resumeLastSession, next.resumeLastSession);
         if (v !== next.resumeLastSession) { next.resumeLastSession = v; changed.push('resumeLastSession'); }
       }
       const stagePatch = AGY_ORBITAL_CORE.normalizeStageSettings(patch);
-      for (const key of ['fullAccessTint', 'heroStageMode', 'terminalRenderer']) {
+      for (const key of ['heroStageMode', 'terminalRenderer']) {
         if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
         const value = stagePatch[key];
         if (next[key] !== value) { next[key] = value; changed.push(key); }
@@ -1031,7 +1020,6 @@
       syncOrbitalBodyAttrs(false);
       if (
         next.element === 'pixel' &&
-        next.motion !== false &&
         (changed.includes('pixelPolarity') || (changed.includes('element') && next.pixelPolarity !== 'ink'))
       ) {
         triggerEinkPolarityPulse();
@@ -1260,7 +1248,6 @@
           restoreHostState(html, body);
           setOrCleanAttr(html, 'data-orb-standalone', null);
           setOrCleanAttr(html, 'data-orb-active', null);
-          setOrCleanAttr(html, 'data-orb-motion', null);
           setOrCleanAttr(html, 'data-orb-statusbar', null);
           setOrCleanAttr(html, 'data-orb-empty', null);
           setOrCleanAttr(html, 'data-orb-access', null);
@@ -1280,11 +1267,9 @@
           setOrCleanAttr(html, 'data-orb-px-polarity', null);
           setOrCleanAttr(html, 'data-orb-eink-flash', null);
           setOrCleanAttr(html, 'data-orb-hero', null);
-          setOrCleanAttr(html, 'data-orb-access-tint', null);
           setOrCleanAttr(body, 'data-agy-crt', null);
           setOrCleanAttr(body, 'data-agy-crt-scanlines', null);
           setOrCleanAttr(html, 'data-hu-liquid', null);
-          setOrCleanAttr(body, 'data-orb-motion', null);
           setOrCleanAttr(body, 'data-orb-statusbar', null);
           setOrCleanAttr(body, 'data-orb-access', null);
           setOrCleanAttr(body, 'data-orb-wait', null);
@@ -1546,7 +1531,6 @@
           sidebarSettingsEntryMounted: Boolean(diag.sidebarSettingsEntryMounted),
           contextMeterGuardActive: Boolean(diag.contextMeterGuardActive),
           accessMode: diag.accessMode,
-          fullAccessTint: settings.fullAccessTint,
           heroStageMode: settings.heroStageMode,
           terminalRenderer: settings.terminalRenderer,
           heroMode: diag.heroMode,

@@ -177,8 +177,11 @@
     lastTrackedEl = target;
   }
 
+  const reducedMotion = () => document.documentElement?.getAttribute('data-agy-motion') === 'off'
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
   const onPointerMove = (e) => {
-    if (!mounted) return;
+    if (!mounted || reducedMotion()) return;
     lastPointerEvt = e;
     if (!moveRaf) {
       moveRaf = window.requestAnimationFrame(flushPointerMove);
@@ -187,7 +190,7 @@
 
   function triggerChromaticSweep(hostEl, accentColor) {
     if (!mounted || !hostEl) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     const old = document.getElementById(SWEEP_ID);
     if (old && old.parentNode) old.parentNode.removeChild(old);
     const wave = document.createElement('div');

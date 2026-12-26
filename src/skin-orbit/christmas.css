@@ -46,7 +46,7 @@ html[data-agy-theme="orbital"][data-orb-christmas="1"]:not([data-orb-safe-mode="
     animation: orb-flake 1.2s ease-out both;
   }
   & #agy-orbital-christmas-burst i:nth-child(4n) { color: #e1bf83; }
-  &:is([data-agy-motion="off"],[data-orb-motion="off"]) {
+  &[data-agy-motion="off"] {
     & #agy-orbital-hero-stage::after { animation: none; }
     & #agy-orbital-christmas-burst { display: none; }
   }

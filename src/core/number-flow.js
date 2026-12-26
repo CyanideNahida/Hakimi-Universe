@@ -1,7 +1,6 @@
-export function tactileMotion(win, doc, settings) {
+export function tactileMotion(win, doc) {
   const root = doc?.documentElement;
-  return settings?.motion !== false && root?.getAttribute('data-agy-motion') !== 'off'
-    && root?.getAttribute('data-orb-motion') !== 'off'
+  return root?.getAttribute('data-agy-motion') !== 'off'
     && root?.getAttribute('data-orb-safe-mode') !== '1'
     && !win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 }
@@ -40,7 +39,7 @@ export function renderNumberFlow(el, value, opts = {}) {
   const prev = el.dataset.huNfVal ?? opts.animateFrom;
   if (el.dataset.huNfVal === text) return;
   const doc = el.ownerDocument || document;
-  const animate = opts.animate !== false && prev != null && tactileMotion(doc.defaultView ?? globalThis.window, doc, opts.settings ?? opts);
+  const animate = opts.animate !== false && prev != null && tactileMotion(doc.defaultView ?? globalThis.window, doc);
   const nodes = diffDigitSlots(String(prev ?? ''), text).map(({ char, prev, roll }) => {
     if (!/\d/.test(char)) return char;
     const digit = doc.createElement('span');

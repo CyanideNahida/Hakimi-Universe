@@ -100,9 +100,14 @@ html[data-hu-liquid="on"] #hu-toast {
   transition: opacity 180ms ease, transform 320ms cubic-bezier(0.22, 1.42, 0.36, 1) !important;
 }
 
+html[data-hu-liquid="on"][data-agy-motion="off"] :is(#hu-model-picker, #hu-model-picker .hu-mp-knob, #agy-input-stats-popover, #hu-toast) {
+  transition: none !important;
+  animation: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   html[data-hu-liquid="on"] #hu-model-picker,
   html[data-hu-liquid="on"] #hu-model-picker .hu-mp-knob,
+  html[data-hu-liquid="on"] #hu-toast,
   html[data-hu-liquid="on"] #agy-input-stats-popover {
     transition: none !important;
     animation: none !important;

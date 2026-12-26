@@ -31,13 +31,13 @@ for (const [from, to, direction, count] of [
 }
 
 test('Explicit initial value and all motion overrides', () => {
-  for (const mode of ['on', 'data-agy-motion', 'data-orb-motion', 'media', 'settings']) {
+  for (const mode of ['on', 'data-agy-motion', 'media']) {
     const { doc } = createOrbitalDomHarness();
-    doc.documentElement.setAttribute(mode, 'off');
-    doc.defaultView = { matchMedia: () => ({ matches: mode === 'media' }) };
+    if (mode === 'data-agy-motion') doc.documentElement.setAttribute(mode, 'off');
+    doc.defaultView = { matchMedia: query => ({ matches: mode === 'media' && query === '(prefers-reduced-motion: reduce)' }) };
     const el = doc.createElement('span');
     el.ownerDocument = doc;
-    renderNumberFlow(el, '42 天', { animateFrom: '00 天', settings: { motion: mode !== 'settings' } });
+    renderNumberFlow(el, '42 天', { animateFrom: '00 天' });
     assert.equal(el.textContent, '42 天');
     assert.equal(Boolean(el.children[0].dataset.prev), mode === 'on');
   }
@@ -52,7 +52,8 @@ function fixture() {
     setTimeout(fn, ms) { timers.set(++id, { fn, at: time + ms }); return id; },
     clearTimeout(key) { timers.delete(key); },
   };
-  const stack = createOrbitalToast({ win, doc, getSettings: () => ({ motion: false }) });
+  doc.documentElement.setAttribute('data-agy-motion', 'off');
+  const stack = createOrbitalToast({ win, doc });
   return { doc, stack, timers, root: () => doc.getElementById('agy-orbital-toast-stack'),
     advance(ms) {
       time += ms;

@@ -1,11 +1,11 @@
 @layer orbital.stage {
   /* ==================== 7. WAVE 18: HERO ERROR JITTER (0.6s SCOPED TO VIEWPORT) & F8 DIAGNOSTICS PANEL ==================== */
 
-  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport {
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport {
     animation: orb-error-viewport-jitter 600ms steps(4, end) 1;
   }
 
-  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]):not([data-orb-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport::after {
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport::after {
     content: '';
     position: absolute;
     inset: 0;

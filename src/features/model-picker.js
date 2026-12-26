@@ -94,7 +94,7 @@
   function playTactileTick(kind) {
     try {
       const html = document.documentElement;
-      if (html && (html.getAttribute('data-orb-motion') === 'off' || html.getAttribute('data-agy-motion') === 'off')) return;
+      if (html?.getAttribute('data-agy-motion') === 'off') return;
       if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (typeof AudioCtor !== 'function') return;

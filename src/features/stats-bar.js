@@ -118,14 +118,13 @@
     const rebuild = last?.html !== html || !last.nodes.length;
     if (rebuild) bar.innerHTML = html;
     const nodes = rebuild ? Array.from(bar.querySelectorAll?.('[data-hu-number]') || []) : last.nodes;
-    const settings = hub.getSettings?.();
     const now = Date.now();
     const allowRoll = forceNextDigitAnim || (now - lastDigitAnimAt >= 1600 && !document.hidden);
     forceNextDigitAnim = false;
     let rolled = false;
     nodes.forEach((el, i) => {
       if (!rebuild && last.values[i] === values[i]) return;
-      renderNumberFlow(el, values[i], { settings, animateFrom: last?.values[i], animate: allowRoll });
+      renderNumberFlow(el, values[i], { animateFrom: last?.values[i], animate: allowRoll });
       if (allowRoll && last?.values[i] != null) rolled = true;
       if (!rebuild && lifetime) el.querySelectorAll('*').forEach(lifetime.own);
     });

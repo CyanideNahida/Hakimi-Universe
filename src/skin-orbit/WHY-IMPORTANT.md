@@ -61,7 +61,7 @@ Only strict invariants retain `!important`:
    - `cursor: pointer !important` on `.orb-brand-avatar-wrap` (Wave 18 A1 new-session trigger).
    - `contain: layout paint size !important` on `.orb-root-art` and `.orb-root-log` (Wave 18 A5 reflow isolation).
    - `appearance: none !important; -webkit-appearance: none !important;` on settings/diagnostics buttons against Blink UA button chrome.
-5. **Accessibility Kill Switches**: `animation: none !important; transition: none !important; display: none !important` under `@media (prefers-reduced-motion: reduce)`, `[data-orb-motion="off"]`, `[data-agy-motion="off"]`, and high-contrast border/shadow overrides under `@media (prefers-contrast: more)`.
+5. **Accessibility Kill Switches**: `animation: none !important; transition: none !important; display: none !important` under `@media (prefers-reduced-motion: reduce)`, `[data-agy-motion="off"]`, and high-contrast border/shadow overrides under `@media (prefers-contrast: more)`.
 
 ### 2.4 `src/crt.css` (`@layer orbital.crt`)
 - **BUG-001 Browser-Hole Hide**: Forces `#agy-orbital-crt-layer` hidden (`display: none !important`) over WebContentsView holes.

@@ -1,3 +1,5 @@
+import { tactileEnabled, attachFlipDragReorder, reorderArray } from '../src/core/drag-reorder.js';
+import { tactileMotion } from '../src/core/number-flow.js';
 import { computeFloatingPosition } from '../src/core/floating.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,7 +98,7 @@ function harness() {
     history.push(el);
     return el;
   }
-  vm.runInNewContext(source, { computeFloatingPosition, document, window, Element, Date: { now: () => now },
+  vm.runInNewContext(source, { tactileEnabled, attachFlipDragReorder, reorderArray, tactileMotion, computeFloatingPosition, document, window, Element, Date: { now: () => now },
     MutationObserver: class { constructor(fn) { notify = fn; } observe() {} disconnect() {} },
     DataTransfer: class { setData(_, text) { this.text = text; } },
     ClipboardEvent: class { constructor(type, opts) { Object.assign(this, { type }, opts); } },

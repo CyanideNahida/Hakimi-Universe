@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.8.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.9-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-231%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-237%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,10 +24,11 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.8 · 设置页「已归档对话」快捷入口与 GPU 合成层闪屏根治**
-> - **已归档一键直达与恢复** · 设置页「资源与诊断」内置 `已归档对话` 面板，支持标题筛选、点击直达历史归档会话、一键恢复到侧边栏（含宿主搜索兜底）。
-> - **根治输出 / 打字 / 滚动闪屏** · 彻底移除像素天幕全宽 `mask-image` 离屏合成层，在思考/输出/打字/滚动时统一静默冷却，并对统计条数字滚轮做图层隔离与节流，消除 Windows D3D11 合成层黑闪。
-> - **承接 `v1.9.7` 触感套件** · 零依赖按位数字滚轮、星轨三层堆叠 Toast 与视口防裁切浮层定位。
+> **v1.9.9 · 原生触感打磨、设置页减法瘦身与紧凑窗哨兵修复**
+> - **首页阻尼翻卡** · 空白首页原生支持左右拖拽立绘随手切幕，无进度条或数字干扰，概率与权重和自然等待完全一致。
+> - **磁性拖拽排序** · 星图指令舱片段与多条划词批注支持 `⋮⋮` 把手 FLIP 磁性让位重排。
+> - **设置页减法瘦身** · 移除「界面动效」与「Turbo 警示风格」冗余开关（常驻动效 + 锁定边界警戒，`skinCss` 净减 12.6 KB），并将 `04 / SYSTEM` 顶部开发者素材卡收进 `F8` 诊断，让「已归档对话」与「版本更新」直接置顶。
+> - **零误报** · 修复 Windows 紧凑窗常驻 `⚠ 锚点漂移` 误报。
 
 ---
 
@@ -183,7 +184,7 @@
 
 #### 4. 全皮肤「浅色宿主免疫护盾」、官方 `TURBO` 警示与无损总开关
 - **浅色宿主免疫护盾**：在 `tokens.css` 单点以 `!important` 接管 Antigravity 浅色模式写入 `<html style>` 的全量行内变量（`color-scheme: dark`、`--onyx-*`、`--glass*`、`--content`、`--shell`、`--placeholder`、`--link`、`--editor-diff-*` 等），并在 `frame.css` 独立兜底用户消息气泡 `.agy-user-bubble`、`.theme-light .token` 代码语法高亮与 `.reactTooltipComponentlight` 浅色浮窗；待机态（Standby）严格排除护盾，关皮即还原原生浅色。
-- **对称聚焦呼吸光晕输入框 & Turbo 警示双风格（`fullAccessTint`）**：请求审查（紫金）与 Turbo（冷绯红）均统一为「失焦柔光 → 聚焦四边完整提亮」，`[Px]` 墨纸与蓝图统一为对称四边 `1px / 2px` 锐利边框；默认冷绯红「边界警戒」保留各元素画布底色，并保留「整屏染红（经典）」切换开关。
+- **对称聚焦呼吸光晕输入框 & Turbo 边界警戒**：请求审查（紫金）与 Turbo（冷绯红）均统一为「失焦柔光 → 聚焦四边完整提亮」，`[Px]` 墨纸与蓝图统一为对称四边 `1px / 2px` 锐利边框；Turbo 保留各元素画布底色，以边框、铭牌和状态灯提示权限。
 - **可选 CRT 质感、液态玻璃实验（Beta）与无损总开关**：静态扫描线与增强 CRT 辉光独立开关，正文与代码块严格 **0 像素模糊**；内置零依赖 Chromium SVG 液态玻璃实验（默认关闭，静止 0 RAF）；关闭皮肤总开关瞬间还原官方原生界面，`Hakimi Boost` 七大功能继续独立运行。
 
 ---
@@ -312,7 +313,7 @@ Hakimi-Universe/
 │   ├── locator.mjs                     # Antigravity 路径与 DevToolsActivePort 定位器
 │   ├── release.mjs                     # SemVer 评估、全量测试门禁与原子发版脚本
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康巡检
-└── tests/                              # 13 个测试套件（含 Helium 适配、双层点阵、浅色护盾、WCAG 对比度、颜色审计与视觉回归）
+└── tests/                              # 17 个测试套件（含 Helium 适配、双层点阵、浅色护盾、WCAG 对比度、颜色审计与视觉回归）
 ```
 
 ---
@@ -422,26 +423,16 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.9 — 原生触感打磨、设置页瘦身与紧凑窗哨兵修复 (2026-12-26 19:05)**
+  - **新增**：空白首页立绘原生阻尼拖拽切幕（无进度条与数字干扰，概率与权重和自然等待完全一致）；指令舱与划词批注支持 `⋮⋮` 把手 FLIP 磁性拖拽排序。
+  - **修复**：修复 Windows 紧凑窗因原生不含 `title-menu-bar` 而常驻误报 `⚠ 锚点漂移` 的问题。
+  - **优化**：移除「界面动效」与「Turbo 警示风格」冗余开关（常驻动效并跟随系统无障碍减弱动态效果偏好，永久锁定边界警戒，`skinCss` 净减 12.7 KB）；移除 `04 / SYSTEM` 顶部三张开发者素材统计大卡片与构建说明（收归 `F8` 诊断浮层），让「已归档对话」与「版本更新」直接置顶。
+  - **验证**：237 项自动化测试通过，14 张视觉基线距离均为 0。
 - **v1.9.8.1 — 设置页全部分区统一箭头折叠与默认展开 (2026-12-25 21:38)**
   - **优化**：设置页两个分页的全部 6 个二级分区统一采用同款带旋转箭头的可折叠标题栏且全部默认展开，不再把「进阶实验舱」单独藏起来。
 - **v1.9.8 — 设置页「已归档对话」快捷入口与 GPU 合成层闪屏根治 (2026-12-25 21:30)**
   - **新增**：设置页「资源与诊断」新增 `已归档对话` 快捷入口，支持检索、点击直达与一键恢复归档会话。
   - **修复**：移除像素天幕全宽 `mask-image` 离屏合成层与框体过渡重绘，对输出/打字/滚动期间的天幕与数字滚轮图层做冷却隔离，根治 Windows 合成层闪屏。
-- **v1.9.7.1 — 修复统计条数字滚轮垂直对齐偏移 (2026-12-25 20:54)**
-  - **修复**：修复输入栏统计条数字滚轮在 `text-box-trim` 下偏高的问题，保持与圆环图标及 `512K / 1M` 胶囊严格居中对齐。
-- **v1.9.7 — 原生丝滑数字滚轮、星轨堆叠 Toast 与智能防裁切浮层 (2026-12-25 20:50)**
-  - **新增**：新增零依赖 `number-flow` 按位数字滚轮、`sonner` 风格三层堆叠星轨 Toast 与 `floating-ui` 思路自动翻面防裁切定位，覆盖统计条、航行月报、指令舱、批注浮卡、模型选择器与设置反馈。
-  - **测试与工程**：主皮肤 `skinCss` 零增重，新增 `tests/tactile-ui.test.mjs`，全量 229 项测试全绿。
-- **v1.9.6 — 零依赖检测更新与一键原子热更新 (2026-12-25 16:40)**
-  - **新增**：设置页可手动检查 GitHub Releases。自动检查默认关闭，开启后每 12 小时仅检查版本，点击更新才下载。
-  - **优化**：更新前校验 SHA-256 和运行文件，替换失败时回滚，成功后立即尝试热重载。
-  - **测试与工程**：覆盖重定向、解压边界、鉴权、设置开关和真实发布包回滚测试。
-- **v1.9.4.5 — 圣诞星轨彩蛋「Noel Orbit」 (2026-12-25 16:15)**
-  - **新增**：本地时间 12 月 24–26 日，点阵终端飘雪，星树亮起。点击状态栏 * NOEL，听四声轻铃，收下一句节日问候。
-  - **优化**：进阶实验舱可选自动、常开或关闭。减弱动态时雪点静止，清淡极客与错误提示保留原文。
-  - **测试与工程**：节日样式按需挂载，新增跨日、待机、安全模式、铃音回收及多色点阵回归测试。
-- **v1.9.5 — 适配 Antigravity 2.43.1 官方中文界面 (2026-12-25 08:45)**
-  - **修复**：`model-picker.js` 兼容官方中文思考档位解析、排序与切换（界面保持 `Low / Medium / High / Extra High` 英文显示）；补全皮肤与液态玻璃对官方中文 `aria-label`（`边栏`、`消息输入`、`添加上下文`、`录制语音备忘录`、`关闭通知`、`新建对话`、`极速`）的样式适配，并新增对应端到端回归测试（204 项测试全绿）。
 
 ---
 

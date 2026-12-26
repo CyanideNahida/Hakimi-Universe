@@ -20,7 +20,7 @@ import {
   createOrbitalTerminalCanvasRenderer as create,
 } from '../src/skin-orbit/orbital-terminal-canvas.mjs';
 
-test('terminal phosphors preserve both print modes and tint only the color highlight', () => {
+test('terminal phosphors preserve both print modes and original element palettes', () => {
   assert.equal(Object.keys(TERMINAL_PALETTES).length, 7);
   const helium = resolveTerminalPalette('helium');
   assert.equal(helium.bg, '#180D15');
@@ -29,18 +29,16 @@ test('terminal phosphors preserve both print modes and tint only the color highl
   for (const key of Object.keys(TERMINAL_PALETTES)) {
     const element = key === 'blueprint' ? 'pixel' : key;
     const p = resolveTerminalPalette(element, key);
-    const turbo = resolveTerminalPalette(element, key, { turboClassic: true });
+    assert.equal(p, TERMINAL_PALETTES[key]);
     for (const ramp of [p.primary, p.accent]) {
       assert.equal(ramp.length, 4);
       for (const rgb of ramp) assert.ok(rgb.length === 3 && rgb.every((x) => x >= 0 && x <= 255));
     }
-    assert.deepEqual(turbo.accent, p.accent);
     if (element === 'pixel') {
-      assert.equal(turbo, p);
       assert.equal(p.bg, key === 'blueprint' ? '#091D38' : '#000000');
       assert.deepEqual(p.accent[3], [255, 255, 255]);
       assert.notDeepEqual(p.accent[0], [255, 255, 255]);
-    } else assert.notDeepEqual(turbo.primary[3], p.primary[3]);
+    }
   }
 });
 
@@ -199,7 +197,7 @@ test('bundled settings switch live and preserve ASCII when 2D context is unavail
   Object.assign(root.querySelector('.orb-terminal-canvas'), mock.canvas);
   api.updateSettings({ terminalRenderer: 'canvas' });
   assert.equal(root.getAttribute('data-renderer'), 'canvas');
-  for (const patch of [{ element: 'pixel' }, { pixelPolarity: 'blueprint' }, { fullAccessTint: 'classic' }]) {
+  for (const patch of [{ element: 'pixel' }, { pixelPolarity: 'blueprint' }]) {
     const n = mock.calls.length;
     api.updateSettings(patch);
     assert.ok(mock.calls.length > n);
@@ -246,8 +244,8 @@ test('Noel pixels and sharp stamp respect tier, motion, power and faults', () =>
       renderer.render(options);
       return Buffer.from(calls.at(-1)[0].getContext().pixels);
     }
-    for (const element of ['neon', 'helium', 'hydrogen', 'carbon', 'argon', 'pixel', 'blueprint', 'classic']) {
-      const base = { element: element === 'blueprint' ? 'pixel' : element, pixelPolarity: element, turboClassic: element === 'classic' };
+    for (const element of ['neon', 'helium', 'hydrogen', 'carbon', 'argon', 'pixel', 'blueprint']) {
+      const base = { element: element === 'blueprint' ? 'pixel' : element, pixelPolarity: element };
       const festive = { ...base, christmas: true };
       for (const reduced of [true, false]) {
         const normal = render({ ...base, reduced });

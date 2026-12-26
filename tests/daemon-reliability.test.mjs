@@ -461,13 +461,13 @@ test('Stage and tint settings survive disk reload with active and legacy palette
     assert.deepEqual(daemon.sanitizeChronicleState({ elementsSeen: [element, 'argon'] }).elementsSeen, ['argon']);
   }
   for (const element of ['carbon', 'argon']) {
-    const settings = {element, fullAccessTint: 'classic', heroStageMode: 'terminal'};
+    const settings = {element, heroStageMode: 'terminal'};
     daemon.saveDiskStateDetailed(settings, file);
     const loaded = daemon.loadDiskState(file);
     for (const [key, value] of Object.entries(settings)) assert.equal(loaded[key], value);
   }
-  const fallback = daemon.sanitizeDiskSettings({fullAccessTint: 'red', heroStageMode: 'full'});
-  assert.equal(fallback.fullAccessTint, 'border');
+  const fallback = daemon.sanitizeDiskSettings({motion: false, fullAccessTint: 'red', heroStageMode: 'full'});
+  assert.equal('fullAccessTint' in fallback || 'motion' in fallback, false);
   assert.equal(fallback.heroStageMode, 'auto');
 });
 

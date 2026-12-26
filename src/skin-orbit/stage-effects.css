@@ -110,19 +110,13 @@
   html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage *,
   html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage *::before,
   html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage *::after,
-  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-brand-card *,
-  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage *,
-  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage *::before,
-  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage *::after,
-  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-brand-card * {
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-brand-card * {
     animation: none !important;
     transition: none !important;
   }
 
   html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage .orb-signal-glitch,
-  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage .orb-root-terminal::before,
-  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage .orb-signal-glitch,
-  html[data-agy-theme="orbital"][data-orb-motion="off"] #agy-orbital-hero-stage .orb-root-terminal::before {
+  html[data-agy-theme="orbital"][data-agy-motion="off"] #agy-orbital-hero-stage .orb-root-terminal::before {
     display: none !important;
   }
 

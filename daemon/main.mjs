@@ -35,10 +35,8 @@ export const VALID_SETTINGS_KEYS = [
   'showHero',
   'guestNetwork',
   'showStatusBar',
-  'motion',
   'resumeLastSession',
   'accessMode',
-  'fullAccessTint',
   'heroStageMode',
   'terminalRenderer',
   'crtScanlines',
@@ -145,7 +143,6 @@ export function sanitizeDiskSettings(raw) {
       if (key === 'christmasEgg' && !['auto', 'on', 'off'].includes(value)) continue;
       if (key === 'element' && !elements.includes(value)) value = 'neon';
       if (key === 'pixelPolarity' && value !== 'blueprint') value = 'ink';
-      if (key === 'fullAccessTint' && value !== 'classic') value = 'border';
       if (key === 'terminalRenderer' && value !== 'ascii') value = 'canvas';
       if (key === 'heroStageMode' && !['persona', 'terminal'].includes(value)) value = 'auto';
       if (key === 'autoCheckUpdate' || key === 'weatherConsent' || key === 'chronicleConsent') value = value === true;

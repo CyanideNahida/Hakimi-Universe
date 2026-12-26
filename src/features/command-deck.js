@@ -150,6 +150,29 @@
     const { create } = ctx;
     let dialog, search, results, status, title, body, previous, values, confirmDelete;
     let snippets = [], actions = [], visible = [], active = 0, composing = false, storageOk;
+    let detachDrag;
+    const canDrag = () => tactileEnabled(hub.getSettings(), document) && !hub.chatBusy?.();
+    function reorder(from, to) {
+      try {
+        const latest = readSnippets();
+        const locate = i => latest.findIndex(item => item.id === snippets[i].id);
+        const a = locate(from), b = locate(to);
+        if (a < 0 || b < 0 || Math.sign(a - b) !== Math.sign(from - to)) {
+          snippets = latest;
+          actions = commands();
+          filter();
+          return hint('片段顺序已在其他窗口更新，请重新拖拽。');
+        }
+        const next = reorderArray(latest, a, b);
+        window.localStorage.setItem(storeKey, JSON.stringify(next));
+        snippets = next;
+        actions = commands();
+        filter();
+        hub.toast('已调整星图片段顺序', { tone: 'ok' });
+      } catch {
+        hint('未能保存片段，请检查本地存储空间。');
+      }
+    }
     const release = [];
     const control = (key, label, name = '') => {
       const btn = create('button', name, label);
@@ -161,6 +184,8 @@
     const update = patch => window.__AGY_ORBITAL_INTERNAL__?.updateSettings(patch);
 
     function close() {
+      detachDrag?.();
+      detachDrag = null;
       if (!dialog) return;
       for (const off of release.splice(0)) off();
       dialog.close?.();
@@ -195,6 +220,8 @@
     }
 
     function edit(text) {
+      detachDrag?.();
+      detachDrag = null;
       if (text.length > maxText) return hint('选区超过 16,000 个字符，请缩小选区后重试。');
       dialog.textContent = '';
       search = null;
@@ -292,7 +319,10 @@
     }
 
     function filter() {
+      detachDrag?.();
+      detachDrag = null;
       const query = search.value.trim().toLowerCase();
+      const draggable = !query && snippets.length >= 2 && tactileEnabled(hub.getSettings(), document);
       confirmDelete = null;
       visible = actions.filter(({ key, label, detail }) => (label + ' ' + detail + ' ' + key).toLowerCase().includes(query));
       results.textContent = '';
@@ -300,6 +330,12 @@
         const row = results.appendChild(create('div', 'hu-deck-row'));
         row.setAttribute('role', 'option');
         row.id = 'hu-deck-row-' + i;
+        if (draggable && item.snippet) {
+          row.setAttribute('data-snippet', '1');
+          const handle = row.appendChild(create('span', 'hu-drag-handle', '⋮⋮'));
+          handle.setAttribute('aria-hidden', 'true');
+          handle.title = '拖拽排序';
+        }
         const btn = row.appendChild(control(item.key, '', 'hu-deck-action'));
         btn.tabIndex = -1;
         btn.appendChild(create('span', '', item.label));
@@ -311,6 +347,10 @@
         }
       }
       hint(!storageOk ? '本地片段暂时不可用。' : !visible.length ? '没有匹配的指令。' : '↑ ↓ 选择　Enter 执行　Esc 关闭');
+      if (draggable) detachDrag = attachFlipDragReorder(results, {
+        itemSelector: '[data-snippet]', handleSelector: '.hu-drag-handle', enabled: canDrag,
+        reducedMotion: () => !tactileMotion(window, document), onReorder: reorder,
+      });
       select(0, false);
       results.scrollTop = 0;
     }
@@ -414,6 +454,7 @@
       if (key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation?.();
+        if (detachDrag?.cancel()) return;
         close();
       } else if (search && (e.target === search || !e.target) && ['ArrowUp', 'ArrowDown', 'Enter'].includes(key)) {
         e.preventDefault();
@@ -423,6 +464,7 @@
       }
     }
 
+    ctx.on('settings:changed', () => { if (dialog && search) filter(); });
     ctx.onCleanup(close);
     ctx.listen(window, 'compositionstart', () => { composing = true; }, true);
     ctx.listen(window, 'compositionend', () => { composing = false; }, true);

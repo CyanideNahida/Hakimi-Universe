@@ -54,7 +54,6 @@ html[data-hu-media-fix="1"] [data-testid="media-modal-close"] {
   background: rgba(30, 32, 42, 0.84) !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
-  backdrop-filter: blur(8px) !important;
   cursor: pointer !important;
 }
 html[data-hu-media-fix="1"] [data-testid="media-modal-close"] {
@@ -129,8 +128,8 @@ html[data-hu-media-fix="1"] [data-testid="media-modal-close"]:hover {
 #agy-orbital-toast-stack[data-motion="on"] button { transition: transform 260ms cubic-bezier(.22,1,.36,1); }
 #agy-orbital-toast-stack[data-motion="on"] [data-index="0"] { animation: hu-toast-in 180ms ease-out; }
 @keyframes hu-toast-in { from { opacity: 0; transform: translateY(8px); } }
-:is([data-agy-motion="off"],[data-orb-motion="off"],[data-orb-safe-mode="1"]) :is(.hu-nf-d,#agy-orbital-toast-stack button),
-:is([data-agy-motion="off"],[data-orb-motion="off"],[data-orb-safe-mode="1"]) .hu-nf-d::before {
+:is([data-agy-motion="off"],[data-orb-safe-mode="1"]) :is(.hu-nf-d,#agy-orbital-toast-stack button),
+:is([data-agy-motion="off"],[data-orb-safe-mode="1"]) .hu-nf-d::before {
   animation: none !important; transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -191,4 +190,17 @@ html[data-hu-media-fix="1"] [data-testid="media-modal-close"]:hover {
 }
 #agy-orbital-settings-view .orb-archived-empty {
   padding: 12px 6px; text-align: center; font: 12px/1.4 var(--orb-font-sans, system-ui); color: var(--orb-text-secondary, #9c95b8);
+}
+
+#agy-orbital-hero-stage [data-carousel] {
+  pointer-events: auto; touch-action: pan-y; user-select: none; cursor: grab;
+}
+#agy-orbital-hero-stage [data-carousel] img { -webkit-user-drag: none; }
+.hu-drag-handle {
+  flex: none; cursor: grab; touch-action: none; user-select: none; opacity: .58;
+  padding: 4px; letter-spacing: -3px; font: 15px/1 monospace;
+}
+[data-hu-dragging="1"] {
+  position: relative; z-index: 5; outline: 1px solid var(--orb-stroke,#9186b7);
+  background: var(--orb-bg-popup,#242335);
 }

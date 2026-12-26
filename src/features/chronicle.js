@@ -304,7 +304,7 @@
         if (!['本月活跃', '本月对话'].includes(row.querySelector('span')?.textContent)) return;
         const el = row.querySelector('b');
         renderNumberFlow(el, el.textContent, {
-          animateFrom: el.textContent.replace(/\d/g, '0'), settings: hub.getSettings(),
+          animateFrom: el.textContent.replace(/\d/g, '0'),
         });
       });
       context?.ownTree(dialog);

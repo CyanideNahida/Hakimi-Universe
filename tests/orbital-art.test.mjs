@@ -14,7 +14,8 @@ const bundle = buildUniverseBundleJs().js;
 // Probe private state only in the isolated VM, without shipping any test API.
 function mount(t, motion = true) {
   const h = createOrbitalDomHarness();
-  Object.assign(h.win.__AGY_ORBITAL_DISK_STATE__, {accessMode:'full',heroStageMode:'terminal', motion});
+  if (!motion) h.win.matchMedia = query => ({ matches: query === '(prefers-reduced-motion: reduce)' });
+  Object.assign(h.win.__AGY_ORBITAL_DISK_STATE__, {accessMode:'full',heroStageMode:'terminal'});
   let now = 100000;
   h.win.Date = class extends Date { static now() { return now; } };
   const instrumented = bundle.replace('    const updateWelcomeAndTerminal = (now) => {', [
@@ -29,7 +30,7 @@ function mount(t, motion = true) {
   vm.runInContext('(()=>{\n'+instrumented+'\n})();', h.ctx);
   const api = h.win.__AGY_ORBITAL__;
   t.after(()=>api.teardownStandalone());
-  api.updateSettings({accessMode:'full',heroStageMode:'terminal',motion});
+  api.updateSettings({accessMode:'full',heroStageMode:'terminal'});
   h.flushRafs();
   const root = h.doc.querySelector('.orb-root-terminal');
   const step = ms => {
@@ -416,7 +417,8 @@ test('Twin Stage defaults, session-local flip and real permission header', t => 
   api.updateSettings({heroStageMode: 'auto', element: 'hydrogen'});
   assert.equal(api.status().heroMode, 'persona');
   assert.equal(api.status().fullAccessActive, true);
-  assert.equal(doc.documentElement.getAttribute('data-orb-access-tint'), 'border');
+  assert.equal(doc.documentElement.getAttribute('data-orb-access'), 'full');
+  assert.equal(doc.documentElement.hasAttribute('data-orb-access-tint'), false);
   const flip = doc.querySelector('.orb-stage-flip');
   flip.click();
   assert.equal(api.status().heroSource, 'manual');
@@ -425,8 +427,7 @@ test('Twin Stage defaults, session-local flip and real permission header', t => 
   assert.equal(root.getAttribute('data-permission'), 'TURBO');
   assert.equal(probe.orbitalTerminalScene(2000, 1).header, 'ORBITAL / TURBO');
   assert.match(probe.orbitalTerminalScene(2000, 1).status, /ACCESS   TURBO/);
-  api.updateSettings({accessMode: 'standard', fullAccessTint: 'classic'});
-  assert.equal(doc.documentElement.getAttribute('data-orb-access-tint'), 'classic');
+  api.updateSettings({accessMode: 'standard'});
   assert.equal(root.getAttribute('data-permission'), 'STD');
   assert.match(probe.orbitalTerminalScene(2000, 1).status, /ACCESS   STD/);
   assert.equal(probe.orbitalTerminalScene(2000, 1).header, 'ORBITAL / TWIN-EYE');
@@ -493,7 +494,7 @@ test('Draft, modal, hidden page and reduced motion block idle cruise', t => {
   step(45000);
   assert.equal(api.status().heroMode, 'persona');
   doc.hidden = false;
-  api.updateSettings({motion: false});
+  doc.documentElement.setAttribute('data-agy-motion', 'off');
   step(45000);
   assert.equal(api.status().heroMode, 'persona');
 });
@@ -548,13 +549,12 @@ test('New and selected conversations share one flat border and square Pixel corn
   assert.match(sharedRule('pixel-dither.css'), /data-orbital-element="pixel"[^}]+border-radius: 0 !important/);
 });
 
-test('Full canvas and CRT red are classic-only, Pixel retains monochrome perimeter in either mode', () => {
+test('Turbo preserves the canvas and CRT palette with a monochrome Pixel perimeter', () => {
   for (const file of ['tokens.css', 'crt.css', 'standalone.css']) {
     const full = read(file).split('\n').filter(line => line.includes('[data-orb-access="full"]'));
-    assert.ok(full.length);
-    for (const line of full) assert.ok(line.includes('[data-orb-access-tint="classic"]:not([data-orbital-element="pixel"])'));
+    assert.equal(full.length, 0, file);
   }
-  const border = read('frame.css').split('[data-orb-access="full"]:not([data-orb-access-tint="classic"])')[1];
+  const border = read('frame.css').split('[data-orb-access="full"] {').at(-1);
   assert.doesNotMatch(border, /--(?:orb-(?:bg-|text-|grid-|purple|neon-gold|cyan)|gs-ambient|background|bg-canvas)[\w-]*:/);
   assert.match(border, /border: 2px solid var\(--orb-danger-edge\)/);
   const pixel = read('pixel-dither.css').split('[data-orbital-element="pixel"][data-orb-access="full"]')[1];
@@ -626,7 +626,7 @@ test('CRT beam retune flip effect activates transiently without clip-path and cl
       if (entry.ms === 380) { activeTimeouts.delete(id); entry.fn(); }
     }
   };
-  api.updateSettings({heroStageMode: 'auto', motion: true});
+  api.updateSettings({heroStageMode: 'auto'});
   const stage = doc.getElementById('agy-orbital-hero-stage');
   const flip = doc.querySelector('.orb-stage-flip');
   assert.ok(stage.querySelector('.orb-flip-beam'));
@@ -671,7 +671,7 @@ test('All 9 terminal ASCII transitions and 5 portrait reveal FX preserve strict 
     }
   }
   const {api, doc} = mount(t);
-  api.updateSettings({heroStageMode: 'auto', motion: true});
+  api.updateSettings({heroStageMode: 'auto'});
   const front = doc.querySelector('.orb-portrait-front');
   const seenFx = new Set();
   if (front.getAttribute('data-reveal-fx')) seenFx.add(front.getAttribute('data-reveal-fx'));
@@ -683,20 +683,17 @@ test('All 9 terminal ASCII transitions and 5 portrait reveal FX preserve strict 
   assert.equal(seenFx.size, 5, 'expected all 5 portrait reveal FX in one shuffle bag: ' + [...seenFx].join(','));
 });
 
-test('Settings controls persist separately and block cruise while open', t => {
+test('Stage controls persist and block cruise while open', t => {
   const {api, doc, step} = mount(t);
-  api.updateSettings({heroStageMode: 'auto', fullAccessTint: 'border'});
+  api.updateSettings({heroStageMode: 'auto'});
   api.openSettings();
   step(50000);
   assert.equal(api.status().heroSource, 'default');
   doc.querySelector('[data-setting="heroStageMode"][data-val="persona"]').click();
-  doc.querySelector('[data-setting="fullAccessTint"][data-val="classic"]').click();
   api.closeSettings();
   assert.equal(api.getSettings().heroStageMode, 'persona');
-  assert.equal(api.getSettings().fullAccessTint, 'classic');
-  api.updateSettings({heroStageMode: 'bogus', fullAccessTint: null});
+  api.updateSettings({heroStageMode: 'bogus'});
   assert.equal(api.getSettings().heroStageMode, 'auto');
-  assert.equal(api.getSettings().fullAccessTint, 'border');
 });
 
 test('Manual terminal flip resets brand avatar to default and rolls a fresh weighted portrait on return', t => {
