@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.9.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.10-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-272%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-267%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,10 +24,9 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.9.1 · 全栈三路可靠性加固、隐私撤回兜底与内存防漏**
-> - **隐私与状态底线** · 本地天气撤回立即中止在途请求绝不回写缓存；航行日志撤回持久化待删重试直至确认清盘；守护进程原子 PID 锁、注入成功再落戳与分模型时间戳防互踩。
-> - **皮肤与模块防回归** · 修复待机重建 Hero 丢宽度、Safe Mode 后台空转、切模块页游离观察器滞留、原生模型菜单解析失败隐身、Orchestrator 缺档误点、`stats-bar` 空值变 `0%` 与 Windows `C#` 路径截断。
-> - **验证加固** · 新增 35 项专项回归测试，全量 **272 / 272** 通过，14 张视觉基线 0 偏差，`skinCss` 进一步降至 `212,306 B`。
+> **v1.9.10 · 圣诞限定彩蛋收官与进阶实验舱精简**
+> - **季节限定下架** · 圣诞季结束，干净下架圣诞星轨彩蛋（`Noel Orbit`）及相关铃音、雪幕、样式与设置行，旧配置与热更新残留属性自动清理。
+> - **承接 `v1.9.9.1` 全栈加固** · 包含三路可靠性加固、隐私撤回持久化重试与全套 267 项自动化回归守护，规划路线见 [docs/BACKLOG.md](docs/BACKLOG.md)。
 
 ---
 
@@ -422,6 +421,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.10 — 季节限定下架与进阶实验舱精简 (2026-12-27 00:26)**
+  - **优化**：圣诞季结束，正式下架圣诞星轨彩蛋（`Noel Orbit`）及全部关联样式、铃音、点阵特效与设置开关，自动清理旧配置与热更新属性。
+  - **验证**：267 项自动化测试通过，14 张视觉基线距离均为 0。
 - **v1.9.9.1 — 全栈三路可靠性加固、隐私撤回兜底与内存防漏 (2026-12-26 23:59)**
   - **修复**：守护进程原子锁 / 注入后置落戳 / 时间戳保护 / 归档 50 页分页；天气撤回中止请求、AudioContext 释放、Safe Mode 完整挂起、观察器空值解绑与待机 Hero 宽度恢复；航行日志持久化待删重试、模型选择器先解析再隐身、Orchestrator 精确档位、批注发送确认、`stats-bar` 空值修复与 Windows `#` 路径保留。
   - **验证**：272 项自动化测试通过，14 张视觉基线距离均为 0，`skinCss` 降至 `212,306 B`。
@@ -430,8 +432,6 @@ npm run release:suggest
   - **修复**：修复 Windows 紧凑窗因原生不含 `title-menu-bar` 而常驻误报 `⚠ 锚点漂移` 的问题。
   - **优化**：移除「界面动效」与「Turbo 警示风格」冗余开关（常驻动效并跟随系统无障碍减弱动态效果偏好，永久锁定边界警戒，`skinCss` 净减 12.7 KB）；移除 `04 / SYSTEM` 顶部三张开发者素材统计大卡片与构建说明（收归 `F8` 诊断浮层），让「已归档对话」与「版本更新」直接置顶。
   - **验证**：237 项自动化测试通过，14 张视觉基线距离均为 0。
-- **v1.9.8.1 — 设置页全部分区统一箭头折叠与默认展开 (2026-12-25 21:38)**
-  - **优化**：设置页两个分页的全部 6 个二级分区统一采用同款带旋转箭头的可折叠标题栏且全部默认展开，不再把「进阶实验舱」单独藏起来。
 
 ---
 

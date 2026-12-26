@@ -8,6 +8,17 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.10 — 季节限定下架与进阶实验舱精简 (2026-12-27 00:26)
+
+### Improved / 优化与精简
+- **下架圣诞星轨限定彩蛋（Noel Orbit）**：圣诞季结束，正式移除 `christmasEgg` 设置项、`christmas.css` 懒加载样式、底栏 `* NOEL` 铃音按钮、点阵星树/雪幕渲染与节日台词覆盖，进一步精简 `03 / LAB（进阶实验舱）` 与运行包体。
+- 读取旧配置或热更新时自动忽略退役的 `christmasEgg` 字段并清理 `data-orb-christmas` 属性。
+
+### Engineering & Tests / 测试加固
+- 将 `christmasEgg` 纳入退役配置回归守卫，全量 **267 / 267** 自动化测试通过，14 张视觉基线距离均为 0。
+
+---
+
 ## v1.9.9.1 — 全栈三路可靠性加固、隐私撤回兜底与内存防漏 (2026-12-26 23:59)
 
 ### Fixed / 问题修复

@@ -31,7 +31,7 @@ test('Native tactile features ship without trial faucet switches and compact win
     assert.equal(Object.hasOwn(h.api.getSettings(), key), false);
     assert.equal(sanitizeDiskSettings({ [key]: false }), null);
   }
-  assert.equal(view.querySelectorAll('.orb-adv-lab .orb-setting-row').length, 5);
+  assert.equal(view.querySelectorAll('.orb-adv-lab .orb-setting-row').length, 4);
   assert.equal(view.querySelector('.orb-sv-assets-grid'), null);
   assert.equal(view.querySelector('.orb-sv-assets-note'), null);
   const sysSec = view.querySelectorAll('[data-hu-pane="skin"] .orb-sv-section')[4];

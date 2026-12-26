@@ -8,7 +8,7 @@ import { hostDom, event, textarea, lazyStyles } from './tactile-dom.mjs';
 import { readFileSync } from 'node:fs';
 import { BYTE_BUDGETS } from '../scripts/build-and-install.mjs';
 import { sanitizeDiskSettings } from '../daemon/main.mjs';
-import { pairedElement, isChristmasEggActive } from '../src/skin-orbit/orbital-craft.js';
+import { pairedElement } from '../src/skin-orbit/orbital-craft.js';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const file = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -353,136 +353,26 @@ test('Retired settings never enter defaults, disk snapshots or any reset', t => 
   const retired = [
     'featTurnNav', 'featMemoryAnchors', 'featMissionRadar', 'radarSidebarPulse', 'radarStopCore',
     'radarNotify', 'radarSound', 'featCatchUp', 'featTelemetryV2', 'featFileCtxV2',
-    'featCodeCompare', 'customWallpaperEnabled', 'chronicleSeal', 'motion', 'fullAccessTint',
+    'featCodeCompare', 'customWallpaperEnabled', 'chronicleSeal', 'motion', 'fullAccessTint', 'christmasEgg',
   ];
   const legacy = Object.fromEntries(retired.map(key => [key, true]));
   assert.equal(sanitizeDiskSettings(legacy), null);
-  const { win, doc } = hostDom(t, { ...legacy, motion: false });
+  const { win, doc } = hostDom(t, { ...legacy, motion: false, christmasEgg: 'on' });
   assert.equal(doc.documentElement.hasAttribute('data-orb-motion'), false);
   assert.equal(doc.body.hasAttribute('data-orb-motion'), false);
+  assert.equal(doc.documentElement.hasAttribute('data-orb-christmas'), false);
   const view = doc.getElementById('agy-orbital-settings-view');
   assert.equal(view.querySelector('[data-setting="motion"]'), null);
   assert.equal(view.querySelector('[data-setting="fullAccessTint"]'), null);
+  assert.equal(view.querySelector('[data-setting="christmasEgg"]'), null);
+  assert.equal(doc.querySelector('.orb-sb-noel'), null);
+  assert.equal(Object.hasOwn(lazyStyles, 'christmas'), false);
   const api = win.__AGY_ORBITAL_INTERNAL__;
   assert.equal(Object.keys(FAUCET_DEFAULTS).length, 7);
   for (const snapshot of [api.getSettings(), FAUCET_DEFAULTS, sanitizeFaucets(legacy), sanitizeDiskSettings({ enabled: true, ...legacy }),
     api.resetSkinSettings(), api.resetFeatureSettings(), api.resetSettings()]) {
     for (const key of retired) assert.equal(Object.hasOwn(snapshot, key), false, key);
   }
-});
-
-test('Noel follows the local calendar and accepts only the three skin modes', t => {
-  for (let day = 23; day <= 27; day++) {
-    assert.equal(isChristmasEggActive('auto', new Date(2026, 11, day)), day >= 24 && day <= 26);
-  }
-  assert.equal(isChristmasEggActive('auto', new Date(2026, 10, 25)), false);
-  assert.equal(isChristmasEggActive('on', new Date(2026, 0, 1)), true);
-  assert.equal(isChristmasEggActive('off', new Date(2026, 11, 25)), false);
-  for (const christmasEgg of ['on', 'off', 'auto']) {
-    assert.equal(sanitizeDiskSettings({ christmasEgg }).christmasEgg, christmasEgg);
-  }
-  assert.equal(sanitizeDiskSettings({ christmasEgg: true })?.christmasEgg, undefined);
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 7);
-  const h = hostDom(t);
-  assert.equal(h.api.getSettings().christmasEgg, 'auto');
-  h.doc.querySelector('[data-setting="christmasEgg"][data-val="on"]').click();
-  assert.equal(h.api.getSettings().christmasEgg, 'on');
-  assert.ok(h.storageWrites.some(([, value]) => value.includes('"christmasEgg":"on"')));
-  h.api.resetSettings();
-  assert.equal(h.api.getSettings().christmasEgg, 'auto');
-});
-
-test('Noel crosses midnight and unmounts on standby, safe mode and opt-out', t => {
-  const h = hostDom(t);
-  assert.match(lazyStyles.christmas, /data-orb-active="1"/);
-  assert.match(lazyStyles.christmas, /data-agy-theme="orbital"/);
-  const check = active => {
-    assert.equal(h.html.getAttribute('data-orb-christmas'), active ? '1' : null);
-    assert.equal(h.doc.querySelectorAll('style' + owned('christmas')).length, Number(active));
-    assert.equal(h.doc.querySelectorAll('.orb-sb-noel').length, Number(active));
-  };
-  check(false);
-  for (const day of [24, 27]) {
-    h.setTime(new Date(2026, 11, day));
-    h.tickIntervals();
-    check(day === 24);
-  }
-  h.update({ christmasEgg: 'on' });
-  check(true);
-  h.update({ enabled: false });
-  check(false);
-  h.update({ enabled: true });
-  check(true);
-  const parent = h.rightPane.parentNode;
-  h.rightPane.remove();
-  for (let i = 0; i < 3; i++) { h.api.relayout(); h.flushRafs(); }
-  assert.equal(h.html.getAttribute('data-orb-safe-mode'), '1');
-  check(false);
-  parent.appendChild(h.rightPane);
-  h.api.relayout();
-  h.flushRafs();
-  check(true);
-  h.update({ christmasEgg: 'off' });
-  check(false);
-});
-
-test('Noel respects objective copy, both warm tones and host errors', t => {
-  const h = hostDom(t, { christmasEgg: 'on', toneTemp: 'minimal', guestNetwork: false });
-  const read = selector => h.doc.querySelector(selector).textContent;
-  for (const [toneTemp, title, caption] of [
-    ['minimal', '工作区已就绪', '终端就绪。'],
-    ['familiar', '圣诞快乐，星轨的暖灯替你留着。', '雪落进点阵星轨里了，今晚慢慢来就好。'],
-    ['intimate', '圣诞快乐——今晚不想干活也没关系，来副驾歇会儿吧。', '雪花绕着轨道飘了一圈，最后还是落回你这边。'],
-  ]) {
-    h.update({ heroStageMode: 'persona', toneTemp });
-    h.tickIntervals();
-    assert.equal(read('.orb-hero-title'), title);
-    h.update({ heroStageMode: 'terminal', terminalRenderer: 'ascii' });
-    h.tickIntervals();
-    assert.equal(read('.orb-root-caption'), caption);
-  }
-  h.update({ heroStageMode: 'persona' });
-  h.api.setMood('error');
-  h.tickIntervals();
-  assert.match(read('.orb-hero-title'), /错误|未能完成/);
-});
-
-test('Noel bell is gesture-only, deduplicates bursts and clears whispers and sound', t => {
-  const notes = [];
-  let closed = 0;
-  const h = hostDom(t, { christmasEgg: 'on' }, ({ win, doc }) => {
-    doc.documentElement.removeAttribute('data-agy-motion');
-    win.AudioContext = class {
-      currentTime = 0;
-      createGain() { return { connect() {}, gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} } }; }
-      createOscillator() { return { frequency: {}, connect() {}, start(at) { notes.push([this.frequency.value, at, this.type]); }, stop() {} }; }
-      close() { closed++; }
-    };
-  });
-  const click = () => h.doc.querySelector('[data-orb-christmas-bell="1"]').click();
-  const burst = '#agy-orbital-christmas-burst';
-  assert.equal(notes.length, 0);
-  click();
-  assert.deepEqual(notes.map(n => n[0]), [1046.5,1046.5,1318.5,1318.5,1568,1568,1975.5,1975.5]);
-  assert.equal(h.doc.querySelectorAll(burst + ' i').length, 18);
-  assert.match(h.doc.querySelector('.orb-noel-whisper').textContent, /圣诞快乐/);
-  click();
-  assert.equal(h.doc.querySelectorAll(burst).length, 1);
-  assert.match(h.doc.querySelector('.orb-noel-whisper').textContent, /轨道顶端/);
-  h.doc.documentElement.setAttribute('data-agy-motion', 'off');
-  click();
-  assert.equal(h.doc.querySelector(burst), null);
-  for (const [id, timer] of h.activeTimeouts) {
-    if ([5500, 750].includes(timer.ms)) { h.activeTimeouts.delete(id); timer.fn(); }
-  }
-  assert.equal(closed, 3);
-  assert.equal(h.doc.querySelector('.orb-noel-whisper'), null);
-  h.doc.documentElement.removeAttribute('data-agy-motion');
-  click();
-  h.update({ christmasEgg: 'off' });
-  assert.equal(h.doc.querySelector(burst), null);
-  assert.equal(h.doc.querySelector('.orb-noel-whisper'), null);
-  assert.equal(closed, 4);
 });
 
 test('Deck leaves a concurrently edited textarea unchanged', t => {
