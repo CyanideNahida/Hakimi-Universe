@@ -13,6 +13,7 @@
     let s = raw.trim().replace(/^["'`]+|["'`]+$/g, '');
     if (!s) return '';
     if (/^file:\/\//i.test(s)) {
+      s = s.split('#', 1)[0];
       try {
         const u = new URL(s);
         s = decodeURIComponent(u.pathname || '');
@@ -21,8 +22,10 @@
         s = s.replace(/^file:\/\/\/?/i, '');
         try { s = decodeURIComponent(s); } catch {}
       }
+    } else {
+      s = s.replace(/#L\d+(?:-L?\d+)?$/i, '');
     }
-    s = s.replace(/#L?\d+(?:-L?\d+)?$/i, '').replace(/#.*$/, '').replace(/:(\d+)(?::\d+)?$/, '');
+    s = s.replace(/:(\d+)(?::\d+)?$/, '');
     if (/^[A-Za-z]:[\\/]/.test(s)) s = s.replace(/\//g, '\\');
     return s;
   }

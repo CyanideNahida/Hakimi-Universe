@@ -1765,7 +1765,6 @@ html[data-agy-theme="orbital"][data-agy-scope="minimal"] div[role="navigation"] 
   body[data-agy-orbital] {
     --orb-crt-chrome-glow: none;
     --orb-crt-box-glow: none;
-    --orb-crt-bracket-glow: none;
   }
   html[data-agy-theme="orbital"] body[data-agy-orbital][data-agy-crt="on"] #agy-orbital-frame-overlay .orb-frame-box::after {
     filter: none !important;

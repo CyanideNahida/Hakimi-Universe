@@ -4,6 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import { buildInjectionExpression, PROBE_EXPRESSION } from '../daemon/injection.mjs';
+import { normalizeLocalFilePath, runOsFileAction } from '../daemon/local-open.mjs';
+import { listArchivedConversations, unarchiveConversation } from '../daemon/telemetry.mjs';
 import * as daemon from '../daemon/main.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -527,4 +533,147 @@ test('Memory cap is applied after merge, sorting timestamps before insertion ord
   const expected = [...keys.slice(0, 63), 'newest'].sort();
   assert.deepEqual(Object.keys(disk.modelEffortMemory).sort(), expected);
   assert.deepEqual(Object.keys(disk._memoryTimestamps).sort(), expected);
+});
+
+test('Injection invalidates stale markers, cleans partial stamps and retries until a fresh runtime is ready', () => {
+  const keys = ['__AGY_ORBITAL_STANDALONE__', '__AGY_ORBITAL_BUNDLE_HASH__', '__AGY_ORBITAL_JS_HASH__',
+    '__HAKIMI_UNIVERSE_JS_HASH__', '__HAKIMI_UNIVERSE_VERSION__'];
+  const window = { __AGY_ORBITAL__: { repairSidebarEntry() {} } };
+  for (const k of keys) window[k] = 'old';
+  const ctx = vm.createContext({ window, document: {
+    body: {}, head: { appendChild() {} }, getElementById() {}, querySelectorAll: () => [],
+    createElement: () => ({ getAttribute() {}, setAttribute() {} }),
+  }, check() { for (const k of keys) assert.equal(window[k], undefined); } });
+  const inject = js => vm.runInContext(buildInjectionExpression({
+    js: 'check();' + js, version: 'next', hash: 'all', jsHash: 'js',
+  }, null, null), ctx);
+  assert.throws(() => inject('window.__HAKIMI_UNIVERSE_VERSION__ = "next"; throw Error("broken")'), /broken/);
+  ctx.check();
+  assert.throws(() => inject(''), /not ready/);
+  assert.throws(() => inject('window.__AGY_ORBITAL__ = {}'), /not ready/);
+  assert.throws(() => inject('window.__AGY_ORBITAL__ = { repairSidebarEntry() {} }'), /not ready/);
+  ctx.check();
+  assert.throws(() => inject('window.__AGY_ORBITAL__ = { repairSidebarEntry() {}, status() { return { stageMounted: false }; } }; window.__AGY_ORBITAL_INTERNAL__ = { activateStandalone() { return false; } };'), /failed to mount/);
+  ctx.check();
+  assert.equal(vm.runInContext(PROBE_EXPRESSION, ctx).runtimeReady, false);
+  assert.equal(vm.runInContext(PROBE_EXPRESSION, ctx).version, null);
+  assert.equal(inject('window.__AGY_ORBITAL__ = { repairSidebarEntry() {}, status() { return { stageMounted: true }; } }; window.__AGY_ORBITAL_INTERNAL__ = { activateStandalone() { return true; } };').injected, true);
+  assert.equal(vm.runInContext(PROBE_EXPRESSION, ctx).runtimeReady, true);
+  assert.deepEqual(keys.map(k => window[k]), [true, 'all', 'js', 'js', 'next']);
+});
+
+test('Exclusive PID creation, fail-closed errors, stale takeover and nonce-bound release', async t => {
+  const dir = path.dirname(temporaryState(t));
+  const file = path.join(dir, 'daemon.pid');
+  const take = () => daemon.acquirePidLock(null, dir);
+  const locks = await Promise.all([take(), take()]);
+  assert.equal(locks.filter(l => l.acquired).length, 1);
+  const owner = locks.find(l => l.acquired);
+  daemon.releasePidLock(file, 'wrong');
+  assert.equal(JSON.parse(fs.readFileSync(file)).nonce, owner.nonce);
+  fs.writeFileSync(file, JSON.stringify({ pid: 2147483647, nonce: owner.nonce }));
+  daemon.releasePidLock(file, owner.nonce);
+  assert.ok(fs.existsSync(file));
+  const replacement = await take();
+  assert.equal(replacement.acquired, true);
+  daemon.releasePidLock(file, replacement.nonce);
+  assert.equal(fs.existsSync(file), false);
+  fs.writeFileSync(file, 'not a directory');
+  assert.equal((await daemon.acquirePidLock(null, file)).acquired, false);
+});
+
+test('A busy daemon can recover on the second nonce health probe', async t => {
+  const dir = path.dirname(temporaryState(t));
+  const pid = process.ppid;
+  let calls = 0;
+  const server = http.createServer((req, res) => {
+    if (++calls === 1) return res.writeHead(503).end();
+    res.end(JSON.stringify({ pid, ok: true, plugin: 'hakimi-universe', verified: req.headers['x-daemon-nonce'] === 'test' }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  fs.writeFileSync(path.join(dir, 'daemon.pid'), JSON.stringify({ pid, port: server.address().port, nonce: 'test' }));
+  assert.equal((await daemon.acquirePidLock(null, dir)).acquired, false);
+  assert.equal(calls, 2);
+});
+
+test('Unchanged skin ceiling survives memory writes and restart, binding and HTTP respect per-key clocks', async t => {
+  const stateFile = temporaryState(t);
+  const skin = _updatedAt => daemon.saveDiskStateDetailed({ enabled: true, _updatedAt }, stateFile);
+  assert.equal(skin(100).status, 'saved');
+  assert.equal(skin(300).status, 'unchanged');
+  daemon.handleBindingPersistPayload({ modelEffortMemory: { neon: 'High', carbon: 'Low' },
+    _updatedAt: 900, _memoryTimestamps: { ' NEON ': 400, carbon: 500 } }, stateFile);
+  daemon.resetSavedStateMetaCache();
+  assert.equal(skin(200).status, 'stale');
+  assert.equal(daemon.loadDiskState(stateFile)._updatedAt, 300);
+  const bridge = await daemon.startUnifiedBridgeServer({ stateFile });
+  t.after(bridge.close);
+  const res = await fetch(bridge.baseUrl + '/api/model-memory', {
+    method: 'POST', headers: { 'X-Universe-Token': bridge.token },
+    body: JSON.stringify({ memory: { neon: 'Low', carbon: 'High', helium: 'Min' },
+      _updatedAt: 1000, _memoryTimestamps: { neon: 350, carbon: 600, helium: -1 } }),
+  });
+  const result = await res.json();
+  assert.equal(result.memory.neon, 'High');
+  assert.equal(result.memory.carbon, 'High');
+  assert.deepEqual(result.timestamps, { neon: 400, carbon: 600, helium: 1000 });
+});
+
+const service = fetchImpl => ({ lsAddress: 'localhost', lsCsrf: 'test', fetchImpl });
+
+test('Archive scans beyond five pages, stopping on exhaustion, token cycles or the safety cap', async () => {
+  for (const [limit, expected, truncated] of [[7, 7, false], [Infinity, 50, true], ['repeat', 3, true]]) {
+    let calls = 0;
+    const result = await listArchivedConversations(service(async (_, init) => {
+      assert.equal(JSON.parse(init.body).pageToken, calls ? String(calls) : undefined);
+      calls++;
+      const nextPageToken = calls === limit ? '' : limit === 'repeat' && calls === 3 ? '1' : String(calls);
+      return Response.json({ conversations: [{ id: String(calls), annotations: { archived: true } }], nextPageToken });
+    }));
+    assert.equal(result.ok, true);
+    assert.equal(result.truncated, truncated);
+    assert.equal(result.conversations.length, expected);
+    assert.equal(calls, expected);
+  }
+});
+
+test('Archive RPCs distinguish HTTP, timeout, network and invalid JSON, and validate the restored id', async () => {
+  const id = 'a'.repeat(32);
+  for (const [code, request] of [
+    ['http', () => new Response('', { status: 503 })],
+    ['timeout', () => { throw new DOMException('expired', 'TimeoutError'); }],
+    ['network', () => { throw Error('offline'); }],
+    ['decode', () => new Response('{')],
+  ]) {
+    assert.equal((await listArchivedConversations(service(request))).code, code);
+    assert.equal((await unarchiveConversation(id, service(request))).code, code);
+  }
+  for (const body of [{}, { conversation: { id: 'wrong' } }, { conversation: { id, annotations: { archived: true } } }]) {
+    assert.equal((await unarchiveConversation(id, service(() => Response.json(body)))).ok, false);
+  }
+  assert.equal((await unarchiveConversation(id, service(() => Response.json({ conversation: { id } })))).ok, true);
+});
+
+test('Local paths retain literal and escaped hashes and prefer an exact line-like filename', t => {
+  for (const p of ['C:\\Work\\C#\\App.cs', 'D:\\notes\\part#2.md']) assert.equal(normalizeLocalFilePath(p), p);
+  const exact = temporaryState(t) + '#L7';
+  fs.writeFileSync(exact, '');
+  assert.equal(normalizeLocalFilePath(exact), exact);
+  assert.equal(normalizeLocalFilePath(exact + '#L2-L4'), exact);
+  assert.match(normalizeLocalFilePath('file:///C:/C%23/part%232.md#L7'), /C#[\\/]part#2\.md$/);
+});
+
+test('OS file actions propagate thrown, emitted and callback errors without opening a real app', async () => {
+  for (const launch of [
+    () => { throw Error('failed'); },
+    () => { const child = new EventEmitter(); queueMicrotask(() => child.emit('error', Error('failed'))); return child; },
+    (_, args, opts, done) => done(Error('failed')),
+  ]) {
+    for (const action of ['open', 'reveal', 'open-with']) {
+      const result = await runOsFileAction(action, import.meta.filename, launch);
+      assert.equal(result.ok, false);
+      assert.equal(result.error, 'failed');
+    }
+  }
 });

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.9-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.9.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-237%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-272%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,11 +24,10 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.9 · 原生触感打磨、设置页减法瘦身与紧凑窗哨兵修复**
-> - **首页阻尼翻卡** · 空白首页原生支持左右拖拽立绘随手切幕，无进度条或数字干扰，概率与权重和自然等待完全一致。
-> - **磁性拖拽排序** · 星图指令舱片段与多条划词批注支持 `⋮⋮` 把手 FLIP 磁性让位重排。
-> - **设置页减法瘦身** · 移除「界面动效」与「Turbo 警示风格」冗余开关（常驻动效 + 锁定边界警戒，`skinCss` 净减 12.6 KB），并将 `04 / SYSTEM` 顶部开发者素材卡收进 `F8` 诊断，让「已归档对话」与「版本更新」直接置顶。
-> - **零误报** · 修复 Windows 紧凑窗常驻 `⚠ 锚点漂移` 误报。
+> **v1.9.9.1 · 全栈三路可靠性加固、隐私撤回兜底与内存防漏**
+> - **隐私与状态底线** · 本地天气撤回立即中止在途请求绝不回写缓存；航行日志撤回持久化待删重试直至确认清盘；守护进程原子 PID 锁、注入成功再落戳与分模型时间戳防互踩。
+> - **皮肤与模块防回归** · 修复待机重建 Hero 丢宽度、Safe Mode 后台空转、切模块页游离观察器滞留、原生模型菜单解析失败隐身、Orchestrator 缺档误点、`stats-bar` 空值变 `0%` 与 Windows `C#` 路径截断。
+> - **验证加固** · 新增 35 项专项回归测试，全量 **272 / 272** 通过，14 张视觉基线 0 偏差，`skinCss` 进一步降至 `212,306 B`。
 
 ---
 
@@ -423,6 +422,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.9.1 — 全栈三路可靠性加固、隐私撤回兜底与内存防漏 (2026-12-26 23:59)**
+  - **修复**：守护进程原子锁 / 注入后置落戳 / 时间戳保护 / 归档 50 页分页；天气撤回中止请求、AudioContext 释放、Safe Mode 完整挂起、观察器空值解绑与待机 Hero 宽度恢复；航行日志持久化待删重试、模型选择器先解析再隐身、Orchestrator 精确档位、批注发送确认、`stats-bar` 空值修复与 Windows `#` 路径保留。
+  - **验证**：272 项自动化测试通过，14 张视觉基线距离均为 0，`skinCss` 降至 `212,306 B`。
 - **v1.9.9 — 原生触感打磨、设置页瘦身与紧凑窗哨兵修复 (2026-12-26 19:05)**
   - **新增**：空白首页立绘原生阻尼拖拽切幕（无进度条与数字干扰，概率与权重和自然等待完全一致）；指令舱与划词批注支持 `⋮⋮` 把手 FLIP 磁性拖拽排序。
   - **修复**：修复 Windows 紧凑窗因原生不含 `title-menu-bar` 而常驻误报 `⚠ 锚点漂移` 的问题。
@@ -430,9 +432,6 @@ npm run release:suggest
   - **验证**：237 项自动化测试通过，14 张视觉基线距离均为 0。
 - **v1.9.8.1 — 设置页全部分区统一箭头折叠与默认展开 (2026-12-25 21:38)**
   - **优化**：设置页两个分页的全部 6 个二级分区统一采用同款带旋转箭头的可折叠标题栏且全部默认展开，不再把「进阶实验舱」单独藏起来。
-- **v1.9.8 — 设置页「已归档对话」快捷入口与 GPU 合成层闪屏根治 (2026-12-25 21:30)**
-  - **新增**：设置页「资源与诊断」新增 `已归档对话` 快捷入口，支持检索、点击直达与一键恢复归档会话。
-  - **修复**：移除像素天幕全宽 `mask-image` 离屏合成层与框体过渡重绘，对输出/打字/滚动期间的天幕与数字滚轮图层做冷却隔离，根治 Windows 合成层闪屏。
 
 ---
 

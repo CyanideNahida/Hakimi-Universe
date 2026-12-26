@@ -19,7 +19,7 @@
     const tip = selection?.focusNode, extent = selection?.focusOffset;
     const text = field ? (focus.type === 'password' ? '' : focus.value.slice(start, end)) : String(selection || '');
     return {
-      focus, text, start, end,
+      focus, text, start, end, draft: focus?.tagName === 'TEXTAREA' ? focus.value : null,
       restore() {
         if (focus?.isConnected !== false) focus?.focus?.({ preventScroll: true });
         // A host re-render may have detached the old range while the palette was open.
@@ -71,6 +71,7 @@
     editor.focus({ preventScroll: true });
     if (editor.tagName === 'TEXTAREA') {
       const value = editor.value;
+      if (previous.focus === editor && previous.draft !== value) return false;
       const start = previous.focus === editor ? previous.start : value.length;
       const end = previous.focus === editor ? previous.end : value.length;
       const next = value.slice(0, start) + text + value.slice(end);
@@ -251,6 +252,9 @@
       const editor = box?.matches(editors) ? box : box?.querySelector(editors);
       if (!editor || editor.disabled || editor.readOnly) return hint('当前页面没有可用的对话输入框。');
       if (!text.trim()) return hint('展开后没有内容，请检查选区或文件信息。');
+      if (previous.focus === editor && previous.draft != null && previous.draft !== editor.value) {
+        return hint('草稿已更改，请重新打开命令面板再插入。');
+      }
       const source = previous;
       close();
       try {

@@ -1168,18 +1168,26 @@
           body: action === 'status' ? undefined : JSON.stringify(installing ? { version } : { force }),
         });
         const result = await response.json();
+        const formatInstalledText = (res) => {
+          const hot = res.hotReloaded !== false;
+          const base = '已更新至 v' + res.version + (hot ? (res.restartRequired ? ' 并热重载前端' : ' 并热重载') : '，等待窗口重载');
+          return res.restartRequired
+            ? base + '（后台服务仍为 v' + (res.runningVersion || ORB_STAGE_VERSION) + '，重启客户端后生效）'
+            : base;
+        };
         // Injection replaces this stage before the apply response arrives.
         if (seq !== updateSequence) {
           if (installing && result.ok && window.__HAKIMI_UNIVERSE_VERSION__ === result.version) {
+            const msg = formatInstalledText(result);
             const liveHint = document.getElementById(SETTINGS_VIEW_ID)?.querySelector('[data-update-hint]');
-            window.__HAKIMI_UNIVERSE_HUB__?.toast('已更新至 v' + result.version + ' 并热重载', { tone: 'ok' });
-            if (liveHint) liveHint.textContent = '已更新至 v' + result.version + ' 并热重载';
+            window.__HAKIMI_UNIVERSE_HUB__?.toast(msg, { tone: 'ok' });
+            if (liveHint) liveHint.textContent = msg;
           }
           return;
         }
         if (!result.ok) throw Error();
         if (installing) {
-          hint.textContent = '已更新至 v' + result.version + (result.hotReloaded ? ' 并热重载' : '，等待窗口重载');
+          hint.textContent = formatInstalledText(result);
         } else if (result.latestVersion) {
           hint.textContent = result.updateAvailable === true ? '发现新版本 v' + result.latestVersion : '已是最新 v' + ORB_STAGE_VERSION;
         }
@@ -1214,7 +1222,74 @@
     };
 
     let archivedItems = [];
+    let archivedTruncated = false;
     let archivedLoading = false;
+    let archiveController = null;
+    let archiveNavTimer = null;
+    let archiveSearchTimer = null;
+    let chronicleFallbackDeleteTimer = null;
+    let chronicleFallbackDeleteDelay = 0;
+    let chronicleFallbackDeleteBusy = false;
+    let chronicleFallbackDeletePending = false;
+    let glassRaf = null;
+    const CHRONICLE_DELETE_PENDING_KEY = 'hu-chronicle-deletion-pending';
+    const isChronicleDeletePending = () => {
+      if (chronicleFallbackDeletePending) return true;
+      try { return window.localStorage?.getItem(CHRONICLE_DELETE_PENDING_KEY) === '1'; } catch { return false; }
+    };
+    const markChronicleDeletePending = (pending) => {
+      chronicleFallbackDeletePending = Boolean(pending);
+      try {
+        if (chronicleFallbackDeletePending) window.localStorage?.setItem(CHRONICLE_DELETE_PENDING_KEY, '1');
+        else window.localStorage?.removeItem(CHRONICLE_DELETE_PENDING_KEY);
+      } catch {}
+    };
+    const runChronicleFallbackDelete = async () => {
+      if (!mounted || chronicleFallbackDeleteBusy || !isChronicleDeletePending() || getSettings().featChronicle) return;
+      const base = window.__HAKIMI_UNIVERSE_API_BASE__;
+      const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
+      const scheduleNext = () => {
+        if (!mounted || chronicleFallbackDeleteTimer || !isChronicleDeletePending() || getSettings().featChronicle) return;
+        chronicleFallbackDeleteDelay = chronicleFallbackDeleteDelay ? Math.min(30000, chronicleFallbackDeleteDelay * 3) : 5000;
+        chronicleFallbackDeleteTimer = window.setTimeout(() => {
+          chronicleFallbackDeleteTimer = null;
+          void runChronicleFallbackDelete();
+        }, chronicleFallbackDeleteDelay);
+      };
+      if (!base || !token || typeof fetch !== 'function') return scheduleNext();
+      chronicleFallbackDeleteBusy = true;
+      try {
+        const res = await fetch(base + '/api/chronicle', {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        if (res.status >= 200 && res.status < 300 && data?.ok) {
+          markChronicleDeletePending(false);
+          chronicleFallbackDeleteDelay = 0;
+          chronicleFallbackDeleteTimer = clearTimer(chronicleFallbackDeleteTimer, false);
+        } else {
+          scheduleNext();
+        }
+      } catch {
+        scheduleNext();
+      } finally {
+        chronicleFallbackDeleteBusy = false;
+      }
+    };
+    const archiveSignal = () => (archiveController ??= new AbortController()).signal;
+    const cancelSettingsWork = () => {
+      archiveController?.abort();
+      archiveController = null;
+      archivedLoading = false;
+      archiveNavTimer = clearTimer(archiveNavTimer, false);
+      archiveSearchTimer = clearTimer(archiveSearchTimer, false);
+      chronicleFallbackDeleteTimer = clearTimer(chronicleFallbackDeleteTimer, false);
+      chronicleFallbackDeleteDelay = 0;
+      if (glassRaf !== null) window.cancelAnimationFrame(glassRaf);
+      glassRaf = null;
+    };
 
     const formatArchivedTime = (raw) => {
       if (!raw) return '';
@@ -1235,7 +1310,9 @@
         const before = window.location.pathname + window.location.search;
         window.history.pushState({}, '', targetUrl);
         window.dispatchEvent(new PopStateEvent('popstate'));
-        window.setTimeout(() => {
+        archiveNavTimer = clearTimer(archiveNavTimer, false);
+        archiveNavTimer = window.setTimeout(() => {
+          archiveNavTimer = null;
           const cur = window.location.pathname + window.location.search;
           if (cur === before) window.location.assign(targetUrl);
         }, 120);
@@ -1243,6 +1320,10 @@
         try { window.location.assign(targetUrl); } catch {}
       }
     };
+
+    const formatArchivedHint = () => archivedTruncated
+      ? `已扫描前 50 页找到 ${archivedItems.length} 条已归档会话（部分结果，可点右侧「宿主搜索」查找全部）`
+      : `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
 
     const renderArchivedList = (view, errorText = '') => {
       if (!view) return;
@@ -1257,9 +1338,12 @@
       }
       const q = String(filterEl?.value || '').trim().toLowerCase();
       const shown = q ? archivedItems.filter((it) => it.title.toLowerCase().includes(q)) : archivedItems;
-      countEl.textContent = `共 ${shown.length} 条`;
+      countEl.textContent = archivedTruncated ? `已载入 ${shown.length} 条（部分）` : `共 ${shown.length} 条`;
       if (!shown.length) {
-        listEl.innerHTML = `<div class="orb-archived-empty">${archivedItems.length ? '没有匹配的归档对话' : '当前没有已归档的对话'}</div>`;
+        const emptyMsg = archivedItems.length
+          ? '没有匹配的归档对话'
+          : (archivedTruncated ? '前 50 页未找到已归档对话，请点击右上角「宿主搜索」查看全部历史' : '当前没有已归档的对话');
+        listEl.innerHTML = `<div class="orb-archived-empty">${emptyMsg}</div>`;
         return;
       }
       listEl.innerHTML = shown.map((it) =>
@@ -1277,6 +1361,7 @@
       if (!view || archivedLoading) return;
       const hint = view.querySelector('[data-archived-hint="1"]');
       const listEl = view.querySelector('[data-archived-list="1"]');
+      const signal = archiveSignal();
       archivedLoading = true;
       if (listEl) listEl.innerHTML = '<div class="orb-archived-empty">正在读取已归档对话…</div>';
       try {
@@ -1284,20 +1369,26 @@
         const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
         if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw Error('本地桥接未连接');
         const res = await fetch(base + '/api/archived', {
+          signal,
           method: 'GET',
           headers: { Authorization: 'Bearer ' + token },
           redirect: 'error',
         });
+        if (signal.aborted) return;
         const data = await res.json();
+        if (signal.aborted) return;
         if (!data?.ok) throw Error(data?.error || '读取失败');
         archivedItems = Array.isArray(data.items) ? data.items : [];
-        if (hint) hint.textContent = `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
+        archivedTruncated = Boolean(data.truncated);
+        if (hint) hint.textContent = formatArchivedHint();
         renderArchivedList(view);
       } catch (err) {
+        if (signal.aborted) return;
         archivedItems = [];
+        archivedTruncated = false;
         renderArchivedList(view, (err && err.message) || '无法读取已归档对话，请点击右侧「宿主搜索」查看');
       } finally {
-        archivedLoading = false;
+        if (!signal.aborted) archivedLoading = false;
       }
     };
 
@@ -1326,7 +1417,9 @@
       searchBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
         closeSettings();
-        window.setTimeout(() => {
+        archiveSearchTimer = clearTimer(archiveSearchTimer, false);
+        archiveSearchTimer = window.setTimeout(() => {
+          archiveSearchTimer = null;
           const btn = document.querySelector('[data-testid="sidebar-search-button"]');
           if (btn && typeof btn.click === 'function') btn.click();
         }, 40);
@@ -1344,25 +1437,30 @@
           e.stopPropagation();
           const id = restoreBtn.getAttribute('data-archived-restore');
           if (!id) return;
+          const signal = archiveSignal();
           restoreBtn.disabled = true;
           restoreBtn.textContent = '恢复中…';
           try {
             const base = window.__HAKIMI_UNIVERSE_API_BASE__;
             const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
             const res = await fetch(base + '/api/archived/unarchive', {
+              signal,
               method: 'POST',
               headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
               redirect: 'error',
               body: JSON.stringify({ id }),
             });
+            if (signal.aborted) return;
             const data = await res.json();
+            if (signal.aborted) return;
             if (!data?.ok) throw Error(data?.error || '恢复失败');
             archivedItems = archivedItems.filter((it) => it.id !== id);
             renderArchivedList(view);
             const hint = view.querySelector('[data-archived-hint="1"]');
-            if (hint) hint.textContent = `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
+            if (hint) hint.textContent = formatArchivedHint();
             hub.toast('已恢复对话到侧边栏', { tone: 'ok' });
           } catch {
+            if (signal.aborted) return;
             restoreBtn.disabled = false;
             restoreBtn.textContent = '恢复';
             hub.toast('恢复归档失败，请稍后重试', { tone: 'warn' });
@@ -1699,7 +1797,7 @@
     let resizeObs = null;
     let moodObs = null;
     let moodObsScope = 'none';
-    let moodObsTargetsKey = '';
+    let moodTargets = [];
     let topNavObs = null;
     let observedTopNavContainer = null;
     let holeObs = null;
@@ -1857,7 +1955,13 @@
       criticalDriftStreak = criticalMissing.length ? criticalDriftStreak + 1 : 0;
       if (safeMode !== (criticalDriftStreak >= 3)) {
         safeMode = criticalDriftStreak >= 3;
-        if (safeMode) hub.clearToasts();
+        if (safeMode) {
+          hub.clearToasts();
+          cancelArtwork();
+          stopHeroTimers();
+          setHtmlEmptyAttr(false);
+          syncWorkspacePixelSky(false, null);
+        }
         if (safeMode) document.documentElement.setAttribute('data-orb-safe-mode', '1');
         else document.documentElement.removeAttribute('data-orb-safe-mode');
         hub?.emit('settings:changed', getSettings());
@@ -2018,11 +2122,11 @@
       if (!el || !el.style) return;
       const prev = cssVarCache.get(key);
       const nextVal = val === null || val === undefined ? '' : String(val);
-      if (prev === nextVal) return;
+      if (prev?.el === el && prev.val === nextVal) return;
       try {
         if (nextVal) el.style.setProperty(prop, nextVal);
         else el.style.removeProperty(prop);
-        cssVarCache.set(key, nextVal);
+        cssVarCache.set(key, { el, val: nextVal });
         layoutWriteCount += 1;
       } catch (err) {
         stageOrbCatch(`cssVar(${prop})`, err);
@@ -2134,7 +2238,7 @@
     const setHtmlEmptyAttr = (flag) => {
       try {
         if (!document.documentElement) return;
-        if (flag) {
+        if (flag && !safeMode) {
           if (document.documentElement.getAttribute('data-orb-empty') !== '1') {
             document.documentElement.setAttribute('data-orb-empty', '1');
           }
@@ -2795,7 +2899,7 @@
       brandRetry = brandSelection = brandRequest = null;
     };
     const syncBrandAvatar = (mood, fallbackMood) => {
-      if (!skinActive || !brandCard) return;
+      if (safeMode || !skinActive || !brandCard) return;
       const resolved = resolveAvatar(mood, fallbackMood);
       brandCard.setAttribute('data-mood', fallbackMood || mood);
       brandCard.setAttribute('data-avatar-key', resolved.key);
@@ -3388,7 +3492,7 @@
     };
 
     const syncHeroPortrait = (moodOrToken, entryRef) => {
-      if (!skinActive || !heroStage) return;
+      if (safeMode || !skinActive || !heroStage) return;
       const isNewEntry = portraitEntry !== entryRef;
       if (!isNewEntry && lastPortraitResolved?.baseToken === moodOrToken) {
         if (portraitKey === null) loadPortrait(lastPortraitResolved);
@@ -3714,7 +3818,7 @@
     }
 
     const updateWelcomeAndTerminal = (now) => {
-      if (!mounted || !heroStage || !lastHeroVisible || document.hidden || settingsOpen) {
+      if (safeMode || !mounted || !heroStage || !lastHeroVisible || document.hidden || settingsOpen) {
         stopWelcomeFrame();
         stopTransitionRaf();
         clearWelcomeGlitch();
@@ -4780,22 +4884,25 @@
       }
     };
 
+    const setStatusBarState = (state) => {
+      if (state === statusBarState) return;
+      statusBarState = state;
+      if (skinActive) {
+        const area = lastChatPaneRect || lastRightBoxRect;
+        syncWorkspacePixelSky(Boolean(area) && !settingsOpen && !hasActiveBrowserHole(), area);
+      }
+    };
+
     const updateStatusBarTelemetry = (now = Date.now()) => {
       if (!mounted) return;
       const signals = collectStatusSignals();
       const res = conversation.observe(signals, now);
-      const prevStreaming = statusBarState === 'streaming';
       const prevState = statusBarState, prevKind = statusBlockedKind;
       statusCtx = res.ctx;
-      statusBarState = res.displayState;
+      setStatusBarState(res.displayState);
       statusBlockedKind = res.blockedKind;
       if (!skinActive) return;
       if (statusBarState !== prevState || statusBlockedKind !== prevKind) updatePulse();
-      if ((statusBarState === 'streaming') !== prevStreaming) {
-        const skyArea = lastChatPaneRect || lastRightBoxRect;
-        syncWorkspacePixelSky(Boolean(skyArea) && !settingsOpen && !hasActiveBrowserHole(), skyArea);
-      }
-
       paintStatusBarFromContext(now, signals.userStepCount);
 
       if (currentMood === 'error' && errorActiveSince > 0 && now - errorActiveSince > ERROR_FOLLOWUP_MS && !errorFollowupActive) {
@@ -4828,7 +4935,7 @@
       const steps = countConversationTurns();
       const result = conversation.submit(now, steps);
       statusCtx = result.ctx;
-      statusBarState = result.displayState;
+      setStatusBarState(result.displayState);
       statusBlockedKind = result.blockedKind;
       if (!skinActive) return;
       updatePulse();
@@ -4936,7 +5043,7 @@
     };
 
     const syncHeartbeatLifecycle = () => {
-      if (!mounted || !skinActive) {
+      if (safeMode || !mounted || !skinActive) {
         stopHeartbeatTimer();
         return;
       }
@@ -5170,18 +5277,29 @@
       return cachedAnchorResult;
     };
 
+    const connectedNode = node => node && node.isConnected !== false ? node : null;
+    const replaceObserved = (prev, next, observer) => {
+      const target = connectedNode(next);
+      if (prev === target) return prev;
+      try {
+        if (prev) observer?.unobserve(prev);
+        if (target) observer?.observe(target);
+        return target;
+      } catch (err) {
+        stageOrbCatch('resizeObs.replace', err);
+        return null;
+      }
+    };
+
     const bindTopNavObserver = (container) => {
-      if (typeof MutationObserver !== 'function') return;
+      container = container === document.body || container === document.documentElement ? null : connectedNode(container);
       if (container === observedTopNavContainer) return;
       if (topNavObs) {
         try { topNavObs.disconnect(); } catch (err) { stageOrbCatch('topNavObs.disconnect', err); }
         topNavObs = null;
       }
-      if (resizeObs && observedTopNavContainer) {
-        try { resizeObs.unobserve(observedTopNavContainer); } catch (err) { stageOrbCatch('resizeObs.unobserveTopNav', err); }
-      }
-      observedTopNavContainer = container || null;
-      if (!container || container === document.body || container === document.documentElement) return;
+      observedTopNavContainer = replaceObserved(observedTopNavContainer, container, resizeObs);
+      if (!container || typeof MutationObserver !== 'function') return;
       topNavObs = new MutationObserver((records) => {
         try {
           const list = Array.isArray(records) ? records : [];
@@ -5206,9 +5324,6 @@
         childList: true, subtree: true, attributes: true,
         attributeFilter: ['hidden', 'style', 'class', 'aria-expanded', 'data-state'],
       });
-      if (resizeObs) {
-        try { resizeObs.observe(container); } catch (err) { stageOrbCatch('resizeObs.observeTopNav', err); }
-      }
     };
 
     // Wave 14 P0 #1: Strict sidebar visibility predicate (handles aria-expanded="false", width:0, translateX(-100%), offscreen left/right, display/visibility/opacity, clipping ancestor)
@@ -5481,6 +5596,13 @@
     };
 
     const syncSidebarEntry = (sidebar, leftBoxMetrics, holeHidden = false) => {
+      if (!sidebarEntry || !sidebar || !leftBoxMetrics || holeHidden) {
+        cachedAnchorSidebar = syncedSidebarMetricsAnchor = null;
+        cachedAnchorResult = { anchor: null, sectionHeader: null, topNavContainer: null };
+        syncedSidebarMetricsKey = '';
+        bindTopNavObserver(null);
+        observedSidebarEntryAnchor = replaceObserved(observedSidebarEntryAnchor, null, resizeObs);
+      }
       if (!sidebarEntry) {
         lastSidebarEntryMounted = false;
         clearSidebarEntrySpacer();
@@ -5504,13 +5626,7 @@
 
       const { anchor, sectionHeader, topNavContainer } = findSidebarEntryAnchor(sidebar);
       bindTopNavObserver(topNavContainer);
-      if (resizeObs && anchor && observedSidebarEntryAnchor !== anchor) {
-        if (observedSidebarEntryAnchor) {
-          try { resizeObs.unobserve(observedSidebarEntryAnchor); } catch (err) { stageOrbCatch('resizeObs.unobserveAnchor', err); }
-        }
-        observedSidebarEntryAnchor = anchor;
-        try { resizeObs.observe(anchor); } catch (err) { stageOrbCatch('resizeObs.observeAnchor', err); }
-      }
+      observedSidebarEntryAnchor = replaceObserved(observedSidebarEntryAnchor, anchor, resizeObs);
 
       const aRect = readRect(anchor);
       if (!aRect || aRect.width < 60 || aRect.height <= 0 || aRect.right < MIN_SIDEBAR_RIGHT || aRect.left < MIN_SIDEBAR_LEFT) {
@@ -5787,10 +5903,12 @@
       } else {
         clearContextMeterGuard();
       }
-      const sidebar = findSidebar();
+      const sidebar = connectedNode(findSidebar());
       bindSidebarScrollListener(sidebar);
       const probe = probeScreenState();
-      const composer = probe.composer;
+      const composer = connectedNode(probe.composer);
+      if (statusComposer && !statusComposer.isConnected) statusComposer = null;
+      if (!composer) lastComposerBannerNodes = [];
       bindComposerPermissionObserver(composer);
 
       // Detect URL / selected sidebar row switch or messages->empty drop (prevents Hero flash on history switch)
@@ -5857,64 +5975,22 @@
       setAccessDomAttr(skinActive && effectiveFullAccess);
 
       if (resizeObs) {
-        if (sidebar && observedSidebar !== sidebar) {
-          if (observedSidebar) {
-            try { resizeObs.unobserve(observedSidebar); } catch (err) { stageOrbCatch('resizeObs.unobserveSidebar', err); }
-          }
-          observedSidebar = sidebar;
-          try { resizeObs.observe(sidebar); } catch (err) { stageOrbCatch('resizeObs.observeSidebar', err); }
-        }
-        const splitPane = findSidebarSplitPane(sidebar);
-        if (splitPane && observedSidebarSplitPane !== splitPane) {
-          if (observedSidebarSplitPane) {
-            try { resizeObs.unobserve(observedSidebarSplitPane); } catch (err) { stageOrbCatch('resizeObs.unobserveSplitPane', err); }
-          }
-          observedSidebarSplitPane = splitPane;
-          try { resizeObs.observe(splitPane); } catch (err) { stageOrbCatch('resizeObs.observeSplitPane', err); }
-        }
-        if (composer && observedComposer !== composer) {
-          if (observedComposer) {
-            try { resizeObs.unobserve(observedComposer); } catch (err) { stageOrbCatch('resizeObs.unobserveComposer', err); }
-          }
-          observedComposer = composer;
-          try { resizeObs.observe(composer); } catch (err) { stageOrbCatch('resizeObs.observeComposer', err); }
-        }
+        observedSidebar = replaceObserved(observedSidebar, sidebar, resizeObs);
+        observedSidebarSplitPane = replaceObserved(observedSidebarSplitPane, findSidebarSplitPane(sidebar), resizeObs);
+        observedComposer = replaceObserved(observedComposer, composer, resizeObs);
         const inputBoxNode =
           (composer ? matchClosest(composer, '[data-testid="agent-input-box"]') : null) ||
           document.querySelector('[data-testid="agent-input-box"]');
-        if (inputBoxNode && inputBoxNode !== composer && observedInputBox !== inputBoxNode) {
-          if (observedInputBox) {
-            try { resizeObs.unobserve(observedInputBox); } catch (err) { stageOrbCatch('resizeObs.unobserveInputBox', err); }
-          }
-          observedInputBox = inputBoxNode;
-          try { resizeObs.observe(inputBoxNode); } catch (err) { stageOrbCatch('resizeObs.observeInputBox', err); }
-        }
+        observedInputBox = replaceObserved(observedInputBox, inputBoxNode === composer ? null : inputBoxNode, resizeObs);
         const toolbarNode = document.querySelector('[data-testid="input-box-bottom-toolbar"]');
-        if (toolbarNode && observedComposerToolbar !== toolbarNode) {
-          if (observedComposerToolbar) {
-            try { resizeObs.unobserve(observedComposerToolbar); } catch (err) { stageOrbCatch('resizeObs.unobserveToolbar', err); }
-          }
-          observedComposerToolbar = toolbarNode;
-          try { resizeObs.observe(toolbarNode); } catch (err) { stageOrbCatch('resizeObs.observeToolbar', err); }
-        }
+        observedComposerToolbar = replaceObserved(observedComposerToolbar, toolbarNode, resizeObs);
         // Wave 19.1: Observe single Composer column wrapper (skipping display:contents) so dynamic banner height changes trigger immediate relayout
         let colWrapper = inputBoxNode ? inputBoxNode.parentNode : (composer ? composer.parentNode : null);
         if (colWrapper && colWrapper.nodeType === 1 && typeof colWrapper.className === 'string' && /\bcontents\b/.test(colWrapper.className)) {
           colWrapper = colWrapper.parentNode;
         }
-        if (
-          colWrapper &&
-          colWrapper.nodeType === 1 &&
-          colWrapper !== document.body &&
-          colWrapper !== document.documentElement &&
-          colWrapper !== observedComposerColumn
-        ) {
-          if (observedComposerColumn) {
-            try { resizeObs.unobserve(observedComposerColumn); } catch (err) { stageOrbCatch('resizeObs.unobserveComposerCol', err); }
-          }
-          observedComposerColumn = colWrapper;
-          try { resizeObs.observe(colWrapper); } catch (err) { stageOrbCatch('resizeObs.observeComposerCol', err); }
-        }
+        const validColumn = colWrapper?.nodeType === 1 && colWrapper !== document.body && colWrapper !== document.documentElement;
+        observedComposerColumn = replaceObserved(observedComposerColumn, validColumn ? colWrapper : null, resizeObs);
       }
 
       const topToolbarBottom = measureTopToolbarBottom(sidebar);
@@ -6180,7 +6256,7 @@
       const prevHeroVisible = lastHeroVisible;
       const canFitHero = Boolean(stageBox && stageBox.height >= HERO_MIN_FIT_HEIGHT);
       const showHero = Boolean(
-        mounted &&
+        mounted && !safeMode &&
           s.showHero !== false &&
           isEmptyScreen &&
           hostPageKindNow !== 'module' &&
@@ -6245,7 +6321,7 @@
           stopWelcomeFrame();
           clearWelcomeGlitch();
           welcomePlaying = false;
-          if (!isEmptyScreen) {
+          if (safeMode || !isEmptyScreen) {
             terminalSince = undefined;
             terminalFrame = undefined;
             terminalPrevious = undefined;
@@ -6402,7 +6478,7 @@
     };
 
     const tick = () => {
-      if (!mounted || !skinActive || document.hidden) return;
+      if (safeMode || !mounted || !skinActive || document.hidden) return;
       perfHeartbeatTickCount += 1;
       if (pulsePhase !== 'idle' || statusBarState !== 'idle') updatePulse();
       const now = Date.now();
@@ -6447,75 +6523,30 @@
       'data-sidebar-collapsed',
     ];
 
-    let moodComposer, moodSidebar;
     const syncMoodObserverScope = () => {
-      if (!moodObs || !document.body) return;
-      const loadedConversation = Boolean(
-        skinActive && !isEmptyScreen && lastProbeHasMessages && !historyLoadingActive,
-      );
-      const sidebarToggle = document.querySelector('[data-testid="sidebar-toggle"]');
-      const sidebarNode = findSidebar();
-      const mainNode = document.querySelector('main');
-      const composerWatchNode = observedInputBox || observedComposer || findComposer();
-
-      if (!skinActive) {
-        // Wave 21 P0 #6: In STANDBY, disconnect document.body observer completely; only watch sidebar-toggle/sidebar/main attrs
-        const standbyKey = `standby|${sidebarToggle ? 1 : 0}|${sidebarNode ? 1 : 0}|${mainNode ? 1 : 0}`;
-        if (moodObsScope === 'standby' && moodObsTargetsKey === standbyKey) return;
-        try { moodObs.disconnect(); } catch {}
-        if (sidebarToggle) {
-          moodObs.observe(sidebarToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
-        }
-        if (sidebarNode) {
-          moodObs.observe(sidebarNode, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
-        }
-        if (mainNode) {
-          moodObs.observe(mainNode, { attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
-        }
-        moodObsScope = 'standby';
-        moodObsTargetsKey = standbyKey;
-        return;
-      }
-
-      if (loadedConversation && composerWatchNode) {
-        // Wave 21 P0 #6: In a loaded conversation, observe ONLY Composer controls + sidebar/main structural attrs
-        // so streaming markdown tokens, hover-actions, and plugin text churn trigger 0 MutationObserver callbacks!
-        const loadedKey = `loaded|${composerWatchNode === observedInputBox ? 'ib' : 'c'}|${sidebarToggle ? 1 : 0}|${sidebarNode ? 1 : 0}|${mainNode ? 1 : 0}`;
-        if (moodObsScope === 'loaded' && moodObsTargetsKey === loadedKey &&
-            moodComposer === composerWatchNode && moodSidebar === sidebarNode) return;
-        moodComposer = composerWatchNode;
-        moodSidebar = sidebarNode;
-        try { moodObs.disconnect(); } catch {}
-        moodObs.observe(composerWatchNode, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['disabled', 'data-testid', 'aria-label', 'data-state', 'data-permission-mode', 'data-access-mode'],
-        });
-        if (sidebarToggle) {
-          moodObs.observe(sidebarToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
-        }
-        if (sidebarNode) {
-          moodObs.observe(sidebarNode, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
-        }
-        if (mainNode) {
-          moodObs.observe(mainNode, { attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
-        }
-        moodObsScope = 'loaded';
-        moodObsTargetsKey = loadedKey;
-        return;
-      }
-
-      if (moodObsScope === 'body') return;
-      try { moodObs.disconnect(); } catch {}
-      moodObs.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: MOOD_OBS_ATTRS,
+      if (!moodObs) return;
+      const composer = connectedNode(observedInputBox) || connectedNode(observedComposer) || connectedNode(findComposer());
+      const loaded = composer && !isEmptyScreen && lastProbeHasMessages && !historyLoadingActive;
+      const scope = !skinActive ? 'standby' : loaded ? 'loaded' : 'body';
+      const targets = scope === 'body' ? [connectedNode(document.body)] : [
+        loaded && skinActive ? composer : null,
+        connectedNode(document.querySelector('[data-testid="sidebar-toggle"]')),
+        connectedNode(findSidebar()),
+        connectedNode(document.querySelector('main')),
+      ];
+      if (scope === moodObsScope && targets.every((node, i) => node === moodTargets[i])) return;
+      moodObs.disconnect();
+      moodObsScope = scope;
+      moodTargets = targets;
+      const [primary, toggle, sidebar, main] = targets;
+      if (primary) moodObs.observe(primary, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: scope === 'body' ? MOOD_OBS_ATTRS :
+          ['disabled', 'data-testid', 'aria-label', 'data-state', 'data-permission-mode', 'data-access-mode'],
       });
-      moodObsScope = 'body';
-      moodObsTargetsKey = 'body';
+      if (toggle) moodObs.observe(toggle, { attributes: true, attributeFilter: ['aria-expanded'] });
+      if (sidebar) moodObs.observe(sidebar, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
+      if (main) moodObs.observe(main, { attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
     };
 
     const bindDomObservers = () => {
@@ -7107,7 +7138,7 @@
       exitHistoryLoading();
       clearErrorPersona();
       statusCtx = conversation.reset(getLocationKey());
-      statusBarState = 'idle';
+      setStatusBarState('idle');
       explicitNewSessionUntil = now + 1200;
       lastEmptyEvalAt = 0;
       heroBootPlayed = false;
@@ -7328,6 +7359,7 @@
 
     const destroySettingsPreviewEngines = () => {
       stopDemo();
+      stopDemo = () => {};
       if (svPreviewSky && typeof svPreviewSky.destroy === 'function') {
         try { svPreviewSky.destroy(); } catch {}
       }
@@ -7373,7 +7405,7 @@
     const syncWorkspacePixelSky = (workspaceVisible, rightMetrics) => {
       const s = getSettings();
       const motionOk = !isReducedMotion();
-      const skyAllowed = Boolean(workspaceVisible && skinActive && s.pixelSky !== false && motionOk);
+      const skyAllowed = Boolean(workspaceVisible && skinActive && !safeMode && currentHostPageKind !== 'module' && s.pixelSky !== false && motionOk);
       // Pause workspace sky animation while AI is generating, typing, or scrolling to eliminate D3D11 compositor flashes
       const activeChatChurn =
         statusBarState === 'streaming' ||
@@ -7406,7 +7438,6 @@
       }
       if (heroPixelSky && typeof heroPixelSky.setActive === 'function') {
         if (!skyRunning) {
-          skyResumeTimer = clearTimer(skyResumeTimer, false);
           heroPixelSky.setActive(false);
         } else if (!skyResumeTimer) {
           heroPixelSky.setActive(true);
@@ -8042,13 +8073,18 @@
           revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
           revokeChronBtn.removeAttribute('data-armed');
           setText(revokeChronBtn, '撤回日志授权');
-          window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:revoke');
+          markChronicleDeletePending(true);
+          getInternalBridge()?.updateSettings?.({ chronicleConsent: false });
+          if (getSettings().featChronicle) {
+            window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:revoke');
+          } else {
+            chronicleFallbackDeleteDelay = 0;
+            void runChronicleFallbackDelete();
+          }
         });
         view.querySelector('[data-revoke-weather="1"]')?.addEventListener('click', (e) => {
           e.stopPropagation();
           const bridge = getInternalBridge();
-          const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-          if (engines && typeof engines.clearWeatherCache === 'function') engines.clearWeatherCache();
           const cur = getSettings();
           if (bridge && typeof bridge.updateSettings === 'function') {
             bridge.updateSettings({
@@ -8141,7 +8177,13 @@
             }, 260);
             if (bridge && typeof bridge.updateSettings === 'function') {
               bridge.updateSettings({ [key]: !cur[key] });
-              if (key === 'liquidGlass') window.requestAnimationFrame(() => syncTabLens(true));
+              if (key === 'liquidGlass') {
+                if (glassRaf !== null) window.cancelAnimationFrame(glassRaf);
+                glassRaf = window.requestAnimationFrame(() => {
+                  glassRaf = null;
+                  syncTabLens(true);
+                });
+              }
             }
           });
         }
@@ -8202,7 +8244,7 @@
         const label = view.querySelector('.orb-sv-live-title');
         const original = label?.textContent;
         let demoTimer = null;
-        stopDemo = () => {
+        const stopLiveDemo = () => {
           if (demoTimer === null) return;
           window.clearInterval(demoTimer);
           demoTimer = null;
@@ -8212,6 +8254,7 @@
         };
         demo?.addEventListener('click', e => {
           e.stopPropagation();
+          stopDemo = stopLiveDemo;
           if (demoTimer !== null) return stopDemo();
           const phases = ['待命', '思考', '执行', '输出', '完成'];
           let i = 0;
@@ -8342,11 +8385,23 @@
       }
     };
 
-    const teardownSkinOverlayNodes = () => {
-      stopDemo();
+    const stopHeroTimers = () => {
+      flipAnimTimer = clearTimer(flipAnimTimer, false);
+      heroStage?.removeAttribute('data-flipping');
+      heroBootTimer = clearTimer(heroBootTimer, false);
+      heroStage?.removeAttribute('data-hero-boot');
       stopWelcomeFrame();
       stopTransitionRaf();
       stopHeartbeatTimer();
+    };
+
+    const teardownSkinOverlayNodes = () => {
+      cssVarCache.clear();
+      skyResumeTimer = clearTimer(skyResumeTimer, false);
+      skyInputUntil = 0;
+      stopDemo();
+      stopDemo = () => {};
+      stopHeroTimers();
       detachDiagKeydown();
       closeDiagnostics();
       clearErrorPersona();
@@ -8386,7 +8441,8 @@
       frameOverlay = null;
       removeNodeById(pixelSkyNode, PIXEL_SKY_ID);
       pixelSkyNode = null;
-      removeNodeById(null, CRT_LAYER_ID);
+      removeNodeById(crtLayer, CRT_LAYER_ID);
+      crtLayer = null;
       removeNodeById(brandCard, BRAND_CARD_ID);
       brandCard = null;
       brandLoadedUri = null;
@@ -8670,7 +8726,7 @@
       const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
       const boostKeys = boostModules;
       const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
-      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION || '1.2.0');
+      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION);
       const usePixelBoot = s.bootIntroStyle === 'pixel-globe';
 
       const overlay = document.createElement('div');
@@ -8889,9 +8945,16 @@
       }
       mounted = true;
       skinActive = wantSkin;
+      try {
       scheduleUpdates();
       offBridgeUpdate = window.__HAKIMI_UNIVERSE_HUB__?.on('bridge:updated', () => {
-        if (!mounted || !skinActive) return;
+        if (!mounted) return;
+        if (isChronicleDeletePending() && !getSettings().featChronicle) {
+          chronicleFallbackDeleteDelay = 0;
+          chronicleFallbackDeleteTimer = clearTimer(chronicleFallbackDeleteTimer, false);
+          void runChronicleFallbackDelete();
+        }
+        if (!skinActive) return;
         cancelArtwork();
         resources.clear();
         if (brandCard) syncBrandAvatar(brandCard.getAttribute('data-avatar-key') || 'default', brandCard.getAttribute('data-mood'));
@@ -8904,6 +8967,9 @@
           }
         }
       });
+      if (isChronicleDeletePending() && !getSettings().featChronicle) {
+        void runChronicleFallbackDelete();
+      }
       storyState = loadStoryState();
       portraitKey = null;
       portraitEntry = null;
@@ -8933,7 +8999,8 @@
       syncedSidebarMetricsAnchor = null;
       syncedSidebarMetricsKey = '';
       lastPollSignature = '';
-      moodComposer = moodSidebar = messageAnchor = null;
+      moodTargets = [];
+      messageAnchor = null;
       lastPolledSidebarRef = null;
       lastPolledComposerRef = null;
       perfRectReadCount = 0;
@@ -9358,9 +9425,19 @@
           stageOrbCatch('pollTimer', err);
         }
       }, 1800);
+      } catch (err) {
+        mounted = false;
+        try { unmount(); } catch {}
+        throw err;
+      }
     };
 
     const unmount = () => {
+      cancelSettingsWork();
+      archivedItems = [];
+      stopHeroTimers();
+      window.__AGY_PIXEL_ENGINES__?.cancelWeather?.();
+      window.__AGY_PIXEL_ENGINES__?.disposeAudio?.();
       revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
       for (const btn of settingsView?.querySelectorAll('.orb-toggle-switch') || []) {
         if (btn._huFlipTimer) btn._huFlipTimer = clearTimer(btn._huFlipTimer, false);
@@ -9415,7 +9492,8 @@
       syncedSidebarMetricsAnchor = null;
       syncedSidebarMetricsKey = '';
       lastPollSignature = '';
-      moodComposer = moodSidebar = messageAnchor = null;
+      moodTargets = [];
+      messageAnchor = null;
       lastPolledSidebarRef = null;
       lastPolledComposerRef = null;
       warnedCanaries.clear();
@@ -9438,14 +9516,11 @@
       }
       settingsScrollRaf = 0;
 
-      stopWelcomeFrame();
-      stopTransitionRaf();
       destroyWorkspacePixelSky();
       destroySettingsPreviewEngines();
       stopBootIntro(true);
       clearErrorPersona();
       clearWelcomeGlitch();
-      stopHeartbeatTimer();
       stopClockTimer();
       detachDiagKeydown();
       detachSubmitListeners();
@@ -9462,7 +9537,6 @@
       throttleTimer = clearTimer(throttleTimer, false);
       emptyThrottleTimer = clearTimer(emptyThrottleTimer, false);
       historyGuardTimer = clearTimer(historyGuardTimer, false);
-      heroBootTimer = clearTimer(heroBootTimer, false);
       permRecheckTimer = clearTimer(permRecheckTimer, false);
       sidebarToggleTimer1 = clearTimer(sidebarToggleTimer1, false);
       sidebarToggleTimer2 = clearTimer(sidebarToggleTimer2, false);
@@ -9501,7 +9575,6 @@
         moodObs = null;
       }
       moodObsScope = 'none';
-      moodObsTargetsKey = '';
       if (topNavObs) {
         try { topNavObs.disconnect(); } catch (err) { stageOrbCatch('unmount.topNavObs', err); }
         topNavObs = null;

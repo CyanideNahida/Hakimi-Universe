@@ -70,7 +70,6 @@ body[data-agy-orbital][data-orbital-element="neon"],
   --orb-danger-bright: #FF8597;
   --orb-danger-edge: #FF3658;
   --orb-danger-bg: #2B0D17;
-  --orb-danger-ink: #FFE9EE;
   --orb-danger-soft: rgba(255, 83, 109, 0.12);
   --orb-danger-glow: rgba(255, 83, 109, 0.24);
   --orb-corner-a: var(--orb-purple);
@@ -389,7 +388,6 @@ body[data-agy-orbital][data-orbital-element="pixel"],
   --orb-danger-edge: #fff;
   --orb-danger-bright: #fff;
   --orb-danger-bg: #000;
-  --orb-danger-ink: #fff;
   --orb-danger-soft: transparent;
   --orb-diff-add-line: var(--orb-purple-soft);
   --orb-diff-add-text: var(--orb-selection-bg);
@@ -462,7 +460,6 @@ body[data-agy-orbital][data-orbital-element="pixel"][data-orb-px-polarity="bluep
   --orb-danger-edge: #ffffff;
   --orb-danger-bright: #ffffff;
   --orb-danger-bg: #081831;
-  --orb-danger-ink: #ffffff;
   --orb-danger-soft: transparent;
   --orb-diff-add-line: var(--orb-purple-soft);
   --orb-diff-add-text: var(--orb-selection-bg);
@@ -526,9 +523,6 @@ body[data-agy-orbital][data-agy-crt="on"] {
     0 0 8px var(--orb-purple-ring),
     0 0 18px var(--orb-gold-soft);
   --orb-crt-box-glow: inset 0 0 0 1px var(--orb-purple-ring);
-  --orb-crt-bracket-glow:
-    drop-shadow(0 0 3px var(--orb-purple-ring))
-    drop-shadow(0 0 7px var(--orb-gold-soft));
 }
 
 html[data-agy-theme="orbital"] body[data-agy-orbital][data-orbital-element="pixel"][data-agy-crt="on"],
@@ -539,7 +533,6 @@ body[data-agy-orbital][data-orbital-element="pixel"][data-agy-crt="on"] {
   --orb-corner-b: #ffffff;
   --orb-crt-chrome-glow: none;
   --orb-crt-box-glow: 4px 4px 0 rgba(240, 240, 240, 0.85);
-  --orb-crt-bracket-glow: none;
 }
 
 html[data-agy-theme="orbital"][data-orb-px-polarity="blueprint"] body[data-agy-orbital][data-orbital-element="pixel"][data-agy-crt="on"],
@@ -550,7 +543,6 @@ body[data-agy-orbital][data-orbital-element="pixel"][data-orb-px-polarity="bluep
   --orb-corner-b: #ffffff;
   --orb-crt-chrome-glow: none;
   --orb-crt-box-glow: 4px 4px 0 rgba(242, 248, 255, 0.85);
-  --orb-crt-bracket-glow: none;
 }
 
 /* --- Base Canvas & Browser-Hole Safeguard (Antigravity 2.36.0 WCV Hole) --- */

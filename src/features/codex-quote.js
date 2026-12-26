@@ -492,7 +492,11 @@
 
   // A host may keep the same editor alive across routes or feature toggles.
   const unconfirmed = new WeakMap();
-  const normalize = text => text.replace(/\s+/g, ' ').trim();
+  const normalize = text => text.replace(/\r\n?/g, '\n');
+  let composing = null;
+  const startComposition = e => { composing = e.target; };
+  const endComposition = () => { composing = null; };
+  const inComposition = editor => composing && (composing === editor || editor?.contains?.(composing));
 
   function interceptSubmit(event, composer, editor, button) {
     syncConversation();
@@ -501,7 +505,7 @@
     if (!cqState.items.length && !retained) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (submitting || !editor || !cqState.items.length) return;
+    if (submitting || !editor || event.isComposing || inComposition(editor) || !cqState.items.length) return;
     const snapshot = cqState.items.map(item => ({ ...item }));
     const block = formatPrompt(snapshot, false).trimEnd();
     if (retained && (prior.id !== currentId || prior.block !== block)) return;
@@ -515,8 +519,7 @@
         const item = cqState.items[i];
         return id === item.id && quote === item.quote && note === item.note;
       });
-    // Lexical can represent line breaks as separate paragraphs.
-    const valid = () => sameDraft() && Date.now() <= deadline && editor.isConnected && composer.contains(editor);
+    const valid = () => !inComposition(editor) && sameDraft() && Date.now() <= deadline && editor.isConnected && composer.contains(editor);
     const expected = retained ? normalize(before) : normalize(before + (before.trim() ? '\n\n' : '') + block);
     submitting = true;
 
@@ -527,10 +530,12 @@
         later(confirm, 55);
         return;
       }
+      let awaitingHost = false;
       try {
         if (normalize(actual) !== expected) return;
         const send = button || findSendButton(composer);
         if (send && (!send.isConnected || send.disabled || !composer.contains(send))) return;
+        const count = document.querySelectorAll(bubbleSelector).length;
         cqState.replaying = true;
         if (send) send.click();
         else {
@@ -538,11 +543,24 @@
           if (!valid()) return;
           editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
         }
-        unconfirmed.delete(editor);
-        if (sameDraft()) clearAnnotations();
+        const until = Date.now() + 500;
+        function checkAcceptance() {
+          if (sameDraft() && !inComposition(editor) && Date.now() <= until) {
+            if ((editor.isConnected && !editorText(editor)) || document.querySelectorAll(bubbleSelector).length > count) {
+              unconfirmed.delete(editor);
+              clearAnnotations();
+            } else {
+              later(checkAcceptance, 50);
+              return;
+            }
+          }
+          submitting = false;
+        }
+        later(checkAcceptance, 0);
+        awaitingHost = true;
       } finally {
         cqState.replaying = false;
-        submitting = false;
+        if (!awaitingHost) submitting = false;
       }
     }
 
@@ -788,6 +806,8 @@
       collectBubbles(document);
       mountBar();
       enhanceSentBubbles();
+      document.addEventListener('compositionstart', startComposition, true);
+      document.addEventListener('compositionend', endComposition, true);
       document.addEventListener('mouseup', onMouseUp, true);
       document.addEventListener('mousedown', onMouseDown, true);
       document.addEventListener('keydown', onKeyDown, true);
@@ -814,6 +834,9 @@
         frame.parentElement?.classList.remove('hu-cq-sent-host');
       }
       if (document.documentElement) document.documentElement.removeAttribute('data-hu-codex-quote');
+      composing = null;
+      document.removeEventListener('compositionstart', startComposition, true);
+      document.removeEventListener('compositionend', endComposition, true);
       document.removeEventListener('mouseup', onMouseUp, true);
       document.removeEventListener('mousedown', onMouseDown, true);
       document.removeEventListener('keydown', onKeyDown, true);

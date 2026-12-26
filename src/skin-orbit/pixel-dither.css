@@ -160,14 +160,7 @@
     --px-dither-shadow: rgba(240, 240, 240, 0.58);
     --px-grid-bg: var(--px-paper);
     --orb-dither-50: repeating-conic-gradient(var(--px-ink) 0 25%, var(--px-paper) 0 50%) 0 0 / 4px 4px;
-    --orb-dither-25: conic-gradient(at 2px 2px, transparent 75%, var(--px-ink) 0) 0 0 / 4px 4px, var(--px-paper);
     --orb-dither-stripe: repeating-linear-gradient(to bottom, var(--px-ink) 0 2px, transparent 2px 4px);
-    --orb-dither-diag:
-      conic-gradient(at 2px 2px, transparent 75%, var(--px-mid) 0) 0 0 / 8px 8px,
-      conic-gradient(at 2px 2px, transparent 75%, var(--px-mid) 0) 2px 2px / 8px 8px,
-      conic-gradient(at 2px 2px, transparent 75%, var(--px-mid) 0) 4px 4px / 8px 8px,
-      conic-gradient(at 2px 2px, transparent 75%, var(--px-mid) 0) 6px 6px / 8px 8px,
-      var(--px-paper);
   }
 
   html[data-agy-theme="orbital"][data-orbital-element="pixel"][data-orb-px-polarity="blueprint"],

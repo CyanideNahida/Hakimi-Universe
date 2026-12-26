@@ -1030,3 +1030,112 @@ test('Light host shield overrides inline colors only in active Orbit', () => {
       && selector.includes(kind) && /color: var\(--orb-[\w-]+\) !important;/.test(block)), kind);
   }
 });
+
+test('Wave B aborts shared weather on revoke and ignores late forecast JSON after regrant', async t => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  t.after(() => api.teardownStandalone());
+  api.updateSettings({ weatherConsent: true });
+  const engines = h.win.__AGY_PIXEL_ENGINES__;
+  const key = 'hu-pixel-weather:v1';
+  const signals = [];
+  let finish;
+  h.win.fetch = (url, { signal }) => {
+    signals.push(signal);
+    return new Promise(resolve => { finish = resolve; });
+  };
+  const first = engines.resolveLiveWeatherMode();
+  const second = engines.resolveLiveWeatherMode();
+  assert.equal(signals.length, 1);
+  engines.clearWeatherCache();
+  assert.equal(signals[0].aborted, true);
+  finish({ ok: false });
+  await Promise.all([first, second]);
+  assert.equal(signals.length, 1);
+
+  let ready;
+  const reading = new Promise(resolve => { ready = resolve; });
+  h.win.fetch = async (url, { signal }) => {
+    signals.push(signal);
+    if (url.includes('ipwho.is')) return { ok: false };
+    return { ok: true, json: () => new Promise(resolve => { finish = resolve; ready(); }) };
+  };
+  const pending = engines.resolveLiveWeatherMode();
+  await reading;
+  api.updateSettings({ weatherConsent: false });
+  assert.equal(signals.at(-1).aborted, true);
+  api.updateSettings({ weatherConsent: true });
+  finish({ current: { weather_code: 61 } });
+  assert.equal((await pending).mode, 'starfield');
+  assert.equal(h.win.localStorage.getItem(key), null);
+  assert.equal([...h.activeTimeouts.values()].some(timer => timer.ms === 3500), false);
+});
+
+test('Wave B disposes audio once per context on explicit close, reinjection and unmount', () => {
+  const h = createOrbitalDomHarness();
+  let closed = 0;
+  h.win.AudioContext = class {
+    close() { closed++; return Promise.resolve(); }
+  };
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const engines = h.win.__AGY_PIXEL_ENGINES__;
+  engines.playPixelMicroSound('ping');
+  engines.disposeAudio();
+  engines.disposeAudio();
+  assert.equal(closed, 1);
+  engines.playPixelMicroSound('ping');
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  assert.equal(closed, 2);
+  h.win.__AGY_PIXEL_ENGINES__.playPixelMicroSound('ping');
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+  assert.equal(closed, 3);
+});
+
+test('Wave B releases removed styles and replaces the head observer on reinjection', () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const old = h.win.__AGY_ORBITAL_HEAD_OBSERVER__;
+  const rival = h.doc.createElement('style');
+  rival.id = 'skin-rival';
+  h.doc.head.appendChild(rival);
+  old.cb([{ addedNodes: [rival] }]);
+  assert.ok(h.win.__AGY_ORBITAL_SUPPRESSED_SKINS__.has(rival));
+  rival.remove();
+  old.cb([{ removedNodes: [rival] }]);
+  assert.equal(h.win.__AGY_ORBITAL_SUPPRESSED_SKINS__.has(rival), false);
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const current = h.win.__AGY_ORBITAL_HEAD_OBSERVER__;
+  assert.notEqual(current, old);
+  assert.equal(old.connected, false);
+  assert.equal(current.connected, true);
+  h.win.__AGY_ORBITAL__.teardownStandalone();
+});
+
+test('Wave B aborts archive reads and cancels delayed settings actions on teardown', async () => {
+  const h = createOrbitalDomHarness();
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  api.openSettings();
+  h.flushRafs();
+  h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1';
+  h.win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'test';
+  let signal, finish;
+  h.win.fetch = (url, options) => {
+    signal = options.signal;
+    return new Promise(resolve => { finish = resolve; });
+  };
+  h.doc.querySelector('[data-archived-refresh="1"]').click();
+  assert.equal(signal.aborted, false);
+  h.doc.querySelector('[data-setting="liquidGlass"]').click();
+  h.doc.querySelector('[data-settings-archived-search="1"]').click();
+  assert.ok([...h.activeTimeouts.values()].some(timer => timer.ms === 40));
+  api.teardownStandalone();
+  assert.equal(signal.aborted, true);
+  let parsed = false;
+  finish({ json() { parsed = true; } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(parsed, false);
+  assert.equal(h.activeTimeouts.size, 0);
+  assert.equal(h.activeRafs.size, 0);
+});

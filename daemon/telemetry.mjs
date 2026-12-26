@@ -300,78 +300,81 @@ async function getGeneratorMeta(convId, sig) {
   return data;
 }
 
-export async function listArchivedConversations({ fetchImpl = fetch, lsAddress = LS_ADDRESS, lsCsrf = LS_CSRF } = {}) {
-  if (!lsAddress || !lsCsrf) return { ok: false, items: [], error: '宿主对话服务未就绪' };
-  const items = [];
-  let pageToken = '';
-  for (let page = 0; page < 5; page += 1) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 4000);
-    try {
-      const body = { pageSize: 100, includeArchived: true };
-      if (pageToken) body.pageToken = pageToken;
-      const res = await fetchImpl(`http://${lsAddress}/product.v1.ConversationService/ListConversations`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Connect-Protocol-Version': '1',
-          'x-antigravity-csrf-token': lsCsrf,
-        },
-        body: JSON.stringify(body),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) return { ok: false, items: [], error: '读取已归档对话失败' };
-      const data = await res.json();
-      const convs = Array.isArray(data?.conversations) ? data.conversations : [];
-      for (const c of convs) {
-        if (!c || c.annotations?.archived !== true || typeof c.id !== 'string') continue;
-        const title = String(c.annotations?.title || c.state?.summary || '未命名对话').trim() || '未命名对话';
-        items.push({
-          id: c.id,
-          title: title.slice(0, 140),
-          projectId: typeof c.metadata?.projectId === 'string' ? c.metadata.projectId : '',
-          updateTime: typeof c.state?.updateTime === 'string' ? c.state.updateTime : '',
-          pinned: c.annotations?.pinned === true,
-          starred: c.annotations?.starred === true,
-        });
-      }
-      pageToken = typeof data?.nextPageToken === 'string' ? data.nextPageToken : '';
-      if (!pageToken) break;
-    } catch {
-      return { ok: false, items: [], error: '宿主对话服务连接超时' };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  items.sort((a, b) => String(b.updateTime || '').localeCompare(String(a.updateTime || '')));
-  return { ok: true, items };
-}
-
-export async function unarchiveConversation(conversationId, { fetchImpl = fetch, lsAddress = LS_ADDRESS, lsCsrf = LS_CSRF } = {}) {
-  if (typeof conversationId !== 'string' || !/^[0-9a-f-]{16,64}$/i.test(conversationId)) {
-    return { ok: false, error: '无效的对话 ID' };
-  }
+async function conversationRequest(method, body, { fetchImpl = fetch, lsAddress = LS_ADDRESS, lsCsrf = LS_CSRF }) {
   if (!lsAddress || !lsCsrf) return { ok: false, error: '宿主对话服务未就绪' };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 4000);
+  const signal = AbortSignal.timeout(4000);
+  let decoding = false;
   try {
-    const res = await fetchImpl(`http://${lsAddress}/product.v1.ConversationService/UpdateConversation`, {
+    const res = await fetchImpl(`http://${lsAddress}/product.v1.ConversationService/${method}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Connect-Protocol-Version': '1',
         'x-antigravity-csrf-token': lsCsrf,
       },
-      body: JSON.stringify({ conversationId, annotations: { archived: false } }),
-      signal: ctrl.signal,
+      body: JSON.stringify(body),
+      signal,
     });
-    if (!res.ok) return { ok: false, error: '恢复归档失败' };
-    return { ok: true, id: conversationId };
-  } catch {
-    return { ok: false, error: '恢复归档请求超时' };
-  } finally {
-    clearTimeout(timer);
+    if (!res.ok) return { ok: false, code: 'http', error: '宿主对话服务请求失败 (HTTP ' + res.status + ')' };
+    decoding = true;
+    const data = await res.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data) || data.error) return invalidResponse();
+    return { ok: true, data };
+  } catch (error) {
+    if (signal.aborted || ['AbortError', 'TimeoutError'].includes(error.name)) {
+      return { ok: false, code: 'timeout', error: '宿主对话服务连接超时' };
+    }
+    return decoding ? invalidResponse() : { ok: false, code: 'network', error: '宿主对话服务连接失败' };
   }
+}
+
+function invalidResponse() {
+  return { ok: false, code: 'decode', error: '宿主对话服务响应格式无效' };
+}
+
+export async function listArchivedConversations(options = {}) {
+  const items = [];
+  const seen = new Set();
+  let pageToken = '';
+  for (let page = 0; page < 50; page++) {
+    const body = { pageSize: 100, includeArchived: true };
+    if (pageToken) body.pageToken = pageToken;
+    const result = await conversationRequest('ListConversations', body, options);
+    const { data } = result;
+    if (!result.ok || (data.conversations !== undefined && !Array.isArray(data.conversations)) ||
+        (data.nextPageToken !== undefined && typeof data.nextPageToken !== 'string')) {
+      return { ...(result.ok ? invalidResponse() : result), items, conversations: items, truncated: true };
+    }
+    const convs = data.conversations || [];
+    for (const c of convs) {
+      if (!c || c.annotations?.archived !== true || typeof c.id !== 'string') continue;
+      const title = String(c.annotations?.title || c.state?.summary || '未命名对话').trim() || '未命名对话';
+      items.push({
+        id: c.id,
+        title: title.slice(0, 140),
+        projectId: typeof c.metadata?.projectId === 'string' ? c.metadata.projectId : '',
+        updateTime: typeof c.state?.updateTime === 'string' ? c.state.updateTime : '',
+        pinned: c.annotations?.pinned === true,
+        starred: c.annotations?.starred === true,
+      });
+    }
+    pageToken = data.nextPageToken || '';
+    if (!pageToken || seen.has(pageToken)) break;
+    seen.add(pageToken);
+  }
+  items.sort((a, b) => b.updateTime.localeCompare(a.updateTime));
+  return { ok: true, items, conversations: items, truncated: Boolean(pageToken) };
+}
+
+export async function unarchiveConversation(conversationId, options = {}) {
+  if (typeof conversationId !== 'string' || !/^[0-9a-f-]{16,64}$/i.test(conversationId)) {
+    return { ok: false, error: '无效的对话 ID' };
+  }
+  const result = await conversationRequest('UpdateConversation', { conversationId, annotations: { archived: false } }, options);
+  if (!result.ok) return result;
+  const { conversation } = result.data;
+  if (conversation?.id !== conversationId || conversation.annotations?.archived === true) return invalidResponse();
+  return { ok: true, id: conversationId };
 }
 
 export async function getConversationStats(convId, brainDirOverride = null) {

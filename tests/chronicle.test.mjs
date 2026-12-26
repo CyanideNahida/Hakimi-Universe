@@ -694,3 +694,86 @@ test('Chronicle requires explicit privacy consent before scanning and deletes da
   assert.match(dialog.innerHTML, /隐私与本地数据知情同意/);
   h.modules.chronicle.unmount();
 });
+
+test('Offline revocation persists across remount and blocks recording until DELETE succeeds', async () => {
+  const h = harness(), store = new Map(), calls = [];
+  let status = 409, online = false;
+  h.window.localStorage = { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k) };
+  h.hub.getApiToken = () => online ? 'secret' : '';
+  h.fetch = async (_, { method }) => {
+    calls.push(method);
+    return { status, json: async () => ({ ok: status === 200, state: sanitizeChronicleState() }) };
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  const m = h.modules.chronicle;
+  m.mount();
+  h.hub.emit('chronicle:revoke');
+  assert.equal(store.size, 1);
+  m.unmount();
+  online = true;
+  m.mount();
+  await tick();
+  assert.equal(store.size, 1);
+  h.hub.emit('chronicle:interaction');
+  m.onDomMutation();
+  assert.deepEqual(calls, ['DELETE']);
+  status = 200;
+  h.hub.emit('bridge:updated');
+  await tick();
+  assert.deepEqual(calls, ['DELETE', 'DELETE']);
+  assert.equal(store.size, 0);
+  h.hub.emit('bridge:updated');
+  assert.equal(calls.length, 2);
+  m.unmount();
+});
+
+test('Interaction and visibility restoration each roll over an idle local day', async () => {
+  const h = harness();
+  let state = sanitizeChronicleState();
+  h.fetch = async (_, opts) => {
+    if (opts.body) state = JSON.parse(opts.body);
+    return { json: async () => ({ ok: true, state: structuredClone(state) }) };
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  await tick();
+  h.advance(86400000);
+  h.hub.emit('chronicle:interaction');
+  h.advance(86400000);
+  h.hub.emit('visibility:changed');
+  h.timers.get(1600)();
+  await tick();
+  assert.equal(state.activeDates.length, 3);
+  h.modules.chronicle.unmount();
+});
+
+test('Revocation retries on independent backoff timer without bridge:updated and cleans up on unmount', async () => {
+  const h = harness(), store = new Map(), calls = [];
+  let status = 500, consent = true;
+  h.window.localStorage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+  h.window.__AGY_ORBITAL_INTERNAL__ = { updateSettings(patch) { if ('chronicleConsent' in patch) consent = patch.chronicleConsent; } };
+  h.hub.getSettings = () => ({ chronicleConsent: consent });
+  h.fetch = async (_, { method }) => {
+    calls.push(method);
+    return { status, json: async () => ({ ok: status === 200, state: sanitizeChronicleState() }) };
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  const m = h.modules.chronicle;
+  m.mount();
+  await tick();
+  calls.length = 0;
+  h.hub.emit('chronicle:revoke');
+  await tick();
+  assert.equal(consent, false);
+  assert.equal(store.size, 1);
+  assert.deepEqual(calls, ['DELETE']);
+  assert.ok(h.timers.has(5000), 'failed DELETE must schedule independent backoff retry timer');
+  // Daemon recovers on the same port/token (no bridge:updated event); timer retry completes deletion
+  status = 200;
+  h.timers.get(5000)();
+  await tick();
+  assert.deepEqual(calls, ['DELETE', 'DELETE']);
+  assert.equal(store.size, 0);
+  m.unmount();
+  assert.equal(h.events.size + h.timers.size, 0);
+});

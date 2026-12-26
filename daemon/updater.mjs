@@ -196,6 +196,17 @@ export function validateStagedPlugin(root, expectedVersion) {
 }
 
 let inFlight = false;
+async function renameWithRetry(from, to) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fs.renameSync(from, to);
+    } catch (error) {
+      if (attempt >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 40 * attempt));
+    }
+  }
+}
+
 export async function applyUpdate({ pluginRoot, currentVersion, targetVersion, cachePath, fetchImpl = fetch,
   repo = REPO, baseUrl = github, allowLocalHttp = false, execPath = process.execPath }) {
   if (inFlight) return { ok: false, busy: true, error: '更新正在进行中' };
@@ -220,19 +231,19 @@ export async function applyUpdate({ pluginRoot, currentVersion, targetVersion, c
     extractZipSafe(zip, unpack);
     fs.mkdirSync(next);
     for (const item of ['plugin.json', 'assets', 'bundle', 'sidecars'])
-      fs.renameSync(path.join(unpack, item), path.join(next, item));
+      await renameWithRetry(path.join(unpack, item), path.join(next, item));
     const config = path.join(next, daemon, 'sidecar.json');
     const sidecar = JSON.parse(fs.readFileSync(config, 'utf8'));
     sidecar.command = execPath.split(path.sep).join('/');
     fs.writeFileSync(config, JSON.stringify(sidecar, null, 2) + '\n');
     validateStagedPlugin(next, targetVersion);
 
-    fs.renameSync(pluginRoot, previous);
+    await renameWithRetry(pluginRoot, previous);
     backupPending = true;
     try {
-      fs.renameSync(next, pluginRoot);
+      await renameWithRetry(next, pluginRoot);
     } catch (error) {
-      fs.renameSync(previous, pluginRoot);
+      await renameWithRetry(previous, pluginRoot);
       backupPending = false;
       throw error;
     }

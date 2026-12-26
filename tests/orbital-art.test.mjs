@@ -19,7 +19,9 @@ function mount(t, motion = true) {
   let now = 100000;
   h.win.Date = class extends Date { static now() { return now; } };
   const instrumented = bundle.replace('    const updateWelcomeAndTerminal = (now) => {', [
-    '    window.probe = { buildActiveScriptPool, computeHeroCardWeight, orbitalTerminalScene, saveStoryState, resetGuestStoryProgress,',
+    '    window.probe = { layoutAll: () => layoutAll(), setStatusBarState: state => setStatusBarState(state),',
+    '      deferSkyInput, get skyTimer() { return skyResumeTimer; }, get sky() { return heroPixelSky; },',
+    '      buildActiveScriptPool, computeHeroCardWeight, orbitalTerminalScene, saveStoryState, resetGuestStoryProgress,',
     '      pulse(state, kind) { statusBarState=state; statusBlockedKind=kind; updatePulse(); },',
     '      portrait() { return [portraitEntry, lastHeroDisplayMood, brandLoadedUri]; },',
     '      card(id) { welcomeEntry = [...welcomeEntry]; welcomeEntry[8] = id; paintWelcome(0); },',
@@ -748,4 +750,84 @@ test('Family remains eligible for rare welcome draws without a preview button', 
   const { packSprites } = await import('../scripts/pack-assets.mjs');
   const packed = packSprites();
   assert.ok(packed.sprites.family && packed.avatars.family);
+});
+
+test('Wave B restores hero width after standby and clears flip animation on teardown', t => {
+  const h = mount(t);
+  const hero = () => h.doc.getElementById('agy-orbital-hero-stage');
+  const before = hero();
+  const width = before.style.getPropertyValue('--orb-hero-stage-w');
+  assert.match(width, /^\d+px$/);
+  h.api.setEnabled(false);
+  assert.equal(before.isConnected, false);
+  h.api.setEnabled(true);
+  h.flushRafs();
+  assert.notEqual(hero(), before);
+  assert.equal(hero().style.getPropertyValue('--orb-hero-stage-w'), width);
+  h.api.updateSettings({ heroStageMode: 'persona' });
+  assert.ok([...h.activeTimeouts.values()].some(timer => timer.ms === 380));
+  h.api.teardownStandalone();
+  assert.equal(h.activeTimeouts.size, 0);
+});
+
+test('Wave B suspends visuals and releases the native greeting until anchors recover', t => {
+  const h = mount(t);
+  const hero = h.doc.getElementById('agy-orbital-hero-stage');
+  const beating = () => [...h.activeIntervals.values()].some(timer => timer.ms === 125);
+  assert.equal(h.html.getAttribute('data-orb-empty'), '1');
+  h.sidebar.remove();
+  for (let i = 0; i < 3; i++) h.probe.layoutAll();
+  assert.equal(h.html.getAttribute('data-orb-safe-mode'), '1');
+  assert.equal(h.html.hasAttribute('data-orb-empty'), false);
+  assert.equal(hero.getAttribute('data-hidden'), '1');
+  assert.equal(h.root.getAttribute('data-power'), 'off');
+  assert.equal(beating(), false);
+  h.body.appendChild(h.sidebar);
+  h.probe.layoutAll();
+  assert.equal(h.html.hasAttribute('data-orb-safe-mode'), false);
+  assert.equal(h.html.getAttribute('data-orb-empty'), '1');
+  assert.equal(beating(), true);
+});
+
+test('Wave B unobserves detached sidebar and composer on module navigation', t => {
+  const h = mount(t);
+  const watched = node => h.observers.some(o => !o.options && o.target === node && o.observer.connected);
+  assert.ok(watched(h.sidebar) && watched(h.composer));
+  h.sidebar.remove();
+  h.composer.remove();
+  h.probe.layoutAll();
+  assert.equal(watched(h.sidebar), false);
+  assert.equal(watched(h.composer), false);
+  h.body.appendChild(h.sidebar);
+  h.rightPane.appendChild(h.composer);
+  h.probe.layoutAll();
+  assert.ok(watched(h.sidebar) && watched(h.composer));
+});
+
+test('Wave B preserves input cooldown across status and layout resyncs', t => {
+  const h = mount(t);
+  const activity = [];
+  h.probe.sky.setActive = active => activity.push(active);
+  for (const state of ['reasoning', 'working', 'streaming']) {
+    h.probe.setStatusBarState(state);
+    assert.equal(activity.at(-1), false);
+    h.probe.setStatusBarState('idle');
+    assert.equal(activity.at(-1), true);
+  }
+  const plugins = h.doc.createElement('div');
+  plugins.setAttribute('data-testid', 'plugins-page');
+  h.body.appendChild(plugins);
+  h.probe.layoutAll();
+  assert.equal(activity.at(-1), false);
+  plugins.remove();
+  h.probe.layoutAll();
+  assert.equal(activity.at(-1), true);
+  h.probe.deferSkyInput();
+  const timer = h.probe.skyTimer;
+  assert.ok(h.activeTimeouts.has(timer));
+  for (const state of ['reasoning', 'streaming', 'working', 'idle']) {
+    h.probe.setStatusBarState(state);
+    h.probe.layoutAll();
+    assert.ok(h.activeTimeouts.has(timer));
+  }
 });

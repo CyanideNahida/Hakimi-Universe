@@ -460,7 +460,12 @@
     } catch {}
   }
 
+  function onMemoryStorage(event) {
+    if (event.key === MP_MEMORY_STORE || event.key === MP_MEMORY_TS_STORE) loadEffortMemory();
+  }
+
   function cacheMemory() {
+    loadEffortMemory();
     try {
       localStorage.setItem(MP_MEMORY_STORE, JSON.stringify(state.effortMemory));
       localStorage.setItem(MP_MEMORY_TS_STORE, JSON.stringify(state.memoryTimestamps));
@@ -551,6 +556,7 @@
     const k = keys[0];
     const val = displayEffortWord(effortLabel);
     if (!k || !EFFORT_WORD_RX.test(val)) return;
+    loadEffortMemory();
     const prevTs = Math.max(...keys.map(key => state.memoryTimestamps[key] || 0));
     const ts = Math.max(Date.now(), prevTs + 1);
     for (const key of keys) {
@@ -1100,12 +1106,26 @@
     await waitMs(70);
   }
 
+  function captureNativeMenu(root, text = '') {
+    try {
+      const parsed = root && parseNativeModelMenu(root, text);
+      if (parsed?.items.length) {
+        markStealth(root);
+        return parsed;
+      }
+    } catch {
+      // Host markup can change while the menu is being read.
+    }
+    clearAllStealth();
+    return null;
+  }
+
   async function ensureStealthNativeMenuOpen() {
     if (!mounted) return null;
     const signal = lifetime?.signal;
     let root = findNativeModelRoot();
     if (root && root.isConnected && !isMenuClosingOrDetached(root)) {
-      markStealth(root);
+      if (!captureNativeMenu(root)) return null;
       state.nativeRoot = root;
       return root;
     }
@@ -1118,10 +1138,8 @@
     root = await waitForDomMatch(() => findNativeModelRoot(), 1400);
     if (signal?.aborted) return null;
     if (!state.busySwitching && !state.probingModel) setCapturing(false);
-    if (root) {
-      markStealth(root);
-      state.nativeRoot = root;
-    }
+    if (!captureNativeMenu(root)) return null;
+    state.nativeRoot = root;
     return root;
   }
 
@@ -1212,8 +1230,8 @@
   }
 
   async function openSubmenuForModel(mainRoot, modelBaseName) {
-    const parsed = parseNativeModelMenu(mainRoot, '');
-    const row = parsed.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
+    const parsed = captureNativeMenu(mainRoot);
+    const row = parsed?.items.find((x) => x.baseName.toLowerCase() === modelBaseName.toLowerCase());
     if (!row || !row.el) return null;
     const isOrch = row.family === 'orch' || /^Orchestrator\b/i.test(modelBaseName);
     return hoverElementForSubmenu(row.el, [mainRoot], isOrch ? 'orch' : 'effort');
@@ -1350,16 +1368,16 @@
       if (signal?.aborted || action.actionSeq !== state.userActionSeq) return;
       if (!mainRoot) return;
       if (action.type === 'usage') {
-        const parsed = parseNativeModelMenu(mainRoot, '');
-        if (parsed.usageEl) {
+        const parsed = captureNativeMenu(mainRoot);
+        if (parsed?.usageEl) {
           closeModelPicker(false);
           dispatchRadixClick(parsed.usageEl);
         }
         return;
       }
       if (action.type === 'model') {
-        const parsed = parseNativeModelMenu(mainRoot, '');
-        const live = parsed.items.find((x) => x.baseName.toLowerCase() === action.modelBaseName.toLowerCase());
+        const parsed = captureNativeMenu(mainRoot);
+        const live = parsed?.items.find((x) => x.baseName.toLowerCase() === action.modelBaseName.toLowerCase());
         if (live && live.el) {
           dispatchRadixClick(live.el);
           applyOptimisticSelection(live.baseName, live.effortLabel || '', false);
@@ -1441,10 +1459,9 @@
           );
           saveEffortCache(state.effortCache);
           const wantNorm = normEffortKey(action.targetEffort || '');
-          const match3 =
-            (wantNorm && sub3.opts.find((o) => normEffortKey(o.label) === wantNorm)) ||
-            sub3.opts.find((o) => o.label.toLowerCase() === String(action.targetEffort || '').toLowerCase()) ||
-            sub3.opts[Math.floor(sub3.opts.length / 2)];
+          const match3 = action.targetEffort
+            ? wantNorm && sub3.opts.find(o => normEffortKey(o.label) === wantNorm)
+            : sub3.opts[Math.floor(sub3.opts.length / 2)];
           if (match3 && match3.el) {
             dispatchRadixClick(match3.el);
             state.lastSubTrigger = null;
@@ -1503,10 +1520,9 @@
   function intentSatisfied(intent, cur) {
     if (!intent || !cur || !cur.model) return false;
     if (intent.model.toLowerCase() !== cur.model.toLowerCase()) return false;
-    const isOrch = intent.model.toLowerCase() === 'orchestrator';
     if (intent.sub && cur.sub && intent.sub.toLowerCase() !== String(cur.sub).toLowerCase()) return false;
     if (intent.effort && cur.effort && normEffortKey(intent.effort) !== normEffortKey(cur.effort)) return false;
-    if (!isOrch && intent.effort && !cur.effort) return false;
+    if (intent.effort && !cur.effort) return false;
     return true;
   }
 
@@ -2442,6 +2458,7 @@
     stopCaptureWatch();
     clearPeakWarning();
     state.open = false;
+    state.originTrigger = null;
     state.seenSliderIdx = null;
     state.wasPeak = false;
     state.lastSubTrigger = null;
@@ -2504,6 +2521,7 @@
 
     state.userInteractedSinceOpen = false;
     state.seenSliderIdx = null;
+    state.originTrigger = anchorBtn;
     state.open = true;
 
     const pop = ensurePickerPop();
@@ -2517,9 +2535,8 @@
 
   function attachPickerFromRoot(menuRoot, anchorBtn) {
     if (!mounted || !menuRoot) return false;
-    markStealth(menuRoot);
-    const parsed = parseNativeModelMenu(menuRoot, anchorBtn ? anchorBtn.textContent : '');
-    if (!parsed.items.length) return false;
+    const parsed = captureNativeMenu(menuRoot, anchorBtn?.textContent || '');
+    if (!parsed) return false;
     stopCaptureWatch();
     state.nativeRoot = menuRoot;
     state.usageEl = parsed.usageEl;
@@ -2577,6 +2594,7 @@
       state.focusedName = sel.baseName;
       state.tab = tabForItem(sel);
       state.seenSliderIdx = null;
+      state.originTrigger = anchorBtn;
       state.open = true;
 
       const pop = ensurePickerPop();
@@ -2633,7 +2651,10 @@
     state.captureObs = obs;
     state.captureTimer = window.setTimeout(() => {
       const root = findNativeModelRoot();
-      if (!root || !attachPickerFromRoot(root, anchorBtn)) stopCaptureWatch();
+      if (!root || !attachPickerFromRoot(root, anchorBtn)) {
+        stopCaptureWatch();
+        clearAllStealth();
+      }
     }, 1600);
   }
 
@@ -2721,7 +2742,9 @@
     if (state.internalEscape || !state.open || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
+    const trigger = state.originTrigger;
     closeModelPicker(true);
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   };
 
   const onWindowRelayout = () => {
@@ -2767,6 +2790,7 @@
       }
       startThemeObserver();
       loadEffortMemory();
+      window.addEventListener('storage', onMemoryStorage);
       offMemoryBridge = hub.on?.('bridge:updated', recoverMemory);
       recoverMemory();
       enhanceModelTriggerButton();
@@ -2786,6 +2810,7 @@
     unmount() {
       flushCaches();
       mounted = false;
+      window.removeEventListener('storage', onMemoryStorage);
       offMemoryBridge?.();
       offMemoryBridge = null;
       state.userActionSeq++;

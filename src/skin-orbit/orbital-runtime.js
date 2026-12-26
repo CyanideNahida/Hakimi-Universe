@@ -682,8 +682,18 @@
       return true;
     };
 
+    const pruneSuppressedSkins = () => {
+      const suppressed = getSuppressedSkinMap();
+      for (const [el, disabled] of suppressed) {
+        if (el.parentNode === document.head) continue;
+        suppressed.delete(el);
+        try { el.disabled = disabled; } catch (err) { orbCatch('skin.restore', err); }
+      }
+    };
+
     const suppressCompetingSkins = (allowInitialRepin = true) => {
       if (!document.head) return;
+      pruneSuppressedSkins();
       const children = document.head.children;
       for (let i = 0; i < children.length; i += 1) {
         suppressCompetingSkinNode(children[i]);
@@ -716,14 +726,15 @@
       if (!document.head || typeof MutationObserver !== 'function') return;
       if (window.__AGY_ORBITAL_HEAD_OBSERVER__) return;
       const obs = new MutationObserver((records) => {
-        if (repinningHead || !isOrbitalActive()) return;
+        if (obs !== window.__AGY_ORBITAL_HEAD_OBSERVER__ || repinningHead || !isOrbitalActive()) return;
+        pruneSuppressedSkins();
         try {
           for (let i = 0; i < records.length; i += 1) {
             const added = records[i] && records[i].addedNodes;
             if (!added || !added.length) continue;
             for (let j = 0; j < added.length; j += 1) {
               // Suppress competing skins strictly in place without detaching/re-appending 253KB #agy-orbital-css (prevents 1-frame full-screen CSSOM flash)
-              suppressCompetingSkinNode(added[j]);
+              if (added[j].parentNode === document.head) suppressCompetingSkinNode(added[j]);
             }
           }
         } catch (err) {
@@ -1016,6 +1027,9 @@
       }
 
       settings = next;
+      if (changed.includes('weatherConsent') && !settings.weatherConsent) {
+        window.__AGY_PIXEL_ENGINES__?.clearWeatherCache?.();
+      }
       persistSettings();
       syncOrbitalBodyAttrs(false);
       if (
@@ -1043,6 +1057,7 @@
       return getSettingsSnapshot();
     };
 
+    detachHeadPriorityObserver();
     // Tear down any previous hot-reloaded stage instance BEFORE replacing __AGY_ORBITAL_INTERNAL__
     // so hot-reload NEVER leaks zombie timers, observers, or document capture listeners.
     if (
@@ -1107,6 +1122,10 @@
         } catch (err) {
           orbCatch('stage.register', err);
         }
+      },
+      activateStandalone() {
+        syncOrbitalBodyAttrs(false);
+        return Boolean(stageController && typeof stageController.isMounted === 'function' && stageController.isMounted());
       },
     };
 

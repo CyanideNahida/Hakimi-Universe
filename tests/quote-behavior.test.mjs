@@ -101,6 +101,7 @@ function harness() {
   vm.runInNewContext(source, { tactileEnabled, attachFlipDragReorder, reorderArray, tactileMotion, computeFloatingPosition, document, window, Element, Date: { now: () => now },
     MutationObserver: class { constructor(fn) { notify = fn; } observe() {} disconnect() {} },
     DataTransfer: class { setData(_, text) { this.text = text; } },
+    KeyboardEvent: class { constructor(type, opts) { Object.assign(this, { type }, opts); } },
     ClipboardEvent: class { constructor(type, opts) { Object.assign(this, { type }, opts); } },
   });
   function submit(target, type = 'keydown') {
@@ -108,7 +109,7 @@ function harness() {
     handlers[type]({ target, key: 'Enter', preventDefault() { blocked = true; }, stopImmediatePropagation() {} });
     return blocked;
   }
-  return { mod, first, second, advance, annotate, timers, submit, bubble, counts,
+  return { mod, handlers, first, second, advance, annotate, timers, submit, bubble, counts,
     append: el => notify([{ target: document.body, addedNodes: [el] }]),
     switchTo(id) { conv = id; mod.onDomMutation(); },
     label: () => ids.get('hu-cq-pill-txt').textContent };
@@ -184,7 +185,10 @@ for (const type of ['click', 'keydown']) test(type + ' submits only the originat
   h.advance(20);
   assert.equal(h.label(), '1 条注释');
   assert.ok(h.submit(target, type));
-  h.advance(600);
+  h.advance(100);
+  assert.equal(h.label(), '1 条注释');
+  h.bubble('accepted');
+  h.advance(500);
   assert.match(h.second.editor.textContent, /^正文\n\n\[引用注释\].*批注 A/s);
   assert.equal(h.first.editor.textContent, '');
   assert.equal(h.first.button.clicks, 0);
@@ -204,8 +208,80 @@ test('A reused editor cannot replay an unconfirmed block in another conversation
   assert.equal(h.first.button.clicks, 0);
   h.switchTo('A');
   h.submit(h.first.editor);
-  h.advance(600);
+  h.advance(100);
+  h.bubble('accepted');
+  h.advance(500);
   assert.equal(h.first.button.clicks, 1);
   assert.equal(h.first.editor.textContent.match(/原文 A/g).length, 1);
+  assert.equal(h.label(), '0 条注释');
+});
+
+test('Ignored Send preserves annotations and retry waits for editor clear without duplicating', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  const { editor, button } = h.first;
+  h.submit(editor);
+  h.advance(700);
+  assert.equal(button.clicks, 1);
+  assert.equal(h.label(), '1 条注释');
+  const draft = editor.textContent;
+  h.submit(button, 'click');
+  h.advance(100);
+  assert.equal(editor.textContent, draft);
+  assert.equal(button.clicks, 2);
+  editor.textContent = '';
+  h.advance(100);
+  assert.equal(h.label(), '0 条注释');
+});
+
+test('Whitespace edits and IME on click or during paste confirmation prevent Send', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  const { editor, button } = h.first;
+  editor.textContent = 'a  b';
+  h.handlers.compositionstart({ target: editor });
+  assert.ok(h.submit(button, 'click'));
+  h.advance(100);
+  assert.equal(editor.textContent, 'a  b');
+  h.handlers.compositionend();
+  h.submit(editor);
+  h.advance(20);
+  editor.textContent = editor.textContent.replace('a  b', 'a b');
+  h.advance(100);
+  assert.equal(button.clicks, 0);
+  h.submit(editor);
+  h.handlers.compositionstart({ target: editor });
+  h.advance(100);
+  assert.equal(button.clicks, 0);
+  assert.equal(h.label(), '1 条注释');
+});
+
+test('Synthetic Enter waits for acceptance and retries the same block with CRLF intact', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  const { editor } = h.first;
+  const composer = editor.closest('.surface-composer');
+  composer.querySelector = () => null;
+  composer.querySelectorAll = () => [];
+  let enters = 0;
+  const paste = editor.dispatchEvent;
+  editor.dispatchEvent = event => {
+    if (event.key === 'Enter') {
+      if (++enters === 2) editor.textContent = '';
+    } else {
+      paste(event);
+      editor.textContent = editor.textContent.replaceAll('\n', '\r\n');
+    }
+  };
+  h.submit(editor);
+  h.advance(700);
+  assert.equal(enters, 1);
+  assert.equal(h.label(), '1 条注释');
+  h.submit(editor);
+  h.advance(100);
+  assert.equal(enters, 2);
   assert.equal(h.label(), '0 条注释');
 });

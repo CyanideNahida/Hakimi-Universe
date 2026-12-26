@@ -11,10 +11,11 @@ import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
 import { compareVersions, parseSha256Sums, safeFetch, extractZipSafe, checkForUpdates,
   applyUpdate, validateStagedPlugin, REPO } from '../daemon/updater.mjs';
-import { startUnifiedBridgeServer, sanitizeDiskSettings, saveDiskState, loadDiskState } from '../daemon/main.mjs';
+import { createInjectionQueue, confirmedHotReload, startUnifiedBridgeServer, sanitizeDiskSettings, saveDiskState, loadDiskState } from '../daemon/main.mjs';
 import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
 import { buildUniverseBundleJs, UNIVERSE_VERSION as version } from '../scripts/build-and-install.mjs';
 import { validateRuntime, daemon } from '../scripts/shell.mjs';
+import { buildInjectionExpression } from '../daemon/injection.mjs';
 import { createOrbitalDomHarness } from './orbital-dom.mjs';
 
 function temp(t) {
@@ -147,14 +148,19 @@ test('real release via loopback checks digest, mutex, rollback, swap and runtime
   assert.equal(fs.readFileSync(marker,'utf8'),'original');
   tamper = false;
   const rename = fs.renameSync;
+  let restores = 0, promotions = 0, backups = 0;
+  const locked = code => Object.assign(Error('simulated lock'), { code });
   const mock = t.mock.method(fs,'renameSync',(from,to) => {
-    if (to === pluginRoot && path.basename(from) === 'next') throw Error('simulated lock');
+    if (from === pluginRoot && ++backups === 1) throw locked('EPERM');
+    if (to === pluginRoot && path.basename(from) === 'next' && ++promotions <= 5) throw locked('EBUSY');
+    if (to === pluginRoot && path.basename(from) === 'previous' && ++restores === 1) throw locked('EACCES');
     return rename(from,to);
   });
   assert.equal((await applyUpdate(opts)).ok,false);
-  mock.mock.restore();
+  assert.deepEqual([backups, promotions, restores], [2, 5, 2]);
   assert.equal(fs.readFileSync(marker,'utf8'),'original');
   const result = await applyUpdate(opts);
+  mock.mock.restore();
   assert.equal(result.ok,true, JSON.stringify(result));
   assert.equal(fs.existsSync(marker),false);
   assert.equal(validateRuntime(pluginRoot),true);
@@ -186,12 +192,31 @@ test('real release via loopback checks digest, mutex, rollback, swap and runtime
   const applied = await call('apply');
   assert.equal(applied.ok,true);
   assert.equal(applied.hotReloaded,false);
+  assert.equal(applied.runningVersion, '0.0.1');
+  assert.equal(applied.installedVersion, version);
+  assert.equal(applied.restartRequired, true);
   assert.equal(applied.version,version);
   assert.equal(downloads.length,3);
   assert.equal((await call('status')).currentVersion,version);
   assert.equal(validateRuntime(pluginRoot),true);
   fs.appendFileSync(path.join(pluginRoot,'bundle/universe-bundle.js'),'!');
   assert.throws(() => validateStagedPlugin(pluginRoot,version),/hash/);
+
+  let rollbackAttempts = 0, backup;
+  const failure = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === pluginRoot && path.basename(from) === 'next') throw locked('EINVAL');
+    if (to === pluginRoot && path.basename(from) === 'previous') {
+      backup = from;
+      rollbackAttempts++;
+      throw locked('EPERM');
+    }
+    return rename(from, to);
+  });
+  const failed = await applyUpdate({ ...opts, fetchImpl: localFetch });
+  failure.mock.restore();
+  assert.equal(failed.ok, false);
+  assert.equal(rollbackAttempts, 5);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(backup, 'plugin.json'))).version, version);
 });
 
 test('all bridge routes require both trusted origin and bearer token', async t => {
@@ -274,4 +299,101 @@ test('settings DOM defaults silent, manual check and opt-in timer lifecycle', as
   assert.equal(stack().querySelector('[data-index="0"]').textContent, '已更新至 v99.0.0 并热重载');
   assert.equal(get('update-hint').textContent,'已更新至 v99.0.0 并热重载');
   assert.equal(apply.getAttribute('data-hidden'),'1');
+});
+
+test('Injection queue serializes poll, swap and subsequent poll even after failure', async () => {
+  const enqueue = createInjectionQueue();
+  const order = [];
+  const poll = enqueue(async () => {
+    order.push('old');
+    await new Promise(resolve => setImmediate(resolve));
+    order.push('finished');
+    throw Error('disconnected');
+  });
+  const update = enqueue(() => order.push('swap'));
+  const next = enqueue(() => order.push('new'));
+  await assert.rejects(poll, /disconnected/);
+  await Promise.all([update, next]);
+  assert.deepEqual(order, ['old', 'finished', 'swap', 'new']);
+});
+
+test('Hot reload requires at least one confirmed target version and rejects sidebar_pending', () => {
+  const results = [
+    { action: 'skipped_not_ready', version },
+    { action: 'sidebar_pending', version },
+    { action: 'injected', version: 'old' },
+    { error: 'closed', version },
+  ];
+  assert.equal(confirmedHotReload(results, version), false);
+  assert.equal(confirmedHotReload([...results, { action: 'injected', version }], version), true);
+});
+
+test('Settings UI surfaces daemon restart requirement and truncated archive warnings', async t => {
+  const h = createOrbitalDomHarness();
+  h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
+  h.win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'test';
+  h.win.fetch = async (url) => {
+    if (url.endsWith('/api/update/status')) return Response.json({ ok: true });
+    if (url.endsWith('/api/update/check')) return Response.json({ ok: true, latestVersion: '99.0.0', updateAvailable: true });
+    if (url.endsWith('/api/update/apply')) {
+      return Response.json({ ok: true, version: '99.0.0', hotReloaded: true, runningVersion: '1.9.9', installedVersion: '99.0.0', restartRequired: true });
+    }
+    if (url.endsWith('/api/archived')) return Response.json({ ok: true, items: [], truncated: true });
+    return new Response(null, { status: 404 });
+  };
+  vm.runInContext('(()=>{\n' + buildUniverseBundleJs().js + '\n})();', h.ctx);
+  const api = h.win.__AGY_ORBITAL__;
+  t.after(() => api.teardownStandalone());
+  h.flushRafs();
+  api.openSettings();
+  h.doc.querySelector('[data-settings-check-update="1"]').click();
+  await new Promise(setImmediate);
+  h.doc.querySelector('[data-settings-apply-update="1"]').click();
+  await new Promise(setImmediate);
+  assert.match(h.doc.querySelector('[data-update-hint="1"]').textContent, /重启客户端后生效/);
+  h.doc.querySelector('[data-settings-archived-toggle="1"]').click();
+  await new Promise(setImmediate);
+  assert.match(h.doc.querySelector('[data-archived-count="1"]').textContent, /部分/);
+  assert.match(h.doc.querySelector('[data-archived-list="1"]').textContent, /宿主搜索/);
+  assert.doesNotMatch(h.doc.querySelector('[data-archived-list="1"]').textContent, /当前没有已归档的对话/);
+
+  // Settings Chronicle revocation must still revoke consent and DELETE even when featChronicle is disabled
+  let deleteCalls = 0;
+  const origFetch = h.win.fetch;
+  h.win.fetch = async (url, opts) => {
+    if (url.endsWith('/api/chronicle') && opts?.method === 'DELETE') {
+      deleteCalls++;
+      return Response.json({ ok: true });
+    }
+    return origFetch(url, opts);
+  };
+  api.updateSettings({ featChronicle: false, chronicleConsent: true });
+  const revokeBtn = h.doc.querySelector('[data-revoke-chronicle="1"]');
+  revokeBtn.click(); // arm
+  revokeBtn.click(); // confirm
+  await new Promise(setImmediate);
+  assert.equal(api.getSettings().chronicleConsent, false);
+  assert.equal(deleteCalls, 1);
+});
+
+test('Actual bundle mounts standalone after marker commit without writing settings', t => {
+  const h = createOrbitalDomHarness();
+  const original = h.html.setAttribute.bind(h.html);
+  let notified = false;
+  h.html.setAttribute = (key, value) => {
+    original(key, value);
+    if (key === 'data-agy-theme' && h.win.__AGY_ORBITAL_STANDALONE__ && h.win.__AGY_ORBITAL_THEME_OBSERVER__) {
+      notified = true;
+    }
+  };
+  const result = vm.runInContext(buildInjectionExpression({
+    version, js: buildUniverseBundleJs().js, skinCss: '', featCss: '', jsHash: 'test',
+  }, { enabled: true }, null), h.ctx);
+  t.after(() => h.win.__AGY_ORBITAL__.teardownStandalone());
+  assert.equal(result.standalone, true);
+  assert.ok(notified);
+  h.win.__AGY_ORBITAL_THEME_OBSERVER__.cb();
+  assert.equal(h.html.getAttribute('data-orb-standalone'), '1');
+  assert.equal(h.html.getAttribute('data-orb-active'), '1');
+  assert.equal(h.win.__AGY_ORBITAL_SETTINGS_REV__ || 0, 0);
 });

@@ -78,7 +78,7 @@
       : (Number.isSafeInteger(rawMax) && rawMax > 0 ? rawMax : PHYSICAL_DEFAULT_TOKENS);
     const canToggle = physicalMax > COMPACT_CEILING_TOKENS;
     const effectiveMax = readCapMode() === 'compact' && canToggle ? COMPACT_CEILING_TOKENS : physicalMax;
-    const tokens = Number(c.contextTokens);
+    const tokens = c.contextTokens != null && c.contextTokens !== '' ? Number(c.contextTokens) : NaN;
     const pct = Number.isFinite(tokens) && effectiveMax > 0
       ? Math.min(100, Math.round((tokens / effectiveMax) * 100))
       : (c.contextPct != null ? Math.round(c.contextPct) : null);

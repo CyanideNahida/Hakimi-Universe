@@ -75,9 +75,12 @@ export function attachFlipDragReorder(container, {
   }
   function finish(e) {
     if (!drag || drag.id !== e.pointerId) return;
-    const { from, to } = drag;
+    const { from, to, rows } = drag;
     cancel();
-    if (e.type === 'pointerup' && from !== to && value(enabled)) onReorder(from, to);
+    if (e.type !== 'pointerup' || from === to || !value(enabled) || !container.isConnected) return;
+    const current = container.querySelectorAll(itemSelector);
+    if (current.length !== rows.length || rows.some((row, i) => !row.isConnected || row !== current[i])) return;
+    onReorder(from, to);
   }
   const handlers = { pointerdown: down, pointermove: move, pointerup: finish, pointercancel: finish, lostpointercapture: finish };
   for (const [type, fn] of Object.entries(handlers)) container.addEventListener(type, fn);

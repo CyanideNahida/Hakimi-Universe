@@ -1,4 +1,7 @@
 import { FAUCET_DEFAULTS, sanitizeFaucets } from '../daemon/faucet-settings.mjs';
+import vm from 'node:vm';
+import { HOST_SELECTORS } from '../src/core/host-adapter.js';
+import { createFeatureRegistry } from '../src/core/feature-registry.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hostDom, event, textarea, lazyStyles } from './tactile-dom.mjs';
@@ -480,4 +483,62 @@ test('Noel bell is gesture-only, deduplicates bursts and clears whispers and sou
   assert.equal(h.doc.querySelector(burst), null);
   assert.equal(h.doc.querySelector('.orb-noel-whisper'), null);
   assert.equal(closed, 4);
+});
+
+test('Deck leaves a concurrently edited textarea unchanged', t => {
+  const h = hostDom(t, { enabled: false });
+  const editor = textarea(h);
+  h.win.localStorage.setItem(snippetsKey, JSON.stringify([{ title: 'one', text: 'snippet' }]));
+  h.hot();
+  editor.value = 'new draft';
+  h.command('insert-0');
+  assert.equal(editor.value, 'new draft');
+  assert.ok(h.modal());
+});
+
+test('Windows paths preserve raw and encoded hashes but drop line anchors', () => {
+  const window = { __HAKIMI_UNIVERSE_HUB__: { registerModule() {} } };
+  vm.runInNewContext(file('src/features/file-ctx.js').replace('hub.registerModule(',
+    'window.normalize = normalizeClientFilePath; hub.registerModule('), { window, URL });
+  const path = 'C:\\A B\\C#\\file.js';
+  for (const raw of [path, path + '#L10-20', 'file:///C:/A%20B/C%23/file.js#L10-L20']) {
+    assert.equal(window.normalize(raw), path);
+  }
+  assert.equal(window.normalize(path + '#42'), path + '#42');
+  assert.equal(window.normalize('file:///C:/file%23L10'), 'C:\\file#L10');
+});
+
+test('Throwing conflict detector isolates its module and leaves siblings active', () => {
+  const errors = [];
+  const registry = createFeatureRegistry({ win: {}, doc: {}, bus: {}, report: scope => errors.push(scope) });
+  registry.registerModule('bad', { key: 'bad', conflict() { throw Error(); }, mount() {} });
+  registry.registerModule('good', { key: 'good', mount() {} });
+  registry.sync();
+  assert.deepEqual(errors, ['bad.conflict']);
+  assert.ok(registry.status().modules.good.active);
+  assert.ok(!registry.status().modules.bad.active);
+  registry.teardown();
+});
+
+test('Default sidebar selectors support English and Chinese', () => {
+  for (const selector of [HOST_SELECTORS.sidebarNav, HOST_SELECTORS.sidebarLabel]) {
+    for (const label of ['Sidebar', '边栏']) assert.ok(selector.includes('[aria-label="' + label + '"]'));
+  }
+});
+
+test('Stats preserves measured context percentage when token count is null or blank', async t => {
+  const id = '12345678-1234-1234-1234-123456789abc';
+  const conv = { id, contextTokens: null, contextPct: 37 };
+  const h = hostDom(t, { featStatsBar: true }, h => {
+    h.win.location.pathname = '/c/' + id;
+    h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4012';
+    h.win.fetch = async url => url.includes('/stats?') ? { ok: true, json: async () => ({ conv }) } : { ok: false };
+  });
+  await tick();
+  const pct = () => h.doc.getElementById('agy-input-stats-bar').querySelectorAll('[data-hu-number]').at(-1).textContent;
+  assert.equal(pct(), '37%');
+  Object.assign(conv, { contextTokens: '', contextPct: 42 });
+  h.hub.emit('visibility:changed');
+  await tick();
+  assert.equal(pct(), '42%');
 });

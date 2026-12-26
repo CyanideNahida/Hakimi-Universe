@@ -68,6 +68,7 @@ test('FLIP measures once, cancels without mutation, commits once and detaches mi
   assert.deepEqual(a, [1, 2, 3]);
   const { doc } = createOrbitalDomHarness();
   const root = doc.createElement('div');
+  doc.body.appendChild(root);
   root.innerHTML = '<p></p><p></p><p></p>';
   const count = rows(root, 'p'), calls = [];
   const [first, second] = root.children;
@@ -193,5 +194,24 @@ test('Skin stays at baseline and tactile CSS avoids costly filters', () => {
   assert.ok(Buffer.byteLength(buildOrbitSkinCss()) <= 225852);
   for (const css of [buildFeaturesCss(), lazyStyles.chronicle, lazyStyles.commandDeck, lazyStyles.codexQuote]) {
     assert.doesNotMatch(css, /mask-image|backdrop-filter/);
+  }
+});
+
+test('FLIP cancels when rows move or the container detaches before drop', () => {
+  for (const detachRoot of [false, true]) {
+    const { doc } = createOrbitalDomHarness();
+    const root = doc.body.appendChild(doc.createElement('div'));
+    root.innerHTML = '<p></p><p></p>';
+    rows(root, 'p');
+    const [a, b] = root.children;
+    const detach = attachFlipDragReorder(root, { itemSelector: 'p', onReorder: () => assert.fail('stale order') });
+    pointer(root, 'down', a);
+    pointer(root, 'move', a, 0, 46);
+    if (detachRoot) root.remove();
+    else { a.remove(); root.appendChild(a); }
+    pointer(root, 'up', a);
+    assert.equal(a.style.transform, '');
+    assert.equal(b.style.transform, '');
+    detach();
   }
 });

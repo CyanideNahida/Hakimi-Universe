@@ -228,7 +228,18 @@
     let localConsentFallback = null;
     let releaseDialog, releaseFab;
     const off = [], pending = [];
+    const deletionKey = 'hu-chronicle-deletion-pending';
+    let deletionPending = false;
+    try { deletionPending = window.localStorage?.getItem(deletionKey) === '1'; } catch {}
+    function setDeletionPending(value) {
+      deletionPending = Boolean(value);
+      try {
+        if (deletionPending) window.localStorage?.setItem(deletionKey, '1');
+        else window.localStorage?.removeItem(deletionKey);
+      } catch {}
+    }
     const isConsented = () => {
+      if (deletionPending || localConsentFallback === false) return false;
       const settings = hub.getSettings?.();
       if (settings && Object.prototype.hasOwnProperty.call(settings, 'chronicleConsent')) {
         return settings.chronicleConsent === true;
@@ -256,9 +267,9 @@
             '<ul>' +
               '<li>仅在本地读取 Antigravity 安装与会话目录时间戳，用于统计本月活跃与连续天数、本月对话次数及常驻 4 小时活跃时段。</li>' +
               '<li>绝不读取任何聊天正文、代码内容或具体本地路径，所有统计仅保存在本机 <code>chronicle.json</code>，永不上传网络。</li>' +
-              '<li>开启后你随时可在此弹窗底部或设置页一键「撤回授权」，撤回将立即清空本机全部日志记录并停止统计。</li>' +
+              '<li>开启后你随时可在此弹窗底部或设置页一键「撤回授权」，撤回后立即停止统计，若本地服务离线，将在恢复连接后重试删除日志。</li>' +
             '</ul>' +
-            '<footer>' + button('close', '暂不开启') + button('consent-accept', '同意并开启航行日志') + '</footer>' +
+            '<footer>' + button('close', '暂不开启') + (deletionPending ? '等待本地日志删除确认' : button('consent-accept', '同意并开启航行日志')) + '</footer>' +
           '</div>';
         dialog.innerHTML = '<section><header><strong><span class="hc-head-star">✦</span>宇宙航行日志</strong>' +
           button('close', '×', 'class="hc-close" aria-label="关闭" title="关闭"') +
@@ -322,18 +333,23 @@
     function revokeConsent() {
       window.clearTimeout(timer);
       timer = 0;
+      retryDelay = 0;
       dirty = false;
       pending.length = 0;
       unread = false;
       warning = '';
       failed = false;
       fab?.removeAttribute('data-unread');
+      setDeletionPending(true);
       persistConsent(false);
       state = null;
       lastContext = null;
       lastVisit = '';
       if (hub.getApiBase() && hub.getApiToken()) {
         void sync('revoke-clear');
+      } else {
+        retryDelay = 5000;
+        schedule(retryDelay, 'revoke-clear');
       }
       render();
     }
@@ -353,7 +369,7 @@
         const btn = e.target.closest('[data-act]');
         const action = btn?.dataset.act || btn?.getAttribute?.('data-act');
         if (e.target === dialog || action === 'close') return close();
-        if (action === 'consent-accept') {
+        if (action === 'consent-accept' && !deletionPending) {
           persistConsent(true);
           tab = 'report';
           render();
@@ -406,7 +422,7 @@
     }
 
     function schedule(delayMs = 1600, action = 'save') {
-      if (!isConsented()) return;
+      if (action === 'revoke-clear' ? !deletionPending : !isConsented()) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void sync(action), delayMs);
     }
@@ -430,7 +446,7 @@
 
     async function sync(action) {
       if (stopped || !hub.getApiBase() || !hub.getApiToken()) return;
-      if (action !== 'revoke-clear' && !isConsented()) return;
+      if (action === 'revoke-clear' ? !deletionPending : !isConsented()) return;
       if (busy) {
         if (action === 'pause' || action === 'confirm' || action === 'revoke-clear' || !queuedAction) queuedAction = action;
         return;
@@ -457,6 +473,10 @@
         const data = await res.json();
         if (stopped) return;
         if (!data.ok && res.status !== 409) throw new Error();
+        if (action === 'revoke-clear') {
+          if (data.ok !== true || !(res.status >= 200 && res.status < 300)) return;
+          setDeletionPending(false);
+        }
         revision = data.revision;
         hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
         hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
@@ -508,6 +528,9 @@
           const next = queuedAction;
           queuedAction = null;
           void sync(next);
+        } else if (!stopped && deletionPending) {
+          retryDelay = retryDelay ? Math.min(30000, retryDelay * 3) : 5000;
+          schedule(retryDelay, 'revoke-clear');
         } else if (!stopped && isConsented() && dirty && !failed) {
           schedule();
         } else if (!stopped && isConsented() && failed && (dirty || !state) && retryDelay < 30000) {
@@ -599,7 +622,14 @@
     };
     window.addEventListener('keydown', key, true);
     off.push(hub.on('bridge:updated', () => {
-      if (stopped || !isConsented()) return;
+      if (stopped) return;
+      if (deletionPending) {
+        retryDelay = 0;
+        window.clearTimeout(timer);
+        timer = 0;
+        return void sync('revoke-clear');
+      }
+      if (!isConsented()) return;
       if (!state || failed || dirty || inFlightSave) {
         retryDelay = 0;
         void sync(syncAction());
@@ -614,9 +644,18 @@
       const now = Date.now();
       if (now - lastInteraction < 800 || !isConsented() || state?.paused) return;
       lastInteraction = now;
+      if (!lastVisit.startsWith(dateKey())) scan();
       record('interaction', null, now);
     });
-    if (isConsented()) {
+    off.push(hub.on('visibility:changed', () => { if (!document.hidden) scan(); }));
+    if (deletionPending) {
+      persistConsent(false);
+      if (hub.getApiBase() && hub.getApiToken()) void sync('revoke-clear');
+      else {
+        retryDelay = 5000;
+        schedule(retryDelay, 'revoke-clear');
+      }
+    } else if (isConsented()) {
       void sync('load');
       scan();
     }

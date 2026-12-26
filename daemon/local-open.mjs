@@ -16,11 +16,13 @@ export function normalizeLocalFilePath(raw) {
       if (process.platform === 'win32' && /^\/[A-Za-z]:/.test(s)) s = s.slice(1);
     } catch {
       s = s.replace(/^file:\/\/\/?/i, '');
+      s = s.split('#', 1)[0];
       try { s = decodeURIComponent(s); } catch {}
     }
   }
-  s = s.replace(/#L?\d+(?:-L?\d+)?$/i, '').replace(/#.*$/, '');
-  s = s.replace(/:(\d+)(?::\d+)?$/, '');
+  if (!fs.existsSync(s)) {
+    s = s.replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:(\d+)(?::\d+)?$/, '');
+  }
   if (process.platform === 'win32') {
     s = s.replace(/\//g, '\\');
   }
@@ -86,7 +88,7 @@ export function resolveArtifactInBrain(title, convId, brainDirOverride = null) {
   return '';
 }
 
-export function runOsFileAction(action, targetPath) {
+export function runOsFileAction(action, targetPath, spawnFile = execFile) {
   return new Promise((resolve) => {
     if (!targetPath || !fs.existsSync(targetPath)) {
       resolve({ ok: false, error: 'path_not_found', path: targetPath });
@@ -95,42 +97,28 @@ export function runOsFileAction(action, targetPath) {
     let isDir = false;
     try { isDir = fs.statSync(targetPath).isDirectory(); } catch {}
 
+    const done = err => resolve(err
+      ? { ok: false, error: String(err.message || err), path: targetPath }
+      : { ok: true, path: targetPath });
+    const launch = (command, args, options = {}) => {
+      try {
+        spawnFile(command, args, options, done)?.once('error', done);
+      } catch (error) {
+        done(error);
+      }
+    };
     if (process.platform === 'win32') {
       if (action === 'reveal') {
-        if (isDir) {
-          execFile('explorer.exe', [targetPath], { windowsHide: false }, () =>
-            resolve({ ok: true, path: targetPath }),
-          );
-        } else {
-          execFile(
-            'explorer.exe',
-            [`/select,"${targetPath}"`],
-            { windowsHide: false, windowsVerbatimArguments: true },
-            () => resolve({ ok: true, path: targetPath }),
-          );
-        }
-        return;
+        return isDir
+          ? launch('explorer.exe', [targetPath])
+          : launch('explorer.exe', [`/select,"${targetPath}"`], { windowsVerbatimArguments: true });
       }
-      if (action === 'open') {
-        execFile('cmd.exe', ['/d', '/c', 'start', '', targetPath], { windowsHide: true }, (err) => {
-          resolve(err ? { ok: false, error: String(err.message), path: targetPath } : { ok: true, path: targetPath });
-        });
-        return;
-      }
-      if (action === 'open-with') {
-        execFile('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', targetPath], { windowsHide: false }, () => {
-          resolve({ ok: true, path: targetPath });
-        });
-        return;
-      }
+      if (action === 'open') return launch('cmd.exe', ['/d', '/c', 'start', '', targetPath], { windowsHide: true });
+      if (action === 'open-with') return launch('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', targetPath]);
     } else if (process.platform === 'darwin') {
-      const args = action === 'reveal' && !isDir ? ['-R', targetPath] : [targetPath];
-      execFile('open', args, () => resolve({ ok: true, path: targetPath }));
-      return;
+      return launch('open', action === 'reveal' && !isDir ? ['-R', targetPath] : [targetPath]);
     } else {
-      const target = action === 'reveal' && !isDir ? path.dirname(targetPath) : targetPath;
-      execFile('xdg-open', [target], () => resolve({ ok: true, path: targetPath }));
-      return;
+      return launch('xdg-open', [action === 'reveal' && !isDir ? path.dirname(targetPath) : targetPath]);
     }
     resolve({ ok: false, error: 'unsupported_action', path: targetPath });
   });

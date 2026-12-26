@@ -601,8 +601,8 @@ function createMockEnvironment(options = {}) {
     clearInterval,
     requestAnimationFrame: (fn) => setTimeout(fn, 10),
     cancelAnimationFrame: (id) => clearTimeout(id),
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(name, fn) { events.set(name, fn); },
+    removeEventListener(name) { events.delete(name); },
     __AGY_ORBITAL_DISK_SETTINGS__: options.diskSettings ? JSON.parse(JSON.stringify(options.diskSettings)) : null,
     __HAKIMI_UNIVERSE_HUB__: {
       escHtml: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -620,7 +620,7 @@ function createMockEnvironment(options = {}) {
   metrics.renders = 0;
   const instrumented = src.replace('function renderAll(anchorBtn, shouldReposition) {',
     'function renderAll(anchorBtn, shouldReposition) { window.metrics.renders++;').replace('function syncModelRowsInPlace(pop) {', 'function syncModelRowsInPlace(pop) { window.metrics.syncs++;').replace('hub.registerModule(',
-    'window.picker = { state, attachPickerFromRoot, saveCatalogCache, saveEffortCache, dismissNativeMenuAndWait, ensureStealthNativeMenuOpen, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
+    'window.picker = { state, intentSatisfied, executeSwitchAction, armZeroFrameCapture, attachPickerFromRoot, saveCatalogCache, saveEffortCache, dismissNativeMenuAndWait, ensureStealthNativeMenuOpen, rememberModelEffort, getRememberedEffort, settleIntentFromTruth }; hub.registerModule(');
   win.computeFloatingPosition = computeFloatingPosition;
   vm.runInNewContext(instrumented, win, { filename: 'model-picker.js' });
   registeredMod.mount();
@@ -1200,4 +1200,53 @@ test('Catalog and tier writes coalesce, ignore identical snapshots and flush on 
   registeredMod.unmount();
   assert.equal(writes.length, 3);
   assert.equal(writes[2][1].model[0].label, 'High');
+});
+
+test('Offline effort writes merge sibling keys and storage events refresh newer values', () => {
+  const h = createMockEnvironment();
+  h.storage.set(memoryStore, JSON.stringify({ sibling: 'Low' }));
+  h.storage.set(timeStore, JSON.stringify({ sibling: 42 }));
+  h.picker.rememberModelEffort('other', 'High');
+  assert.equal(JSON.parse(h.storage.get(memoryStore)).sibling, 'Low');
+  assert.equal(JSON.parse(h.storage.get(timeStore)).sibling, 42);
+  h.storage.set(memoryStore, JSON.stringify({ sibling: 'High' }));
+  h.storage.set(timeStore, JSON.stringify({ sibling: 43 }));
+  h.events.get('storage')({ key: timeStore });
+  assert.equal(h.picker.getRememberedEffort('sibling'), 'High');
+  h.registeredMod.unmount();
+  assert.ok(!h.events.has('storage'));
+});
+
+test('Missing Orchestrator tier neither clicks a fallback nor confirms a tierless trigger', async () => {
+  const h = await openTestPicker();
+  const p = h.picker, model = 'Orchestrator', sub = 'Claude Opus 5.5';
+  const key = model + '::' + sub;
+  p.rememberModelEffort(key, 'Low');
+  await p.executeSwitchAction({ type: 'orch3', orchName: model, subBase: sub,
+    targetEffort: 'Max', actionSeq: p.state.userActionSeq });
+  assert.ok(h.nativeState.sub3El);
+  assert.deepEqual(h.nativeState.switchLog, []);
+  assert.equal(p.getRememberedEffort(key), 'Low');
+  assert.equal(p.intentSatisfied({ model, sub, effort: 'High' }, { model, sub }), false);
+  h.registeredMod.unmount();
+});
+
+test('Malformed menus and capture timeout release stealth, Escape focuses the original trigger', async () => {
+  const h = await openTestPicker();
+  const bad = h.doc.body.appendChild(h.doc.createElement('div'));
+  const stealth = 'hu-native-model-stealth';
+  bad.classList.add(stealth);
+  assert.equal(h.picker.attachPickerFromRoot(bad, h.triggerBtn), false);
+  assert.ok(!bad.classList.contains(stealth));
+  h.doc.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.doc.activeElement, h.triggerBtn);
+  h.closeNativeMenu();
+  let timeout;
+  const original = h.win.setTimeout;
+  h.win.setTimeout = (fn, ms) => ms === 1600 ? (timeout = fn, 1) : original(fn, ms);
+  h.picker.armZeroFrameCapture(h.triggerBtn);
+  bad.classList.add(stealth);
+  timeout();
+  assert.ok(!bad.classList.contains(stealth));
+  h.registeredMod.unmount();
 });

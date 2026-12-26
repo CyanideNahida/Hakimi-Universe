@@ -1,8 +1,8 @@
 // Locale-dependent selectors come from the bundled copy table.
 export const HOST_SELECTORS = Object.freeze({
   sidebar: 'div[role="navigation"].bg-sidebar',
-  sidebarNav: 'div[role="navigation"][aria-label="Sidebar"]',
-  sidebarLabel: '[aria-label="Sidebar"]',
+  sidebarNav: 'div[role="navigation"][aria-label="Sidebar"], div[role="navigation"][aria-label="边栏"]',
+  sidebarLabel: '[aria-label="Sidebar"], [aria-label="边栏"]',
   inputBox: '[data-testid="agent-input-box"]',
   composer: '.surface-composer-card, .surface-composer, [data-testid="agent-input-box"]',
   conversation: '[data-testid="conversation-view"]',
@@ -13,7 +13,7 @@ export const HOST_SELECTORS = Object.freeze({
   streaming: '[data-streaming="true"], [data-testid="planner-response-text"][data-state="streaming"], .streaming',
   shimmer: '[data-testid="tool-group-collapsible"] [class*="animate-shimmer-text"], [data-testid="tool-group-elapsed"]',
   stop: 'button[data-testid="input-cancel-button"], button[data-testid="input-stop-button"], [data-testid="running-items-card"]',
-  collapse: '[data-testid="sidebar-toggle"], [data-sidebar-collapse], button[aria-label*="Collapse" i], button[aria-label*="Sidebar" i]',
+  collapse: '[data-testid="sidebar-toggle"], [data-sidebar-collapse], button[aria-label*="Collapse" i], button[aria-label*="Sidebar" i], button[aria-label*="边栏"]',
   newConversation: 'a[data-testid="new-conversation-button"], button[data-testid="new-conversation-button"], [aria-label*="New conversation" i]',
   explicitFullPerm: 'button[aria-label*="Full Access" i], [data-permission-mode="full"], [data-permission-mode="auto"], [data-permission-mode="turbo"], [data-access-mode="full"]',
   sendButton: 'button[data-testid="send-button"], button[data-testid="input-send-button"], button[data-testid="input-stop-button"], button[data-testid="input-cancel-button"]',

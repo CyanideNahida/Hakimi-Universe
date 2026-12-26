@@ -113,7 +113,20 @@
     return bag;
   };
 
+  let weatherGeneration = 0;
+  let weatherRequest = null;
+  const cancelWeather = () => {
+    weatherGeneration++;
+    const pending = weatherRequest;
+    weatherRequest = null;
+    if (pending) {
+      window.clearTimeout(pending.timer);
+      pending.ctrl.abort();
+    }
+  };
+
   const clearWeatherCache = () => {
+    cancelWeather();
     try {
       if (typeof window.localStorage !== 'undefined') {
         window.localStorage.removeItem(WEATHER_CACHE_KEY);
@@ -121,7 +134,10 @@
     } catch {}
   };
 
-  const resolveLiveWeatherMode = async () => {
+  const fallbackWeather = { mode: 'starfield', label: 'STARFIELD' };
+  const resolveLiveWeatherMode = async (consent = () => window.__AGY_ORBITAL__?.getSettings()?.weatherConsent === true) => {
+    if (!consent()) return fallbackWeather;
+    if (weatherRequest) return weatherRequest.promise;
     try {
       const cachedRaw = typeof window.localStorage !== 'undefined' ? window.localStorage.getItem(WEATHER_CACHE_KEY) : null;
       if (cachedRaw) {
@@ -132,29 +148,44 @@
       }
     } catch {}
 
-    if (typeof window.fetch !== 'function') return { mode: 'starfield', label: 'STARFIELD' };
+    if (typeof window.fetch !== 'function' || typeof AbortController !== 'function') return fallbackWeather;
+    const ctrl = new AbortController();
+    const generation = weatherGeneration;
+    const valid = () => generation === weatherGeneration && !ctrl.signal.aborted && consent();
+    const timer = window.setTimeout(() => ctrl.abort(), 3500);
+    const promise = fetchWeather(ctrl.signal, valid).finally(() => {
+      window.clearTimeout(timer);
+      if (weatherRequest?.ctrl === ctrl) weatherRequest = null;
+    });
+    weatherRequest = { ctrl, timer, promise };
+    return promise;
+  };
+
+  const fetchWeather = async (signal, valid) => {
     try {
-      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      const timer = ctrl ? window.setTimeout(() => { try { ctrl.abort(); } catch {} }, 3500) : 0;
       let lat = 39.9042;
       let lon = 116.4074;
       try {
-        const geoRes = await window.fetch('https://ipwho.is/?fields=latitude,longitude,success', ctrl ? { signal: ctrl.signal } : undefined);
+        const geoRes = await window.fetch('https://ipwho.is/?fields=latitude,longitude,success', { signal });
+        if (!valid()) return fallbackWeather;
         if (geoRes && geoRes.ok) {
           const geo = await geoRes.json();
+          if (!valid()) return fallbackWeather;
           if (geo && geo.success && Number.isFinite(geo.latitude) && Number.isFinite(geo.longitude)) {
             lat = geo.latitude;
             lon = geo.longitude;
           }
         }
       } catch {}
+      if (!valid()) return fallbackWeather;
       const wxRes = await window.fetch(
         `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=weather_code,temperature_2m`,
-        ctrl ? { signal: ctrl.signal } : undefined,
+        { signal },
       );
-      if (timer) window.clearTimeout(timer);
+      if (!valid()) return fallbackWeather;
       if (wxRes && wxRes.ok) {
         const wx = await wxRes.json();
+        if (!valid()) return fallbackWeather;
         const code = wx && wx.current ? wx.current.weather_code : 0;
         const temp = wx && wx.current && Number.isFinite(wx.current.temperature_2m) ? `${Math.round(wx.current.temperature_2m)}C` : '';
         const mode = mapWmoToSkyMode(code);
@@ -167,7 +198,7 @@
         return { mode, label };
       }
     } catch {}
-    return { mode: 'starfield', label: 'STARFIELD' };
+    return fallbackWeather;
   };
 
   /* ==================== 1. 2px PIXEL SKY ENGINE (Bayer 4x4 Dither Fade) ==================== */
@@ -693,8 +724,9 @@
         effectiveMode = 'starfield';
         modeLabel = 'AUTO…';
         populate();
-        resolveLiveWeatherMode().then((res) => {
-          if (mode !== 'auto') return;
+        const generation = weatherGeneration;
+        resolveLiveWeatherMode(opts.canFetchWeather).then((res) => {
+          if (mode !== 'auto' || generation !== weatherGeneration || opts.canFetchWeather?.() === false) return;
           effectiveMode = res.mode || 'starfield';
           modeLabel = res.label || effectiveMode.toUpperCase();
           populate();
@@ -792,6 +824,7 @@
         return modeLabel;
       },
       destroy() {
+        mode = 'off';
         active = false;
         surface.destroy();
         stop();
@@ -1129,6 +1162,13 @@
   }
 
   let microAudioCtx = null;
+  const disposeAudio = () => {
+    const ctx = microAudioCtx;
+    microAudioCtx = null;
+    try {
+      if (ctx && ctx.state !== 'closed') ctx.close()?.catch(() => {});
+    } catch {}
+  };
   function playPixelMicroSound(kind = 'tick') {
     try {
       const AudioCtx = (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) || null;
@@ -1177,7 +1217,11 @@
   }
 
   if (typeof window !== 'undefined') {
+    window.__AGY_PIXEL_ENGINES__?.cancelWeather?.();
+    window.__AGY_PIXEL_ENGINES__?.disposeAudio?.();
     window.__AGY_PIXEL_ENGINES__ = {
+      cancelWeather,
+      disposeAudio,
       createPixelSky,
       createPixelOrbitalGlobe,
       resolveLiveWeatherMode,

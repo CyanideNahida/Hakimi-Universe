@@ -292,11 +292,8 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
 
   const coreJson = buildStateCoreJson(sanitized);
   const existingCoreJson = existingSanitized ? buildStateCoreJson(existingSanitized) : null;
-  if (
-    existingCoreJson !== null &&
-    coreJson === existingCoreJson &&
-    io.existsSync(filePath)
-  ) {
+  const unchanged = existingCoreJson !== null && coreJson === existingCoreJson && io.existsSync(filePath);
+  if (unchanged && sanitized._updatedAt === existingUpdatedAt) {
     savedStateMetaByPath.set(filePath, { coreJson, updatedAt: Math.max(baselineUpdatedAt, sanitized._updatedAt) });
     return { ok: true, status: 'unchanged', state: sanitized };
   }
@@ -306,7 +303,7 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
     return { ok: false, status: 'io_error', error: written.error, state: existingSanitized || undefined };
   }
   savedStateMetaByPath.set(filePath, { coreJson, updatedAt: sanitized._updatedAt });
-  return { ok: true, status: 'saved', state: sanitized };
+  return { ok: true, status: unchanged ? 'unchanged' : 'saved', state: sanitized };
 }
 
 export function saveDiskState(raw, overridePath = null) {
@@ -327,7 +324,9 @@ export function saveModelEffortMemoryToDiskDetailed(memoryObj, overridePath = nu
     ? Number(opts.updatedAt)
     : Date.now();
 
-  const { memory, timestamps, accepted, changed } = mergeDiskMemory(existing, cleanMem, incomingTs);
+  const { memory, timestamps, accepted, changed } = mergeDiskMemory(
+    existing, cleanMem, incomingTs, sanitizeMemoryTimestamps(opts._memoryTimestamps ?? opts.timestamps),
+  );
   if (!accepted) return { ok: false, status: 'stale', memory, timestamps };
   if (!changed && JSON.stringify(timestamps) === JSON.stringify(existing._memoryTimestamps)) {
     return { ok: true, status: 'unchanged', memory, timestamps };
@@ -365,6 +364,7 @@ export function handleBindingPersistPayload(payload, overridePath = null, io = f
   if (!hasSkinOrSessionKey && Object.prototype.hasOwnProperty.call(payload, 'modelEffortMemory')) {
     return saveModelEffortMemoryToDiskDetailed(payload.modelEffortMemory, overridePath, {
       updatedAt: payload._updatedAt,
+      _memoryTimestamps: payload._memoryTimestamps,
       io,
     });
   }
@@ -627,7 +627,29 @@ export function detectAntigravityActiveDates(options = {}) {
   return detectAntigravityActivityMeta(options).activeDates;
 }
 
+export function createInjectionQueue() {
+  let tail = Promise.resolve();
+  return task => {
+    const result = tail.then(task);
+    tail = result.catch(() => {});
+    return result;
+  };
+}
+
+export function confirmedHotReload(results, version) {
+  return results.some(r =>
+    !r.error &&
+    r.action !== 'skipped_not_ready' &&
+    r.action !== 'sidebar_pending' &&
+    r.version === version);
+}
+
 export function startUnifiedBridgeServer(options = {}) {
+  const enqueue = options.enqueue || createInjectionQueue();
+  const installed = __dirname === path.join(PLUGIN_ROOT, 'sidecars', 'universe-daemon');
+  const pluginRoot = installed ? PLUGIN_ROOT : path.resolve(__dirname, '..');
+  const readManifest = () => JSON.parse(fs.readFileSync(path.join(pluginRoot, 'plugin.json'), 'utf8'));
+  const runningVersion = options.runningVersion ?? readManifest().version;
   let bridge;
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
   const statePathOverride = options.stateFile || null;
@@ -710,9 +732,7 @@ export function startUnifiedBridgeServer(options = {}) {
           } catch { return send(400, { ok: false }); }
           try {
             const cachePath = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'update.json');
-            const installed = __dirname === path.join(PLUGIN_ROOT, 'sidecars', 'universe-daemon');
-            const pluginRoot = installed ? PLUGIN_ROOT : path.resolve(__dirname, '..');
-            const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'plugin.json'), 'utf8'));
+            const manifest = readManifest();
             if (manifest.name !== PLUGIN_ID) return send(400, { ok: false });
             const currentVersion = manifest.version;
             const params = { currentVersion, cachePath, fetchImpl: options.fetchImpl };
@@ -721,15 +741,22 @@ export function startUnifiedBridgeServer(options = {}) {
             if (!installed)
               return send(200, { ok: false, error: '请在已安装插件中更新' });
             const targetVersion = payload.version ?? (await checkForUpdates(params)).latestVersion;
-            const result = await applyUpdate({ ...params, pluginRoot, targetVersion });
-            if (!result.ok) return send(200, result);
-            cachedBundle = null;
-            let hotReloaded = false;
-            try {
-              const cycle = await runCycle(loadBundles(), 'inject', bridge, true);
-              hotReloaded = cycle.count > 0 && cycle.results.every(r => !r.error);
-            } catch { /* Installed successfully. The next daemon cycle will retry injection. */ }
-            return send(200, { ...result, hotReloaded });
+            // Serialize the swap too: a poll must never read the gap between renames.
+            return await enqueue(async () => {
+              const result = await applyUpdate({ ...params, currentVersion: readManifest().version, pluginRoot, targetVersion });
+              let installedVersion = null;
+              try { installedVersion = readManifest().version; } catch { /* Failed rollback. */ }
+              let hotReloaded = false;
+              if (result.ok) {
+                cachedBundle = null;
+                try {
+                  const cycle = await runCycle(loadBundles(), 'inject', bridge, true);
+                  hotReloaded = confirmedHotReload(cycle.results, targetVersion);
+                } catch { /* The next poll retries injection. */ }
+              }
+              return send(200, { ...result, hotReloaded, runningVersion, installedVersion,
+                restartRequired: runningVersion !== installedVersion });
+            });
           } catch { return send(500, { ok: false, error: '更新服务暂不可用' }); }
         }
         const hostFirstRunDate = day(options.hostFirstRunDate ?? detectAntigravityFirstRunDate());
@@ -839,7 +866,8 @@ export function startUnifiedBridgeServer(options = {}) {
         const body = await readJsonBody(req, 32768);
         const memPayload = body && typeof body.memory === 'object' ? body.memory : body;
         const result = saveModelEffortMemoryToDiskDetailed(memPayload, statePathOverride, {
-          updatedAt: body && body._updatedAt,
+          updatedAt: body?._updatedAt,
+          _memoryTimestamps: body?._memoryTimestamps ?? body?.timestamps,
         });
         const httpStatus = result.status === 'io_error' ? 500 : result.status === 'invalid' ? 400 : 200;
         res.writeHead(httpStatus, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1345,41 +1373,59 @@ function parsePidLockRecord(rawText) {
   return Number.isInteger(legacyPid) && legacyPid > 0 ? { pid: legacyPid, port: 0, nonce: '' } : null;
 }
 
-async function acquirePidLock(bridge = null) {
-  const dataDir = path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', PLUGIN_ID);
-  fs.mkdirSync(dataDir, { recursive: true });
+export async function acquirePidLock(bridge = null, dataDir = path.join(
+  os.homedir(), '.gemini', 'antigravity', 'sidecar_data', PLUGIN_ID,
+)) {
   const pidFile = path.join(dataDir, 'daemon.pid');
+  const nonce = bridge?.nonce || crypto.randomBytes(12).toString('hex');
+  const payload = JSON.stringify({ pid: process.pid, port: bridge?.port || 0, nonce, startedAt: Date.now() });
   try {
-    if (fs.existsSync(pidFile)) {
-      const rec = parsePidLockRecord(fs.readFileSync(pidFile, 'utf8'));
-      if (rec && Number.isInteger(rec.pid) && rec.pid > 0 && rec.pid !== process.pid) {
-        let pidAlive = false;
-        try { process.kill(rec.pid, 0); pidAlive = true; } catch { pidAlive = false; }
-        if (pidAlive && rec.port > 0 && rec.nonce) {
-          const verified = await probeExistingDaemonHealth(rec.port, rec.pid, rec.nonce);
-          if (verified) return { acquired: false, pidFile, existingPid: rec.pid };
+    fs.mkdirSync(dataDir, { recursive: true });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let fd;
+      try {
+        fd = fs.openSync(pidFile, 'wx');
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        let snapshot;
+        try { snapshot = fs.readFileSync(pidFile, 'utf8'); }
+        catch (err) {
+          if (err.code === 'ENOENT') continue;
+          throw err;
         }
+        const rec = parsePidLockRecord(snapshot);
+        const busy = { acquired: false, pidFile, existingPid: rec?.pid };
+        for (let probe = 0; probe < 2; probe++) {
+          if (probe) await new Promise(resolve => setTimeout(resolve, 100));
+          if (!Number.isInteger(rec?.pid) || rec.pid <= 0) continue;
+          if (rec.pid === process.pid) return busy;
+          try { process.kill(rec.pid, 0); }
+          catch (err) {
+            if (err.code === 'ESRCH') continue;
+            return busy;
+          }
+          if (!rec.port || !rec.nonce || await probeExistingDaemonHealth(rec.port, rec.pid, rec.nonce)) return busy;
+        }
+        // A writer may have completed or another contender replaced the stale record.
+        if (fs.readFileSync(pidFile, 'utf8') !== snapshot) continue;
+        if (!rec && Date.now() - fs.statSync(pidFile).mtimeMs < 2000) return busy;
+        fs.unlinkSync(pidFile);
+        continue;
       }
+      try { fs.writeFileSync(fd, payload, 'utf8'); }
+      finally { fs.closeSync(fd); }
+      return { acquired: true, pidFile, nonce };
     }
-    const payload = JSON.stringify({
-      pid: process.pid,
-      port: bridge && Number.isInteger(bridge.port) ? bridge.port : 0,
-      nonce: bridge && typeof bridge.nonce === 'string' ? bridge.nonce : '',
-      startedAt: Date.now(),
-    });
-    fs.writeFileSync(pidFile, payload, 'utf8');
-    return { acquired: true, pidFile };
-  } catch {
-    return { acquired: true, pidFile };
+    return { acquired: false, pidFile, error: 'lock_contention' };
+  } catch (error) {
+    return { acquired: false, pidFile, error: error.code || error.message };
   }
 }
 
-function releasePidLock(pidFile) {
+export function releasePidLock(pidFile, nonce) {
   try {
-    if (pidFile && fs.existsSync(pidFile)) {
-      const rec = parsePidLockRecord(fs.readFileSync(pidFile, 'utf8'));
-      if (rec && rec.pid === process.pid) fs.unlinkSync(pidFile);
-    }
+    const rec = parsePidLockRecord(fs.readFileSync(pidFile, 'utf8'));
+    if (nonce && rec?.pid === process.pid && rec.nonce === nonce) fs.unlinkSync(pidFile);
   } catch {}
 }
 
@@ -1425,10 +1471,12 @@ async function main() {
     return;
   }
 
-  const bridge = await startUnifiedBridgeServer();
+  const enqueue = createInjectionQueue();
+  const bridge = await startUnifiedBridgeServer({ enqueue, runningVersion: bundle.version });
   const lock = await acquirePidLock(bridge);
   if (!lock.acquired) {
     if (bridge) bridge.close();
+    if (lock.error) throw new Error('Cannot acquire daemon lock: ' + lock.error);
     console.log(`${LOG_PREFIX} Another instance (PID ${lock.existingPid}) is already active; exiting.`);
     return;
   }
@@ -1438,7 +1486,7 @@ async function main() {
     stopped = true;
     closeAllBindingWatchers();
     if (bridge) bridge.close();
-    releasePidLock(lock.pidFile);
+    releasePidLock(lock.pidFile, lock.nonce);
     process.exit(0);
   };
   process.on('SIGINT', shutdown);
@@ -1446,7 +1494,7 @@ async function main() {
   process.on('exit', () => {
     closeAllBindingWatchers();
     if (bridge) bridge.close();
-    releasePidLock(lock.pidFile);
+    releasePidLock(lock.pidFile, lock.nonce);
   });
 
   console.log(`${LOG_PREFIX} Started v${bundle.version} (hash=${bundle.hash}, pid=${process.pid}, port=${bridge ? bridge.port : 0}).`);
@@ -1470,21 +1518,23 @@ async function main() {
     const inColdBurst = Date.now() - daemonStartedAt < COLD_BURST_WINDOW_MS;
     let nextDelay = inColdBurst ? COLD_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     try {
-      const currentBundle = isPluginEnabledInHostConfig() ? availableBundle() : null;
-      if (!currentBundle) {
-        try { await runCycle(cachedBundle || bundle, 'teardown', bridge); }
-        finally { shutdown(); }
-        return;
-      }
-      const out = await runCycle(currentBundle, 'inject', bridge, true);
-      for (const r of out.results) {
-        if (r.action === 'injected') {
-          console.log(`${LOG_PREFIX} Injected v${r.version} into "${r.title}" (nodes=${r.hostCount}, skinEnabled=${r.enabled}).`);
+      await enqueue(async () => {
+        const currentBundle = isPluginEnabledInHostConfig() ? availableBundle() : null;
+        if (!currentBundle) {
+          try { await runCycle(cachedBundle || bundle, 'teardown', bridge); }
+          finally { shutdown(); }
+          return;
         }
-      }
-      if (out.results.length > 0 && out.results.every((r) => !r.error)) {
-        nextDelay = STEADY_POLL_INTERVAL_MS;
-      }
+        const out = await runCycle(currentBundle, 'inject', bridge, true);
+        for (const r of out.results) {
+          if (r.action === 'injected') {
+            console.log(`${LOG_PREFIX} Injected v${r.version} into "${r.title}" (nodes=${r.hostCount}, skinEnabled=${r.enabled}).`);
+          }
+        }
+        if (out.results.length > 0 && out.results.every((r) => !r.error)) {
+          nextDelay = STEADY_POLL_INTERVAL_MS;
+        }
+      });
     } catch (err) {
       console.error(`${LOG_PREFIX} Cycle error:`, err && err.message ? err.message : err);
     } finally {

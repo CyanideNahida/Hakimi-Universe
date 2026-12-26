@@ -21,7 +21,9 @@ export const PROBE_EXPRESSION = `(() => {
         standalone: Boolean(window.__AGY_ORBITAL_STANDALONE__),
         version: window.__HAKIMI_UNIVERSE_VERSION__ || null,
         hasSidebarEntry,
-        runtimeReady: typeof api?.repairSidebarEntry === 'function',
+        runtimeReady: typeof api?.repairSidebarEntry === 'function' &&
+          typeof api?.status === 'function' &&
+          Boolean(api.status()?.stageMounted),
         statsConflict: Boolean(window.__AGY_INPUT_STATS_BAR__),
         settings: api && typeof api.getSettings === 'function' ? api.getSettings() : null,
         lastSession: api && typeof api.getLastSession === 'function' ? api.getLastSession() : undefined,
@@ -70,23 +72,54 @@ export function buildInjectionExpression(bundle, latestDiskSettings, bridge) {
       window.__AGY_ORBITAL_SYNC_URL__ = syncUrl;
       window.__AGY_ORBITAL_SYNC_TOKEN__ = syncToken;
     }
-    window.__AGY_ORBITAL_STANDALONE__ = true;
-    window.__AGY_ORBITAL_BUNDLE_HASH__ = hash;
-    window.__AGY_ORBITAL_JS_HASH__ = jsHash;
-    window.__HAKIMI_UNIVERSE_JS_HASH__ = jsHash;
-    window.__HAKIMI_UNIVERSE_VERSION__ = version;
-
-    (0, eval)(jsText);
-    const status = window.__AGY_ORBITAL__ && typeof window.__AGY_ORBITAL__.status === 'function'
-      ? window.__AGY_ORBITAL__.status()
-      : null;
-    return {
-      injected: true,
-      version,
-      standalone: status ? status.standalone : null,
-      enabled: status ? status.enabled : null,
-      settings: status ? status.settings : null,
-      hostCount: document.querySelectorAll('[id^="agy-orbital"], [id^="hu-"]').length,
+    const invalidate = () => {
+      delete window.__AGY_ORBITAL_STANDALONE__;
+      delete window.__AGY_ORBITAL_BUNDLE_HASH__;
+      delete window.__AGY_ORBITAL_JS_HASH__;
+      delete window.__HAKIMI_UNIVERSE_JS_HASH__;
+      delete window.__HAKIMI_UNIVERSE_VERSION__;
     };
+    const previous = window.__AGY_ORBITAL__;
+    invalidate();
+    try {
+      (0, eval)(jsText);
+      if (window.__AGY_ORBITAL__ === previous ||
+          typeof window.__AGY_ORBITAL__?.repairSidebarEntry !== 'function' ||
+          typeof window.__AGY_ORBITAL__?.status !== 'function' ||
+          typeof window.__AGY_ORBITAL_INTERNAL__?.activateStandalone !== 'function') {
+        throw new Error('Injected runtime is not ready');
+      }
+      window.__AGY_ORBITAL_STANDALONE__ = true;
+      const mounted = window.__AGY_ORBITAL_INTERNAL__.activateStandalone();
+      if (!mounted) {
+        throw new Error('Injected stage failed to mount');
+      }
+      const root = document.documentElement;
+      if (root && window.__AGY_ORBITAL_THEME_OBSERVER__) {
+        const theme = root.getAttribute('data-agy-theme');
+        root.setAttribute('data-agy-theme', theme ?? '');
+        if (theme == null) root.removeAttribute('data-agy-theme');
+      }
+      const status = window.__AGY_ORBITAL__.status();
+      if (!status || status.stageMounted !== true) {
+        throw new Error('Injected stage is not mounted');
+      }
+      window.__AGY_ORBITAL_BUNDLE_HASH__ = hash;
+      window.__AGY_ORBITAL_JS_HASH__ = jsHash;
+      window.__HAKIMI_UNIVERSE_JS_HASH__ = jsHash;
+      window.__HAKIMI_UNIVERSE_VERSION__ = version;
+      return {
+        injected: true,
+        version,
+        standalone: status ? status.standalone : null,
+        enabled: status ? status.enabled : null,
+        settings: status ? status.settings : null,
+        hostCount: document.querySelectorAll('[id^="agy-orbital"], [id^="hu-"]').length,
+      };
+    } catch (error) {
+      // The bundle itself can stamp its version before initialization fails.
+      invalidate();
+      throw error;
+    }
   })(${JSON.stringify(skinCssText)}, ${JSON.stringify(featCssText)}, ${JSON.stringify(jsTextPayload)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(bundle.jsHash)}, ${JSON.stringify(latestDiskSettings)}, ${JSON.stringify(bridge ? bridge.baseUrl : null)}, ${JSON.stringify(bridge ? bridge.url : null)}, ${JSON.stringify(bridge ? bridge.token : null)})`;
 }

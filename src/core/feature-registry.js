@@ -160,7 +160,14 @@ export function createFeatureRegistry({
       const { key, defaultOff, parent } = mod.def;
       const enabled = (!parent || modules.get(parent)?.life) &&
         (defaultOff ? settings[key] === true : settings[key] !== false);
-      mod.conflict = mod.def.conflict?.() || null;
+      try {
+        mod.conflict = mod.def.conflict?.() || null;
+      } catch (error) {
+        report(mod.id + '.conflict', error);
+        mod.conflict = null;
+        stop(mod);
+        continue;
+      }
       if (!enabled) mod.tripped = false;
       if (!enabled || mod.conflict || mod.tripped) stop(mod);
       else if (!mod.life) mount(mod);
