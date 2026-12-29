@@ -21,15 +21,14 @@ import {
 import { parseTranscript } from '../daemon/telemetry.mjs';
 import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-open.mjs';
 
-test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 6 features', () => {
+test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 8 features', () => {
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
-  assert.match(standbyCss, /\.orb-px-polarity-row\[data-hidden="1"\]\s*\{\s*display:\s*none !important/);
+  const { js, chunks } = buildUniverseBundleJs();
+  assert.match(chunks['settings.css'], /\.orb-px-polarity-row\[data-hidden="1"\]\s*\{\s*display:\s*none !important/);
   const featCss = [buildFeaturesCss(), ...Object.values(buildModuleStyles())].join('\n');
-  const { js } = buildUniverseBundleJs();
-
-  assert.ok(skinCss.includes('.hu-sv-tabs'), 'Skin CSS includes dual-tab bar rules');
-  assert.ok(standbyCss.includes('.hu-sv-tabs'), 'Standby CSS includes dual-tab bar rules for Skin-OFF mode');
+  assert.ok(chunks['settings.css'].includes('.hu-sv-tabs'));
+  assert.ok(!skinCss.includes('.hu-sv-tabs') && !standbyCss.includes('.hu-sv-tabs'));
   assert.ok(standbyCss.includes('#agy-orbital-settings-view'), 'Standby CSS includes settings view rules');
 
   assert.ok(featCss.includes('html[data-hu-media-fix="1"]'), 'Features CSS has media modal fix');
@@ -38,14 +37,14 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
   assert.ok(featCss.includes('#hu-cq-bar'), 'Features CSS has codex quote');
   assert.ok(featCss.includes('#hu-chronicle-modal'));
   for (const id of ['hero-stage', 'brand-card', 'statusbar', 'settings-view']) {
-    assert.match(skinCss, new RegExp('#agy-orbital-' + id + '\\s*\\{\\s*contain:\\s*layout\\s+style;\\s*\\}'));
+    assert.match(id === 'settings-view' ? chunks['settings.css'] : skinCss, new RegExp('#agy-orbital-' + id + '\\s*\\{\\s*contain:\\s*layout\\s+style;\\s*\\}'));
   }
   assert.match(skinCss, /#agy-orbital-pixel-sky\s*\{[^}]*contain:\s*strict;/);
   assert.ok(featCss.includes('#agy-input-stats-bar'), 'Features CSS has stats bar');
 
   assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
-  assert.ok(js.includes('data-hu-tab="skin"') && js.includes('data-hu-tab="features"'), 'Dual tabs exist in JS bundle');
-  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
+  assert.ok(chunks['settings.js'].includes('data-hu-tab="skin"') && chunks['settings.js'].includes('data-hu-tab="features"'), 'Dual tabs exist in settings chunk');
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette']) {
     assert.ok(js.includes(key), `Bundle registers ${key}`);
   }
 });
@@ -355,7 +354,7 @@ test('Performance: CSS bundles stay within budget and retain layer and glass con
 });
 
 test('Performance: status cache reads pending mutations before reuse and releases old scopes', () => {
-  const stage = fs.readFileSync(path.join(REPO_ROOT, 'src/skin-orbit/orbital-stage.js'), 'utf8');
+  const stage = fs.readFileSync(path.join(REPO_ROOT, 'src/skin-orbit/subsystems/telemetry-observer.js'), 'utf8');
   const snippet = stage.slice(stage.indexOf('let statusObserver;'), stage.indexOf('const countConversationTurns'));
   let queries = 0, pending = [], connected = false, notify;
   class Observer {
@@ -368,18 +367,20 @@ test('Performance: status cache reads pending mutations before reuse and release
     takeRecords() { return pending.splice(0); }
     disconnect() { connected = false; }
   }
-  const doc = { querySelector: () => ++queries };
-  const [read, reset] = new Function('document', 'MutationObserver',
-    snippet + 'return [statusQuery, resetStatusNodes]')(doc, Observer);
-  assert.equal(read(doc, '.streaming'), 1);
-  notify([{ type: 'childList', addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
-  assert.equal(read(doc, '.streaming'), 1);
-  pending.push({ type: 'attributes' });
-  assert.equal(read(doc, '.streaming'), 2);
-  notify([{ type: 'childList', addedNodes: [], removedNodes: [{ nodeType: 1 }] }]);
+  const root = { contains: node => node === root, querySelector: () => ++queries };
+  const [read, reset, bind] = new Function('skinActive', 'MutationObserver',
+    snippet + 'return [statusQuery, resetStatusNodes, bindStatusRoots]')(true, Observer);
+  bind([root]);
+  assert.equal(read(root, '.streaming'), 1);
+  notify([{ target: root, type: 'childList', addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
+  assert.equal(read(root, '.streaming'), 1);
+  pending.push({ target: root, type: 'attributes' });
+  assert.equal(read(root, '.streaming'), 2);
+  notify([{ target: root, type: 'childList', addedNodes: [], removedNodes: [{ nodeType: 1 }] }]);
+  assert.equal(read(root, '.streaming'), 3);
+  bind([]);
   assert.equal(connected, false);
-  assert.equal(read(doc, '.streaming'), 3);
-  assert.equal(read({ ...doc }, '.streaming'), 4);
+  assert.equal(read({ ...root }, '.streaming'), 4);
   reset();
   assert.equal(connected, false);
 });

@@ -760,272 +760,7 @@
       '> ORBITAL / next frame',
     ];
 
-    const renderVoyage = voyage(scenes);
-    const loopMs = scenes.reduce((sum, scene) => sum + scene.ms, 0);
-    const painters = new WeakMap();
-    const paintTerminal = (root, art) => {
-      if (!painters.has(root)) {
-        const texts = Array.from(root.querySelectorAll('.orb-art-plane'), plane =>
-          plane.appendChild(document.createTextNode('')));
-        painters.set(root, painter(texts));
-      }
-      return painters.get(root)(art);
-    };
-    let sortedSeed, fragmentOrder;
-    const runtimeCache = new Map();
-    const events = (TERMINAL_COPY.events || []).flatMap((list, scene) =>
-      list.map(([at, text]) => ({ scene, at, text, danger: false })));
-    const eventLogs = events.map((_, i) => Array.from({length: 6}, (_, j) =>
-      events[i + j - 5] || { text: '', danger: false }));
-    const loopLogs = events.map((_, i) => Array.from({length: 6}, (_, j) =>
-      events[(i + j - 5 + events.length) % events.length]));
-    const orbitalTerminalScene = (elapsed, seed = 0, reduced = false) => {
-      const poweringOn = !reduced && elapsed < TERMINAL_POWER_ON_MS;
-      const runElapsed = reduced ? 0 : Math.max(0, elapsed - TERMINAL_POWER_ON_MS);
-      const compact = heroStage?.getAttribute('data-stage-compact') === '1';
-      const px = document.documentElement.getAttribute('data-orbital-element') === 'pixel';
-      const { index, sceneTime, scene, art: clean } = renderVoyage(runElapsed, seed, compact, px, reduced);
-      const choose = items => items[(Math.floor(runElapsed / loopMs) + seed) % items.length];
-
-      const random = (value) => {
-        let n = (value + (seed >>> 0) + 0x9e3779b9) >>> 0;
-        n = Math.imul(n ^ (n >>> 16), 0x21f0aaad);
-        n = Math.imul(n ^ (n >>> 15), 0x735a2d97);
-        return (n ^ (n >>> 15)) >>> 0;
-      };
-
-      if (sortedSeed !== seed) {
-        sortedSeed = seed;
-        runtimeCache.clear();
-        fragmentOrder = fragments.map((_, i) => i)
-          .sort((a, b) => random(a + 1000) - random(b + 1000) || a - b);
-      }
-
-      const cycleMs = 157000;
-      const cycleLines = Math.ceil(cycleMs / 700);
-      const makeRuntimeLine = (index) => {
-        const cycle = Math.floor(index / cycleLines);
-        const offset = index % cycleLines;
-        const start = 4 + (random(cycle * 3) % 5);
-        const incident = incidents[random(cycle * 3 + 1) % incidents.length];
-        const faultStep = offset - start;
-        const fatal = random(cycle * 17 + 77) % 100 < 12;
-        const variant = ['noise', 'mirror', 'rain', 'blocks'][random(cycle * 17 + 91) % 4];
-        const sequence = [
-          incident[0],
-          '[ ERROR / SIM ] ' + incident[1],
-          '> 0x' + random(cycle * 3 + 2).toString(16).padStart(8, '0') + ' :: #!?/<>  NUL  %%% [corrupt]',
-          '[ RECOVER ] isolating damaged buffers...',
-          '[ CHECK ] snapshot checksum / scanning...',
-          '[ CHECK ] snapshot checksum / verified',
-          '[ RESTORE ] rebuilding orbital pages...',
-          '[ RESTORE ] glyph atlas / reconstructed',
-          '[ SYNC ] horizontal deflection / locking...',
-          '[ SYNC ] vertical deflection / locking...',
-          '[ VERIFY ] display coherence / checking...',
-          '[ OK ] snapshot restored / channel online',
-        ];
-        if (fatal) {
-          sequence[3] = '[ FATAL / SIM ] reality watchdog lost';
-          sequence[4] = '[ FATAL ] snapshot recovery failed';
-          sequence[5] = '[ WATCHDOG ] preparing display restart';
-          sequence[6] = '[ POWER ] vertical deflection collapsing';
-          sequence[7] = '[ POWER ] horizontal signal collapsing';
-          sequence[8] = '[ POWER ] phosphor fading...';
-          sequence[9] = '[ POWER ] display offline';
-          sequence[10] = '[ WAIT ] discharge complete';
-          sequence[11] = '[ BOOT ] warm restart';
-        }
-        return {
-          command: sequence[faultStep] ?? fragments[fragmentOrder[index % fragments.length]],
-          danger: faultStep === 0,
-          variant,
-          faultStep,
-          reboot: fatal && faultStep >= 11,
-          channel:
-            fatal && faultStep >= 3 && faultStep <= 5
-              ? 'PANIC'
-              : fatal && faultStep >= 6 && faultStep <= 8
-                ? 'SHUTDOWN'
-                : fatal && faultStep >= 9 && faultStep <= 10
-                  ? 'OFFLINE'
-                  : faultStep === 1 || faultStep === 2
-                    ? 'FAULT'
-                    : faultStep >= 3 && faultStep <= 10
-                      ? 'RECOVER'
-                      : 'OPEN',
-        };
-      };
-
-      const runtimeLine = index => {
-        if (!runtimeCache.has(index)) {
-          if (runtimeCache.size >= 16) runtimeCache.delete(runtimeCache.keys().next().value);
-          runtimeCache.set(index, makeRuntimeLine(index));
-        }
-        return runtimeCache.get(index);
-      };
-      let remaining = runElapsed;
-      let line = 0;
-      while (line < startup.length && remaining >= startup[line][0]) {
-        remaining -= startup[line][0];
-        line += 1;
-      }
-      let lineElapsed = remaining % 700;
-      if (line === startup.length) {
-        const cycle = Math.floor(remaining / cycleMs);
-        const local = remaining % cycleMs;
-        lineElapsed = local % 700;
-        const recoverStart = (4 + (random(cycle * 3) % 5) + 3) * 700;
-        const fatal = random(cycle * 17 + 77) % 100 < 12;
-        let offset = Math.floor(local / 700);
-        if (!fatal && local >= recoverStart) {
-          if (local < recoverStart + 2000) {
-            offset = recoverStart / 700 + Math.floor((local - recoverStart) / 250);
-            lineElapsed = (local - recoverStart) % 250;
-          } else {
-            offset = Math.min(cycleLines - 1, Math.floor((local + 3600) / 700));
-            lineElapsed = (local + 3600) % 700;
-          }
-        }
-        line += cycle * cycleLines + offset;
-      }
-
-
-
-      const activeLine =
-        line < startup.length
-          ? { channel: 'OPEN', variant: 'noise', reboot: false, faultStep: -1 }
-          : runtimeLine(line - startup.length);
-      const channel = activeLine.channel;
-      const fault =
-        channel === 'PANIC' || channel === 'SHUTDOWN'
-          ? 'panic'
-          : channel === 'OFFLINE'
-            ? 'blackout'
-            : channel === 'FAULT'
-              ? 'broken'
-              : channel === 'RECOVER'
-                ? 'recovering'
-                : 'none';
-
-      if (fault === 'panic' || fault === 'blackout') {
-        const lastCorruptTime =
-          runElapsed - (activeLine.faultStep - 3) * 700 - lineElapsed + TERMINAL_POWER_ON_MS - TERMINAL_FRAME_MS;
-        const frozen = orbitalTerminalScene(Math.max(0, lastCorruptTime), seed);
-        return {
-          ...frozen,
-          fault,
-          displayFault: 'broken',
-          reboot: false,
-          power: channel === 'SHUTDOWN' ? 'stopping' : channel === 'OFFLINE' ? 'off' : 'on',
-        };
-      }
-
-      const logs = Array.from({ length: 6 }, (_, i) => {
-        const logIdx = line - 5 + i;
-        const entry =
-          logIdx < startup.length
-            ? { command: logIdx < 0 ? '' : startup[logIdx][1], danger: logIdx === 13 }
-            : runtimeLine(logIdx - startup.length);
-        const routine = logIdx >= startup.length ? entry.faultStep < 0 || entry.faultStep >= 12 : logIdx >= 13;
-        const command = routine && craft.tone !== 'intimate' ? systemLines[logIdx % systemLines.length] : entry.command;
-        return {
-          text: logIdx < 0 ? '' : `${String(logIdx % 10000).padStart(4, '0')} ${command}`,
-          danger: Boolean(entry.danger),
-        };
-      });
-      let art = clean;
-      const noiseFrame = Math.floor(runElapsed / 250);
-      const glyphs = '#%/\\|!?<>[]{}01:*=+';
-      if (fault !== 'none') {
-        const width = 58, height = 15;
-        art = { glyphs: clean.glyphs.slice(), inks: clean.inks.slice() };
-        const recovery = ((activeLine.faultStep - 3) + lineElapsed / 250) / 8;
-        for (let y = 0; y < height; y += 1) {
-          if (fault === 'recovering' && y < Math.floor(height * recovery)) continue;
-          const row = y * width;
-          const shift = random(noiseFrame * 31 + y) % 19;
-          for (let x = 0; x < width; x += 1) {
-            const n = random(noiseFrame * 997 + y * width + x);
-            const source = row + (activeLine.variant === 'mirror'
-              ? width - 1 - x + noiseFrame % 7 : x + shift) % width;
-            let noise = n % 5 < 3 ? glyphs[n % glyphs.length] : null;
-            switch (activeLine.variant) {
-              case 'mirror': noise = y % 4 === 0 ? '=' : null; break;
-              case 'rain': noise = (y + noiseFrame + x * 3) % 15 < 6 ? glyphs[n % glyphs.length] : ' '; break;
-              case 'blocks': noise = random(Math.floor(y / 3) * 23 + Math.floor(x / 7) + noiseFrame) % 3 ? '#' : ' '; break;
-            }
-            if (noise) put(art, x, y, noise, n % 5 + 1);
-            else {
-              art.glyphs[row + x] = clean.glyphs[source];
-              art.inks[row + x] = clean.inks[source];
-            }
-          }
-        }
-        if (fault === 'broken') {
-          put(art, 1, 0, 'ORBITAL / SIMULATED SIGNAL LOSS', 4);
-          put(art, 1, 14, 'DISPLAY / RESYNCHRONIZING', 5);
-        }
-      }
-      const faultCaptions =
-        TERMINAL_COPY.faultCaptions && typeof TERMINAL_COPY.faultCaptions === 'object'
-          ? TERMINAL_COPY.faultCaptions
-          : {
-              panic: ['ORBITAL / RESTORING FIELD'],
-              broken: ['ORBITAL / SIGNAL LOST'],
-              recovering: ['ORBITAL / RECOVERING'],
-            };
-
-      const meter = (n) => '[' + '#'.repeat(n) + '.'.repeat(Math.max(0, 12 - n)) + ']';
-      const seconds = Math.floor(sceneTime / 1000);
-      const uptimeSeconds = Math.floor(elapsed / 1000);
-      const uptime = fault === 'none'
-        ? [Math.floor(uptimeSeconds / 60), uptimeSeconds % 60].map(n => String(n).padStart(2, '0')).join(':')
-        : '--:--';
-      const sector = (random(index) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
-      const telemetry = `UPTIME ${uptime}\nORBIT  ${sector.slice(0, 2)}-${sector.slice(2)}`;
-
-      return {
-        fault,
-        displayFault: fault,
-        power: poweringOn ? 'starting' : channel === 'SHUTDOWN' ? 'stopping' : channel === 'OFFLINE' ? 'off' : 'on',
-        variant: activeLine.variant,
-        reboot: Boolean(activeLine.reboot),
-        header:
-          fault === 'panic'
-            ? 'ORBITAL / FATAL DISPLAY FAILURE'
-            : fault === 'broken'
-              ? '0RB//IT_AL / SIGNAL LOST'
-              : fault === 'recovering'
-                ? 'ORBITAL / REASSEMBLING...'
-                : effectiveFullAccess ? 'ORBITAL / TURBO' : 'ORBITAL / TWIN-EYE',
-        footer:
-          fault === 'broken'
-            ? 'NO CARRIER / ? ? ?'
-            : fault === 'recovering'
-              ? String(TERMINAL_COPY.footerSync || 'RESYNC')
-              : String(TERMINAL_COPY.footerWait || 'AWAIT INPUT'),
-        title:
-          fault === 'panic'
-            ? 'WATCHDOG / AUTOMATIC RESTART'
-            : fault === 'broken'
-              ? '?? / FRAME ADDRESS: NULL / ??'
-              : fault === 'recovering'
-                ? 'SYNC / REBUILDING DISPLAY'
-                : `◈ ${scene.title}`,
-        art, index,
-        logs,
-        status:
-          fault === 'broken'
-            ? `ACCESS   ?!?\nCHANNEL  FAULT\n\nLINK [//??##%!!]\nFLUX [NULL/NaN]\n\n${telemetry}`
-            : `ACCESS   ${effectiveFullAccess ? 'TURBO' : 'STD'}\nCHANNEL  ${channel}\n\nLINK ${meter(12)}\nFLUX ${meter(Math.floor(seconds * 12000 / scene.ms))}\n\n${telemetry}`,
-        caption: fault === 'none'
-          ? (craft.tone === 'familiar'
-            ? choose([craft.caption(index), ...(TERMINAL_COPY.captions?.[index] || [])])
-            : craft.caption(index))
-          : choose(faultCaptions[fault]),
-      };
-    };
+    // @subsystem terminal
 
     // ==================== STATE & LIFECYCLE ====================
     let mounted = false;
@@ -1051,7 +786,6 @@
     // Settings drawer state
     let settingsOpen = false;
     let settingsEnterTimer = null;
-    let revokeChronArmTimer = null;
     let windowFocusHandler = null;
     let lastWindowFocusAt = 0;
     let skyInputUntil = 0;
@@ -1105,6 +839,9 @@
     let terminalCanvasRenderer = null;
     const syncTerminalRenderer = () => {
       if (!terminalNode) return;
+      if (getSettings().terminalRenderer !== 'ascii' && painters.delete(terminalNode)) {
+        for (const plane of terminalNode.querySelectorAll('.orb-art-plane')) plane.textContent = '';
+      }
       if (getSettings().terminalRenderer === 'ascii') {
         terminalCanvasRenderer?.dispose();
         terminalCanvasRenderer = null;
@@ -1126,8 +863,6 @@
     let settingsFab = null;
     let settingsView = null;
     let updateTimer = 0;
-    let updateBusy = false;
-    let updateSequence = 0;
 
     const scheduleUpdates = (delay = 6000) => {
       window.clearTimeout(updateTimer);
@@ -1136,103 +871,36 @@
       updateTimer = window.setTimeout(async () => {
         updateTimer = 0;
         if (!mounted || !skinActive || getSettings().autoCheckUpdate !== true) return;
-        await requestUpdate('check', false);
+        if (settingsUi) await settingsUi.requestUpdate('check', false);
+        else {
+          try {
+            const result = await fetchUpdate('check', false);
+            if (mounted && skinActive && result.ok && result.updateAvailable)
+              hub.toast('发现新版本 v' + result.latestVersion, { tone: 'info' });
+          } catch (err) { stageOrbCatch('autoUpdate', err); }
+        }
         scheduleUpdates(12 * 3600 * 1000);
       }, delay);
     };
 
-    const requestUpdate = async (action, force = false) => {
-      if (!settingsView || updateBusy) return;
-      const check = settingsView.querySelector('[data-settings-check-update]');
-      const apply = settingsView.querySelector('[data-settings-apply-update]');
-      const hint = settingsView.querySelector('[data-update-hint]');
-      if (!check || !apply || !hint) return;
+    const fetchUpdate = async (action, force, version) => {
       const installing = action === 'apply';
-      const version = apply.getAttribute('data-version');
-      if (installing && !version) return;
-      const seq = ++updateSequence;
-      if (action !== 'status') {
-        updateBusy = check.disabled = apply.disabled = true;
-        if (installing) apply.textContent = '更新中…';
-        else check.textContent = '检查中…';
-      }
-      try {
-        const base = window.__HAKIMI_UNIVERSE_API_BASE__;
-        const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
-        if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw Error();
-        const response = await fetch(base + '/api/update/' + action, {
-          method: action === 'status' ? 'GET' : 'POST',
-          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-          redirect: 'error',
-          body: action === 'status' ? undefined : JSON.stringify(installing ? { version } : { force }),
-        });
-        const result = await response.json();
-        const formatInstalledText = (res) => {
-          const hot = res.hotReloaded !== false;
-          const base = '已更新至 v' + res.version + (hot ? (res.restartRequired ? ' 并热重载前端' : ' 并热重载') : '，等待窗口重载');
-          return res.restartRequired
-            ? base + '（后台服务仍为 v' + (res.runningVersion || ORB_STAGE_VERSION) + '，重启客户端后生效）'
-            : base;
-        };
-        // Injection replaces this stage before the apply response arrives.
-        if (seq !== updateSequence) {
-          if (installing && result.ok && window.__HAKIMI_UNIVERSE_VERSION__ === result.version) {
-            const msg = formatInstalledText(result);
-            const liveHint = document.getElementById(SETTINGS_VIEW_ID)?.querySelector('[data-update-hint]');
-            window.__HAKIMI_UNIVERSE_HUB__?.toast(msg, { tone: 'ok' });
-            if (liveHint) liveHint.textContent = msg;
-          }
-          return;
-        }
-        if (!result.ok) throw Error();
-        if (installing) {
-          hint.textContent = formatInstalledText(result);
-        } else if (result.latestVersion) {
-          hint.textContent = result.updateAvailable === true ? '发现新版本 v' + result.latestVersion : '已是最新 v' + ORB_STAGE_VERSION;
-        }
-        if (installing) hub.toast(hint.textContent, { tone: 'ok' });
-        else if (force && result.latestVersion) {
-          if (result.updateAvailable === true) hub.toast('发现新版本 v' + result.latestVersion, { tone: 'info' });
-          else hub.toast('已是最新版本 v' + ORB_STAGE_VERSION, { tone: 'ok' });
-        }
-        if (!installing && result.updateAvailable === true) {
-          apply.setAttribute('data-version', result.latestVersion);
-          apply.textContent = '更新至 v' + result.latestVersion;
-          apply.removeAttribute('data-hidden');
-        } else {
-          apply.removeAttribute('data-version');
-          apply.setAttribute('data-hidden', '1');
-        }
-      } catch {
-        if (seq !== updateSequence || action === 'status') return;
-        hint.textContent = installing ? '更新失败，请检查网络、校验文件和安装权限' : '检查失败：网络受限或服务未连接';
-        if (installing || force) hub.toast(hint.textContent, { tone: 'warn' });
-        if (installing) apply.textContent = '更新至 v' + version;
-        else {
-          apply.removeAttribute('data-version');
-          apply.setAttribute('data-hidden', '1');
-        }
-      } finally {
-        if (seq === updateSequence) {
-          updateBusy = check.disabled = apply.disabled = false;
-          check.textContent = '检查更新';
-        }
-      }
+      const base = window.__HAKIMI_UNIVERSE_API_BASE__;
+      const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw Error();
+      const response = await fetch(base + '/api/update/' + action, {
+        method: action === 'status' ? 'GET' : 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        redirect: 'error',
+        body: action === 'status' ? undefined : JSON.stringify(installing ? { version } : { force }),
+      });
+      return response.json();
     };
 
-    let archivedItems = [];
-    let archivedTruncated = false;
-    let archivedStatus = 'idle', archivedError = '';
-    let archivedPagesScanned = 0, archivedTruncatedReason = '';
-    let archivedMutationRev = 0, archivedLoadSeq = 0;
-    let archiveController = null;
-    let archiveNavTimer = null;
-    let archiveSearchTimer = null;
     let chronicleFallbackDeleteTimer = null;
     let chronicleFallbackDeleteDelay = 0;
     let chronicleFallbackDeleteBusy = false;
     let chronicleFallbackDeletePending = false;
-    let glassRaf = null;
     const CHRONICLE_DELETE_PENDING_KEY = 'hu-chronicle-deletion-pending';
     const isChronicleDeletePending = () => {
       if (getSettings().chronicleConsent === true) return false;
@@ -1301,228 +969,6 @@
         }
       }
     };
-    const archiveSignal = () => (archiveController ??= new AbortController()).signal;
-    const cancelSettingsWork = () => {
-      archiveController?.abort();
-      archiveController = null;
-      archivedStatus = 'idle';
-      archivedError = '';
-      archivedPagesScanned = 0;
-      archivedTruncatedReason = '';
-      archivedTruncated = false;
-      archiveNavTimer = clearTimer(archiveNavTimer, false);
-      archiveSearchTimer = clearTimer(archiveSearchTimer, false);
-      resetChronicleFallback();
-      if (glassRaf !== null) window.cancelAnimationFrame(glassRaf);
-      glassRaf = null;
-    };
-
-    const formatArchivedTime = (raw) => {
-      if (!raw) return '';
-      const d = new Date(raw);
-      if (Number.isNaN(d.getTime())) return '';
-      const pad = (n) => String(n).padStart(2, '0');
-      const now = new Date();
-      if (d.getFullYear() === now.getFullYear()) {
-        return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-      }
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    };
-
-    const openConversationPath = (id, projectId) => {
-      const targetUrl = '/c/' + encodeURIComponent(id) + (projectId ? '?project=' + encodeURIComponent(projectId) : '');
-      closeSettings();
-      try {
-        const before = window.location.pathname + window.location.search;
-        window.history.pushState({}, '', targetUrl);
-        window.dispatchEvent(new PopStateEvent('popstate'));
-        archiveNavTimer = clearTimer(archiveNavTimer, false);
-        archiveNavTimer = window.setTimeout(() => {
-          archiveNavTimer = null;
-          const cur = window.location.pathname + window.location.search;
-          if (cur === before) window.location.assign(targetUrl);
-        }, 120);
-      } catch {
-        try { window.location.assign(targetUrl); } catch {}
-      }
-    };
-
-    const formatArchivedHint = () => archivedTruncated
-      ? `已扫描${archivedPagesScanned ? `前 ${archivedPagesScanned} 页` : '部分历史'}找到 ${archivedItems.length} 条已归档会话（部分结果，可点右侧「宿主搜索」查找全部）`
-      : `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
-
-    const renderArchivedList = (view) => {
-      if (!view) return;
-      const listEl = view.querySelector('[data-archived-list="1"]');
-      const countEl = view.querySelector('[data-archived-count="1"]');
-      const filterEl = view.querySelector('[data-archived-filter="1"]');
-      if (!listEl || !countEl) return;
-      if (archivedStatus === 'loading') {
-        countEl.textContent = '读取中';
-        listEl.innerHTML = '<div class="orb-archived-empty">正在读取已归档对话…</div>';
-        return;
-      }
-      if (archivedStatus === 'error') {
-        countEl.textContent = '不可用';
-        listEl.innerHTML = `<div class="orb-archived-empty">${escapeHtml(archivedError)}</div>`;
-        return;
-      }
-      const q = String(filterEl?.value || '').trim().toLowerCase();
-      const shown = q ? archivedItems.filter((it) => it.title.toLowerCase().includes(q)) : archivedItems;
-      countEl.textContent = archivedTruncated ? `已载入 ${shown.length} 条（部分）` : `共 ${shown.length} 条`;
-      if (!shown.length) {
-        const emptyMsg = archivedItems.length
-          ? '没有匹配的归档对话'
-          : (archivedTruncated ? `${archivedPagesScanned ? `前 ${archivedPagesScanned} 页` : '当前扫描范围内'}未找到已归档对话，请点击右上角「宿主搜索」查看全部历史` : '当前没有已归档的对话');
-        listEl.innerHTML = `<div class="orb-archived-empty">${emptyMsg}</div>`;
-        return;
-      }
-      listEl.innerHTML = shown.map((it) =>
-        '<div class="orb-archived-item">' +
-          `<button type="button" class="orb-archived-open" data-archived-open="${escapeHtml(it.id)}" data-archived-project="${escapeHtml(it.projectId || '')}">` +
-            `<span class="orb-archived-title">${escapeHtml(it.title)}</span>` +
-            `<span class="orb-archived-time">${escapeHtml(formatArchivedTime(it.updateTime))}</span>` +
-          '</button>' +
-          `<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-archived-restore="${escapeHtml(it.id)}">恢复</button>` +
-        '</div>'
-      ).join('');
-    };
-
-    const loadArchivedConversations = async (view) => {
-      if (!view) return;
-      const hint = view.querySelector('[data-archived-hint="1"]');
-      const signal = archiveSignal();
-      const reqSeq = ++archivedLoadSeq;
-      const startMutRev = archivedMutationRev;
-      const stale = () => {
-        if (signal.aborted || reqSeq !== archivedLoadSeq) return true;
-        if (archivedMutationRev === startMutRev) return false;
-        if (settingsOpen && view.querySelector('[data-archived-panel="1"]')?.getAttribute('data-hidden') !== '1') {
-          void loadArchivedConversations(view);
-        }
-        return true;
-      };
-      archivedStatus = 'loading';
-      if (hint) hint.textContent = '';
-      renderArchivedList(view);
-      try {
-        const base = window.__HAKIMI_UNIVERSE_API_BASE__;
-        const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
-        if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) throw Error('本地桥接未连接');
-        const res = await fetch(base + '/api/archived', {
-          signal,
-          method: 'GET',
-          headers: { Authorization: 'Bearer ' + token },
-          redirect: 'error',
-        });
-        if (signal.aborted) return;
-        const data = await res.json();
-        if (stale()) return;
-        if (!data?.ok || res.ok === false) throw Error(data?.error || '读取失败');
-        archivedStatus = 'loaded';
-        archivedError = '';
-        archivedPagesScanned = Number.isSafeInteger(data.pagesScanned) && data.pagesScanned > 0 ? data.pagesScanned : 0;
-        archivedTruncatedReason = data.truncatedReason || '';
-        archivedItems = Array.isArray(data.items) ? data.items : [];
-        archivedTruncated = Boolean(data.truncated || archivedTruncatedReason);
-        if (hint) hint.textContent = formatArchivedHint();
-        renderArchivedList(view);
-      } catch (err) {
-        if (stale()) return;
-        archivedStatus = 'error';
-        archivedError = err?.message || '无法读取已归档对话，请点击右侧「宿主搜索」查看';
-        renderArchivedList(view);
-      }
-    };
-
-    const bindArchivedControls = (view) => {
-      const toggleBtn = view.querySelector('[data-settings-archived-toggle="1"]');
-      const searchBtn = view.querySelector('[data-settings-archived-search="1"]');
-      const panel = view.querySelector('[data-archived-panel="1"]');
-      const filterEl = view.querySelector('[data-archived-filter="1"]');
-      const refreshBtn = view.querySelector('[data-archived-refresh="1"]');
-      const listEl = view.querySelector('[data-archived-list="1"]');
-
-      toggleBtn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!panel) return;
-        const opening = panel.getAttribute('data-hidden') === '1';
-        if (opening) {
-          panel.removeAttribute('data-hidden');
-          toggleBtn.textContent = '收起列表';
-          loadArchivedConversations(view);
-        } else {
-          panel.setAttribute('data-hidden', '1');
-          toggleBtn.textContent = '查看已归档';
-        }
-      });
-
-      searchBtn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeSettings();
-        archiveSearchTimer = clearTimer(archiveSearchTimer, false);
-        archiveSearchTimer = window.setTimeout(() => {
-          archiveSearchTimer = null;
-          const btn = document.querySelector('[data-testid="sidebar-search-button"]');
-          if (btn && typeof btn.click === 'function') btn.click();
-        }, 40);
-      });
-
-      filterEl?.addEventListener('input', () => renderArchivedList(view));
-      refreshBtn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        loadArchivedConversations(view);
-      });
-
-      listEl?.addEventListener('click', async (e) => {
-        const restoreBtn = e.target?.closest?.('[data-archived-restore]');
-        if (restoreBtn) {
-          e.stopPropagation();
-          const id = restoreBtn.getAttribute('data-archived-restore');
-          if (!id) return;
-          const signal = archiveSignal();
-          restoreBtn.disabled = true;
-          restoreBtn.textContent = '恢复中…';
-          try {
-            const base = window.__HAKIMI_UNIVERSE_API_BASE__;
-            const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
-            const res = await fetch(base + '/api/archived/unarchive', {
-              signal,
-              method: 'POST',
-              headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-              redirect: 'error',
-              body: JSON.stringify({ id }),
-            });
-            if (signal.aborted) return;
-            const data = await res.json();
-            if (signal.aborted) return;
-            if (!data?.ok) throw Error(data?.error || '恢复失败');
-            archivedMutationRev++;
-            archivedItems = archivedItems.filter((it) => it.id !== id);
-            renderArchivedList(view);
-            const hint = view.querySelector('[data-archived-hint="1"]');
-            if (hint && archivedStatus === 'loaded') hint.textContent = formatArchivedHint();
-            hub.toast('已恢复对话到侧边栏', { tone: 'ok' });
-          } catch {
-            if (signal.aborted) return;
-            restoreBtn.disabled = false;
-            restoreBtn.textContent = '恢复';
-            hub.toast('恢复归档失败，请稍后重试', { tone: 'warn' });
-          }
-          return;
-        }
-        const openBtn = e.target?.closest?.('[data-archived-open]');
-        if (openBtn) {
-          e.stopPropagation();
-          openConversationPath(openBtn.getAttribute('data-archived-open'), openBtn.getAttribute('data-archived-project') || '');
-        }
-      });
-    };
-
-    const bindUpdateButtons = view => {
-      view.querySelector('[data-settings-check-update]')?.addEventListener('click', () => requestUpdate('check', true));
-      view.querySelector('[data-settings-apply-update]')?.addEventListener('click', () => requestUpdate('apply'));
-    };
     let diagPanel = null;
     let crtLayer = null;
     let syncedSidebarMetricsAnchor = null;
@@ -1547,7 +993,7 @@
     let flipAnimTimer = null;
     let transitionRaf = 0;
     let perfAsciiSkipCount = 0;
-    let lastAsciiSnapshot = null;
+    let lastTerminalSnapshot = null;
 
     const createDefaultStoryState = () => ({
       version: 1,
@@ -1636,7 +1082,7 @@
 
     let pendingStorySession = false;
     const heroInView = () => lastHeroVisible && !settingsOpen && !document.hidden &&
-      heroStage?.isConnected && (heroStage.getClientRects?.()?.length ?? 1) > 0;
+      heroStage?.isConnected && (writingLayout || (heroStage.getClientRects?.()?.length ?? 1) > 0);
 
     const recordEmptySessionStoryProgress = (now = Date.now()) => {
       const prevAt = storyState.lastAt || 0;
@@ -2601,7 +2047,7 @@
     };
 
     const boostModules = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle',
-      'featCommandDeck'];
+      'featCommandDeck', 'featOrbitalPalette'];
     const getLocationKey = host.locationKey;
 
     const getSelectedHistoryRowKey = () => {
@@ -3896,7 +3342,7 @@
         setText(heroStage.querySelector('.orb-stage-flip'), mode === 'terminal' ? '◇ 立绘' : '>_ 终端');
         if (prevMode && !reduced) {
           heroStage.removeAttribute('data-flipping');
-          void heroStage.offsetWidth;
+          if (!writingLayout) void heroStage.offsetWidth;
           heroStage.setAttribute('data-flipping', mode === 'terminal' ? 'to-terminal' : 'to-persona');
           flipAnimTimer = clearTimer(flipAnimTimer, false);
           flipAnimTimer = window.setTimeout(() => {
@@ -3931,7 +3377,7 @@
           terminalSeed = Math.floor(Math.random() * 0x100000000);
           terminalPrevious = undefined;
           terminalTransition = undefined;
-          lastAsciiSnapshot = null;
+          lastTerminalSnapshot = null;
         }
 
         const elapsed = Math.max(0, now - terminalSince);
@@ -3952,11 +3398,11 @@
             terminalSeed = (terminalSeed + 0x9e3779b9) >>> 0;
             terminalPrevious = undefined;
             terminalTransition = undefined;
-            lastAsciiSnapshot = null;
+            lastTerminalSnapshot = null;
             scene = orbitalTerminalScene(0, terminalSeed);
           }
           const canTransition = !reduced && scene.fault === 'none' && scene.power === 'on';
-          if (!canTransition || terminalCanvasRenderer) {
+          if (!canTransition || !scene.art) {
             terminalTransition = undefined;
           } else if (terminalPrevious && terminalPrevious.fault === 'none' && terminalPrevious.title !== scene.title) {
             terminalTransition = {
@@ -3965,7 +3411,7 @@
               style: pickTerminalTransitionFx(terminalSeed, scene.index, Math.floor(elapsed / 8000)),
             };
           }
-          terminalPrevious = scene;
+          terminalPrevious = scene.art ? scene : undefined;
           if (terminalTransition) {
             const progress = (now - terminalTransition.since) / 1000;
             scene = {
@@ -3976,7 +3422,7 @@
           }
 
           const powerAttr = reduced ? 'on' : scene.power;
-          if (terminalPowerState !== powerAttr || lastAsciiSnapshot?.title !== scene.title) {
+          if (terminalPowerState !== powerAttr || lastTerminalSnapshot?.title !== scene.title) {
             setText(heroStatus, powerAttr === 'starting' ? '终端启动中' : '终端 · ' + scene.title);
           }
           terminalPowerState = powerAttr;
@@ -3989,7 +3435,7 @@
           }
           const artTransitionAttr = terminalTransition ? terminalTransition.style : 'none';
           const logSig = scene.fault === 'none' ? scene.logs : JSON.stringify(scene.logs);
-          const prevSnap = lastAsciiSnapshot;
+          const prevSnap = lastTerminalSnapshot;
 
           if (
             prevSnap &&
@@ -4021,7 +3467,7 @@
             if (!prevSnap || prevSnap.header !== scene.header) setText(rootTerminal.querySelector('.orb-root-header > span'), scene.header);
             if (!prevSnap || prevSnap.footer !== scene.footer) setText(rootTerminal.querySelector('.orb-root-footer > span:last-child'), scene.footer);
             if (!prevSnap || prevSnap.title !== scene.title) setText(rootTerminal.querySelector('.orb-root-scene'), scene.title);
-            if (!terminalCanvasRenderer && (!prevSnap || prevSnap.art !== scene.art)) {
+            if (scene.art && (!prevSnap || prevSnap.art !== scene.art)) {
               if (!paintTerminal(rootTerminal, scene.art)) perfAsciiSkipCount += 1;
             } else {
               perfAsciiSkipCount += 1;
@@ -4037,7 +3483,7 @@
             if (!prevSnap || prevSnap.status !== scene.status) setText(rootTerminal.querySelector('.orb-root-status'), scene.status);
             if (!prevSnap || prevSnap.caption !== scene.caption) setText(rootTerminal.querySelector('.orb-root-caption'), scene.caption);
 
-            lastAsciiSnapshot = {
+            lastTerminalSnapshot = {
               art: scene.art,
               header: scene.header,
               footer: scene.footer,
@@ -4074,7 +3520,7 @@
       terminalFrame = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
-      lastAsciiSnapshot = null;
+      lastTerminalSnapshot = null;
       terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       if (rootTerminal && rootTerminal.getAttribute('data-power') !== 'off') rootTerminal.setAttribute('data-power', 'off');
@@ -4103,280 +3549,11 @@
     };
 
     // ==================== CHROME, MAIN-PANE SETTINGS VIEW & ZERO-FLICKER LAYOUT SYNC ====================
-    const syncTabLens = (instant = false) => {
-      if (!settingsView) return;
-      const nav = settingsView.querySelector('.hu-sv-tabs');
-      const lens = nav && nav.querySelector('.hu-tab-lens');
-      const activeBtn = nav && nav.querySelector('.hu-sv-tab[data-active="1"]');
-      if (!nav || !lens || !activeBtn) return;
-      const x = activeBtn.offsetLeft;
-      const w = activeBtn.offsetWidth;
-      if (w <= 0) return;
-      if (instant) lens.classList.add('is-instant');
-      lens.style.setProperty('--hu-lens-x', `${x}px`);
-      lens.style.setProperty('--hu-lens-w', `${w}px`);
-      lens.setAttribute('data-ready', '1');
-      if (instant) {
-        void lens.offsetWidth;
-        lens.classList.remove('is-instant');
-      }
-    };
+    const syncSettingsViewUi = () => settingsUi?.syncSettingsViewUi();
+    const syncSettingsPreviewEngines = () => settingsUi?.syncSettingsPreviewEngines();
+    const updateSettingsLiveStageUi = () => settingsUi?.updateSettingsLiveStageUi();
 
-    const syncSettingsViewUi = () => {
-      if (!settingsView) return;
-      const s = getSettings();
-
-      const activeElement = craft.selectedElement();
-      const elCards = settingsView.querySelectorAll('.orb-element-card');
-      for (let i = 0; i < elCards.length; i += 1) {
-        const card = elCards[i];
-        const want = card.getAttribute('data-el') === activeElement ? '1' : '0';
-        if (card.getAttribute('data-active') !== want) card.setAttribute('data-active', want);
-      }
-
-      const toggles = settingsView.querySelectorAll('.orb-toggle-switch[data-setting]');
-      for (let i = 0; i < toggles.length; i += 1) {
-        const btn = toggles[i];
-        const key = btn.getAttribute('data-setting');
-        const on =
-          key === 'enabled'
-            ? s.enabled !== false
-            : key === 'resumeLastSession'
-              ? s.resumeLastSession !== false
-              : key && key.startsWith('feat')
-                ? s[key] !== false
-                : Boolean(s[key]);
-        const checked = on ? 'true' : 'false';
-        if (btn.getAttribute('aria-checked') !== checked) btn.setAttribute('aria-checked', checked);
-      }
-
-      const featKeys = boostModules;
-      const logBtn = settingsView.querySelector('[data-chronicle-open]');
-      if (logBtn) logBtn.disabled = s.featChronicle === false;
-      const featOnCount = featKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
-      const featCountBadge = settingsView.querySelector('[data-hu-feat-count="1"]');
-      if (featCountBadge) setText(featCountBadge, `${featOnCount}/${featKeys.length}`);
-      const featStatusPill = settingsView.querySelector('[data-hu-feat-status="1"]');
-      if (featStatusPill) {
-        setText(featStatusPill, featOnCount > 0 ? `${featOnCount} / ${featKeys.length} ACTIVE` : 'ALL OFF');
-        featStatusPill.setAttribute('data-online', featOnCount > 0 ? '1' : '0');
-      }
-
-      const masterBadge = settingsView.querySelector('[data-master-state="1"]');
-      if (masterBadge) {
-        const on = skinActive && s.enabled !== false;
-        setText(masterBadge, on ? 'ONLINE' : 'STANDBY');
-        masterBadge.setAttribute('data-online', on ? '1' : '0');
-      }
-
-      const getEffectiveSkyMode = (cfg) => {
-        const raw = (cfg && cfg.pixelSkyMode) || 'starfield';
-        return raw === 'auto' && !(cfg && cfg.weatherConsent === true) ? 'starfield' : raw;
-      };
-      const segBtns = settingsView.querySelectorAll('.orb-seg-btn[data-setting]');
-      for (let i = 0; i < segBtns.length; i += 1) {
-        const btn = segBtns[i];
-        const key = btn.getAttribute('data-setting');
-        const curVal =
-          ['accessMode', 'heroStageMode', 'terminalRenderer', 'pixelPolarity',
-            'layoutDensity', 'toneTemp', 'commandDeckHotkey'].includes(key)
-            ? s[key]
-            : key === 'pixelSkyCombined'
-              ? (s.pixelSky === false ? 'off' : getEffectiveSkyMode(s))
-              : key === 'bootIntroStyle'
-                ? (s.bootIntroStyle === 'pixel-globe' ? 'pixel-globe' : 'crt')
-                : '';
-        const want = btn.getAttribute('data-val') === curVal ? '1' : '0';
-        if (btn.getAttribute('data-active') !== want) btn.setAttribute('data-active', want);
-        btn.setAttribute('aria-pressed', String(want === '1'));
-      }
-      for (const select of settingsView.querySelectorAll('select[data-setting]')) {
-        const value = s[select.getAttribute('data-setting')];
-        if (select.value !== value) select.value = value;
-        select.disabled = !s.dayNightEnabled;
-      }
-      const dayNightPair = settingsView.querySelector('[data-day-night-pair="1"]');
-      if (dayNightPair) dayNightPair.setAttribute('data-hidden', s.dayNightEnabled ? '0' : '1');
-      const pxPolarityRow = settingsView.querySelector('[data-px-polarity-row="1"]');
-      if (pxPolarityRow) pxPolarityRow.setAttribute('data-hidden', s.element === 'pixel' ? '0' : '1');
-      const revokeWeatherBtn = settingsView.querySelector('[data-revoke-weather="1"]');
-      if (revokeWeatherBtn) revokeWeatherBtn.setAttribute('data-hidden', s.weatherConsent === true ? '0' : '1');
-      const weatherConsentBox = settingsView.querySelector('[data-consent="weather"]');
-      if (weatherConsentBox && s.weatherConsent === true) weatherConsentBox.setAttribute('data-hidden', '1');
-      const revokeChronicleBtn = settingsView.querySelector('[data-revoke-chronicle="1"]');
-      if (revokeChronicleBtn) revokeChronicleBtn.setAttribute('data-hidden', s.chronicleConsent === true ? '0' : '1');
-
-      updateSettingsLiveStageUi();
-
-      const permHint = settingsView.querySelector('[data-perm-hint="1"]');
-      if (permHint) {
-        const np = lastNativePermission;
-        const nativeText = np.detected
-          ? `${SETTINGS_COPY.accessDetectedPrefix || 'Detected: '}${np.label}${SETTINGS_COPY.accessDetectedSuffix || ' -> '}${np.tier === 'full' ? 'TURBO' : 'STD'}`
-          : String(SETTINGS_COPY.accessModeDefaultHint || 'Auto-syncs with native permission mode');
-        setText(permHint, nativeText);
-      }
-
-      const guestHint = settingsView.querySelector('[data-guest-hint="1"]');
-      if (guestHint) {
-        const avail = getAvailableGuests();
-        const availLabels = avail.map((id) => (GUEST_CATALOG[id] && GUEST_CATALOG[id].name) || id);
-        setText(
-          guestHint,
-          avail.length > 0
-            ? `${SETTINGS_COPY.guestLoadedPrefix || ''}${avail.length}${SETTINGS_COPY.guestLoadedMid || ' ('}${availLabels.join(' / ')}${SETTINGS_COPY.guestLoadedSuffix || ')'}`
-            : String(SETTINGS_COPY.guestEmptyHint || 'Drop guest-claude*.webp / guest-gpt*.webp / guest-deepseek*.webp into assets/guests/'),
-        );
-      }
-    };
-
-    const STATUSBAR_STATES =
-      STATUSBAR_COPY.states && typeof STATUSBAR_COPY.states === 'object'
-        ? STATUSBAR_COPY.states
-        : {
-            idle: '/ await input',
-            module: '/ module standby',
-            settings: '/ orbit.settings',
-            reasoning: '/ reasoning',
-            working: '/ working',
-            streaming: '/ stream.write()',
-            blocked: '/ blocked',
-            signal_lost: '/ signal lost',
-          };
-
-    const STATUSBAR_BADGES =
-      STATUSBAR_COPY.badges && typeof STATUSBAR_COPY.badges === 'object'
-        ? STATUSBAR_COPY.badges
-        : {
-            idle: 'ONLINE',
-            reasoning: 'ACTIVE',
-            working: 'ACTIVE',
-            streaming: 'STREAM',
-            blocked: 'WAIT',
-            signal_lost: 'LOST',
-            full: 'TURBO',
-          };
-
-    const isNavigatorOffline = () => {
-      try {
-        if (document.documentElement && document.documentElement.getAttribute('data-orb-sim-offline') === '1') {
-          return true;
-        }
-        if (typeof navigator !== 'undefined' && navigator && navigator.onLine === false) {
-          return true;
-        }
-      } catch (err) {
-        stageOrbCatch('statusbar.offlineCheck', err);
-      }
-      return false;
-    };
-
-    const isInsideComposerBanner = (node) => {
-      if (!node || !lastComposerBannerNodes.length) return false;
-      for (let i = 0; i < lastComposerBannerNodes.length; i += 1) {
-        const b = lastComposerBannerNodes[i];
-        if (!b) continue;
-        if (b === node) return true;
-        if (typeof b.contains === 'function' && b.contains(node)) return true;
-      }
-      return false;
-    };
-
-    const isInsideSidebarNav = (node) => {
-      if (!node) return false;
-      return Boolean(matchClosest(node, 'div[role="navigation"], [data-testid="conversation-list-sidebar"]'));
-    };
-
-    const isElementVisiblyRendered = (el, rect) => {
-      if (!el || !rect || rect.width <= 0 || rect.height <= 0) return false;
-      if (typeof window.getComputedStyle === 'function') {
-        try {
-          const cs = window.getComputedStyle(el);
-          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
-            return false;
-          }
-        } catch (err) {
-          stageOrbCatch('layout.visibilityCheck', err);
-        }
-      }
-      return true;
-    };
-
-    // Cache selector results only. Text, disabled state, overlay ancestry and hub rounds
-    // are read live. Disconnect on first invalidation until the next sample.
-    let statusObserver;
-    const statusNodes = new Map();
-    const resetStatusNodes = () => {
-      statusObserver?.disconnect();
-      statusNodes.clear();
-    };
-    const invalidateStatusNodes = (records) => {
-      for (const rec of records) {
-        if (rec.type === 'attributes' || rec.addedNodes.length > 1 || rec.removedNodes.length > 1 ||
-            rec.addedNodes[0]?.nodeType === 1 || rec.removedNodes[0]?.nodeType === 1) {
-          resetStatusNodes();
-          return;
-        }
-      }
-    };
-    const statusQuery = (scope, selector, all = false) => {
-      const read = () => all ? scope.querySelectorAll(selector) : scope.querySelector(selector);
-      if (typeof MutationObserver !== 'function' || !MutationObserver.prototype.takeRecords) return read();
-      if (!statusObserver) statusObserver = new MutationObserver(invalidateStatusNodes);
-      if (statusNodes.size) invalidateStatusNodes(statusObserver.takeRecords());
-      if (!statusNodes.size) {
-        statusObserver.observe(document, {
-          subtree: true, childList: true, attributes: true,
-          attributeFilter: ['data-testid', 'data-quotable', 'role', 'aria-label', 'data-state',
-            'data-active', 'data-streaming', 'class'],
-        });
-      }
-      const hit = statusNodes.get(selector);
-      if (hit && hit.scope === scope && hit.all === all) return hit.value;
-      const value = read();
-      statusNodes.set(selector, { scope, all, value });
-      return value;
-    };
-
-    const countConversationTurns = () => {
-      try {
-        let domCount = 0;
-        if (typeof document.querySelectorAll === 'function') {
-          const userSteps = statusQuery(document, selectors.userStep, true);
-          let uCount = 0;
-          for (let i = 0; i < userSteps.length; i += 1) {
-            if (userSteps[i] && !isOrbitalOwnedNode(userSteps[i]) && !isPluginOverlayNode(userSteps[i])) uCount += 1;
-          }
-          const navTurns = statusQuery(document, selectors.turn, true);
-          let navCount = 0;
-          for (let i = 0; i < navTurns.length; i += 1) {
-            if (navTurns[i] && !isOrbitalOwnedNode(navTurns[i]) && !isPluginOverlayNode(navTurns[i])) navCount += 1;
-          }
-          const maxPrimary = Math.max(uCount, navCount);
-          if (maxPrimary > 0) {
-            domCount = maxPrimary;
-          } else {
-            const respSteps = statusQuery(document, '[data-testid="planner-response-text"], [data-testid="agent-response"], [data-quotable="true"]', true);
-            let rCount = 0;
-            for (let i = 0; i < respSteps.length; i += 1) {
-              if (respSteps[i] && !isOrbitalOwnedNode(respSteps[i]) && !isPluginOverlayNode(respSteps[i])) rCount += 1;
-            }
-            domCount = rCount;
-          }
-        }
-        if (hub && typeof hub.getConvRounds === 'function') {
-          const telemetryRounds = hub.getConvRounds();
-          if (typeof telemetryRounds === 'number' && Number.isFinite(telemetryRounds) && telemetryRounds > 0) {
-            return Math.max(telemetryRounds, domCount);
-          }
-        }
-        return domCount;
-      } catch (err) {
-        stageOrbCatch('statusbar.countTurns', err);
-        return 0;
-      }
-    };
-
+    // @subsystem telemetry-observer
     const safeGetSessionStore = (key) => {
       try {
         if (typeof window.sessionStorage !== 'undefined' && window.sessionStorage) {
@@ -4506,19 +3683,7 @@
           return true;
         }
 
-        const existingRows =
-          sidebar && typeof sidebar.querySelectorAll === 'function'
-            ? sidebar.querySelectorAll('[data-testid="conversation-row-sidebar"]')
-            : [];
-        if (existingRows.length > 0) {
-          // Sidebar hydrated and saved session is no longer present (deleted/archived) -> stay quietly on / and clear stale cache
-          markColdResumeDone();
-          if (bridge && typeof bridge.clearLastSession === 'function') {
-            bridge.clearLastSession();
-          }
-          return false;
-        }
-
+        // Virtualized rows can be outside the rendered window. Retry without losing the saved path.
         if (attempt < 3) {
           coldResumeTimer = clearTimer(coldResumeTimer, false);
           coldResumeTimer = window.setTimeout(() => {
@@ -4619,344 +3784,7 @@
       }
     };
 
-    const measureLastReplyTextLength = () => {
-      try {
-        if (typeof document.querySelectorAll !== 'function') return 0;
-        const convScope = statusQuery(document, selectors.conversation) || document;
-        const agentResps = statusQuery(convScope, selectors.response, true);
-        let lastResp = null;
-        for (let i = agentResps.length - 1; i >= 0; i -= 1) {
-          const n = agentResps[i];
-          if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n)) {
-            lastResp = n;
-            break;
-          }
-        }
-        if (lastResp) {
-          let len = (lastResp.textContent || '').length;
-          if (typeof lastResp.querySelectorAll === 'function') {
-            const excludedSel =
-              'h6.sr-only, [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="step-plan"], [data-testid="turn-cards-container"]';
-            const excluded = statusQuery(lastResp, excludedSel, true);
-            for (let i = 0; i < excluded.length; i += 1) {
-              const ex = excluded[i];
-              if (!ex) continue;
-              const parentEx = ex.parentNode ? matchClosest(ex.parentNode, excludedSel) : null;
-              if (parentEx && lastResp.contains && lastResp.contains(parentEx)) continue;
-              len -= (ex.textContent || '').length;
-            }
-          }
-          return Math.max(0, len);
-        }
-        const plannerResps = statusQuery(document, selectors.planner, true);
-        for (let i = plannerResps.length - 1; i >= 0; i -= 1) {
-          const n = plannerResps[i];
-          if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n)) {
-            return (n.textContent || '').length;
-          }
-        }
-        const quotables = statusQuery(document, '[data-quotable="true"]', true);
-        for (let i = quotables.length - 1; i >= 0; i -= 1) {
-          const n = quotables[i];
-          if (
-            n &&
-            !isOrbitalOwnedNode(n) &&
-            !isPluginOverlayNode(n) &&
-            !matchClosest(n, '[data-testid="user-input-step"], [data-testid="user-message"]')
-          ) {
-            return (n.textContent || '').length;
-          }
-        }
-      } catch (err) {
-        stageOrbCatch('statusbar.lastReplyLen', err);
-      }
-      return 0;
-    };
-
-    const findExternalBusyNode = () => {
-      try {
-        if (typeof document.querySelectorAll === 'function') {
-          const nodes = statusQuery(document, STOP_BUSY_SELECTOR, true);
-          for (let i = 0; i < nodes.length; i += 1) {
-            const n = nodes[i];
-            if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideSidebarNav(n)) continue;
-            if (n.disabled) continue;
-            return n;
-          }
-        } else {
-          const n = statusQuery(document, STOP_BUSY_SELECTOR);
-          if (n && !isOrbitalOwnedNode(n) && !isPluginOverlayNode(n) && !isInsideSidebarNav(n) && !n.disabled) {
-            return n;
-          }
-        }
-      } catch (err) {
-        stageOrbCatch('statusbar.findBusy', err);
-      }
-      return null;
-    };
-
-    const findExternalErrorNode = (pageKind = detectHostPageKind()) => {
-      try {
-        if (settingsOpen || pageKind === 'module') return null;
-        const scope = statusQuery(document, selectors.conversation);
-        if (!scope || typeof scope.querySelectorAll !== 'function') return null;
-        const sel = '[role="alert"], [data-testid*="error"], [class*="text-destructive"]';
-        const nodes = statusQuery(scope, sel, true);
-        for (let i = 0; i < nodes.length; i += 1) {
-          const n = nodes[i];
-          if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideComposerBanner(n)) continue;
-          if (matchClosest(n, 'button, [role="menuitem"], .pt-page, div[role="navigation"]')) continue;
-          if (n.textContent && n.textContent.trim().length > 0) return n;
-        }
-      } catch (err) {
-        stageOrbCatch('statusbar.findError', err);
-      }
-      return null;
-    };
-
-    let statusView, statusComposer;
-    const collectStatusSignals = () => {
-      statusView = statusQuery(document, selectors.conversation);
-      if (!statusComposer?.isConnected) statusComposer = findComposer();
-      const hostPageKind = detectHostPageKind({ hasComposer: !!statusComposer, hasMessages: !!statusView, hasConvView: !!statusView });
-      currentHostPageKind = hostPageKind;
-      const signals = {
-        offline: false,
-        blocked: false,
-        running: false,
-        streamingHint: false,
-        thinking: true,
-        lastReplyLen: 0,
-        userStepCount: hostPageKind === 'module' ? 0 : countConversationTurns(),
-        conversationKey: getLocationKey(),
-      };
-      if (isNavigatorOffline()) {
-        signals.offline = true;
-        return signals;
-      }
-      if (hostPageKind === 'module') {
-        return signals;
-      }
-      try {
-        const errNode = findExternalErrorNode(hostPageKind);
-        if (errNode) {
-          const errTxt = (errNode.textContent || '').trim();
-          if (errTxt && (OFFLINE_ERROR_RX.test(errTxt) || consecutiveErrorCount >= 2)) {
-            signals.offline = true;
-            return signals;
-          }
-        }
-
-        const blockedNode = statusQuery(document, BLOCKED_DIALOG_SELECTOR);
-        if (
-          blockedNode &&
-          !isOrbitalOwnedNode(blockedNode) &&
-          !isPluginOverlayNode(blockedNode) &&
-          !isInsideComposerBanner(blockedNode)
-        ) {
-          signals.blocked = true;
-          signals.blockedKind = coreClassifyBlockedKind({
-            testId: blockedNode.getAttribute('data-testid') || '',
-            role: blockedNode.getAttribute('role') || '',
-            ariaLabel: blockedNode.getAttribute('aria-label') || '',
-            text: String(blockedNode.textContent || '').slice(0, 240),
-          });
-          return signals;
-        }
-
-        const streamingNode = statusQuery(document,
-          selectors.streaming,
-        );
-        if (streamingNode && !isOrbitalOwnedNode(streamingNode) && !isPluginOverlayNode(streamingNode)) {
-          signals.streamingHint = true;
-          signals.running = true;
-          signals.lastReplyLen = measureLastReplyTextLength();
-          return signals;
-        }
-
-        const busyNode = findExternalBusyNode();
-        const shimmerScope = statusView || document;
-        const activeShimmer =
-          shimmerScope && typeof shimmerScope.querySelector === 'function'
-            ? statusQuery(shimmerScope, selectors.shimmer)
-            : null;
-        const hasActiveShimmer = Boolean(
-          activeShimmer && !isOrbitalOwnedNode(activeShimmer) && !isPluginOverlayNode(activeShimmer) && !isInsideSidebarNav(activeShimmer),
-        );
-
-        if (busyNode || hasActiveShimmer) {
-          signals.running = true;
-          signals.lastReplyLen = measureLastReplyTextLength();
-
-          const reasoningNode =
-            shimmerScope && typeof shimmerScope.querySelector === 'function'
-              ? statusQuery(shimmerScope, THINKING_SELECTOR)
-              : null;
-          const hasReasoningNode = Boolean(
-            reasoningNode && !isOrbitalOwnedNode(reasoningNode) && !isPluginOverlayNode(reasoningNode) && !isInsideSidebarNav(reasoningNode),
-          );
-          const isExplicitStopBtn = Boolean(
-            busyNode &&
-              busyNode.matches &&
-              busyNode.matches(selectors.stop),
-          );
-          if (hasReasoningNode) {
-            const lbl = `${reasoningNode.textContent || ''} ${reasoningNode.getAttribute('aria-label') || ''}`.trim();
-            signals.thinking = isExplicitStopBtn || THINKING_LABEL_RX.test(lbl) || hasActiveShimmer;
-          } else {
-            signals.thinking = isExplicitStopBtn;
-          }
-        }
-      } catch (err) {
-        stageOrbCatch('statusbar.collectSignals', err);
-      }
-      return signals;
-    };
-
-    const resolveCurrentViewChrome = () => {
-      const hostPageKind = detectHostPageKind();
-      currentHostPageKind = hostPageKind;
-      return coreResolveViewChrome({
-        pageKind: hostPageKind,
-        settingsOpen,
-        historyLoading: historyLoadingActive,
-        effectiveFullAccess,
-        statusBarState,
-        blockedKind: statusBarState === 'blocked' ? statusBlockedKind : 'none',
-        realError: currentMood === 'error' && hostPageKind !== 'module' && !settingsOpen,
-      });
-    };
-
-    const paintRightHeaderLabel = (chrome) => {
-      setWaitDomAttr(skinActive && !effectiveFullAccess ? chrome.waitBorder : '');
-      if (!frameOverlay) return;
-      const rightLabel = frameOverlay.querySelector('.orb-frame-right .orb-frame-label');
-      if (!rightLabel) return;
-      const prefix = '/ orbital.core : ';
-      const hasBadge = effectiveFullAccess;
-      const label = hasBadge && chrome.headerSuffix === 'TURBO' ? '/ orbital.core' : `${prefix}${chrome.headerSuffix}`;
-      startChromeDecode('header', rightLabel, label, Math.min(prefix.length, label.length));
-      if (chrome.headerTone === 'alert') {
-        if (rightLabel.getAttribute('data-orb-label-tone') !== 'alert') {
-          rightLabel.setAttribute('data-orb-label-tone', 'alert');
-        }
-      } else if (rightLabel.hasAttribute('data-orb-label-tone')) {
-        rightLabel.removeAttribute('data-orb-label-tone');
-      }
-    };
-
-    const paintStatusBarFromContext = (now = Date.now(), turns) => {
-      const chrome = resolveCurrentViewChrome();
-      paintRightHeaderLabel(chrome);
-      if (!statusBar) return;
-      if (statusBar.getAttribute('data-sb-state') !== chrome.sbStateKey) {
-        statusBar.setAttribute('data-sb-state', chrome.sbStateKey);
-      }
-      const sbCmd = statusBar.querySelector('.orb-sb-cmd');
-      if (sbCmd) {
-        const fallbackCmd =
-          chrome.sbStateKey === 'settings'
-            ? '/ orbit.settings'
-            : chrome.sbStateKey === 'module'
-              ? '/ module standby'
-              : '/ await input';
-        const nextCmd = String(STATUSBAR_STATES[chrome.sbStateKey] || STATUSBAR_STATES.idle || fallbackCmd);
-        const cmdPrefixLen = nextCmd.startsWith('/ ') ? 2 : 0;
-        startChromeDecode('sbCmd', sbCmd, nextCmd, cmdPrefixLen);
-      }
-      const sbStateText = statusBar.querySelector('.orb-sb-state-text');
-      if (sbStateText) {
-        const badge = STATUSBAR_BADGES[chrome.sbBadgeKey] || STATUSBAR_BADGES.idle || 'ONLINE';
-        setText(sbStateText, String(badge));
-      }
-
-      const turnEl = statusBar.querySelector('.orb-sb-turn');
-      const clockEl = statusBar.querySelector('.orb-sb-clock');
-      const dateSpan = statusBar.querySelector('.orb-sb-date');
-      const timeSpan = statusBar.querySelector('.orb-sb-time');
-      const disp = coreResolveStatusTelemetryDisplay(statusCtx);
-      const isLost = Boolean(disp.offline || chrome.sbStateKey === 'signal_lost');
-      if (isLost) {
-        if (turnEl) setText(turnEl, '--');
-        if (dateSpan && timeSpan) {
-          setText(dateSpan, '');
-          setText(timeSpan, '--');
-        } else if (clockEl) {
-          setText(clockEl, '--');
-        }
-      } else {
-        if (turnEl) {
-          const nextTurnText = `TURN ${String(turns ?? countConversationTurns()).padStart(3, '0')}`;
-          const prevTurnText = turnEl.textContent;
-          setText(turnEl, nextTurnText);
-          if (prevTurnText && prevTurnText !== nextTurnText && prevTurnText !== 'TURN 000' && turnEl.classList) {
-            turnEl.classList.remove('orb-num-flip');
-            turnEl.classList.add('orb-num-flip');
-          }
-        }
-        const bj = coreFormatBeijingDateTime(now);
-        if (dateSpan && timeSpan) {
-          setText(dateSpan, bj.datePart);
-          setText(timeSpan, bj.timePart);
-        } else if (clockEl) {
-          setText(clockEl, bj.full);
-        }
-      }
-    };
-
-    let pulsePhase = 'idle', pulseStep = 0;
-    const updatePulse = () => {
-      const phase = statusBarState === 'blocked' ? statusBlockedKind : statusBarState;
-      const waiting = phase === 'choice' || phase === 'approval';
-      if (phase !== pulsePhase && !(pulsePhase === 'done' && phase === 'idle' && pulseStep < 2)) {
-        pulseStep = 0;
-        pulsePhase = phase === 'idle' && !['idle', 'done'].includes(pulsePhase) ? 'done' : phase;
-        syncHeartbeatLifecycle();
-      }
-      const t = pulseStep++;
-      const on = !isReducedMotion() && (pulsePhase === 'done' ? t < 2 :
-        phase === 'reasoning' ? t % 10 === 0 :
-        phase === 'working' ? t % 14 === 0 :
-        phase === 'streaming' ? t % 24 === 0 :
-        waiting && (t % 20 === 0 || t % 20 === (phase === 'choice' ? 5 : 2)));
-      for (const node of [statusBar, brandCard]) {
-        if (node && node.hasAttribute('data-pulse') !== on) {
-          if (on) node.setAttribute('data-pulse', pulsePhase);
-          else node.removeAttribute('data-pulse');
-        }
-      }
-    };
-
-    const setStatusBarState = (state) => {
-      if (state === statusBarState) return;
-      statusBarState = state;
-      if (skinActive) {
-        const area = lastChatPaneRect || lastRightBoxRect;
-        syncWorkspacePixelSky(Boolean(area) && !settingsOpen && !hasActiveBrowserHole(), area);
-      }
-    };
-
-    const updateStatusBarTelemetry = (now = Date.now()) => {
-      if (!mounted) return;
-      const signals = collectStatusSignals();
-      const res = conversation.observe(signals, now);
-      const prevState = statusBarState, prevKind = statusBlockedKind;
-      statusCtx = res.ctx;
-      setStatusBarState(res.displayState);
-      statusBlockedKind = res.blockedKind;
-      if (!skinActive) return;
-      if (statusBarState !== prevState || statusBlockedKind !== prevKind) updatePulse();
-      paintStatusBarFromContext(now, signals.userStepCount);
-
-      if (currentMood === 'error' && errorActiveSince > 0 && now - errorActiveSince > ERROR_FOLLOWUP_MS && !errorFollowupActive) {
-        paintErrorPersona(now);
-      }
-
-      if (diagPanelOpen && diagPanel) {
-        renderDiagPanel();
-      }
-    };
-
+    // @subsystem status-signals
     const readComposerEditorText = () => {
       try {
         const ed =
@@ -4975,7 +3803,7 @@
 
     const handleUserSubmit = (now = Date.now()) => {
       if (!mounted) return;
-      const steps = countConversationTurns();
+      const steps = skinActive ? countConversationTurns() : hub.getConvRounds() || 0;
       const result = conversation.submit(now, steps);
       statusCtx = result.ctx;
       setStatusBarState(result.displayState);
@@ -5046,13 +3874,13 @@
       stopWelcomeFrame();
       clearWelcomeGlitch();
       welcomePlaying = false;
-      terminalFrame = lastAsciiSnapshot = undefined;
+      terminalFrame = lastTerminalSnapshot = undefined;
       if (heroStage && currentMood !== 'error') paintWelcome(welcomeIndex);
       updateWelcomeAndTerminal(Date.now());
     };
 
     const startClockTimer = () => {
-      if (clockTimer || !mounted) return;
+      if (clockTimer || !mounted || !skinActive) return;
       updateStatusBarTelemetry(Date.now());
       clockTimer = window.setInterval(() => {
         try {
@@ -5215,1184 +4043,7 @@
 
     // Wave 21 P0 #4: Dynamically find the bottom-most visible top-nav item above Projects section header
     // (automatically accommodates automations, plugins, Powertools, detailed-context, and any future async plugin nav items)
-    const findSidebarEntryAnchor = (sidebar) => {
-      if (!sidebar || typeof sidebar.querySelectorAll !== 'function') {
-        return { anchor: null, sectionHeader: null, topNavContainer: null };
-      }
-
-      let sectionHeader = sidebar.querySelector('[class*="group/section-header"]');
-      if (!sectionHeader) {
-        const headers = sidebar.querySelectorAll('h2, div, span');
-        for (let i = 0; i < headers.length; i += 1) {
-          const h = headers[i];
-          if (!h || isOrbitalOwnedNode(h)) continue;
-          const t = (h.textContent || '').trim();
-          if (SECTION_HEADER_RX.test(t)) {
-            sectionHeader = h;
-            break;
-          }
-        }
-      }
-      const newConvBtn = sidebar.querySelector('[data-testid="new-conversation-button"]');
-      const seed = newConvBtn || sidebar.querySelector('[data-testid="automations-button"], [data-testid="plugins-button"]');
-      const sidebarChild = (node) => {
-        while (node && node.parentNode !== sidebar) node = node.parentNode;
-        return node;
-      };
-      const footerSelector = 'footer, [role="contentinfo"], [data-testid="agy-account-switcher-trigger"], [data-testid="settings-button"]';
-      const excluded = footerSelector + ', [data-testid="conversation-list-sidebar"]';
-      const container = sidebarChild(seed);
-      const topNavContainer = container && container !== seed &&
-        !(sectionHeader && container.contains(sectionHeader)) &&
-        !container.matches(excluded) && !container.querySelector(excluded)
-        ? container : null;
-
-      // Both structural boundaries can arrive after the initial layout.
-      if (
-        !sidebarAnchorDirty && cachedAnchorSidebar === sidebar &&
-        cachedAnchorResult.sectionHeader === sectionHeader &&
-        cachedAnchorResult.topNavContainer === topNavContainer &&
-        cachedAnchorResult.anchor && (topNavContainer || sidebar).contains(cachedAnchorResult.anchor)
-      ) {
-        return cachedAnchorResult;
-      }
-
-      const headerRect = topNavContainer ? null : readRect(sectionHeader);
-      const newConvRect = readRect(newConvBtn);
-      let lastTopNavBtn = null;
-      let lastTopNavBottom = -1;
-
-      const seenCandidates = new Set();
-      const considerCandidate = (el) => {
-        if (!el || seenCandidates.has(el) || isOrbitalOwnedNode(el)) return;
-        seenCandidates.add(el);
-        if (matchClosest(el, '[hidden]') || el.checkVisibility?.({ visibilityProperty: true }) === false) return;
-        if (!topNavContainer) {
-          const block = sidebarChild(el);
-          if (matchClosest(el, footerSelector) || (block && block !== container && block.querySelector(footerSelector))) return;
-        }
-        if (matchClosest(el, '[data-testid="conversation-row-sidebar"]')) return;
-        if (matchClosest(el, '[data-testid="conversation-list-sidebar"]')) return;
-        if (sectionHeader && (el === sectionHeader || (el.contains && el.contains(sectionHeader)))) return;
-        const r = readRect(el);
-        if (!r || r.width < 60 || r.height < 18 || r.height > 56) return;
-        // Skip Row-2 top icon bar above new-conversation button
-        if (newConvRect && newConvRect.height > 0 && r.top < newConvRect.top - 2) return;
-        // Skip anything positioned at or below the first section header (projects / conversations)
-        if (headerRect && headerRect.top > 0 && r.top >= headerRect.top - 2) return;
-        if (r.bottom > lastTopNavBottom) {
-          lastTopNavBottom = r.bottom;
-          lastTopNavBtn = el;
-        }
-      };
-
-      const items = (topNavContainer || sidebar).querySelectorAll('a, button, [role="button"], [tabindex="0"]');
-      for (let i = 0; i < items.length; i += 1) {
-        considerCandidate(items[i]);
-      }
-      // Also scan direct visible row children inside topNavContainer in case a plugin injects a non-button nav row
-      if (topNavContainer && topNavContainer.children) {
-        for (let i = 0; i < topNavContainer.children.length; i += 1) {
-          const child = topNavContainer.children[i];
-          if (!child || child.nodeType !== 1 || isOrbitalOwnedNode(child)) continue;
-          const innerInteractive =
-            typeof child.querySelector === 'function'
-              ? child.querySelector('a, button, [role="button"], [tabindex="0"]')
-              : null;
-          considerCandidate(innerInteractive || child);
-        }
-      }
-
-      cachedAnchorSidebar = sidebar;
-      cachedAnchorResult = {
-        anchor: lastTopNavBtn,
-        sectionHeader: sectionHeader || null,
-        topNavContainer: topNavContainer || null,
-      };
-      sidebarAnchorDirty = false;
-      return cachedAnchorResult;
-    };
-
-    const connectedNode = node => node && node.isConnected !== false ? node : null;
-    const replaceObserved = (prev, next, observer) => {
-      const target = connectedNode(next);
-      if (prev === target) return prev;
-      try {
-        if (prev) observer?.unobserve(prev);
-        if (target) observer?.observe(target);
-        return target;
-      } catch (err) {
-        stageOrbCatch('resizeObs.replace', err);
-        return null;
-      }
-    };
-
-    const bindTopNavObserver = (container) => {
-      container = container === document.body || container === document.documentElement ? null : connectedNode(container);
-      if (container === observedTopNavContainer) return;
-      if (topNavObs) {
-        try { topNavObs.disconnect(); } catch (err) { stageOrbCatch('topNavObs.disconnect', err); }
-        topNavObs = null;
-      }
-      observedTopNavContainer = replaceObserved(observedTopNavContainer, container, resizeObs);
-      if (!container || typeof MutationObserver !== 'function') return;
-      topNavObs = new MutationObserver((records) => {
-        try {
-          const list = Array.isArray(records) ? records : [];
-          for (let i = 0; i < list.length; i += 1) {
-            const rec = list[i];
-            if (isOrbitalOwnedNode(rec?.target)) continue;
-            // ResizeObserver handles descendant class/style changes that affect geometry.
-            if (resizeObs && rec.target !== container && rec.type === 'attributes' &&
-                ['class', 'style', 'data-state'].includes(rec.attributeName)) continue;
-            if (resizeObs && rec.type === 'childList' && rec.target !== container &&
-                cachedAnchorResult.anchor?.isConnected && !sidebarAnchorDirty) continue;
-            sidebarAnchorDirty = true;
-            layoutDirty = true;
-            scheduleLayout(true);
-            break;
-          }
-        } catch (err) {
-          stageOrbCatch('topNavObs.callback', err);
-        }
-      });
-      topNavObs.observe(container, {
-        childList: true, subtree: true, attributes: true,
-        attributeFilter: ['hidden', 'style', 'class', 'aria-expanded', 'data-state'],
-      });
-    };
-
-    // Wave 14 P0 #1: Strict sidebar visibility predicate (handles aria-expanded="false", width:0, translateX(-100%), offscreen left/right, display/visibility/opacity, clipping ancestor)
-    const isSidebarVisible = (sidebar, sRect) => {
-      if (!sidebar || !sRect) return false;
-      if (getSidebarToggleExpandedState() === 'false') {
-        return false;
-      }
-      if (
-        sRect.width < MIN_SIDEBAR_WIDTH ||
-        sRect.height < MIN_SIDEBAR_HEIGHT ||
-        sRect.right < MIN_SIDEBAR_RIGHT ||
-        sRect.left < MIN_SIDEBAR_LEFT
-      ) {
-        return false;
-      }
-      try {
-        if (
-          sidebar.getAttribute('data-sidebar-collapsed') === 'true' ||
-          matchClosest(sidebar, '[data-sidebar-collapsed="true"]')
-        ) {
-          return false;
-        }
-      } catch (err) {
-        stageOrbCatch('isSidebarVisible.attr', err);
-      }
-      if (typeof window.getComputedStyle === 'function') {
-        try {
-          const cs = window.getComputedStyle(sidebar);
-          if (cs) {
-            if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-            if (cs.opacity !== '' && !Number.isNaN(Number(cs.opacity)) && Number(cs.opacity) <= 0) {
-              return false;
-            }
-          }
-          // Walk up to 4 ancestors to catch split-pane collapse containers (e.g. overflow:hidden width:0)
-          let cur = sidebar.parentNode;
-          for (let depth = 0; depth < 4 && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
-            const acs = window.getComputedStyle(cur);
-            if (acs) {
-              if (acs.display === 'none' || acs.visibility === 'hidden') return false;
-              if (acs.opacity !== '' && !Number.isNaN(Number(acs.opacity)) && Number(acs.opacity) <= 0) {
-                return false;
-              }
-              const clips =
-                acs.display !== 'contents' &&
-                (acs.overflow === 'hidden' || acs.overflowX === 'hidden' || acs.overflow === 'clip' || acs.overflowX === 'clip');
-              if (clips) {
-                const ar = readRect(cur);
-                if (ar && (ar.width < MIN_SIDEBAR_RIGHT || ar.right < MIN_SIDEBAR_RIGHT)) {
-                  return false;
-                }
-              }
-            }
-            cur = cur.parentNode;
-          }
-        } catch (err) {
-          stageOrbCatch('isSidebarVisible.computedStyle', err);
-        }
-      }
-      return true;
-    };
-
-    const findSidebarSplitPane = (sidebar) => {
-      if (!sidebar) return null;
-      let cur = sidebar.parentNode;
-      for (let depth = 0; depth < 5 && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
-        const parent = cur.parentNode;
-        if (parent && parent.nodeType === 1 && parent.getAttribute && parent.getAttribute('data-testid') === 'sidebar-split') {
-          return cur;
-        }
-        cur = parent;
-      }
-      return null;
-    };
-
-    const getSidebarToggleExpandedState = () => {
-      try {
-        const btn = document.querySelector('[data-testid="sidebar-toggle"]');
-        return btn ? (btn.getAttribute('aria-expanded') || '') : '';
-      } catch (err) {
-        stageOrbCatch('layout.sidebarToggleState', err);
-        return '';
-      }
-    };
-
-    // Wave 14 P0 #2: Probe the true highest edge of Composer + its top context toolbar (`本机 / Gemini / Local Checkout`)
-    const measureComposerTopEdge = (composer, rightBoxMetrics, heroTop) => {
-      let topEdge = Infinity;
-      const cRect = readRect(composer);
-      const considerRect = (r) => {
-        if (!r || r.width <= 0 || r.height <= 0) return;
-        if (r.top <= heroTop + HERO_COMPOSER_CLEARANCE) return;
-        if (rightBoxMetrics && r.right <= rightBoxMetrics.left) return;
-        if (r.top < topEdge) topEdge = r.top;
-      };
-
-      considerRect(cRect);
-
-      const inputBox =
-        (composer ? matchClosest(composer, '[data-testid="agent-input-box"]') : null) ||
-        document.querySelector('[data-testid="agent-input-box"]');
-      const surfaceComposer =
-        (composer ? matchClosest(composer, '.surface-composer') : null) ||
-        document.querySelector('.surface-composer');
-
-      considerRect(readRect(inputBox));
-      considerRect(readRect(surfaceComposer));
-
-      const ctxSelector =
-        '[data-testid="input-box-bottom-toolbar"], [data-testid="location-selector-trigger"], [data-testid="project-selector-trigger"], [data-testid="workspace-selector-trigger"], [data-testid="branch-selector-trigger"], [data-testid="checkout-selector-trigger"]';
-      const maxAnchorBottom = cRect && cRect.bottom > 0 ? cRect.bottom + 8 : (rightBoxMetrics ? rightBoxMetrics.bottom : Infinity);
-
-      const scanScope = inputBox || surfaceComposer || document;
-      if (scanScope && typeof scanScope.querySelectorAll === 'function') {
-        const ctxNodes = scanScope.querySelectorAll(ctxSelector);
-        for (let i = 0; i < ctxNodes.length; i += 1) {
-          const n = ctxNodes[i];
-          if (!n || isOrbitalOwnedNode(n)) continue;
-          const nr = readRect(n);
-          if (!nr || nr.width <= 0 || nr.height <= 0) continue;
-          if (rightBoxMetrics && nr.left < rightBoxMetrics.left - 8) continue;
-          if (nr.top > maxAnchorBottom) continue;
-          considerRect(nr);
-          const parent = n.parentNode;
-          if (parent && parent.nodeType === 1 && parent !== document.body) {
-            const pr = readRect(parent);
-            if (pr && pr.height > 0 && pr.height <= 80 && pr.top <= nr.top && pr.bottom <= maxAnchorBottom) {
-              considerRect(pr);
-            }
-          }
-        }
-      }
-
-      // Check immediate preceding sibling toolbar above composer/inputBox (handles sibling-mounted top context rows)
-      const isNonToolbarSibling = (el) => {
-        if (!el || el.nodeType !== 1 || isOrbitalOwnedNode(el)) return true;
-        try {
-          if (typeof el.matches === 'function' && el.matches('[data-testid="autoscroll-viewport"], [data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="home-greeting"], .markdown-body, [data-quotable="true"], [role="navigation"]')) {
-            return true;
-          }
-          if (typeof el.querySelector === 'function' && el.querySelector('[data-testid="autoscroll-viewport"], [data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="home-greeting"], .markdown-body, [data-quotable="true"], [role="navigation"]')) {
-            return true;
-          }
-        } catch (err) {
-          stageOrbCatch('layout.isNonToolbarSibling', err);
-          return true;
-        }
-        return false;
-      };
-
-      const getPrevEl = (el) => {
-        if (!el) return null;
-        if (el.previousElementSibling) return el.previousElementSibling;
-        const p = el.parentNode;
-        if (!p || !p.children) return null;
-        const idx = Array.prototype.indexOf.call(p.children, el);
-        return idx > 0 ? p.children[idx - 1] : null;
-      };
-
-      const baseNodes = [surfaceComposer, composer, inputBox];
-      const seenSibs = new Set();
-      for (let i = 0; i < baseNodes.length; i += 1) {
-        let cur = baseNodes[i];
-        for (let depth = 0; depth < 2 && cur && cur.nodeType === 1 && cur !== document.body; depth += 1) {
-          const prev = getPrevEl(cur);
-          if (prev && !seenSibs.has(prev) && !isNonToolbarSibling(prev)) {
-            seenSibs.add(prev);
-            const pr = readRect(prev);
-            if (
-              pr &&
-              pr.width > 40 &&
-              pr.height > 0 &&
-              pr.height <= 80 &&
-              topEdge < Infinity &&
-              pr.bottom >= topEdge - 24 &&
-              pr.bottom <= topEdge + 12
-            ) {
-              considerRect(pr);
-            }
-          }
-          cur = cur.parentNode;
-        }
-      }
-
-      // Wave 19.1 P0 #1: Pure-geometry Composer-column preceding banner scan (quota cards, alerts, queue bars <= 240px, chained stacking)
-      const detectedBanners = [];
-      const seenBannerNodes = new Set();
-      const composerRefRect = readRect(surfaceComposer) || cRect || readRect(inputBox);
-      for (let i = 0; i < baseNodes.length; i += 1) {
-        let cur = baseNodes[i];
-        for (let depth = 0; depth < COMPOSER_BANNER_MAX_DEPTH && cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement; depth += 1) {
-          if (
-            typeof cur.matches === 'function' &&
-            cur.matches('[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]')
-          ) {
-            break;
-          }
-          let sib = getPrevEl(cur);
-          let sibSteps = 0;
-          while (sib && sibSteps < 6) {
-            sibSteps += 1;
-            const prevSib = getPrevEl(sib);
-            if (seenBannerNodes.has(sib) || isOrbitalOwnedNode(sib) || isPluginOverlayNode(sib)) {
-              sib = prevSib;
-              continue;
-            }
-            if (isNonToolbarSibling(sib)) {
-              break;
-            }
-            const sr = readRect(sib);
-            if (!isElementVisiblyRendered(sib, sr)) {
-              // Skip empty/hidden placeholders (e.g. empty #agy-cq-bar or hidden-if-empty) and keep scanning upward
-              sib = prevSib;
-              continue;
-            }
-            let horizOk = sr.width > 40;
-            if (horizOk && composerRefRect && composerRefRect.width > 0) {
-              const overlapW = Math.min(sr.right, composerRefRect.right) - Math.max(sr.left, composerRefRect.left);
-              horizOk = overlapW >= composerRefRect.width * 0.5;
-            }
-            if (!horizOk) break;
-            if (sr.height > COMPOSER_BANNER_MAX_HEIGHT) break;
-            if (topEdge < Infinity && sr.bottom >= topEdge - 24 && sr.bottom <= topEdge + 12) {
-              seenBannerNodes.add(sib);
-              detectedBanners.push(sib);
-              considerRect(sr);
-              sib = prevSib;
-              continue;
-            }
-            break;
-          }
-          cur = cur.parentNode;
-        }
-      }
-      lastComposerBannerNodes = detectedBanners;
-
-      return topEdge < Infinity ? topEdge : null;
-    };
-
-    const resolveSidebarSpacerTarget = (sidebar, anchor, sectionHeader, topNavContainer) => {
-      // Reserve the divider before the virtualized section header hydrates.
-      const nextSib = topNavContainer?.nextElementSibling;
-      const listSelector = '[data-testid="conversation-list-sidebar"]';
-      if (nextSib && !nextSib.contains(anchor) && !nextSib.matches(listSelector) && !nextSib.querySelector(listSelector)) {
-        const rect = readRect(nextSib);
-        if (rect && rect.height >= 0 && rect.height <= 6) return { target: nextSib, mode: 'divider' };
-      }
-      if (!sectionHeader) return { target: null, mode: 'none' };
-      if (!sidebar || !anchor) return { target: sectionHeader, mode: 'header' };
-      // Wave 15 P0: NEVER attach margin-top spacer inside TanStack Virtualizer ([data-testid="conversation-list-sidebar"] / [data-index]).
-      // Always space the outer direct-child divider or scroll container so Projects header, Gemini folder & conversation rows preserve exact virtualized flow.
-      let sectionChild = sectionHeader;
-      while (sectionChild && sectionChild.parentNode && sectionChild.parentNode !== sidebar) {
-        sectionChild = sectionChild.parentNode;
-      }
-      if (sectionChild && sectionChild.parentNode === sidebar && sectionChild !== sectionHeader) {
-        const prev = sectionChild.previousElementSibling || null;
-        if (prev && prev !== anchor && (!prev.contains || !prev.contains(anchor))) {
-          const pr = readRect(prev);
-          if (pr && pr.height >= 0 && pr.height <= 6) {
-            return { target: prev, mode: 'divider' };
-          }
-        }
-        if (sectionChild !== anchor && (!sectionChild.contains || !sectionChild.contains(anchor))) {
-          return { target: sectionChild, mode: 'container' };
-        }
-      }
-      return { target: sectionHeader, mode: 'header' };
-    };
-
-    const syncSidebarEntry = (sidebar, leftBoxMetrics, holeHidden = false) => {
-      if (!sidebarEntry || !sidebar || !leftBoxMetrics || holeHidden) {
-        cachedAnchorSidebar = syncedSidebarMetricsAnchor = null;
-        cachedAnchorResult = { anchor: null, sectionHeader: null, topNavContainer: null };
-        syncedSidebarMetricsKey = '';
-        bindTopNavObserver(null);
-        observedSidebarEntryAnchor = replaceObserved(observedSidebarEntryAnchor, null, resizeObs);
-      }
-      if (!sidebarEntry) {
-        lastSidebarEntryMounted = false;
-        clearSidebarEntrySpacer();
-        return;
-      }
-      if (safeMode && !holeHidden && (!sidebar || !leftBoxMetrics)) {
-        clearSidebarEntrySpacer();
-        applyHiddenDiff('sidebarEntry', sidebarEntry, false);
-        applyRectDiff('sidebarEntry', sidebarEntry, {
-          left: 8, top: Math.max(48, window.innerHeight - 80), width: 180, height: 34,
-        });
-        lastSidebarEntryMounted = Boolean(sidebarEntry.isConnected);
-        return;
-      }
-      if (holeHidden || !sidebar || !leftBoxMetrics) {
-        applyHiddenDiff('sidebarEntry', sidebarEntry, true);
-        lastSidebarEntryMounted = false;
-        clearSidebarEntrySpacer();
-        return;
-      }
-
-      const { anchor, sectionHeader, topNavContainer } = findSidebarEntryAnchor(sidebar);
-      bindTopNavObserver(topNavContainer);
-      observedSidebarEntryAnchor = replaceObserved(observedSidebarEntryAnchor, anchor, resizeObs);
-
-      const aRect = readRect(anchor);
-      if (!aRect || aRect.width < 60 || aRect.height <= 0 || aRect.right < MIN_SIDEBAR_RIGHT || aRect.left < MIN_SIDEBAR_LEFT) {
-        applyHiddenDiff('sidebarEntry', sidebarEntry, true);
-        lastSidebarEntryMounted = false;
-        clearSidebarEntrySpacer();
-        return;
-      }
-
-      // Wave 20 + Wave 21 + Wave 22 P0 #4/#5: Mirror native top-nav (automations / plugins) geometry, typography, radius & color in BOTH ONLINE and STANDBY
-      const autoNavBtn =
-        sidebar && typeof sidebar.querySelector === 'function'
-          ? sidebar.querySelector('[data-testid="automations-button"]')
-          : null;
-      const pluginsNavBtn =
-        sidebar && typeof sidebar.querySelector === 'function'
-          ? sidebar.querySelector('[data-testid="plugins-button"]')
-          : null;
-      const nativeNavBaseline = autoNavBtn || pluginsNavBtn;
-      const metricsRef = nativeNavBaseline || anchor;
-      const hostThemeNow = document.documentElement ? (document.documentElement.getAttribute('data-agy-theme') || '') : '';
-      const metricsKey = `${skinActive ? 1 : 0}|${hostThemeNow}`;
-      if (
-        metricsRef &&
-        (metricsRef !== syncedSidebarMetricsAnchor || metricsKey !== syncedSidebarMetricsKey) &&
-        typeof window.getComputedStyle === 'function'
-      ) {
-        syncedSidebarMetricsAnchor = metricsRef;
-        syncedSidebarMetricsKey = metricsKey;
-        try {
-          const cs = window.getComputedStyle(metricsRef);
-          if (cs) {
-            if (cs.paddingLeft && cs.paddingLeft !== '0px') {
-              applyCssVarDiff('sePadLeft', sidebarEntry, '--orb-se-pad-left', cs.paddingLeft);
-            }
-            if (cs.paddingRight && cs.paddingRight !== '0px') {
-              applyCssVarDiff('sePadRight', sidebarEntry, '--orb-se-pad-right', cs.paddingRight);
-            }
-            if (cs.columnGap && cs.columnGap !== 'normal' && cs.columnGap !== '0px') {
-              applyCssVarDiff('seGap', sidebarEntry, '--orb-se-gap', cs.columnGap);
-            } else if (cs.gap && cs.gap !== 'normal' && cs.gap !== '0px') {
-              applyCssVarDiff('seGap', sidebarEntry, '--orb-se-gap', cs.gap);
-            }
-            if (cs.fontSize && cs.fontSize !== '0px') {
-              applyCssVarDiff('seFontSize', sidebarEntry, '--orb-se-font-size', cs.fontSize);
-            }
-            if (cs.lineHeight && cs.lineHeight !== 'normal' && cs.lineHeight !== '0px') {
-              applyCssVarDiff('seLineHeight', sidebarEntry, '--orb-se-line-height', cs.lineHeight);
-            }
-            if (cs.fontFamily) {
-              applyCssVarDiff('seFontFamily', sidebarEntry, '--orb-se-font-family', cs.fontFamily);
-            }
-            if (cs.fontWeight) {
-              applyCssVarDiff('seFontWeight', sidebarEntry, '--orb-se-font-weight', cs.fontWeight);
-            }
-            if (cs.borderRadius) {
-              applyCssVarDiff('seRadius', sidebarEntry, '--orb-se-radius', cs.borderRadius);
-            }
-            if (sidebarEntry && sidebarEntry.style.getPropertyValue('--orb-se-color')) {
-              sidebarEntry.style.removeProperty('--orb-se-color');
-            }
-          }
-        } catch (err) {
-          stageOrbCatch('syncSidebarEntry.computedStyle', err);
-        }
-      }
-
-      const autoNavRect = autoNavBtn ? readRect(autoNavBtn) : null;
-      const pluginsNavRect = pluginsNavBtn ? readRect(pluginsNavBtn) : null;
-      // Measure real native inter-item vertical gap (e.g. 4px between Automations & Plugins); preserve 6px fallback for minimal mock DOMs
-      let nativeItemGap = 6;
-      if (autoNavRect && pluginsNavRect && pluginsNavRect.top >= autoNavRect.bottom) {
-        const measuredGap = Math.round(pluginsNavRect.top - autoNavRect.bottom);
-        if (measuredGap >= 2 && measuredGap <= 8) nativeItemGap = measuredGap;
-      }
-
-      const baselineRect =
-        nativeNavBaseline === autoNavBtn
-          ? autoNavRect
-          : nativeNavBaseline === pluginsNavBtn
-            ? pluginsNavRect
-            : null;
-      const horizRect =
-        baselineRect && baselineRect.width >= 60 && baselineRect.left >= MIN_SIDEBAR_LEFT
-          ? baselineRect
-          : aRect;
-
-      const entryH = Math.max(28, Math.min(38, Math.round(aRect.height) || SIDEBAR_ENTRY_HEIGHT));
-      applyCssVarDiff('seHeight', sidebarEntry, '--orb-se-height', `${entryH}px`);
-
-      // Wave 23 P0 #3: Tight dual-mode divider spacer (divider.top - entry.bottom = 4-6px) and
-      // adaptive post-divider compensation so real "Projects" text sits 8-12px below divider (12-18px below Hakimi Orbit)
-      const spacerInfo = resolveSidebarSpacerTarget(sidebar, anchor, sectionHeader, topNavContainer);
-      const spacerTarget = spacerInfo.target;
-      if (spacerTarget) {
-        if (spacedSectionHeader && spacedSectionHeader !== spacerTarget) {
-          try { spacedSectionHeader.removeAttribute('data-orb-entry-spacer'); } catch (err) { stageOrbCatch('spacer.removeAttr', err); }
-        }
-        if (spacerTarget.getAttribute('data-orb-entry-spacer') !== '1') {
-          spacerTarget.setAttribute('data-orb-entry-spacer', '1');
-        }
-        spacedSectionHeader = spacerTarget;
-        const desiredGap =
-          spacerInfo.mode === 'divider'
-            ? Math.max(36, entryH + nativeItemGap + 5)
-            : spacerInfo.mode === 'container'
-              ? Math.max(40, entryH + nativeItemGap + 8)
-              : Math.max(SIDEBAR_ENTRY_GAP, entryH + nativeItemGap + 16);
-        setSidebarEntryGap(desiredGap);
-
-        if (spacerInfo.mode === 'divider') {
-          let padTop = 2;
-          let pullPx = 0;
-          let subPullPx = 0;
-          const firstSectionHeader =
-            (sidebar && typeof sidebar.querySelector === 'function'
-              ? sidebar.querySelector('[class*="group/section-header"]')
-              : null) || sectionHeader;
-          if (firstSectionHeader && typeof window.getComputedStyle === 'function') {
-            try {
-              const hcs = window.getComputedStyle(firstSectionHeader);
-              if (hcs && (hcs.marginTop || hcs.paddingTop)) {
-                const hdrMt = parseFloat(hcs.marginTop) || 0;
-                const hdrPt = parseFloat(hcs.paddingTop) || 0;
-                const hdrBt = parseFloat(hcs.borderTopWidth) || 0;
-                const rawAbove = hdrMt + hdrPt + hdrBt;
-                if (rawAbove > 9.5) {
-                  padTop = 0;
-                  pullPx = -Math.min(18, Math.round(rawAbove - 9.5));
-                  // Shift outer Projects + following virtualizer rows uniformly to absorb both the 14px host spacer and extra user-origin header top air (never shrinking inner section-header height)
-                  subPullPx = -(14 + Math.min(12, Math.round(rawAbove - 6.5)));
-                } else {
-                  padTop = Math.max(0, Math.min(8, Math.round(9.5 - rawAbove)));
-                  pullPx = 0;
-                  subPullPx = -14;
-                }
-              }
-            } catch (err) {
-              stageOrbCatch('syncSidebarEntry.projectsSpacing', err);
-            }
-          }
-          setProjectsSpacing(padTop, pullPx, subPullPx);
-        } else {
-          setProjectsSpacing(null, null, null);
-        }
-      } else {
-        clearSidebarEntrySpacer();
-      }
-
-      // Align 1:1 horizontally with native top-nav axis & vertically (+nativeItemGap) below the bottom-most visible top-nav item
-      const eLeft = Math.max(leftBoxMetrics.left + 2, Math.round(horizRect.left));
-      const eRight = Math.min(leftBoxMetrics.left + leftBoxMetrics.width - 2, Math.round(horizRect.right));
-      const eW = Math.max(100, eRight - eLeft);
-      const eTop = Math.round(aRect.bottom + nativeItemGap);
-      const eBottom = eTop + entryH;
-      const minTop = skinActive ? leftBoxMetrics.top + BRAND_CARD_HEIGHT + 16 : leftBoxMetrics.top + 8;
-      let maxBottom = leftBoxMetrics.bottom - 6;
-
-      // Never overlap sidebar bottom settings footer (only treat nodes anchored in bottom 96px of sidebar as footer)
-      const lastChild = sidebar.lastElementChild || (sidebar.children && sidebar.children[sidebar.children.length - 1]) || null;
-      if (
-        lastChild &&
-        lastChild !== anchor &&
-        (!lastChild.contains || !lastChild.contains(anchor)) &&
-        !matchClosest(lastChild, '[data-testid="conversation-row-sidebar"]')
-      ) {
-        const fr = readRect(lastChild);
-        if (fr && fr.height > 0 && fr.height <= 80 && fr.top >= leftBoxMetrics.bottom - 96 && fr.top > minTop && fr.top < maxBottom) {
-          maxBottom = Math.min(maxBottom, Math.floor(fr.top) - 4);
-        }
-      }
-
-      // Clip/hide cleanly if anchor scrolls out of any scrollable sidebar container
-      let clippedByScroll = false;
-      if (typeof window.getComputedStyle === 'function') {
-        let cur = anchor.parentNode;
-        while (cur && cur.nodeType === 1 && cur !== sidebar && cur !== document.body) {
-          try {
-            const cs = window.getComputedStyle(cur);
-            if (cs && /(auto|scroll|hidden|clip)/.test(cs.overflowY || cs.overflow || '')) {
-              const cr = readRect(cur);
-              if (cr && cr.height > 0 && (aRect.top < cr.top - 2 || aRect.bottom > cr.bottom + 2 || eTop < cr.top - 2 || eBottom > cr.bottom + 2)) {
-                clippedByScroll = true;
-                break;
-              }
-            }
-          } catch (err) {
-            stageOrbCatch('syncSidebarEntry.scrollClip', err);
-          }
-          cur = cur.parentNode;
-        }
-      }
-
-      if (clippedByScroll || aRect.bottom <= minTop || eTop < minTop || eBottom > maxBottom) {
-        applyHiddenDiff('sidebarEntry', sidebarEntry, true);
-        lastSidebarEntryMounted = false;
-        return;
-      }
-
-      applyHiddenDiff('sidebarEntry', sidebarEntry, false);
-      applyRectDiff('sidebarEntry', sidebarEntry, {
-        left: eLeft,
-        top: eTop,
-        width: eW,
-        height: entryH,
-      });
-      lastSidebarEntryMounted = Boolean(sidebarEntry.isConnected);
-    };
-
-    const syncSettingsViewRect = (rightBoxMetrics, holeHidden = false) => {
-      if (!settingsView) return;
-      if (safeMode && (!rightBoxMetrics || rightBoxMetrics.width <= 120 || rightBoxMetrics.height <= 120)) {
-        rightBoxMetrics = { left: 8, top: 48, width: window.innerWidth - 16, height: window.innerHeight - 96 };
-      }
-      const wasHidden = geomCache.get('settingsView')?.hidden;
-      if (settingsOpen && !holeHidden && rightBoxMetrics && rightBoxMetrics.width > 120 && rightBoxMetrics.height > 120) {
-        const svLeft = skinActive ? rightBoxMetrics.left + 1 : rightBoxMetrics.left;
-        const svTop = skinActive ? rightBoxMetrics.top + 1 : rightBoxMetrics.top;
-        const svWidth = Math.max(0, skinActive ? rightBoxMetrics.width - 2 : rightBoxMetrics.width);
-        const svHeight = Math.max(0, skinActive ? rightBoxMetrics.height - 2 : rightBoxMetrics.height);
-        applyHiddenDiff('settingsView', settingsView, false);
-        applyRectDiff('settingsView', settingsView, {
-          left: svLeft,
-          top: svTop,
-          width: svWidth,
-          height: svHeight,
-        });
-      } else {
-        applyHiddenDiff('settingsView', settingsView, true);
-      }
-      if (settingsOpen && wasHidden !== geomCache.get('settingsView')?.hidden) syncSettingsPreviewEngines();
-    };
-
-    const bindSidebarScrollListener = (sidebar) => {
-      if (sidebar === sidebarScrollContainer) return;
-      if (sidebarScrollContainer && sidebarScrollHandler) {
-        try { sidebarScrollContainer.removeEventListener('scroll', sidebarScrollHandler, true); } catch (err) { stageOrbCatch('sidebarScroll.remove', err); }
-      }
-      sidebarScrollContainer = sidebar || null;
-      if (!sidebar) {
-        sidebarScrollHandler = null;
-        return;
-      }
-      sidebarScrollHandler = () => {
-        try { scheduleLayout(false); } catch (err) { stageOrbCatch('sidebarScroll.handler', err); }
-      };
-      try {
-        sidebar.addEventListener('scroll', sidebarScrollHandler, { capture: true, passive: true });
-      } catch (err) {
-        stageOrbCatch('sidebarScroll.add', err);
-      }
-    };
-
-    const layoutAll = () => {
-      if (!mounted) return;
-      // Share measurements only within this synchronous layout, never across resize events.
-      layoutRects = new Map();
-      try { performLayout(); } finally { layoutRects = undefined; }
-    };
-
-    const performLayout = () => {
-      perfLayoutCallCount += 1;
-      layoutDirty = false;
-      const now = Date.now();
-      const s = getSettings();
-      const winW = window.innerWidth || 1280;
-      const winH = window.innerHeight || 800;
-      const bottomMargin = s.showStatusBar === false ? 8 : 32;
-      const statusClearBottom = winH - bottomMargin;
-
-      runCanaryProbe();
-      if (skinActive) {
-        syncContextMeterGuard();
-      } else {
-        clearContextMeterGuard();
-      }
-      const sidebar = connectedNode(findSidebar());
-      bindSidebarScrollListener(sidebar);
-      const probe = probeScreenState();
-      const composer = connectedNode(probe.composer);
-      if (statusComposer && !statusComposer.isConnected) statusComposer = null;
-      if (!composer) lastComposerBannerNodes = [];
-      bindComposerPermissionObserver(composer);
-
-      // Detect URL / selected sidebar row switch or messages->empty drop (prevents Hero flash on history switch)
-      const locKey = getLocationKey();
-      const selRowKey = getSelectedHistoryRowKey();
-      const locChanged = Boolean(lastLocationKey && locKey && locKey !== lastLocationKey);
-      const selRowChanged = Boolean(selRowKey && selRowKey !== lastSelectedRowKey);
-      const droppedFromMessages = Boolean(lastProbeHasMessages && !probe.hasMessages);
-      lastLocationKey = locKey;
-      lastSelectedRowKey = selRowKey;
-
-      // Auto-dismiss first-class settings page ONLY on actual host route change (locChanged).
-      // Explicit clicks on sidebar conversation rows already close Settings in pointerdown/click capture,
-      // so background sidebar DOM updates / screenshot focus shifts / timestamp ticks never kick the user out!
-      const hostModalOpen = hasBlockingHostModal();
-      if (settingsOpen && locChanged) {
-        closeSettings();
-      }
-
-      const hostPageKindNow = detectHostPageKind(probe);
-      currentHostPageKind = hostPageKindNow;
-      const isExplicitNew = now < explicitNewSessionUntil;
-      const hasHomeGreeting = Boolean(!probe.hasMessages && document.querySelector('[data-testid="home-greeting"]'));
-      if (hostPageKindNow === 'module') {
-        if (historyLoadingActive) exitHistoryLoading();
-      } else if (probe.hasMessages) {
-        // Only clear explicitNewSession window when messages newly arrive (false -> true)
-        if (!lastProbeHasMessages) explicitNewSessionUntil = 0;
-        if (historyLoadingActive) exitHistoryLoading();
-      } else if (hasHomeGreeting) {
-        if (historyLoadingActive) exitHistoryLoading();
-      } else if (!isExplicitNew && (selRowChanged || (droppedFromMessages && !probe.isHole) || (locChanged && selRowKey))) {
-        enterHistoryLoading(now, HISTORY_LOADING_SWITCH_MS);
-      }
-      lastProbeHasMessages = probe.hasMessages;
-
-      const isLoadingHistory = hostPageKindNow === 'module' ? false : refreshHistoryLoadingState(now, probe);
-
-      const wasEmpty = isEmptyScreen;
-      isEmptyScreen = probe.isEmptyScreen && !isLoadingHistory;
-      if (skinActive && s.dayNightEnabled) {
-        const homeRoute = () => !/\/(?:c|conversations?)\/[^/?#]+/i.test(
-          (window.location?.pathname || '') + (window.location?.hash || ''));
-        const eligible = isEmptyScreen && hostPageKindNow === 'blank_chat' && homeRoute() &&
-          (!selRowKey || hasHomeGreeting || isExplicitNew);
-        craft.home(eligible, () => mounted && skinActive && homeRoute() && probeScreenState().isEmptyScreen &&
-          !historyLoadingActive && !conversation.snapshot().running && !readComposerEditorText() &&
-          !document.querySelector(selectors.userStep + ', ' + selectors.response + ', ' + selectors.stop));
-      }
-
-      if (isEmptyScreen && !wasEmpty) {
-        shuffleWelcome();
-        portraitEntry = null;
-        heroBootPlayed = false;
-        if (getSettings().pixelSkyMode === 'random' && heroPixelSky && typeof heroPixelSky.rerollRandom === 'function') {
-          heroPixelSky.rerollRandom();
-        }
-      }
-
-      const nextFullAccess = resolveEffectiveFullAccess();
-      const accessChanged = nextFullAccess !== effectiveFullAccess;
-      if (accessChanged) terminalFrame = undefined;
-      effectiveFullAccess = nextFullAccess;
-      setAccessDomAttr(skinActive && effectiveFullAccess);
-
-      if (resizeObs) {
-        observedSidebar = replaceObserved(observedSidebar, sidebar, resizeObs);
-        observedSidebarSplitPane = replaceObserved(observedSidebarSplitPane, findSidebarSplitPane(sidebar), resizeObs);
-        observedComposer = replaceObserved(observedComposer, composer, resizeObs);
-        const inputBoxNode =
-          (composer ? matchClosest(composer, '[data-testid="agent-input-box"]') : null) ||
-          document.querySelector('[data-testid="agent-input-box"]');
-        observedInputBox = replaceObserved(observedInputBox, inputBoxNode === composer ? null : inputBoxNode, resizeObs);
-        const toolbarNode = document.querySelector('[data-testid="input-box-bottom-toolbar"]');
-        observedComposerToolbar = replaceObserved(observedComposerToolbar, toolbarNode, resizeObs);
-        // Wave 19.1: Observe single Composer column wrapper (skipping display:contents) so dynamic banner height changes trigger immediate relayout
-        let colWrapper = inputBoxNode ? inputBoxNode.parentNode : (composer ? composer.parentNode : null);
-        if (colWrapper && colWrapper.nodeType === 1 && typeof colWrapper.className === 'string' && /\bcontents\b/.test(colWrapper.className)) {
-          colWrapper = colWrapper.parentNode;
-        }
-        const validColumn = colWrapper?.nodeType === 1 && colWrapper !== document.body && colWrapper !== document.documentElement;
-        observedComposerColumn = replaceObserved(observedComposerColumn, validColumn ? colWrapper : null, resizeObs);
-      }
-
-      const topToolbarBottom = measureTopToolbarBottom(sidebar);
-      lastTopToolbarBottom = topToolbarBottom;
-
-      const sRect = readRect(sidebar);
-      const sidebarVisible = isSidebarVisible(sidebar, sRect);
-      lastSidebarVisible = sidebarVisible;
-      const holeHidden = Boolean(probe.isHole);
-      try {
-        if (document.documentElement) {
-          if (holeHidden) {
-            if (document.documentElement.getAttribute('data-orb-browser-hole') !== '1') {
-              document.documentElement.setAttribute('data-orb-browser-hole', '1');
-            }
-          } else if (document.documentElement.hasAttribute('data-orb-browser-hole')) {
-            document.documentElement.removeAttribute('data-orb-browser-hole');
-          }
-        }
-      } catch (err) {
-        stageOrbCatch('layoutAll.syncBrowserHoleAttr', err);
-      }
-
-      // Standby mode (Standalone plugin mounted, master skin switch OFF):
-      // Keep ONLY Hakimi Orbit sidebar entry + main-pane settings view aligned with zero skin chrome.
-      if (!skinActive) {
-        const standbyLeft = sidebarVisible
-          ? {
-              left: Math.round(sRect.left),
-              top: Math.round(sRect.top),
-              width: Math.round(sRect.width),
-              height: Math.round(sRect.height),
-              bottom: Math.round(sRect.bottom),
-            }
-          : null;
-        const rightPaneEl = document.querySelector('[data-testid="sidebar-split"] > div:last-child');
-        const rpRect = rightPaneEl ? readRect(rightPaneEl) : null;
-        const standbyRight = !holeHidden
-          ? (rpRect && rpRect.width > 120 && rpRect.height > 120
-              ? {
-                  left: Math.round(rpRect.left),
-                  top: Math.round(rpRect.top),
-                  width: Math.round(rpRect.width),
-                  height: Math.round(rpRect.height),
-                  bottom: Math.round(rpRect.bottom),
-                }
-              : {
-                  left: sidebarVisible ? Math.round(sRect.right) : 0,
-                  top: 30,
-                  width: Math.max(0, winW - (sidebarVisible ? Math.round(sRect.right) : 0)),
-                  height: Math.max(0, winH - 30),
-                  bottom: winH,
-                })
-          : null;
-        lastRightBoxRect = standbyRight
-          ? { left: standbyRight.left, top: standbyRight.top, width: standbyRight.width, height: standbyRight.height }
-          : null;
-        syncSidebarEntry(sidebarVisible ? sidebar : null, standbyLeft, holeHidden);
-        syncSettingsViewRect(standbyRight, holeHidden);
-        syncMoodObserverScope();
-        lastPolledSidebarRef = sidebar || null;
-        lastPolledComposerRef = composer || null;
-        const toggleExpanded = getSidebarToggleExpandedState();
-        const hostThemeSig = document.documentElement ? (document.documentElement.getAttribute('data-agy-theme') || '') : '';
-        lastPollSignature = `standby|${winW}x${winH}|${holeHidden ? 1 : 0}|${toggleExpanded}|${hostThemeSig}|${locKey}|${selRowKey}`;
-        return;
-      }
-
-      const frameTop = topToolbarBottom + 6;
-      let leftBoxMetrics = null;
-      let rightBoxMetrics = null;
-
-      if (frameOverlay) {
-        const leftBox = frameOverlay.querySelector('.orb-frame-left');
-        const rightBox = frameOverlay.querySelector('.orb-frame-right');
-
-        if (leftBox) {
-          if (sidebarVisible) {
-            const lLeft = Math.max(6, Math.round(sRect.left + 6));
-            const lRight = Math.round(sRect.right - 4);
-            const lTop = Math.max(Math.round(sRect.top + 6), frameTop);
-            const lBottom = Math.min(Math.round(sRect.bottom - 4), statusClearBottom);
-            const lW = Math.max(80, lRight - lLeft);
-            const lH = Math.max(80, lBottom - lTop);
-            applyHiddenDiff('leftBox', leftBox, false);
-            applyRectDiff('leftBox', leftBox, { left: lLeft, top: lTop, width: lW, height: lH });
-            leftBoxMetrics = { left: lLeft, top: lTop, width: lW, height: lH, bottom: lBottom };
-          } else {
-            applyHiddenDiff('leftBox', leftBox, true);
-          }
-        }
-
-        if (rightBox) {
-          if (!holeHidden) {
-            const rLeft = (sidebarVisible ? Math.round(sRect.right) : 0) + 8;
-            const rTop = frameTop;
-            const rW = Math.max(0, winW - rLeft - 8);
-            const rH = Math.max(0, winH - rTop - bottomMargin);
-            if (rW > 0 && rH > 0) {
-              applyHiddenDiff('rightBox', rightBox, false);
-              applyRectDiff('rightBox', rightBox, { left: rLeft, top: rTop, width: rW, height: rH });
-              rightBoxMetrics = { left: rLeft, top: rTop, width: rW, height: rH, bottom: rTop + rH };
-            } else {
-              applyHiddenDiff('rightBox', rightBox, true);
-            }
-          } else {
-            applyHiddenDiff('rightBox', rightBox, true);
-          }
-        }
-      }
-
-      lastRightBoxRect = rightBoxMetrics
-        ? { left: rightBoxMetrics.left, top: rightBoxMetrics.top, width: rightBoxMetrics.width, height: rightBoxMetrics.height }
-        : null;
-
-      // Clamp chat-scoped layers (Hero Stage & Pixel Sky) to the active conversation column so they NEVER bleed onto right split panes (e.g. Powertools, Editor)
-      const convViewEl = rightBoxMetrics && !holeHidden ? document.querySelector(selectors.conversation) : null;
-      const convRect = convViewEl ? readRect(convViewEl) : null;
-      let chatPaneMetrics = rightBoxMetrics ? { ...rightBoxMetrics } : null;
-      if (rightBoxMetrics && !holeHidden) {
-        const rightEnd = rightBoxMetrics.left + rightBoxMetrics.width;
-        let splitRect = convRect && convRect.width >= 200 && convRect.height >= 160 ? convRect : null;
-        if (!splitRect && composer) {
-          let anc = composer.parentElement;
-          let depth = 0;
-          while (anc && anc !== document.body && depth < 10) {
-            const ar = readRect(anc);
-            if (
-              ar &&
-              ar.width >= 260 &&
-              ar.width < rightBoxMetrics.width - 40 &&
-              ar.height >= Math.min(240, rightBoxMetrics.height * 0.5) &&
-              ar.left >= rightBoxMetrics.left - 16 &&
-              ar.right <= rightEnd - 24
-            ) {
-              splitRect = ar;
-              break;
-            }
-            anc = anc.parentElement;
-            depth += 1;
-          }
-        }
-        if (splitRect) {
-          const cLeft = Math.max(rightBoxMetrics.left, Math.round(splitRect.left) + 2);
-          const cRight = Math.min(rightEnd, Math.round(splitRect.right) - 2);
-          if (cRight - cLeft >= 200) {
-            chatPaneMetrics = {
-              left: cLeft,
-              top: rightBoxMetrics.top,
-              width: cRight - cLeft,
-              height: rightBoxMetrics.height,
-              bottom: rightBoxMetrics.bottom,
-            };
-          }
-        }
-      }
-      lastChatPaneRect = chatPaneMetrics
-        ? { left: chatPaneMetrics.left, top: chatPaneMetrics.top, width: chatPaneMetrics.width, height: chatPaneMetrics.height }
-        : null;
-      syncWorkspacePixelSky(!holeHidden && !settingsOpen && Boolean(chatPaneMetrics), chatPaneMetrics);
-
-      // BUG-001 Unified Hole Guard + Wave 14 P0 #1 Collapse Guard: hide Brand Card & Sidebar Entry whenever sidebar is collapsed or browser hole is active
-      const showBrand = Boolean(!holeHidden && sidebarVisible && leftBoxMetrics && sRect && sRect.width >= MIN_SIDEBAR_WIDTH);
-      lastBrandCardVisible = showBrand;
-      if (brandCard) {
-        if (showBrand && leftBoxMetrics) {
-          const bLeft = leftBoxMetrics.left + 8;
-          const bTop = leftBoxMetrics.top + 12;
-          const bW = Math.max(120, leftBoxMetrics.width - 16);
-          applyHiddenDiff('brandCard', brandCard, false);
-          applyRectDiff('brandCard', brandCard, { left: bLeft, top: bTop, width: bW });
-          // Dynamically clear Brand Card bottom in both standard (titlebar+toolbar) and compact/frameless (toolbar-only) window modes
-          const brandBottom = bTop + BRAND_CARD_HEIGHT;
-          const newConvBtn = sidebar && typeof sidebar.querySelector === 'function'
-            ? sidebar.querySelector('a[data-testid="new-conversation-button"]')
-            : null;
-          const newConvParentRect = newConvBtn && newConvBtn.parentElement ? readRect(newConvBtn.parentElement) : null;
-          const requiredGap = newConvParentRect && newConvParentRect.height > 0
-            ? Math.max(BRAND_CARD_HEIGHT + 16, Math.ceil(brandBottom - newConvParentRect.top + 10))
-            : BRAND_CARD_HEIGHT + 24;
-          setBrandGap(requiredGap);
-        } else {
-          applyHiddenDiff('brandCard', brandCard, true);
-          setBrandGap(0);
-        }
-      }
-
-      // Dedicated native-aligned Sidebar Settings Entry ("Hakimi Orbit") anchored below Powertools (also guarded by !holeHidden)
-      syncSidebarEntry(sidebarVisible ? sidebar : null, leftBoxMetrics, holeHidden);
-
-      // Anchor first-class main-pane Settings View cleanly inside .orb-frame-right (peer to Powertools page)
-      syncSettingsViewRect(rightBoxMetrics, holeHidden);
-
-      // Wave 16 P0 #1 Fix: Keep [data-testid="conversation-view"] scroll viewport >= 6px below `/ orbital.core` label bottom
-      if (rightBoxMetrics && !holeHidden) {
-        // .orb-frame-right .orb-frame-label extends ~8-9px below rightBoxMetrics.top; +18px guarantees >= 9px clear gap
-        const targetTop = rightBoxMetrics.top + 18;
-        const inset = convRect && convRect.height > 0
-          ? Math.max(20, Math.min(56, Math.ceil(targetTop - convRect.top)))
-          : 28;
-        setConvTopInset(inset);
-      } else {
-        setConvTopInset(0);
-      }
-
-      // Compute shared chat-pane upper stage box (clamped to chatPaneMetrics so Hero never overlaps right split panes)
-      // Wave 14 P0 #2: Always clear composer AND its top context toolbar (`本机 / Gemini / Local Checkout`) by >= 12px
-      let stageBox = null;
-      if (chatPaneMetrics && !holeHidden) {
-        const composerTopEdge = measureComposerTopEdge(composer, chatPaneMetrics, chatPaneMetrics.top + 20);
-        const heroLeft = chatPaneMetrics.left + 2;
-        const heroTop = chatPaneMetrics.top + 20;
-        const heroWidth = Math.max(0, chatPaneMetrics.width - 4);
-        const maxBoxH = Math.max(0, chatPaneMetrics.bottom - heroTop - 2);
-        let heroHeight;
-        if (composerTopEdge !== null && composerTopEdge > heroTop + HERO_COMPOSER_CLEARANCE) {
-          const availAboveComposer = Math.floor(composerTopEdge) - heroTop - HERO_COMPOSER_CLEARANCE;
-          heroHeight = Math.min(maxBoxH, Math.max(0, availAboveComposer));
-        } else {
-          heroHeight = Math.min(maxBoxH, Math.max(260, chatPaneMetrics.bottom - heroTop - 160));
-        }
-        stageBox = { left: heroLeft, top: heroTop, width: heroWidth, height: heroHeight };
-      }
-
-      // History Loading Anti-Flash Guard: show quiet minimal terminal hint & strictly suppress Hero
-      if (loadingHint) {
-        if (mounted && isLoadingHistory && !probe.hasMessages && !holeHidden && stageBox) {
-          applyHiddenDiff('loadingHint', loadingHint, false);
-          applyRectDiff('loadingHint', loadingHint, stageBox);
-        } else {
-          applyHiddenDiff('loadingHint', loadingHint, true);
-        }
-      }
-
-      const syncHeroDensityAttrs = (nextDensity) => {
-        if (!heroStage) return;
-        const wantCompact = nextDensity === 'compact' || nextDensity === 'tight';
-        const wantTight = nextDensity === 'tight';
-        if (wantCompact !== heroStage.hasAttribute('data-stage-compact')) {
-          terminalFrame = terminalPrevious = terminalTransition = undefined;
-        }
-        if (wantCompact) {
-          if (heroStage.getAttribute('data-stage-compact') !== '1') {
-            heroStage.setAttribute('data-stage-compact', '1');
-            layoutWriteCount += 1;
-          }
-        } else if (heroStage.hasAttribute('data-stage-compact')) {
-          heroStage.removeAttribute('data-stage-compact');
-          layoutWriteCount += 1;
-        }
-        if (wantTight) {
-          if (heroStage.getAttribute('data-stage-tight') !== '1') {
-            heroStage.setAttribute('data-stage-tight', '1');
-            layoutWriteCount += 1;
-          }
-        } else if (heroStage.hasAttribute('data-stage-tight')) {
-          heroStage.removeAttribute('data-stage-tight');
-          layoutWriteCount += 1;
-        }
-      };
-
-      // Empty-Screen Hero Stage (strictly suppressed during historyLoading OR when showHero === false OR holeHidden OR insufficient fit height)
-      const prevHeroVisible = lastHeroVisible;
-      const canFitHero = Boolean(stageBox && stageBox.height >= HERO_MIN_FIT_HEIGHT);
-      const showHero = Boolean(
-        mounted && !safeMode &&
-          s.showHero !== false &&
-          isEmptyScreen &&
-          hostPageKindNow !== 'module' &&
-          !settingsOpen &&
-          !hostModalOpen &&
-          !isLoadingHistory &&
-          !holeHidden &&
-          canFitHero,
-      );
-      if (!showHero || !prevHeroVisible) idleSince = now;
-      if (!isEmptyScreen && heroSource === 'idle') resetHeroSession();
-      if (probe.hasMessages && heroSource !== 'default') resetHeroSession();
-      if (prevHeroVisible && !showHero) {
-        cancelPortrait();
-        terminalCanvasRenderer?.reset();
-        terminalFrame = undefined;
-      }
-      lastHeroVisible = showHero;
-      syncTerminalClock(now);
-      setHtmlEmptyAttr(showHero);
-
-      if (heroStage) {
-        if (showHero && stageBox) {
-          const nextDensity = coreResolveStageDensity(stageBox.height, stageDensity);
-          stageDensity = nextDensity;
-          syncHeroDensityAttrs(nextDensity);
-
-          // DEF-002 + Wave 19.1: Scale 16:9 (1080x608) portrait using density-aware chrome reserve so it never clips under banner compression
-          const chromeReserve = nextDensity === 'tight' ? 96 : nextDensity === 'compact' ? 128 : 176;
-          const maxWByWidth = Math.min(440, Math.round(stageBox.width - 40));
-          const maxWByHeight = Math.round((Math.max(100, stageBox.height - chromeReserve) * 16) / 9);
-          const minStageW = nextDensity === 'tight' ? 160 : 220;
-          const stageW = Math.max(minStageW, Math.min(maxWByWidth, Math.max(minStageW, maxWByHeight)));
-
-          if (!prevHeroVisible && !heroBootPlayed) {
-            heroBootPlayed = true;
-            heroStage.setAttribute('data-hero-boot', '1');
-            heroBootTimer = clearTimer(heroBootTimer, false);
-            heroBootTimer = window.setTimeout(() => {
-              heroBootTimer = null;
-              if (heroStage && heroStage.getAttribute('data-hero-boot') === '1') {
-                heroStage.setAttribute('data-hero-boot', 'done');
-              }
-            }, 520);
-          }
-
-          applyHiddenDiff('heroStage', heroStage, false);
-          if (!prevHeroVisible) window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:hero-visible');
-          applyRectDiff('heroStage', heroStage, stageBox);
-          applyCssVarDiff('heroStageW', heroStage, '--orb-hero-stage-w', `${stageW}px`);
-
-          syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
-          updateWelcomeAndTerminal(now);
-        } else {
-          if (!isEmptyScreen) {
-            stageDensity = 'normal';
-            syncHeroDensityAttrs('normal');
-          }
-          if (carousel) removeCarousel();
-          applyHiddenDiff('heroStage', heroStage, true);
-          syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
-          stopWelcomeFrame();
-          clearWelcomeGlitch();
-          welcomePlaying = false;
-          if (safeMode || !isEmptyScreen) {
-            terminalSince = undefined;
-            terminalFrame = undefined;
-            terminalPrevious = undefined;
-            terminalTransition = undefined;
-            terminalPowerState = 'off';
-            const rt = terminalNode;
-            if (rt && rt.getAttribute('data-power') !== 'off') {
-              rt.setAttribute('data-power', 'off');
-            }
-          }
-          // Wave 20 + Wave 21 P0 #1: Whenever Hero is hidden (any loaded/non-empty conversation), ALWAYS lock top-left avatar synchronously to default
-          if (brandCard && (brandCard.getAttribute('data-mood') !== 'default' || brandLoadedUri === null)) {
-            syncBrandAvatar('default');
-          }
-        }
-      } else if (!showHero && brandCard && (brandCard.getAttribute('data-mood') !== 'default' || brandLoadedUri === null)) {
-        syncBrandAvatar('default');
-      }
-
-      // Wave 20 + Wave 21 P0 #6: Suspend 125ms Hero heartbeat & narrow MutationObserver scope when in loaded conversation
-      syncHeartbeatLifecycle();
-      syncMoodObserverScope();
-
-      lastPolledSidebarRef = sidebar || null;
-      lastPolledComposerRef = composer || null;
-      scheduleTrackLastSession();
-      const toggleExpanded = getSidebarToggleExpandedState();
-      const hasInputStatsSig = document.getElementById('agy-input-stats-bar') ? 1 : 0;
-      lastPollSignature = `${winW}x${winH}|${probe.hasComposer ? 1 : 0}|${probe.hasMessages ? 1 : 0}|${holeHidden ? 1 : 0}|${effectiveFullAccess ? 1 : 0}|${s.showStatusBar === false ? 0 : 1}|${s.showHero === false ? 0 : 1}|${toggleExpanded}|${hasInputStatsSig}|${locKey}|${selRowKey}`;
-
-      if (accessChanged) {
-        syncChromeMood();
-      }
-    };
-
+    // @subsystem layout-engine
     const applyEffectiveMood = (nextMood) => {
       if (currentMood === nextMood) return;
       currentMood = nextMood;
@@ -6421,7 +4072,7 @@
     };
 
     const evaluatePassiveMood = () => {
-      if (!mounted || moodMode !== 'auto') return;
+      if (!mounted || !skinActive || moodMode !== 'auto') return;
       if (welcomePlaying && lastHeroVisible) return;
 
       const now = Date.now();
@@ -6559,19 +4210,41 @@
       'data-sidebar-collapsed',
     ];
 
+    let lastMainNode, lastSidebarNode, lastComposerNode;
     const syncMoodObserverScope = () => {
       if (!moodObs) return;
       const composer = connectedNode(observedInputBox) || connectedNode(observedComposer) || connectedNode(findComposer());
       const loaded = composer && !isEmptyScreen && lastProbeHasMessages && !historyLoadingActive;
       const scope = !skinActive ? 'standby' : loaded ? 'loaded' : 'body';
+      const mainNode = document.querySelector('main');
+      const sidebarNode = findSidebar();
+      const composerNode = findComposer();
       const targets = scope === 'body' ? [connectedNode(document.body)] : [
         loaded && skinActive ? composer : null,
         connectedNode(document.querySelector('[data-testid="sidebar-toggle"]')),
-        connectedNode(findSidebar()),
-        connectedNode(document.querySelector('main')),
+        connectedNode(sidebarNode),
+        connectedNode(mainNode),
       ];
-      if (scope === moodObsScope && targets.every((node, i) => node === moodTargets[i])) return;
+      const sameRoots = mainNode === lastMainNode && sidebarNode === lastSidebarNode && composerNode === lastComposerNode;
+      if (sameRoots && scope === moodObsScope && targets.every((node, i) => node === moodTargets[i])) return;
       moodObs.disconnect();
+      lastMainNode = mainNode;
+      lastSidebarNode = sidebarNode;
+      lastComposerNode = composerNode;
+      // Watch ancestors shallowly so replacing a whole React branch is visible
+      // even when the scoped observer was attached to the removed node.
+      const parents = new Set();
+      for (let node of [mainNode, sidebarNode, composerNode]) {
+        while (node?.parentElement) {
+          node = node.parentElement;
+          parents.add(node);
+          if (node === document.body) break;
+        }
+      }
+      if (scope !== 'body') {
+        parents.add(document.body);
+        for (const parent of parents) moodObs.observe(parent, { childList: true });
+      }
       moodObsScope = scope;
       moodTargets = targets;
       const [primary, toggle, sidebar, main] = targets;
@@ -6581,8 +4254,8 @@
           ['disabled', 'data-testid', 'aria-label', 'data-state', 'data-permission-mode', 'data-access-mode'],
       });
       if (toggle) moodObs.observe(toggle, { attributes: true, attributeFilter: ['aria-expanded'] });
-      if (sidebar) moodObs.observe(sidebar, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
-      if (main) moodObs.observe(main, { attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
+      if (sidebar) moodObs.observe(sidebar, { childList: parents.has(sidebar), attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
+      if (main) moodObs.observe(main, { childList: parents.has(main), attributes: true, attributeFilter: ['data-agy-has-hole', 'data-browser-hole'] });
     };
 
     const bindDomObservers = () => {
@@ -6592,6 +4265,15 @@
           try {
             perfObserverCallbackCount += 1;
             const list = Array.isArray(records) ? records : [];
+            if (list.some(rec => rec.type === 'childList') &&
+                (lastMainNode !== document.querySelector('main') || lastSidebarNode !== findSidebar() ||
+                 lastComposerNode !== findComposer())) {
+              resetStatusNodes();
+              syncMoodObserverScope();
+              markLayoutDirty(true);
+              scheduleLayout(false);
+              return;
+            }
             let hasExternal = list.length === 0;
             let needsLayout = list.length === 0;
             let needsSidebarAnchor = false;
@@ -6806,12 +4488,64 @@
       setAccessMode(effectiveFullAccess ? 'standard' : 'full');
     };
 
-    const openSettings = () => {
+    const { loadChunk, unloadChunkCss, teardownChunks } = createChunkLoader();
+    let settingsUi, diagnosticsUi, bootUi;
+    // Coalesce activation as well as downloads: a repeated shortcut must not
+    // construct two dialogs, issue two status requests or restart a cold boot.
+    const opening = new Map();
+    const showChunk = (name, activate) => {
+      if (opening.has(name)) return opening.get(name);
+      const fail = err => {
+        if (err?.name !== 'AbortError') {
+          unloadChunkCss(name);
+          if (mounted) stageOrbCatch('chunk.' + name, err);
+        }
+        return false;
+      };
+      try {
+        const loaded = loadChunk(name, chunkContext());
+        if (!loaded?.then) return activate(loaded);
+        const request = loaded.then(ui => {
+          if (opening.get(name) === request) return activate(ui);
+          if (!opening.has(name)) unloadChunkCss(name);
+          return false;
+        }).catch(fail).finally(() => {
+          if (opening.get(name) === request) opening.delete(name);
+        });
+        opening.set(name, request);
+        return request;
+      } catch (err) { return fail(err); }
+    };
+    const chunkContext = () => ({
+      fetchUpdate, ORB_STAGE_VERSION, SETTINGS_VIEW_ID, hub, clearTimer, closeSettings, escapeHtml,
+      getSettings, craft, boostModules, setText, SETTINGS_COPY, getAvailableGuests, GUEST_CATALOG,
+      isReducedMotion, STATUSBAR_COPY, markChronicleDeletePending, getInternalBridge,
+      runChronicleFallbackDelete, bindCopy, toggleDiagnostics, readRect, playBootIntro, syncCanaryBadge,
+      getDiagnostics, SPRITES, AVATARS, GUESTS, DIAG_PANEL_ID, closeDiagnostics,
+      BOOT_INTRO_ID, BOOT_INTRO_SESSION_KEY, unloadChunkCss,
+      get mounted() { return mounted; },
+      get skinActive() { return skinActive; },
+      get settingsOpen() { return settingsOpen; },
+      get lastNativePermission() { return lastNativePermission; },
+      get lastRightBoxRect() { return lastRightBoxRect; },
+      get heroPixelSky() { return heroPixelSky; },
+      set settingsView(value) { settingsView = value; },
+      set chronicleFallbackDeleteDelay(value) { chronicleFallbackDeleteDelay = value; },
+      get diagPanel() { return diagPanel; },
+      set diagPanel(value) { diagPanel = value; },
+      set diagPanelOpen(value) { diagPanelOpen = value; },
+      get bootIntroNode() { return bootIntroNode; },
+      set bootIntroNode(value) { bootIntroNode = value; },
+    });
+
+    const openSettings = () => mounted && showChunk('settings', showSettings);
+    const showSettings = ui => {
       if (!mounted) return false;
-      ensureSettingsView();
+      settingsUi = ui;
+      ui.ensureSettingsView();
       removeCarousel();
       settingsOpen = true;
-      requestUpdate('status');
+      ui.requestUpdate('status');
       syncTerminalClock(Date.now());
       try { if (document.documentElement) document.documentElement.setAttribute('data-orb-settings-open', '1'); } catch {}
       // Dismiss any active chat text-selection / quote popups so they never float over Settings
@@ -6850,10 +4584,10 @@
             settingsScrollRaf = window.requestAnimationFrame(() => {
               settingsScrollRaf = 0;
               if (settingsOpen && scrollEl) scrollEl.scrollTop = 0;
-              syncTabLens(true);
+              ui.syncTabLens(true);
             });
           } else {
-            syncTabLens(true);
+            ui.syncTabLens(true);
           }
         }
       }
@@ -6864,6 +4598,7 @@
     };
 
     const closeSettings = () => {
+      opening.delete('settings');
       settingsOpen = false;
       try { if (document.documentElement) document.documentElement.removeAttribute('data-orb-settings-open'); } catch {}
       settingsEnterTimer = clearTimer(settingsEnterTimer, false);
@@ -6888,7 +4623,7 @@
       return true;
     };
 
-    const toggleSettings = () => (settingsOpen ? closeSettings() : openSettings());
+    const toggleSettings = () => (settingsOpen || opening.has('settings') ? closeSettings() : openSettings());
 
     const onSettingsChange = (nextSettings, changedKeys = [], pickedElement = false) => {
       if (!nextSettings) return;
@@ -6910,8 +4645,9 @@
         if (heroStage) heroStage.setAttribute('data-stage-mode', nextSettings.heroStageMode || 'auto');
       }
       if (changedSet.has('terminalRenderer')) {
+        if (nextSettings.terminalRenderer !== 'ascii') renderVoyage.release();
         syncTerminalRenderer();
-        lastAsciiSnapshot = undefined;
+        lastTerminalSnapshot = undefined;
       }
       if (['element', 'terminalRenderer', 'pixelPolarity'].some(key => changedSet.has(key))) {
         terminalCanvasRenderer?.reset();
@@ -6930,15 +4666,14 @@
           window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:element-change', { element: nextSettings.element });
         }
         if (heroPixelSky && typeof heroPixelSky.refreshColors === 'function') heroPixelSky.refreshColors();
-        if (svPreviewSky && typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
-        if (svPreviewGlobe && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
+        settingsUi?.refreshColors();
       }
       if (changedSet.has('pixelSkyMode') || changedSet.has('weatherConsent')) {
         const nextMode = nextSettings.pixelSkyMode === 'auto' && nextSettings.weatherConsent !== true
           ? 'starfield'
           : (nextSettings.pixelSkyMode || 'starfield');
         if (heroPixelSky && typeof heroPixelSky.setMode === 'function') heroPixelSky.setMode(nextMode);
-        if (svPreviewSky && typeof svPreviewSky.setMode === 'function') svPreviewSky.setMode(nextMode);
+        settingsUi?.setMode(nextMode);
       }
       if (mounted) {
         markLayoutDirty(false);
@@ -7036,37 +4771,6 @@
       };
     };
 
-    const renderDiagPanel = () => {
-      if (!diagPanel) return;
-      const d = getDiagnostics();
-      const cc = d.catchCounts || {};
-      const catchText = `layout:${cc.layout || 0} mount:${cc.mount || 0} obs:${cc.observer || 0} store:${cc.storage || 0} inj:${cc.inject || 0} other:${cc.other || 0}`;
-      const lastErrText = d.lastError ? `[${d.lastError.category}] ${d.lastError.scope}: ${d.lastError.message}` : 'none';
-      const missingText = d.canary && d.canary.missing && d.canary.missing.length ? d.canary.missing.join(', ') : 'none';
-      const perfText = `hb=${d.perf.heartbeatMs}ms rects=${d.perf.rectReadCount} skip=${d.perf.pollSkipCount} asciiSkip=${d.perf.asciiSkipCount}`;
-      const storyText = `act=${d.storyState.act}/5 sessions=${d.storyState.sessionCount} seen=${d.storyState.seen.length} guests(cc:${d.storyState.guestProgress.claudeCode},cx:${d.storyState.guestProgress.codex},ds:${d.storyState.guestProgress.deepseek || 0})`;
-      const guestsText = d.guestsLoaded && d.guestsLoaded.length ? d.guestsLoaded.join(', ') : 'none (0)';
-      const rows = [
-        ['version', d.version],
-        ['mode', d.mode],
-        ['statusBar', d.statusBarState],
-        ['catchCounts', catchText],
-        ['lastError', lastErrText],
-        ['safeMode', String(d.canary.safeMode)],
-        ['canary.missing', missingText],
-        ['perf', perfText],
-        ['storyState', storyText],
-        ['assets', `sprites:${Object.keys(SPRITES).length} avatars:${Object.keys(AVATARS).length} guests:${Object.keys(GUESTS).length}`],
-        ['guestsLoaded', guestsText],
-      ];
-      const grid = diagPanel.querySelector('.orb-diag-grid');
-      if (grid) {
-        grid.innerHTML = rows
-          .map(([k, v]) => `<span class="orb-diag-k">${escapeHtml(k)}</span><span class="orb-diag-v" data-diag-field="${escapeHtml(k)}">${escapeHtml(v)}</span>`)
-          .join('');
-      }
-    };
-
     // Only known error prefixes are safe. Exception details can include conversation text.
     const exportDiagnosticsText = () => {
       const d = getDiagnostics();
@@ -7111,41 +4815,19 @@
     });
 
     const closeDiagnostics = () => {
+      opening.delete('diagnostics');
       diagPanelOpen = false;
       removeNodeById(diagPanel, DIAG_PANEL_ID);
       diagPanel = null;
       return true;
     };
 
-    const openDiagnostics = () => {
-      if (!mounted || !skinActive || !document.body) return false;
-      let panel = document.getElementById(DIAG_PANEL_ID);
-      if (!panel) {
-        panel = document.createElement('aside');
-        panel.id = DIAG_PANEL_ID;
-        panel.className = 'notranslate';
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', String(STATUSBAR_COPY.diagTitle || 'Hakimi Orbit Diagnostics'));
-        panel.innerHTML =
-          '<div class="orb-diag-head">' +
-            `<span class="orb-diag-title">${escapeHtml(STATUSBAR_COPY.diagTitle || 'Hakimi Orbit Diagnostics')}</span>` +
-            '<button type="button" class="orb-diag-close" data-diag-copy="1">复制诊断</button>' +
-            `<button type="button" class="orb-diag-close" data-diag-close="1">${escapeHtml(STATUSBAR_COPY.diagClose || 'Close')}</button>` +
-          '</div>' +
-          '<div class="orb-diag-grid"></div>';
-        bindCopy(panel.querySelector('[data-diag-copy="1"]'));
-        const closeBtn = panel.querySelector('[data-diag-close="1"]');
-        if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeDiagnostics(); });
-        document.body.appendChild(panel);
-      }
-      diagPanel = panel;
-      diagPanelOpen = true;
-      diagPanel.setAttribute('data-open', '1');
-      renderDiagPanel();
-      return true;
-    };
+    const openDiagnostics = () => mounted && skinActive && showChunk('diagnostics', ui => {
+      diagnosticsUi = ui;
+      return ui.openDiagnostics();
+    });
 
-    const toggleDiagnostics = () => (diagPanelOpen ? closeDiagnostics() : openDiagnostics());
+    const toggleDiagnostics = () => (diagPanelOpen || opening.has('diagnostics') ? closeDiagnostics() : openDiagnostics());
 
     const attachDiagKeydown = () => {
       if (diagKeydownHandler || !mounted || !skinActive) return;
@@ -7389,9 +5071,6 @@
     };
 
     let heroPixelSky = null;
-    let stopDemo = () => {};
-    let svPreviewSky = null;
-    let svPreviewGlobe = null;
     const PIXEL_SKY_CYCLE = ['starfield', 'rain', 'snow', 'cloudy', 'storm', 'random', 'auto'];
 
     const destroyWorkspacePixelSky = () => {
@@ -7399,19 +5078,6 @@
         try { heroPixelSky.destroy(); } catch {}
       }
       heroPixelSky = null;
-    };
-
-    const destroySettingsPreviewEngines = () => {
-      stopDemo();
-      stopDemo = () => {};
-      if (svPreviewSky && typeof svPreviewSky.destroy === 'function') {
-        try { svPreviewSky.destroy(); } catch {}
-      }
-      svPreviewSky = null;
-      if (svPreviewGlobe && typeof svPreviewGlobe.destroy === 'function') {
-        try { svPreviewGlobe.destroy(); } catch {}
-      }
-      svPreviewGlobe = null;
     };
 
     const syncStatusBarSkyBtn = () => {
@@ -7488,57 +5154,6 @@
         }
       }
       syncStatusBarSkyBtn();
-    };
-
-    const updateSettingsLiveStageUi = () => {
-      if (!settingsView) return;
-      const stage = settingsView.querySelector('[data-sv-live-stage="1"]');
-      if (!stage) return;
-      const s = getSettings();
-      const skyOff = s.pixelSky === false;
-      stage.setAttribute('data-sky-off', skyOff ? '1' : '0');
-      const palMap = SETTINGS_COPY.palettes || {};
-      const palEl = stage.querySelector('[data-sv-live-palette="1"]');
-      if (palEl) {
-        const baseName = palMap[s.element]?.name || '[Ne] 10 · 氖霓虹';
-        const polarityLabels = {
-          ink: SETTINGS_COPY.pixelPolarityInk || '黑曜墨纸',
-          blueprint: SETTINGS_COPY.pixelPolarityBlueprint || '氰版蓝图',
-        };
-        const suffix = s.element === 'pixel' ? ` · ${polarityLabels[s.pixelPolarity] || polarityLabels.ink}` : '';
-        setText(palEl, `${baseName}${suffix}`);
-      }
-      const skyEl = stage.querySelector('[data-sv-live-sky="1"]');
-      if (skyEl) {
-        const skyLabel = skyOff
-          ? 'SKY: OFF'
-          : `SKY: ${(svPreviewSky && typeof svPreviewSky.getLabel === 'function' ? svPreviewSky.getLabel() : String(s.pixelSkyMode || 'starfield').toUpperCase())}`;
-        setText(skyEl, skyLabel);
-      }
-    };
-
-    const syncSettingsPreviewEngines = () => {
-      const s = getSettings();
-      const motionOk = !isReducedMotion();
-      const activeTab = settingsView ? (settingsView.getAttribute('data-hu-active-tab') || 'skin') : 'skin';
-      if (!settingsOpen || activeTab !== 'skin') stopDemo();
-      const previewVisible = Boolean(mounted && settingsOpen && settingsView &&
-        settingsView.getAttribute('data-hidden') !== '1' && activeTab === 'skin' && motionOk);
-      if (svPreviewSky) {
-        const skyOn = Boolean(previewVisible && s.pixelSky !== false);
-        if (skyOn && typeof svPreviewSky.setSize === 'function') {
-          const pw = lastRightBoxRect ? Math.min(820, Math.max(320, lastRightBoxRect.width - 64)) : 720;
-          svPreviewSky.setSize(pw, 162);
-          if (typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
-        }
-        if (typeof svPreviewSky.setActive === 'function') svPreviewSky.setActive(skyOn);
-        if (!skyOn && typeof svPreviewSky.clear === 'function') svPreviewSky.clear();
-      }
-      if (svPreviewGlobe) {
-        if (previewVisible && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
-        if (typeof svPreviewGlobe.setActive === 'function') svPreviewGlobe.setActive(previewVisible);
-      }
-      updateSettingsLiveStageUi();
     };
 
     const ensureHeroStage = () => {
@@ -7698,638 +5313,6 @@
       settingsFab = fab;
     };
 
-    const ensureSettingsView = () => {
-      let view = document.getElementById(SETTINGS_VIEW_ID);
-      if (!view && document.body) {
-        const sc = SETTINGS_COPY;
-        const pal = sc.palettes && typeof sc.palettes === 'object' ? sc.palettes : {};
-        const pairSelect = (key, label) =>
-          `<label>${label}<select data-setting="${key}" aria-label="${label}色板">` +
-          ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'].map(id =>
-            `<option value="${id}">${escapeHtml(pal[id]?.name || id)}</option>`).join('') + '</select></label>';
-        view = document.createElement('section');
-        view.id = SETTINGS_VIEW_ID;
-        view.className = 'notranslate';
-        view.setAttribute('role', 'region');
-        view.setAttribute('aria-label', String(sc.ariaLabel || 'Hakimi Orbit Settings'));
-        view.setAttribute('aria-hidden', 'true');
-        view.setAttribute('data-hidden', '1');
-        view.innerHTML =
-          '<header class="orb-sv-header">' +
-            '<div class="orb-sv-title-group">' +
-              '<span class="orb-sv-logo" aria-hidden="true">' +
-                '<svg viewBox="0 0 64 64" width="22" height="22" fill="none">' +
-                  '<defs>' +
-                    '<linearGradient id="huSvRing" x1="10" y1="42" x2="54" y2="22" gradientUnits="userSpaceOnUse">' +
-                      '<stop offset="0%" stop-color="#b084ff"/>' +
-                      '<stop offset="55%" stop-color="#e3a8ff"/>' +
-                      '<stop offset="100%" stop-color="#ffba52"/>' +
-                    '</linearGradient>' +
-                    '<linearGradient id="huSvStar" x1="22" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">' +
-                      '<stop offset="0%" stop-color="#ffdd8c"/>' +
-                      '<stop offset="100%" stop-color="#ffba52"/>' +
-                    '</linearGradient>' +
-                  '</defs>' +
-                  '<ellipse cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-26 32 32)" stroke="url(#huSvRing)" stroke-width="3.2"/>' +
-                  '<path d="M32 16 L35.2 26.8 L46 30 L35.2 33.2 L32 44 L28.8 33.2 L18 30 L28.8 26.8 Z" fill="url(#huSvStar)"/>' +
-                  '<circle cx="48.5" cy="21" r="3" fill="#b084ff"/>' +
-                  '<circle cx="17" cy="43.5" r="2.2" fill="#ffba52"/>' +
-                '</svg>' +
-              '</span>' +
-              '<div class="orb-sv-title-meta">' +
-                '<div class="orb-sv-title-row">' +
-                  `<h1 class="orb-sv-title">${escapeHtml(sc.title || 'Hakimi Universe')}</h1>` +
-                  `<span class="orb-sv-badge">v${escapeHtml(String(window.__HAKIMI_UNIVERSE_VERSION__ || '1.0.0'))}</span>` +
-                '</div>' +
-                `<p class="orb-sv-sub">${escapeHtml(sc.sub || 'Hakimi Universe control center')}</p>` +
-              '</div>' +
-            '</div>' +
-            '<div class="orb-sv-actions">' +
-              `<button type="button" class="orb-sv-btn" data-settings-reset="1">${escapeHtml(sc.reset || 'Reset')}</button>` +
-              `<button type="button" class="orb-sv-btn orb-sv-btn-close" data-settings-close="1" aria-label="${escapeHtml(sc.closeAria || 'Close')}">${escapeHtml(sc.close || 'Close')}</button>` +
-            '</div>' +
-          '</header>' +
-          '<nav class="hu-sv-tabs" role="tablist" aria-label="Hakimi Universe 分区">' +
-            '<span class="hu-tab-lens" aria-hidden="true"></span>' +
-            '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="skin" data-active="1" aria-selected="true">' +
-              `<span class="hu-tab-title">${escapeHtml(sc.tabSkin || '皮肤')}</span>` +
-              `<span class="hu-tab-sub">${escapeHtml(sc.tabSkinSub || 'Hakimi Orbit')}</span>` +
-            '</button>' +
-            '<button type="button" class="hu-sv-tab" role="tab" data-hu-tab="features" data-active="0" aria-selected="false">' +
-              `<span class="hu-tab-title">${escapeHtml(sc.tabFeatures || '功能')}</span>` +
-              `<span class="hu-tab-sub">${escapeHtml(sc.tabFeaturesSub || 'Hakimi Boost')}</span>` +
-              '<span class="hu-tab-count" data-hu-feat-count="1"></span>' +
-            '</button>' +
-          '</nav>' +
-          '<div class="orb-sv-scroll">' +
-            '<div class="orb-sv-container">' +
-              '<div class="hu-sv-pane" data-hu-pane="skin" data-active="1">' +
-              '<section class="orb-sv-section orb-sv-master">' +
-                `<div class="orb-sv-sec-head"><h2 class="orb-sv-sec-title">${escapeHtml(sc.masterSecTitle || 'Master Switch')}</h2><span class="orb-sv-sec-tag orb-sv-master-pill" data-master-state="1" data-online="1">ONLINE</span></div>` +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.masterName || 'Enable Orbital Skin')}</span><span class="orb-setting-hint">${escapeHtml(sc.masterHint || 'Standalone plugin channel')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="enabled" aria-checked="true" aria-label="${escapeHtml(sc.masterName || 'Enable Orbital Skin')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-              '</section>' +
-              '<section class="orb-sv-section">' +
-                '<details class="orb-sv-details" open>' +
-                `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.paletteSecTitle || 'Live Preview & Palette')}</h2></span><span class="orb-sv-sec-tag">01 / LIVE PREVIEW</span></summary>` +
-                '<div class="orb-sv-sec-body">' +
-                '<div class="orb-sv-live-stage" data-sv-live-stage="1" data-sky-off="0">' +
-                  '<div class="orb-sv-live-sky" aria-hidden="true"></div>' +
-                  '<div class="orb-sv-live-hud">' +
-                    '<div class="orb-sv-live-badges">' +
-                      '<span class="orb-sv-live-pill" data-sv-live-palette="1">[Ne] 10 · 氖霓虹</span>' +
-                      '<span class="orb-sv-live-pill" data-accent="b" data-sv-live-sky="1">SKY: STARFIELD</span>' +
-                      '<span class="orb-sv-live-meter" aria-hidden="true"></span>' +
-                    '</div>' +
-                    '<p class="orb-sv-live-title">实时交互预览台 · 无需退出设置</p>' +
-                    '<p class="orb-sv-live-hint">移动鼠标吹动雨雪或点亮星芒 · 点击天幕发射流星或落雷 · 拖拽右侧 3D 点阵星体旋转</p>' +
-                    '<div class="orb-sv-live-actions">' +
-                      '<button type="button" class="orb-sv-live-btn" data-sv-demo="1">播放演示</button>' +
-                      '<button type="button" class="orb-sv-live-btn" data-sv-live-ping="1">▶ 触发一次互动反馈</button>' +
-                    '</div>' +
-                  '</div>' +
-                  '<div class="orb-sv-live-globe-col">' +
-                    '<canvas class="orb-sv-live-globe" width="120" height="120" aria-label="Interactive 3D Dot-Matrix Orbital Planet"></canvas>' +
-                    '<span class="orb-sv-live-coords" data-sv-live-coords="1">N 18° · E 028°</span>' +
-                  '</div>' +
-                '</div>' +
-                '<div class="orb-element-grid">' +
-                  ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon'].map(id => {
-                    const p = pal[id] || {};
-                    const deprecated = id === 'argon';
-                    const badgeHtml = p.badge ? `<span class="orb-element-badge">${escapeHtml(p.badge)}</span>` : '';
-                    const titleAttr = p.title ? ` title="${escapeHtml(p.title)}"` : '';
-                    return `<button type="button" class="orb-element-card" data-el="${id}"${deprecated ? ' data-deprecated="1"' : ''}${titleAttr}>` +
-                      '<span class="orb-element-strip"><i class="orb-swatch-bar"></i><i class="orb-swatch-bar"></i></span>' +
-                      `<span class="orb-element-label"><span class="orb-element-name">${escapeHtml(p.name || id)}</span><span class="orb-element-desc">${escapeHtml(p.desc || '')}${badgeHtml}</span></span>` +
-                    '</button>';
-                  }).join('') +
-                '</div>' +
-                '<div class="orb-setting-row orb-setting-row-wrap orb-px-polarity-row" data-px-polarity-row="1" data-hidden="1">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelPolarityName || '[Px] 像素制版')}</span><span class="orb-setting-hint">${escapeHtml(sc.pixelPolarityHint || '黑曜墨纸与氰版蓝图两种 1-Bit 工艺，均配 Bayer 点阵投影')}</span></div>` +
-                  '<div class="orb-seg-group">' +
-                    `<button type="button" class="orb-seg-btn" data-setting="pixelPolarity" data-val="ink">${escapeHtml(sc.pixelPolarityInk || '黑曜墨纸')}</button>` +
-                    `<button type="button" class="orb-seg-btn" data-setting="pixelPolarity" data-val="blueprint">${escapeHtml(sc.pixelPolarityBlueprint || '氰版蓝图')}</button>` +
-                  '</div>' +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">昼夜双谱</span><span class="orb-setting-hint">开启后仅在空白首页或新会话按本地时间切换日夜色板，关闭后保持当前选择</span></div>' +
-                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="dayNightEnabled" aria-checked="false" aria-label="昼夜双谱"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
-                '</div>' +
-                '<div class="orb-pair" data-day-night-pair="1" data-hidden="1">' +
-                  pairSelect('dayElement', '白天 06:00–18:59') + pairSelect('nightElement', '夜间 19:00–05:59') +
-                '</div>' +
-                '<div class="orb-setting-row orb-setting-row-wrap">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.pixelSkyName || '2px Pixel Sky')}<button type="button" class="orb-consent-revoke" data-revoke-weather="1" data-hidden="1">撤回天气权限</button></span><span class="orb-setting-hint">${escapeHtml(sc.pixelSkyHint || 'Updates the live preview above and workspace sky in real time')}</span></div>` +
-                  '<div class="orb-seg-group">' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="off">关闭</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="starfield">星雨</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="rain">像素雨</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="snow">像素雪</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="cloudy">像素云</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="storm">雷暴</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="random">随机</button>' +
-                    '<button type="button" class="orb-seg-btn" data-setting="pixelSkyCombined" data-val="auto">本地天气</button>' +
-                  '</div>' +
-                '</div>' +
-                '<div class="orb-consent-box" data-consent="weather" data-hidden="1">' +
-                  '<span class="orb-consent-title">本地天气网络与位置授权说明</span>' +
-                  '<p class="orb-consent-desc">启用「本地天气」后，将通过本机出口 IP 向 ipwho.is 查询大致城市经纬度，并向 api.open-meteo.com 获取实时气象驱动像素天幕（结果仅在本地缓存 30 分钟，不上传任何个人身份或对话内容）。你随时可点击上方「撤回天气权限」立即停止请求并清除本地缓存。</p>' +
-                  '<div class="orb-consent-actions">' +
-                    '<button type="button" class="orb-sv-btn" data-weather-consent="accept">同意并启用本地天气</button>' +
-                    '<button type="button" class="orb-sv-btn" data-weather-consent="cancel">暂不启用</button>' +
-                  '</div>' +
-                '</div>' +
-                '</div>' +
-                '</details>' +
-              '</section>' +
-              '<section class="orb-sv-section">' +
-                '<details class="orb-sv-details" open>' +
-                `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.stageSecTitle || 'Stage')}</h2></span><span class="orb-sv-sec-tag">02 / STAGE</span></summary>` +
-                '<div class="orb-sv-sec-body">' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.showHeroName || 'Hero Stage')}</span><span class="orb-setting-hint">${escapeHtml(sc.showHeroHint || 'Show mascot stage on empty sessions')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="showHero" aria-checked="true" aria-label="${escapeHtml(sc.showHeroName || 'Hero Stage')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.guestNetworkName || 'Guest Network')}</span><span class="orb-setting-hint" data-guest-hint="1">${escapeHtml(sc.guestNetworkDefaultHint || 'Claude Code / Codex guest visits')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="guestNetwork" aria-checked="true" aria-label="${escapeHtml(sc.guestNetworkName || 'Guest Network')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.showStatusBarName || 'Status Bar')}</span><span class="orb-setting-hint">${escapeHtml(sc.showStatusBarHint || 'Show bottom TUI status bar')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="showStatusBar" aria-checked="true" aria-label="${escapeHtml(sc.showStatusBarName || 'Status Bar')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}</span><span class="orb-setting-hint">${escapeHtml(sc.resumeLastSessionHint || 'Auto-resume last conversation on cold start')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="resumeLastSession" aria-checked="true" aria-label="${escapeHtml(sc.resumeLastSessionName || 'Resume Last Session')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                [
-                  ['layoutDensity', '布局密度', '仅调整侧栏行高、消息间距与阅读宽度，字号保持不变', [['compact', '紧凑'], ['standard', '标准'], ['spacious', '宽松']]],
-                  ['toneTemp', '语气温度', '仅调整首页欢迎语与终端字幕，按钮与错误提示保持客观', [['minimal', '清淡极客'], ['familiar', '熟悉默认'], ['intimate', '黑糖私藏']]],
-                  ['heroStageMode', sc.heroStageModeName || '首页双生舞台', sc.heroStageModeHint || '双生巡航首屏展示随机立绘，空闲 45 秒自动切入异瞳终端且左上角可手动翻面；选「仅立绘」或「仅终端」则锁定单一舞台', [['auto', '双生巡航'], ['persona', '仅立绘'], ['terminal', '仅终端']]],
-                  ['terminalRenderer', sc.terminalRendererName || '终端渲染', sc.terminalRendererHint || '双层点阵 Canvas 以硬件点阵与原生高分标注实时演核算力星图；可随时切回经典 5 层 ASCII 字符终端', [['canvas', '点阵终端'], ['ascii', '经典字符']]],
-                ].map(([key, label, hint, choices]) =>
-                  `<div class="orb-setting-row orb-setting-row-wrap"><div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(label)}</span><span class="orb-setting-hint">${escapeHtml(hint)}</span></div><div class="orb-seg-group">` +
-                  choices.map(([value, name]) => `<button type="button" class="orb-seg-btn" data-setting="${key}" data-val="${value}">${name}</button>`).join('') +
-                  '</div></div>'
-                ).join('') +
-                '<div class="orb-setting-row orb-setting-row-wrap">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.accessModeName || 'Access Mode')}</span><span class="orb-setting-hint" data-perm-hint="1">${escapeHtml(sc.accessModeDefaultHint || 'Sync with native permission')}</span></div>` +
-                  '<div class="orb-seg-group">' +
-                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="auto">${escapeHtml(sc.accessAuto || 'Auto')}</button>` +
-                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="standard">${escapeHtml(sc.accessStd || 'Standard')}</button>` +
-                    `<button type="button" class="orb-seg-btn" data-setting="accessMode" data-val="full">${escapeHtml(sc.accessFull || '强制 Turbo')}</button>` +
-                  '</div>' +
-                '</div>' +
-                '</div>' +
-                '</details>' +
-              '</section>' +
-              '<section class="orb-sv-section">' +
-                '<details class="orb-sv-details orb-adv-lab" open>' +
-                '<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">进阶实验舱</h2></span><span class="orb-sv-sec-tag">03 / LAB</span></summary>' +
-                '<div class="orb-sv-sec-body">' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtScanlinesName || 'Scanlines')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtScanlinesHint || 'Subtle CRT scanlines')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtScanlines" aria-checked="true" aria-label="${escapeHtml(sc.crtScanlinesName || 'Scanlines')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.crtEnhancedName || 'Enhanced Glow')}</span><span class="orb-setting-hint">${escapeHtml(sc.crtEnhancedHint || 'CRT border glow')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="crtEnhanced" aria-checked="false" aria-label="${escapeHtml(sc.crtEnhancedName || 'Enhanced Glow')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}</span><span class="orb-setting-hint">${escapeHtml(sc.liquidGlassHint || 'Optical lens slider, gliding tabs and spring switches')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="liquidGlass" aria-checked="false" aria-label="${escapeHtml(sc.liquidGlassName || 'Liquid Glass (Beta)')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row orb-setting-row-wrap">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}</span><span class="orb-setting-hint">${escapeHtml(sc.bootIntroHint || 'Choose between 4.2s CRT 5-act sequence or 3D Dot-Matrix Planet sequence (click or Esc to skip)')}</span></div>` +
-                  '<div class="orb-boot-controls">' +
-                    '<div class="orb-seg-group">' +
-                      '<button type="button" class="orb-seg-btn" data-setting="bootIntroStyle" data-val="crt">4.2s CRT</button>' +
-                      '<button type="button" class="orb-seg-btn" data-setting="bootIntroStyle" data-val="pixel-globe">3D 点阵</button>' +
-                    '</div>' +
-                    `<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-orb-preview-boot="1">${escapeHtml(sc.bootIntroPreview || 'Preview')}</button>` +
-                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="bootIntro" aria-checked="true" aria-label="${escapeHtml(sc.bootIntroName || 'Boot Ignition Intro')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                  '</div>' +
-                '</div>' +
-                '</div>' +
-                '</details>' +
-              '</section>' +
-              '<section class="orb-sv-section">' +
-                '<details class="orb-sv-details" open>' +
-                `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.assetsSecTitle || '归档、更新与系统诊断')}</h2></span><span class="orb-sv-sec-tag">04 / SYSTEM</span></summary>` +
-                '<div class="orb-sv-sec-body">' +
-                '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">已归档对话</span><span class="orb-setting-hint" data-archived-hint="1">一键查看、直达或恢复被归档的历史会话</span></div>' +
-                  '<button type="button" class="orb-sv-btn" data-settings-archived-toggle="1">查看已归档</button>' +
-                  '<button type="button" class="orb-sv-btn" data-settings-archived-search="1" title="打开宿主搜索面板">宿主搜索</button>' +
-                '</div>' +
-                '<div class="orb-archived-panel" data-archived-panel="1" data-hidden="1">' +
-                  '<div class="orb-archived-bar">' +
-                    '<input type="search" class="orb-archived-filter" data-archived-filter="1" placeholder="筛选归档标题…" autocomplete="off" />' +
-                    '<span class="orb-archived-count" data-archived-count="1">共 0 条</span>' +
-                    '<button type="button" class="orb-sv-btn orb-sv-btn-sm" data-archived-refresh="1">刷新</button>' +
-                  '</div>' +
-                  '<div class="orb-archived-list" data-archived-list="1"></div>' +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">版本更新</span><span class="orb-setting-hint" data-update-hint="1">当前 v' + escapeHtml(ORB_STAGE_VERSION) + ' · 点击检查 GitHub 最新版本</span></div>' +
-                  '<button type="button" class="orb-sv-btn" data-settings-check-update="1">检查更新</button>' +
-                  '<button type="button" class="orb-sv-btn" data-settings-apply-update="1" data-hidden="1">立即更新</button>' +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">自动检查更新</span><span class="orb-setting-hint">每 12 小时向 GitHub Releases 检查一次新版本（仅提醒，不自动下载）</span></div>' +
-                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="autoCheckUpdate" aria-checked="false" aria-label="自动检查更新"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.diagRowName || 'Diagnostics')}</span><span class="orb-setting-hint">${escapeHtml(sc.diagRowHint || 'Toggle diagnostics overlay (F8)')}</span></div>` +
-                  '<button type="button" class="orb-sv-btn" data-settings-copy-diag="1">复制诊断</button>' +
-                  `<button type="button" class="orb-sv-btn" data-settings-diag="1" data-canary-drift="0">${escapeHtml(STATUSBAR_COPY.diagOpenButton || 'Diagnostics (F8)')}</button>` +
-                '</div>' +
-                '</div>' +
-                '</details>' +
-              '</section>' +
-              '</div>' +
-              '<div class="hu-sv-pane" data-hu-pane="features" data-active="0">' +
-                '<section class="orb-sv-section">' +
-                  '<details class="orb-sv-details" open>' +
-                  `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.featInteractionSecTitle || '交互与体验增强')}</h2></span><span class="orb-sv-sec-tag orb-sv-master-pill" data-hu-feat-status="1" data-online="1"></span></summary>` +
-                  '<div class="orb-sv-sec-body">' +
-                  '<div class="orb-setting-row">' +
-                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}</span><span class="orb-setting-hint">${escapeHtml(sc.featModelPickerHint || 'Gemini / 其他模型双分类 + 药丸思考滑条与编排器三级联动')}</span></div>` +
-                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featModelPicker" aria-checked="true" aria-label="${escapeHtml(sc.featModelPickerName || 'Codex 分类模型选择器')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                  '</div>' +
-                  '<div class="orb-setting-row">' +
-                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featCodexQuoteName || 'Codex 划词多条批注')}</span><span class="orb-setting-hint">${escapeHtml(sc.featCodexQuoteHint || '划词添加可选评论，归入输入框上方胶囊与悬浮多行卡片，不与正文并列')}</span></div>` +
-                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCodexQuote" aria-checked="true" aria-label="${escapeHtml(sc.featCodexQuoteName || 'Codex 划词多条批注')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                  '</div>' +
-                  '<div class="orb-setting-row">' +
-                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featMediaModalFixName || '图片预览关闭按钮避让')}</span><span class="orb-setting-hint">${escapeHtml(sc.featMediaModalFixHint || '将图片预览右上角操作条下移避开 Windows 标题栏并放大点击热区')}</span></div>` +
-                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featMediaModalFix" aria-checked="true" aria-label="${escapeHtml(sc.featMediaModalFixName || '图片预览关闭按钮避让')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                  '</div>' +
-                  '<div class="orb-setting-row">' +
-                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}</span><span class="orb-setting-hint">${escapeHtml(sc.featFileCtxHint || '右键交付文件链接或卡片直达文件夹 / 用默认程序打开 / 选择打开方式')}</span></div>` +
-                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featFileCtx" aria-checked="true" aria-label="${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                  '</div>' +
-                  '<div class="orb-setting-row orb-setting-row-wrap">' +
-                    '<div class="orb-setting-info"><span class="orb-setting-name">星图指令舱</span><span class="orb-setting-hint">按热键呼出指令舱与本地 Prompt 片段（保留原生 Ctrl+K，输入法与审批弹窗期间不响应）</span></div>' +
-                    '<div class="orb-inline-controls">' +
-                      '<div class="orb-seg-group">' +
-                        '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Alt+K">Alt+K</button>' +
-                        '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Ctrl+Shift+K">Ctrl+Shift+K</button>' +
-                        '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Alt+P">Alt+P</button>' +
-                      '</div>' +
-                      '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCommandDeck" aria-checked="true" aria-label="星图指令舱"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
-                    '</div>' +
-                  '</div>' +
-                  '</div>' +
-                  '</details>' +
-                '</section>' +
-                '<section class="orb-sv-section">' +
-                  '<details class="orb-sv-details" open>' +
-                  `<summary class="orb-sv-sec-head"><span class="orb-sv-sec-left"><span class="orb-sv-sec-chev" aria-hidden="true">▾</span><h2 class="orb-sv-sec-title">${escapeHtml(sc.featTelemetrySecTitle || '状态与上下文监测')}</h2></span><span class="orb-sv-sec-tag">02 / TELEMETRY</span></summary>` +
-                  '<div class="orb-sv-sec-body">' +
-                  '<div class="orb-setting-row">' +
-                    `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}</span><span class="orb-setting-hint">${escapeHtml(sc.featStatsBarHint || '输入框下方紧凑显示轮次、速度、总 Token、缓存命中率与上下文占用')}</span></div>` +
-                    `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featStatsBar" aria-checked="true" aria-label="${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                  '</div>' +
-                  '<div class="orb-setting-row">' +
-                    '<div class="orb-setting-info"><span class="orb-setting-name">宇宙航行日志<button type="button" class="orb-consent-revoke" data-revoke-chronicle="1" data-hidden="1">撤回日志授权</button></span><span class="orb-setting-hint">仅在本机记录活跃日期、工作区数量与成就（首次需同意隐私说明，可随时撤回并清空）</span></div>' +
-                    '<button type="button" data-chronicle-open>打开航行日志</button>' +
-                    '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featChronicle" aria-label="宇宙航行日志" aria-checked="true"><span class="orb-toggle-thumb"></span></button>' +
-                  '</div>' +
-                  '</div>' +
-                  '</details>' +
-                '</section>' +
-              '</div>' +
-            '</div>' +
-          '</div>';
-
-        view.querySelector('[data-chronicle-open]')?.addEventListener('click', () => window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:open'));
-        const revokeChronBtn = view.querySelector('[data-revoke-chronicle="1"]');
-        revokeChronBtn?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (revokeChronBtn.getAttribute('data-armed') !== '1') {
-            revokeChronBtn.setAttribute('data-armed', '1');
-            setText(revokeChronBtn, '再次点击撤回并清空');
-            revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
-            revokeChronArmTimer = window.setTimeout(() => {
-              revokeChronArmTimer = null;
-              if (revokeChronBtn) {
-                revokeChronBtn.removeAttribute('data-armed');
-                setText(revokeChronBtn, '撤回日志授权');
-              }
-            }, 4000);
-            return;
-          }
-          revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
-          revokeChronBtn.removeAttribute('data-armed');
-          setText(revokeChronBtn, '撤回日志授权');
-          markChronicleDeletePending(true);
-          getInternalBridge()?.updateSettings?.({ chronicleConsent: false });
-          if (getSettings().featChronicle) {
-            window.__HAKIMI_UNIVERSE_HUB__?.emit('chronicle:revoke');
-          } else {
-            chronicleFallbackDeleteDelay = 0;
-            void runChronicleFallbackDelete();
-          }
-        });
-        view.querySelector('[data-revoke-weather="1"]')?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const bridge = getInternalBridge();
-          const cur = getSettings();
-          if (bridge && typeof bridge.updateSettings === 'function') {
-            bridge.updateSettings({
-              weatherConsent: false,
-              ...(cur.pixelSkyMode === 'auto' ? { pixelSkyMode: 'starfield' } : {}),
-            });
-          }
-          const box = view.querySelector('[data-consent="weather"]');
-          if (box) box.setAttribute('data-hidden', '1');
-        });
-        view.querySelector('[data-weather-consent="accept"]')?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const bridge = getInternalBridge();
-          const box = view.querySelector('[data-consent="weather"]');
-          if (box) box.setAttribute('data-hidden', '1');
-          if (bridge && typeof bridge.updateSettings === 'function') {
-            bridge.updateSettings({ weatherConsent: true, pixelSky: true, pixelSkyMode: 'auto' });
-          }
-          const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-          if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(0.55, 0.36);
-          if (engines && typeof engines.playPixelMicroSound === 'function') engines.playPixelMicroSound('tick');
-        });
-        view.querySelector('[data-weather-consent="cancel"]')?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const box = view.querySelector('[data-consent="weather"]');
-          if (box) box.setAttribute('data-hidden', '1');
-        });
-        const switchUniverseTab = (tabId) => {
-          const targetTab = tabId === 'features' ? 'features' : 'skin';
-          view.setAttribute('data-hu-active-tab', targetTab);
-          const tabBtns = view.querySelectorAll('.hu-sv-tab[data-hu-tab]');
-          for (let i = 0; i < tabBtns.length; i += 1) {
-            const on = tabBtns[i].getAttribute('data-hu-tab') === targetTab;
-            tabBtns[i].setAttribute('data-active', on ? '1' : '0');
-            tabBtns[i].setAttribute('aria-selected', on ? 'true' : 'false');
-          }
-          const panes = view.querySelectorAll('.hu-sv-pane[data-hu-pane]');
-          for (let i = 0; i < panes.length; i += 1) {
-            const on = panes[i].getAttribute('data-hu-pane') === targetTab;
-            panes[i].setAttribute('data-active', on ? '1' : '0');
-          }
-          const scrollEl = view.querySelector('.orb-sv-scroll');
-          if (scrollEl) scrollEl.scrollTop = 0;
-          syncTabLens(false);
-          syncSettingsPreviewEngines();
-        };
-        view.setAttribute('data-hu-active-tab', 'skin');
-        const tabBtns = view.querySelectorAll('.hu-sv-tab[data-hu-tab]');
-        for (let i = 0; i < tabBtns.length; i += 1) {
-          tabBtns[i].addEventListener('click', (e) => {
-            e.stopPropagation();
-            switchUniverseTab(tabBtns[i].getAttribute('data-hu-tab'));
-          });
-        }
-
-        const closeBtn = view.querySelector('[data-settings-close="1"]');
-        if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeSettings(); });
-
-        bindCopy(view.querySelector('[data-settings-copy-diag="1"]'));
-        bindArchivedControls(view);
-        bindUpdateButtons(view);
-        const diagBtn = view.querySelector('[data-settings-diag="1"]');
-        if (diagBtn) diagBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleDiagnostics(); });
-
-        const elCards = view.querySelectorAll('.orb-element-card');
-        for (let i = 0; i < elCards.length; i += 1) {
-          elCards[i].addEventListener('click', (e) => {
-            e.stopPropagation();
-            const val = elCards[i].getAttribute('data-el');
-            const bridge = getInternalBridge();
-            if (bridge && typeof bridge.updateSettings === 'function') {
-              bridge.updateSettings({ element: val });
-            }
-          });
-        }
-
-        const toggles = view.querySelectorAll('.orb-toggle-switch[data-setting]');
-        for (let i = 0; i < toggles.length; i += 1) {
-          toggles[i].addEventListener('click', (e) => {
-            e.stopPropagation();
-            const btn = toggles[i];
-            const key = btn.getAttribute('data-setting');
-            const cur = getSettings();
-            const bridge = getInternalBridge();
-            btn.classList.add('is-flipping');
-            if (btn._huFlipTimer) window.clearTimeout(btn._huFlipTimer);
-            btn._huFlipTimer = window.setTimeout(() => {
-              btn._huFlipTimer = 0;
-              btn.classList.remove('is-flipping');
-            }, 260);
-            if (bridge && typeof bridge.updateSettings === 'function') {
-              bridge.updateSettings({ [key]: !cur[key] });
-              if (key === 'liquidGlass') {
-                if (glassRaf !== null) window.cancelAnimationFrame(glassRaf);
-                glassRaf = window.requestAnimationFrame(() => {
-                  glassRaf = null;
-                  syncTabLens(true);
-                });
-              }
-            }
-          });
-        }
-
-        const segBtns = view.querySelectorAll('.orb-seg-btn[data-setting]');
-        for (let i = 0; i < segBtns.length; i += 1) {
-          segBtns[i].addEventListener('click', (e) => {
-            e.stopPropagation();
-            const key = segBtns[i].getAttribute('data-setting');
-            const val = segBtns[i].getAttribute('data-val');
-            const bridge = getInternalBridge();
-            if (!key || !bridge || typeof bridge.updateSettings !== 'function') return;
-            const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-            if (key === 'pixelSkyCombined') {
-              const consentBox = view.querySelector('[data-consent="weather"]');
-              if (val === 'auto' && getSettings().weatherConsent !== true) {
-                if (consentBox) consentBox.setAttribute('data-hidden', '0');
-                return;
-              }
-              if (consentBox) consentBox.setAttribute('data-hidden', '1');
-              if (val === 'off') {
-                bridge.updateSettings({ pixelSky: false });
-              } else {
-                const alreadyRandom = val === 'random' && getSettings().pixelSky !== false && getSettings().pixelSkyMode === 'random';
-                bridge.updateSettings({ pixelSky: true, pixelSkyMode: val });
-                if (alreadyRandom) {
-                  const rolled = svPreviewSky && typeof svPreviewSky.rerollRandom === 'function' ? svPreviewSky.rerollRandom() : '';
-                  if (heroPixelSky && typeof heroPixelSky.rerollRandom === 'function') heroPixelSky.rerollRandom(rolled);
-                } else if (val === 'random' && svPreviewSky && heroPixelSky && typeof svPreviewSky.getEffectiveMode === 'function' && typeof heroPixelSky.rerollRandom === 'function') {
-                  heroPixelSky.rerollRandom(svPreviewSky.getEffectiveMode());
-                }
-                if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') {
-                  svPreviewSky.triggerBurst(0.55, 0.36);
-                }
-                if (engines && typeof engines.playPixelMicroSound === 'function') {
-                  engines.playPixelMicroSound(val === 'storm' ? 'bolt' : 'tick');
-                }
-              }
-            } else {
-              bridge.updateSettings({ [key]: val });
-            }
-          });
-        }
-
-        const selects = view.querySelectorAll('select[data-setting]');
-        for (let i = 0; i < selects.length; i += 1) {
-          selects[i].addEventListener('change', () => {
-            const key = selects[i].getAttribute('data-setting');
-            const bridge = getInternalBridge();
-            if (key && bridge && typeof bridge.updateSettings === 'function') {
-              bridge.updateSettings({ [key]: selects[i].value });
-            }
-          });
-        }
-
-        const liveStageEl = view.querySelector('[data-sv-live-stage="1"]');
-        const demo = view.querySelector('[data-sv-demo="1"]');
-        const label = view.querySelector('.orb-sv-live-title');
-        const original = label?.textContent;
-        let demoTimer = null;
-        const stopLiveDemo = () => {
-          if (demoTimer === null) return;
-          window.clearInterval(demoTimer);
-          demoTimer = null;
-          setText(demo, '播放演示');
-          setText(label, original);
-          liveStageEl.removeAttribute('data-demo');
-        };
-        demo?.addEventListener('click', e => {
-          e.stopPropagation();
-          stopDemo = stopLiveDemo;
-          if (demoTimer !== null) return stopDemo();
-          const phases = ['待命', '思考', '执行', '输出', '完成'];
-          let i = 0;
-          const advance = () => {
-            const phase = phases[i++ % phases.length];
-            setText(label, '实时交互预览台 · ' + phase);
-            liveStageEl.setAttribute('data-demo', phase);
-            if (phase === '完成' && !isReducedMotion()) svPreviewGlobe?.ping?.();
-          };
-          setText(demo, '停止演示');
-          advance();
-          demoTimer = window.setInterval(advance, 1500);
-        });
-        view.addEventListener('click', e => { if (e.target !== demo) stopDemo(); }, true);
-        liveStageEl?.addEventListener('pointerdown', e => { if (e.target !== demo) stopDemo(); });
-        const liveSkyHost = view.querySelector('.orb-sv-live-sky');
-        const liveGlobeCanvas = view.querySelector('.orb-sv-live-globe');
-        const liveCoordsEl = view.querySelector('[data-sv-live-coords="1"]');
-        const livePingBtn = view.querySelector('[data-sv-live-ping="1"]');
-        const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-        if (engines && liveSkyHost && typeof engines.createPixelSky === 'function') {
-          const curS = getSettings();
-          svPreviewSky = engines.createPixelSky(liveSkyHost, {
-            mode: curS.pixelSkyMode === 'auto' && curS.weatherConsent !== true ? 'starfield' : (curS.pixelSkyMode || 'starfield'),
-            canFetchWeather: () => getSettings().weatherConsent === true,
-            pixelSize: 2,
-            interactive: true,
-            onLabelChange: () => updateSettingsLiveStageUi(),
-          });
-        }
-        if (engines && liveGlobeCanvas && typeof engines.createPixelOrbitalGlobe === 'function') {
-          svPreviewGlobe = engines.createPixelOrbitalGlobe(liveGlobeCanvas, {
-            size: 120,
-            spinSpeed: 14,
-            interactive: true,
-            onViewChange: (lat, lon) => {
-              if (!liveCoordsEl) return;
-              const ns = lat >= 0 ? 'N' : 'S';
-              const ew = lon >= 0 ? 'E' : 'W';
-              const latStr = String(Math.round(Math.abs(lat))).padStart(2, '0');
-              const lonStr = String(Math.round(Math.abs(lon))).padStart(3, '0');
-              setText(liveCoordsEl, `${ns} ${latStr}° · ${ew} ${lonStr}°`);
-            },
-            onPing: () => {
-              if (engines && typeof engines.playPixelMicroSound === 'function') engines.playPixelMicroSound('ping');
-            },
-          });
-        }
-        if (liveStageEl) {
-          liveStageEl.addEventListener('pointermove', (e) => {
-            if (!svPreviewSky || typeof svPreviewSky.setPointer !== 'function') return;
-            const rect = readRect(liveStageEl);
-            if (!rect || rect.width <= 0 || rect.height <= 0) return;
-            const nx = (e.clientX - rect.left) / rect.width;
-            const ny = (e.clientY - rect.top) / rect.height;
-            svPreviewSky.setPointer(nx, ny, true);
-          });
-          liveStageEl.addEventListener('pointerleave', () => {
-            if (svPreviewSky && typeof svPreviewSky.setPointer === 'function') svPreviewSky.setPointer(0.5, 0.5, false);
-          });
-          liveStageEl.addEventListener('click', (e) => {
-            if (e.target && typeof e.target.closest === 'function' && (e.target.closest('canvas.orb-sv-live-globe') || e.target.closest('button'))) return;
-            const rect = readRect(liveStageEl);
-            const nx = rect && rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
-            const ny = rect && rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.4;
-            if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(nx, ny);
-            if (svPreviewGlobe && typeof svPreviewGlobe.ping === 'function') svPreviewGlobe.ping();
-            if (engines && typeof engines.playPixelMicroSound === 'function') {
-              const cur = getSettings();
-              engines.playPixelMicroSound(cur.pixelSkyMode === 'storm' ? 'bolt' : 'ping');
-            }
-          });
-        }
-        if (livePingBtn) {
-          livePingBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            stopDemo();
-            const cur = getSettings();
-            if (cur.pixelSky === false) {
-              const bridge = getInternalBridge();
-              if (bridge && typeof bridge.updateSettings === 'function') bridge.updateSettings({ pixelSky: true });
-            }
-            if (svPreviewSky && typeof svPreviewSky.triggerBurst === 'function') svPreviewSky.triggerBurst(0.46, 0.34);
-            if (svPreviewGlobe && typeof svPreviewGlobe.ping === 'function') svPreviewGlobe.ping();
-            if (engines && typeof engines.playPixelMicroSound === 'function') {
-              engines.playPixelMicroSound(cur.pixelSkyMode === 'storm' ? 'bolt' : 'ping');
-            }
-          });
-        }
-
-        const previewBootBtn = view.querySelector('[data-orb-preview-boot="1"]');
-        if (previewBootBtn) {
-          previewBootBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            stopDemo();
-            playBootIntro(true);
-          });
-        }
-
-        const resetBtn = view.querySelector('[data-settings-reset="1"]');
-        if (resetBtn) {
-          resetBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const bridge = getInternalBridge();
-            const activeTab = view.getAttribute('data-hu-active-tab') || 'skin';
-            if (activeTab === 'features' && bridge && typeof bridge.resetFeatureSettings === 'function') {
-              bridge.resetFeatureSettings();
-            } else if (bridge && typeof bridge.resetSkinSettings === 'function') {
-              bridge.resetSkinSettings();
-            } else if (bridge && typeof bridge.resetSettings === 'function') {
-              bridge.resetSettings();
-            } else return;
-            hub.toast('已恢复默认设置', { tone: 'info' });
-          });
-        }
-
-        document.body.appendChild(view);
-      }
-      settingsView = view;
-      syncSettingsViewUi();
-      syncCanaryBadge();
-    };
 
     const removeNodeById = (ref, id) => {
       const node = ref || document.getElementById(id);
@@ -8352,8 +5335,7 @@
       cssVarCache.clear();
       skyResumeTimer = clearTimer(skyResumeTimer, false);
       skyInputUntil = 0;
-      stopDemo();
-      stopDemo = () => {};
+      settingsUi?.stopDemo();
       stopHeroTimers();
       detachDiagKeydown();
       closeDiagnostics();
@@ -8368,7 +5350,7 @@
       terminalFrame = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
-      lastAsciiSnapshot = null;
+      lastTerminalSnapshot = null;
       terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       stopChromeDecodes(true);
@@ -8429,223 +5411,10 @@
     };
 
     let bootIntroNode = null;
-    let bootIntroLockTimer = null;
-    let bootIntroExitTimer = null;
-    let bootIntroRemoveTimer = null;
-    let bootIntroReadyTimer = null;
-    let bootIntroAudioCtx = null;
-    let bootIntroAudioMaster = null;
-
-    const stopBootAudio = (immediate = false) => {
-      const ctx = bootIntroAudioCtx;
-      const master = bootIntroAudioMaster;
-      if (!ctx) {
-        bootIntroAudioMaster = null;
-        return;
-      }
-      if (immediate) {
-        bootIntroAudioCtx = null;
-        bootIntroAudioMaster = null;
-        try {
-          if (master && master.gain && typeof ctx.currentTime === 'number') {
-            master.gain.cancelScheduledValues(ctx.currentTime);
-            master.gain.setValueAtTime(0.0001, ctx.currentTime);
-          }
-        } catch {}
-        try {
-          const p = ctx.close();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch {}
-        return;
-      }
-      try {
-        if (master && master.gain && typeof ctx.currentTime === 'number') {
-          const now = ctx.currentTime;
-          master.gain.cancelScheduledValues(now);
-          const curVal = Math.max(0.0001, Number(master.gain.value) || 0.0001);
-          master.gain.setValueAtTime(curVal, now);
-          master.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-        }
-      } catch {}
+    const stopBootIntro = immediate => {
+      opening.delete('boot-intro');
+      bootUi?.stopBootIntro(immediate);
     };
-
-    const playBootAudioChord = () => {
-      stopBootAudio(true);
-      try {
-        const AudioCtx = (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) || null;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        if (!ctx || typeof ctx.createGain !== 'function' || typeof ctx.createOscillator !== 'function') return;
-        bootIntroAudioCtx = ctx;
-
-        const master = ctx.createGain();
-        master.gain.setValueAtTime(0.0001, ctx.currentTime);
-        master.connect(ctx.destination);
-        bootIntroAudioMaster = master;
-
-        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-          const p = ctx.resume();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        }
-
-        const t0 = ctx.currentTime + 0.02;
-        master.gain.setValueAtTime(0.0001, t0);
-        master.gain.exponentialRampToValueAtTime(0.85, t0 + 0.55);
-        master.gain.setValueAtTime(0.85, t0 + 3.45);
-        master.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.32);
-
-        const subOsc = ctx.createOscillator();
-        const subFilter = ctx.createBiquadFilter();
-        const subGain = ctx.createGain();
-        subOsc.type = 'triangle';
-        subOsc.frequency.setValueAtTime(65.41, t0);
-        subOsc.frequency.exponentialRampToValueAtTime(98.0, t0 + 0.72);
-        subFilter.type = 'lowpass';
-        subFilter.frequency.setValueAtTime(160, t0);
-        subFilter.frequency.exponentialRampToValueAtTime(420, t0 + 0.78);
-        subFilter.frequency.exponentialRampToValueAtTime(180, t0 + 3.6);
-        subGain.gain.setValueAtTime(0.0001, t0);
-        subGain.gain.exponentialRampToValueAtTime(0.055, t0 + 0.58);
-        subGain.gain.setValueAtTime(0.05, t0 + 2.6);
-        subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.9);
-        subOsc.connect(subFilter);
-        subFilter.connect(subGain);
-        subGain.connect(master);
-        subOsc.start(t0);
-        subOsc.stop(t0 + 4.0);
-
-        const schedulePing = (offsetSec, freq, peak, dur) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, t0 + offsetSec);
-          gain.gain.setValueAtTime(0.0001, t0 + offsetSec);
-          gain.gain.exponentialRampToValueAtTime(peak, t0 + offsetSec + 0.012);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offsetSec + dur);
-          osc.connect(gain);
-          gain.connect(master);
-          osc.start(t0 + offsetSec);
-          osc.stop(t0 + offsetSec + dur + 0.02);
-        };
-
-        schedulePing(0.14, 1318.51, 0.012, 0.14);
-        schedulePing(0.38, 1567.98, 0.014, 0.16);
-
-        const padFilter = ctx.createBiquadFilter();
-        padFilter.type = 'lowpass';
-        padFilter.frequency.setValueAtTime(280, t0 + 0.62);
-        padFilter.frequency.exponentialRampToValueAtTime(2100, t0 + 1.38);
-        padFilter.frequency.exponentialRampToValueAtTime(920, t0 + 3.35);
-        padFilter.Q.setValueAtTime(1.4, t0 + 0.62);
-        padFilter.connect(master);
-
-        const chordVoices = [
-          { freq: 146.83, detune: -3, peak: 0.024, type: 'sawtooth' },
-          { freq: 196.0, detune: 2.5, peak: 0.022, type: 'triangle' },
-          { freq: 246.94, detune: -2, peak: 0.02, type: 'sine' },
-          { freq: 293.66, detune: 3.5, peak: 0.018, type: 'triangle' },
-          { freq: 369.99, detune: -1.5, peak: 0.016, type: 'sine' },
-          { freq: 440.0, detune: 2, peak: 0.014, type: 'sine' },
-        ];
-        for (const v of chordVoices) {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = v.type;
-          osc.frequency.setValueAtTime(v.freq, t0 + 0.64);
-          osc.detune.setValueAtTime(v.detune, t0 + 0.64);
-          gain.gain.setValueAtTime(0.0001, t0 + 0.64);
-          gain.gain.exponentialRampToValueAtTime(v.peak, t0 + 1.18);
-          gain.gain.setValueAtTime(v.peak * 0.82, t0 + 3.15);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.18);
-          osc.connect(gain);
-          gain.connect(padFilter);
-          osc.start(t0 + 0.64);
-          osc.stop(t0 + 4.25);
-        }
-
-        schedulePing(1.48, 587.33, 0.013, 0.11);
-        schedulePing(1.94, 739.99, 0.014, 0.11);
-        schedulePing(2.4, 880.0, 0.015, 0.13);
-
-        schedulePing(3.35, 587.33, 0.026, 0.78);
-        schedulePing(3.36, 880.0, 0.022, 0.82);
-        schedulePing(3.38, 1174.66, 0.018, 0.86);
-      } catch {
-        stopBootAudio(true);
-      }
-    };
-
-    let bootPixelSky = null;
-    let bootPixelGlobe = null;
-    let bootPixelPingTimer = null;
-
-    const destroyBootPixelEngines = () => {
-      if (bootPixelPingTimer) {
-        try { window.clearTimeout(bootPixelPingTimer); } catch {}
-        bootPixelPingTimer = null;
-      }
-      if (bootPixelSky && typeof bootPixelSky.destroy === 'function') {
-        try { bootPixelSky.destroy(); } catch {}
-      }
-      bootPixelSky = null;
-      if (bootPixelGlobe && typeof bootPixelGlobe.destroy === 'function') {
-        try { bootPixelGlobe.destroy(); } catch {}
-      }
-      bootPixelGlobe = null;
-    };
-
-    const stopBootIntro = (immediate = false) => {
-      if (bootIntroLockTimer) {
-        try { window.clearTimeout(bootIntroLockTimer); } catch {}
-        bootIntroLockTimer = null;
-      }
-      if (bootIntroExitTimer) {
-        try { window.clearTimeout(bootIntroExitTimer); } catch {}
-        bootIntroExitTimer = null;
-      }
-      if (bootIntroReadyTimer) {
-        try { window.clearTimeout(bootIntroReadyTimer); } catch {}
-        bootIntroReadyTimer = null;
-      }
-      if (bootIntroRemoveTimer) {
-        try { window.clearTimeout(bootIntroRemoveTimer); } catch {}
-        bootIntroRemoveTimer = null;
-      }
-      stopBootAudio(immediate);
-      const node = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
-      if (!node) {
-        destroyBootPixelEngines();
-        bootIntroNode = null;
-        if (immediate) stopBootAudio(true);
-        return;
-      }
-      if (immediate) {
-        destroyBootPixelEngines();
-        try { if (node.parentNode) node.parentNode.removeChild(node); } catch {}
-        bootIntroNode = null;
-        return;
-      }
-      if (node.getAttribute('data-phase') !== 'exit') {
-        node.setAttribute('data-phase', 'exit');
-      }
-      bootIntroRemoveTimer = window.setTimeout(() => {
-        bootIntroRemoveTimer = null;
-        destroyBootPixelEngines();
-        stopBootAudio(true);
-        const cur = bootIntroNode || document.getElementById(BOOT_INTRO_ID);
-        if (cur && cur.parentNode) {
-          try { cur.parentNode.removeChild(cur); } catch {}
-        }
-        bootIntroNode = null;
-      }, 440);
-    };
-
-    const isHostWorkspaceHydrated = () => {
-      const hasSidebar = Boolean(document.querySelector('div[role="navigation"], [data-testid="new-conversation-button"]'));
-      const hasMainOrComposer = Boolean(document.querySelector('.surface-composer, [data-testid="agent-input-box"], main'));
-      return hasSidebar && hasMainOrComposer;
-    };
-
     const playBootIntro = (force = false) => {
       if (!mounted || !document.body) return false;
       const s = getSettings();
@@ -8660,203 +5429,12 @@
         } catch {}
       }
 
-      stopBootIntro(true);
-      try {
-        window.__HU_BOOT_INTRO_DONE__ = true;
-        if (typeof window.sessionStorage !== 'undefined') {
-          window.sessionStorage.setItem(BOOT_INTRO_SESSION_KEY, '1');
-        }
-      } catch {}
-
-      const elemMap = {
-        neon: 'NEON // ELECTRO',
-        helium: 'HELIUM // SOLAR',
-        hydrogen: 'HYDROGEN // DENDRO',
-        carbon: 'CARBON // PYRO',
-        pixel: 'PIXEL // 1-BIT DITHER',
-        argon: 'ARGON // HYDRO',
-      };
-      const elemTag = elemMap[s.element] || 'NEON // ELECTRO';
-      const boostKeys = boostModules;
-      const armedCount = boostKeys.reduce((acc, k) => acc + (s[k] !== false ? 1 : 0), 0);
-      const ver = String((typeof window !== 'undefined' && window.__HAKIMI_UNIVERSE_VERSION__) || ORB_STAGE_VERSION);
-      const usePixelBoot = s.bootIntroStyle === 'pixel-globe';
-
-      const overlay = document.createElement('div');
-      overlay.id = BOOT_INTRO_ID;
-      overlay.className = 'notranslate';
-      overlay.setAttribute('role', 'status');
-      overlay.setAttribute('aria-label', 'Hakimi Universe Boot Sequence');
-      overlay.setAttribute('data-phase', 'ignite');
-      overlay.setAttribute('data-boot-style', usePixelBoot ? 'pixel-globe' : 'crt');
-
-      if (usePixelBoot) {
-        overlay.innerHTML =
-          '<div class="orb-px-boot-sky" aria-hidden="true"></div>' +
-          '<div class="orb-px-boot-window">' +
-            '<div class="orb-px-boot-bar-head">' +
-              '<span class="orb-px-boot-dot" aria-hidden="true"></span>' +
-              '<span>ORBITAL_1BIT.SYS</span>' +
-              '<span class="orb-px-boot-stripes" aria-hidden="true"></span>' +
-              `<span data-boot-hud-status="1">${escapeHtml(elemTag.split(' ')[0])}</span>` +
-            '</div>' +
-            '<div class="orb-px-boot-body">' +
-              '<canvas class="orb-px-boot-globe" width="204" height="204" aria-hidden="true"></canvas>' +
-              '<div class="orb-px-boot-title-row">' +
-                '<span class="orb-px-boot-title">HAKIMI UNIVERSE</span>' +
-                `<span class="orb-px-boot-ver">v${escapeHtml(ver)}</span>` +
-              '</div>' +
-              '<div class="orb-px-boot-log">' +
-                '<div class="orb-px-boot-line-1">&gt; [01] 2PX BAYER DITHER ENGINE ...... OK</div>' +
-                `<div class="orb-px-boot-line-2">&gt; [02] PALETTE // ${escapeHtml(elemTag)}</div>` +
-                `<div class="orb-px-boot-line-3" data-boot-ready-line="1">&gt; [03] ${armedCount}/${boostKeys.length} BOOST MODULES ........ ARMED</div>` +
-              '</div>' +
-              '<div class="orb-px-boot-meter" aria-hidden="true"><div class="orb-px-boot-meter-fill"></div></div>' +
-            '</div>' +
-            '<div class="orb-px-boot-footer">' +
-              '<span class="orb-px-boot-ready" data-boot-px-ready="1">ORBITAL SYNCING…</span>' +
-              '<span>CLICK / ESC TO SKIP</span>' +
-            '</div>' +
-          '</div>';
-      } else {
-        overlay.innerHTML =
-        '<div class="orb-boot-grid-wrap" aria-hidden="true"><div class="orb-boot-grid"></div></div>' +
-        '<div class="orb-boot-scan" aria-hidden="true"></div>' +
-        '<div class="orb-boot-prelude" aria-hidden="true">' +
-          '<div class="orb-boot-cross-h"></div>' +
-          '<div class="orb-boot-cross-v"></div>' +
-          '<div class="orb-boot-prelude-ring"></div>' +
-          '<div class="orb-boot-prelude-tag">ORBITAL LINK // CALIBRATING 00.00</div>' +
-        '</div>' +
-        '<div class="orb-boot-beam" aria-hidden="true"></div>' +
-        '<div class="orb-boot-iris" aria-hidden="true"></div>' +
-        '<div class="orb-boot-exit-ring" aria-hidden="true"></div>' +
-        '<div class="orb-boot-core">' +
-          '<div class="orb-boot-laser-sweep" aria-hidden="true"></div>' +
-          '<div class="orb-boot-hud-top" aria-hidden="true">' +
-            '<span>SYS // ORBITAL_OS</span>' +
-            '<span class="orb-boot-hud-status" data-boot-hud-status="1">IGNITION SEQ // 144HZ</span>' +
-          '</div>' +
-          '<div class="orb-boot-emblem" aria-hidden="true">' +
-            '<div class="orb-boot-ring-wave orb-boot-ring-wave-1"></div>' +
-            '<div class="orb-boot-ring-wave orb-boot-ring-wave-2"></div>' +
-            '<div class="orb-boot-ring-wave orb-boot-ring-wave-3"></div>' +
-            '<svg class="orb-boot-gyro-outer" viewBox="0 0 164 164" width="164" height="164" fill="none">' +
-              '<circle cx="82" cy="82" r="76" stroke="currentColor" stroke-width="1" stroke-dasharray="3 7" opacity="0.42"/>' +
-              '<path d="M82 6 A76 76 0 0 1 136 28" stroke="var(--orb-corner-a, #b084ff)" stroke-width="1.8" stroke-linecap="round"/>' +
-              '<path d="M82 158 A76 76 0 0 1 28 136" stroke="var(--orb-corner-b, #ffba52)" stroke-width="1.8" stroke-linecap="round"/>' +
-            '</svg>' +
-            '<svg class="orb-boot-gyro-inner" viewBox="0 0 124 124" width="124" height="124" fill="none">' +
-              '<circle cx="62" cy="62" r="56" stroke="currentColor" stroke-width="1" stroke-dasharray="18 10 4 10" opacity="0.5"/>' +
-              '<circle cx="62" cy="6" r="2.2" fill="var(--orb-corner-b, #ffba52)"/>' +
-              '<circle cx="62" cy="118" r="2.2" fill="var(--orb-corner-a, #b084ff)"/>' +
-            '</svg>' +
-            '<svg class="orb-boot-svg" viewBox="0 0 64 64" width="84" height="84" fill="none">' +
-              '<defs>' +
-                '<linearGradient id="huBootRing" x1="10" y1="42" x2="54" y2="22" gradientUnits="userSpaceOnUse">' +
-                  '<stop offset="0%" stop-color="#b084ff"/>' +
-                  '<stop offset="55%" stop-color="#e3a8ff"/>' +
-                  '<stop offset="100%" stop-color="#ffba52"/>' +
-                '</linearGradient>' +
-                '<linearGradient id="huBootStar" x1="22" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">' +
-                  '<stop offset="0%" stop-color="#fff4cf"/>' +
-                  '<stop offset="50%" stop-color="#ffd27d"/>' +
-                  '<stop offset="100%" stop-color="#ffba52"/>' +
-                '</linearGradient>' +
-              '</defs>' +
-              '<ellipse class="orb-boot-ellipse-draw" cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-26 32 32)" stroke="url(#huBootRing)" stroke-width="3"/>' +
-              '<path class="orb-boot-star-core" d="M32 14 L35.6 26.4 L48 30 L35.6 33.6 L32 46 L28.4 33.6 L16 30 L28.4 26.4 Z" fill="url(#huBootStar)"/>' +
-              '<circle cx="48.5" cy="21" r="3.1" fill="#b084ff"/>' +
-              '<circle cx="17" cy="43.5" r="2.4" fill="#ffba52"/>' +
-            '</svg>' +
-          '</div>' +
-          '<div class="orb-boot-title-row">' +
-            '<span class="orb-boot-title" data-text="HAKIMI UNIVERSE">HAKIMI UNIVERSE</span>' +
-            `<span class="orb-boot-ver">v${escapeHtml(ver)}</span>` +
-          '</div>' +
-          '<div class="orb-boot-lines">' +
-            '<div class="orb-boot-line orb-boot-line-1"><span class="orb-boot-ok">[01]</span> ZERO-ASAR CDP BRIDGE ........ LINKED</div>' +
-            `<div class="orb-boot-line orb-boot-line-2"><span class="orb-boot-ok">[02]</span> ORBITAL PALETTE // ${escapeHtml(elemTag)}</div>` +
-            `<div class="orb-boot-line orb-boot-line-3" data-boot-ready-line="1"><span class="orb-boot-ok">[03]</span> ${armedCount}/${boostKeys.length} BOOST MODULES ........ ARMED</div>` +
-          '</div>' +
-          '<div class="orb-boot-progress-track" aria-hidden="true"><div class="orb-boot-progress-fill"></div></div>' +
-          '<div class="orb-boot-ready-tag" aria-hidden="true">ORBITAL READY // ALL SYSTEMS NOMINAL</div>' +
-          '<div class="orb-boot-skip">CLICK OR ESC TO SKIP</div>' +
-        '</div>';
-      }
-
-      overlay.addEventListener('click', (e) => {
-        if (typeof e.stopPropagation === 'function') e.stopPropagation();
-        stopBootIntro(false);
+      return showChunk('boot-intro', ui => {
+        bootUi = ui;
+        if (mounted && (force || skinActive) && ui.playBootIntro(force)) return true;
+        if (!bootIntroNode) unloadChunkCss('boot-intro');
+        return false;
       });
-
-      document.body.appendChild(overlay);
-      bootIntroNode = overlay;
-
-      if (usePixelBoot) {
-        const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;
-        const skyEl = overlay.querySelector('.orb-px-boot-sky');
-        const globeEl = overlay.querySelector('.orb-px-boot-globe');
-        if (engines && skyEl && typeof engines.createPixelSky === 'function') {
-          bootPixelSky = engines.createPixelSky(skyEl, { mode: s.pixelSkyMode === 'auto' ? 'starfield' : (s.pixelSkyMode || 'starfield') });
-          if (bootPixelSky) bootPixelSky.setActive(true);
-        }
-        if (engines && globeEl && typeof engines.createPixelOrbitalGlobe === 'function') {
-          bootPixelGlobe = engines.createPixelOrbitalGlobe(globeEl, { size: 204, spinSpeed: 38, interactive: false });
-          if (bootPixelGlobe) {
-            bootPixelGlobe.setActive(true);
-            bootPixelGlobe.ping();
-            bootPixelPingTimer = window.setTimeout(() => {
-              bootPixelPingTimer = null;
-              if (bootPixelGlobe) bootPixelGlobe.ping();
-            }, 1450);
-          }
-        }
-      }
-
-      if (!isReducedMotion()) {
-        playBootAudioChord();
-      }
-
-      const startedAt = Date.now();
-      const LOCK_AT_MS = usePixelBoot ? 2950 : 3350;
-      const MIN_SHOW_MS = usePixelBoot ? 3850 : 4180;
-      const MAX_COLD_WAIT_MS = 5600;
-
-      bootIntroLockTimer = window.setTimeout(() => {
-        bootIntroLockTimer = null;
-        if (!bootIntroNode || bootIntroNode !== overlay) return;
-        if (overlay.getAttribute('data-phase') === 'ignite') {
-          overlay.setAttribute('data-phase', 'lock');
-          const hudStatus = overlay.querySelector('[data-boot-hud-status="1"]');
-          if (hudStatus) hudStatus.textContent = 'LOCKED // ALL NOMINAL';
-          const pxReady = overlay.querySelector('[data-boot-px-ready="1"]');
-          if (pxReady) pxReady.textContent = 'ORBITAL READY // 1-BIT NOMINAL';
-          if (bootPixelGlobe && typeof bootPixelGlobe.ping === 'function') bootPixelGlobe.ping();
-        }
-      }, LOCK_AT_MS);
-
-      const checkReadyAndExit = () => {
-        bootIntroReadyTimer = null;
-        if (!bootIntroNode || bootIntroNode !== overlay) return;
-        const elapsed = Date.now() - startedAt;
-        if (force || isHostWorkspaceHydrated() || elapsed >= MAX_COLD_WAIT_MS) {
-          stopBootIntro(false);
-          return;
-        }
-        const readyLine = overlay.querySelector('[data-boot-ready-line="1"]');
-        if (readyLine && !readyLine.getAttribute('data-waiting')) {
-          readyLine.setAttribute('data-waiting', '1');
-          readyLine.innerHTML = '<span class="orb-boot-wait">[..]</span> SYNCING ANTIGRAVITY WORKSPACE...';
-        }
-        bootIntroReadyTimer = window.setTimeout(checkReadyAndExit, 140);
-      };
-
-      bootIntroExitTimer = window.setTimeout(() => {
-        bootIntroExitTimer = null;
-        checkReadyAndExit();
-      }, MIN_SHOW_MS);
-      return true;
     };
 
     const mount = (opts) => {
@@ -8871,6 +5449,9 @@
         scheduleUpdates();
         craft.sync(skinActive, settingsView);
         if (!skinActive) {
+          stopClockTimer();
+          resetStatusNodes();
+          statusView = statusComposer = null;
           teardownSkinOverlayNodes();
           markLayoutDirty(false);
           layoutAll();
@@ -8887,7 +5468,7 @@
           ensureStatusBar();
           ensureSettingsFab();
           attachDiagKeydown();
-          updateStatusBarTelemetry();
+          startClockTimer();
           markLayoutDirty(false);
           layoutAll();
           syncHeartbeatLifecycle();
@@ -8977,7 +5558,7 @@
       terminalFrame = undefined;
       terminalPrevious = undefined;
       terminalTransition = undefined;
-      lastAsciiSnapshot = null;
+      lastTerminalSnapshot = null;
       terminalCanvasRenderer?.reset();
       terminalPowerState = 'off';
       lastAvatarClickAt = 0;
@@ -9019,7 +5600,6 @@
       }
 
       ensureSidebarEntry();
-      ensureSettingsView();
       craft.sync(skinActive, settingsView);
       if (skinActive) {
         pendingStorySession = probeScreenState().isEmptyScreen;
@@ -9252,7 +5832,7 @@
         const activatingFlip = (event.key === 'Enter' || event.key === ' ') && matchClosest(event.target, '.orb-stage-flip');
         if (!activatingFlip) wakeHero();
         try {
-          if (bootIntroNode && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
+          if ((bootIntroNode || opening.has('boot-intro')) && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
             if (typeof event.preventDefault === 'function') event.preventDefault();
             if (typeof event.stopPropagation === 'function') event.stopPropagation();
             stopBootIntro(false);
@@ -9276,7 +5856,7 @@
       };
       document.addEventListener('keydown', keydownHandler, true);
       if (skinActive) attachDiagKeydown();
-      // Only the presentation follows the skin switch. Signal tracking serves Boost in standby.
+      // Boost keeps submission events in standby without polling the skin status DOM.
       attachSubmitListeners();
       offRouteChange = hub.on('route:changed', () => {
         resetStatusNodes();
@@ -9364,7 +5944,7 @@
           const sig = skinActive
             ? `${winW}x${winH}|${probe.hasComposer ? 1 : 0}|${probe.hasMessages ? 1 : 0}|${probe.isHole ? 1 : 0}|${nextFull ? 1 : 0}|${s.showStatusBar === false ? 0 : 1}|${s.showHero === false ? 0 : 1}|${toggleExpanded}|${hasInputStatsSig}|${locKey}|${selRowKey}`
             : `standby|${winW}x${winH}|${probe.isHole ? 1 : 0}|${toggleExpanded}|${hostThemeSig}|${locKey}|${selRowKey}`;
-          const refsChanged = sidebar !== lastPolledSidebarRef || probe.composer !== lastPolledComposerRef;
+          const refsChanged = lastMainNode !== document.querySelector('main') || sidebar !== lastPolledSidebarRef || probe.composer !== lastPolledComposerRef;
           // A stationary host can lose an anchor without changing its screen signature.
           const criticalChanged = CANARY_ANCHORS.some(({ name, selector }) =>
             (name === 'sidebar' || name === 'rightPaneZ0') &&
@@ -9390,12 +5970,11 @@
     };
 
     const unmount = () => {
-      cancelSettingsWork();
-      archivedItems = [];
+      settingsUi?.cancelSettingsWork();
+      resetChronicleFallback();
       stopHeroTimers();
       window.__AGY_PIXEL_ENGINES__?.cancelWeather?.();
       window.__AGY_PIXEL_ENGINES__?.disposeAudio?.();
-      revokeChronArmTimer = clearTimer(revokeChronArmTimer, false);
       for (const btn of settingsView?.querySelectorAll('.orb-toggle-switch') || []) {
         if (btn._huFlipTimer) btn._huFlipTimer = clearTimer(btn._huFlipTimer, false);
       }
@@ -9416,8 +5995,6 @@
       skyInputUntil = 0;
       mounted = false;
       scheduleUpdates();
-      updateSequence++;
-      updateBusy = false;
       isEmptyScreen = false;
       effectiveFullAccess = false;
       lastRightBoxRect = null;
@@ -9476,7 +6053,7 @@
       settingsScrollRaf = 0;
 
       destroyWorkspacePixelSky();
-      destroySettingsPreviewEngines();
+      settingsUi?.destroySettingsPreviewEngines();
       stopBootIntro(true);
       clearErrorPersona();
       clearWelcomeGlitch();
@@ -9533,6 +6110,7 @@
         try { moodObs.disconnect(); } catch (err) { stageOrbCatch('unmount.moodObs', err); }
         moodObs = null;
       }
+      lastMainNode = lastSidebarNode = lastComposerNode = null;
       moodObsScope = 'none';
       if (topNavObs) {
         try { topNavObs.disconnect(); } catch (err) { stageOrbCatch('unmount.topNavObs', err); }
@@ -9643,6 +6221,10 @@
       crtLayer = null;
       removeNodeById(bootIntroNode, BOOT_INTRO_ID);
       bootIntroNode = null;
+      opening.clear();
+      teardownChunks();
+      renderVoyage.release();
+      settingsUi = diagnosticsUi = bootUi = undefined;
       removeNodeById(null, 'agy-orbital-stage-host');
     };
 

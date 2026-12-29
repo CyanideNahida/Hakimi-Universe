@@ -315,12 +315,11 @@ function buildOrder(count,seed) {
   return order;
 }
 export function voyage(scenes) {
-  const bases=Array.from({length:4},(_,mode)=>scenes.map((s,i)=>compile(s,i,mode&1,mode&2)));
+  let bases, frames, scratch;
   let duration=0;
   for(const s of scenes) duration+=s.ms;
   // At most one full loop cached per (seed, mode). Frames handed to the stage stay immutable.
-  const frames=new Array(duration/125);
-  const scratch=canvas();
+
   let lastSeed, lastMode, order=buildOrder(scenes.length,0), starts=[];
   const rebuildSchedule=(seed)=>{
     order=buildOrder(scenes.length,seed);
@@ -329,11 +328,11 @@ export function voyage(scenes) {
     for(const idx of order) { starts.push(acc); acc+=scenes[idx].ms; }
   };
   rebuildSchedule(0);
-  return (elapsed,seed=0,compact=false,px=false,reduced=false)=>{
+  const render = (elapsed,seed=0,compact=false,px=false,reduced=false,ascii=true)=>{
     const effectiveSeed=reduced?0:(seed>>>0);
     const mode=Number(compact)+2*Number(px);
     if(lastSeed!==effectiveSeed || lastMode!==mode) {
-      frames.fill(undefined);
+      frames?.fill(undefined);
       lastSeed=effectiveSeed;
       lastMode=mode;
       rebuildSchedule(effectiveSeed);
@@ -345,6 +344,14 @@ export function voyage(scenes) {
     const slot=Math.floor(time/125);
     const loopCount=Math.floor(elapsed/duration);
     const visit=loopCount+effectiveSeed;
+    if (!ascii) {
+      if (frames) render.release();
+      return { index, pos, visit, sceneTime: t * 125, scene: scenes[index] };
+    }
+    frames ??= new Array(duration/125);
+    scratch ??= canvas();
+    bases ??= [];
+    bases[mode] ??= scenes.map((s,i)=>compile(s,i,compact,px));
     const visitDependent=index===5 || index===6;
     if(frames[slot] && (!visitDependent || frames[slot].visit===visit)) return frames[slot];
     const base=bases[mode][index], s=scenes[index];
@@ -377,4 +384,6 @@ export function voyage(scenes) {
     }
     return frames[slot]={index,pos,visit,sceneTime:t*125,scene:s,art:snapshot};
   };
+  render.release = () => { bases = frames = scratch = undefined; };
+  return render;
 }

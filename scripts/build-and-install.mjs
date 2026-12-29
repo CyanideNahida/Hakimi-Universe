@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { buildFeaturesCss, buildModuleStyles, skinStyles, standbyStyles } from './styles.mjs';
+import { buildFeaturesCss, buildModuleStyles, buildLazyChunkStyles, skinStyles, standbyStyles } from './styles.mjs';
 import { buildInjectionExpression, PROBE_EXPRESSION, serializeEvaluation } from '../daemon/injection.mjs';
 import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
 
@@ -43,12 +43,12 @@ export const buildOrbitSkinCss = () => skinStyles(UNIVERSE_VERSION);
 export const buildStandbyCss = () => standbyStyles(UNIVERSE_VERSION);
 
 export const BYTE_BUDGETS = Object.freeze({
-  skinCss: 230_000,
+  skinCss: 180_000,
   featCss: 45_000,
-  js: 1_200_000,
-  lazyCss: 130_000,
-  cssTotal: 380_000,
-  serializedCdp: 1_600_000,
+  js: 980_000,
+  lazyCss: 110_000,
+  cssTotal: 305_000,
+  serializedCdp: 1_269_000,
 });
 
 // Measure the actual wire encoding with representative populated settings and
@@ -107,7 +107,17 @@ export function buildUniverseBundleJs(options = {}) {
   const moduleStyles = buildModuleStyles();
   const runtimeSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-runtime.js'), 'utf8');
   const pixelEnginesSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'pixel-engines.js'), 'utf8');
-  const stageSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-stage.js'), 'utf8');
+  const chunks = {};
+  for (const [name, css] of Object.entries(buildLazyChunkStyles(UNIVERSE_VERSION))) {
+    const js = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'lazy', name + '-chunk.js'), 'utf8').replaceAll('\r\n', '\n');
+    new vm.Script(js, { filename: name + '.js' });
+    chunks[name + '.js'] = js;
+    chunks[name + '.css'] = css;
+  }
+  // Insert lexical subsystems in the stage closure so each mount owns its state.
+  const stageSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-stage.js'), 'utf8')
+    .replace(/^    \/\/ @subsystem ([a-z-]+)$/gm, (_, name) =>
+      fs.readFileSync(path.join(ORBIT_SRC_DIR, 'subsystems', name + '.js'), 'utf8').trimEnd());
 
   const featureFiles = [
     'media-modal-fix.js',
@@ -117,13 +127,17 @@ export function buildUniverseBundleJs(options = {}) {
     'stats-bar.js',
     'chronicle.js',
     'command-deck.js',
+    'orbital-palette.js',
     'liquid-glass.js',
     'bootstrap.js',
   ];
   const featureSources = featureFiles.map((f) => fs.readFileSync(path.join(FEATURES_SRC_DIR, f), 'utf8').trimEnd());
 
+  // A chunk-only change must invalidate the daemon's JS probe and the old factory cache.
+  const chunkRevision = crypto.createHash('sha256').update(JSON.stringify(chunks)).digest('hex').slice(0, 16);
   const js = [
     `// Hakimi Universe Unified JS Bundle (v${UNIVERSE_VERSION})`,
+    `// Chunk revision ${chunkRevision}`,
     `if (typeof window !== 'undefined') window.__HAKIMI_UNIVERSE_VERSION__ = ${JSON.stringify(UNIVERSE_VERSION)};`,
     '(() => {',
     assetsSnippet.trimEnd(),
@@ -136,7 +150,7 @@ export function buildUniverseBundleJs(options = {}) {
     'const AGY_ORBITAL_STANDBY_CSS = ' + JSON.stringify(standby) + ';',
     'const HU_MODULE_STYLES = ' + JSON.stringify(moduleStyles) + ';',
     '',
-    ...['event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader', 'number-flow', 'drag-reorder', 'toast', 'floating']
+    ...['chunk-loader', 'event-bus', 'host-adapter', 'conversation-state', 'feature-registry', 'resource-loader', 'number-flow', 'drag-reorder', 'toast', 'floating']
       .map(name => fs.readFileSync(path.join(REPO_ROOT, 'src/core', name + '.js'), 'utf8')
         .replace("import { tactileMotion } from './number-flow.js';", '').replace(/^export /gm, '')),
     runtimeSrc.trimEnd(),
@@ -158,14 +172,19 @@ export function buildUniverseBundleJs(options = {}) {
 
   // Strict syntax verification before writing anything to disk
   new vm.Script(js, { filename: 'universe-bundle.js' });
-  return { js, packed, copy, lazyStyles: { standby, ...moduleStyles } };
+  return { js, packed, copy, chunks, lazyStyles: { standby, ...moduleStyles,
+    ...Object.fromEntries(Object.entries(chunks).filter(([name]) => name.endsWith('.css'))) } };
 }
 
-function atomicWrite(filePath, content) {
+export function atomicWrite(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmp, content);
-  fs.renameSync(tmp, filePath);
+  try {
+    fs.writeFileSync(tmp, content);
+    fs.renameSync(tmp, filePath);
+  } finally {
+    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
+  }
 }
 
 export function buildAndInstallPlugin(options = {}) {
@@ -175,7 +194,7 @@ export function buildAndInstallPlugin(options = {}) {
 
   const skinCss = buildOrbitSkinCss();
   const featCss = buildFeaturesCss();
-  const { js, packed, lazyStyles } = buildUniverseBundleJs(options);
+  const { js, packed, chunks, lazyStyles } = buildUniverseBundleJs(options);
 
   const skinCssHash = crypto.createHash('sha256').update(skinCss).digest('hex').slice(0, 16);
   const featCssHash = crypto.createHash('sha256').update(featCss).digest('hex').slice(0, 16);
@@ -189,6 +208,8 @@ export function buildAndInstallPlugin(options = {}) {
     skinCssHash,
     featCssHash,
     jsHash,
+    chunks: Object.fromEntries(Object.entries(chunks).map(([file, data]) =>
+      [file, crypto.createHash('sha256').update(data).digest('hex').slice(0, 16)])),
     spritesCount: Object.keys(packed.sprites || {}).length,
     avatarsCount: Object.keys(packed.avatars || {}).length,
     guestsCount: Object.keys(packed.guests || {}).length,
@@ -210,42 +231,62 @@ export function buildAndInstallPlugin(options = {}) {
   const counts = { sprites: meta.spritesCount, avatars: meta.avatarsCount, guests: meta.guestsCount };
   if (options.check) return { ok: true, version: meta.version, bytes, budgets: BYTE_BUDGETS, lazyCss, counts };
 
-  atomicWrite(path.join(pluginDir, 'plugin.json'), fs.readFileSync(path.join(REPO_ROOT, 'plugin.json')));
-  atomicWrite(path.join(pluginDir, 'assets', 'logo.svg'), fs.readFileSync(path.join(REPO_ROOT, 'assets', 'logo.svg')));
-
-  for (const { record, ext, data } of packed.files) {
-    atomicWrite(path.join(pluginDir, 'bundle', 'assets', record.group, record.id + ext), data);
-  }
-  atomicWrite(path.join(pluginDir, 'bundle', 'assets.json'), JSON.stringify(packed.manifest) + '\n');
-  atomicWrite(path.join(pluginDir, 'bundle', 'orbit-skin.css'), skinCss);
-  atomicWrite(path.join(pluginDir, 'bundle', 'universe-features.css'), featCss);
-  atomicWrite(path.join(pluginDir, 'bundle', 'universe-bundle.js'), js);
-  atomicWrite(path.join(pluginDir, 'bundle', 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
-
-  const daemonDst = path.join(pluginDir, 'sidecars', 'universe-daemon');
-  const sidecarCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'sidecar.json'), 'utf8').replace(/^\uFEFF/, ''));
-  if (!sidecarCfg.command || sidecarCfg.command === 'node') {
-    sidecarCfg.command = process.execPath.replace(/\\/g, '/');
-  }
-  atomicWrite(path.join(daemonDst, 'sidecar.json'), JSON.stringify(sidecarCfg, null, 2) + '\n');
-  for (const f of ['assets.mjs', 'injection.mjs', 'rpc-client.mjs', 'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'updater.mjs', 'main.mjs']) {
-    atomicWrite(path.join(daemonDst, f), fs.readFileSync(path.join(REPO_ROOT, 'daemon', f)));
-  }
-
+  fs.mkdirSync(path.dirname(pluginDir), { recursive: true });
+  const staging = fs.mkdtempSync(pluginDir + '.install-');
+  const next = path.join(staging, 'next');
+  const previous = path.join(staging, 'previous');
   let configUpdated = false;
-  if (registerConfig) {
-    let cfg = {};
-    if (fs.existsSync(configPath)) {
-      const rawCfg = fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '').trim();
-      cfg = rawCfg ? JSON.parse(rawCfg) : {};
+  let published = false;
+  let committed = false;
+  try {
+    for (const [file, data] of Object.entries(chunks)) atomicWrite(path.join(next, 'dist/chunks', file), data);
+    atomicWrite(path.join(next, 'plugin.json'), fs.readFileSync(path.join(REPO_ROOT, 'plugin.json')));
+    atomicWrite(path.join(next, 'assets', 'logo.svg'), fs.readFileSync(path.join(REPO_ROOT, 'assets', 'logo.svg')));
+
+    for (const { record, ext, data } of packed.files) {
+      atomicWrite(path.join(next, 'bundle', 'assets', record.group, record.id + ext), data);
     }
-    if (!cfg || typeof cfg !== 'object') cfg = {};
-    if (!cfg.plugins || typeof cfg.plugins !== 'object') cfg.plugins = {};
-    if (!cfg.plugins[PLUGIN_ID] || cfg.plugins[PLUGIN_ID].enabled !== true) {
-      cfg.plugins[PLUGIN_ID] = { ...(cfg.plugins[PLUGIN_ID] || {}), enabled: true };
-      atomicWrite(configPath, JSON.stringify(cfg, null, 2) + '\n');
-      configUpdated = true;
+    atomicWrite(path.join(next, 'bundle', 'assets.json'), JSON.stringify(packed.manifest) + '\n');
+    atomicWrite(path.join(next, 'bundle', 'orbit-skin.css'), skinCss);
+    atomicWrite(path.join(next, 'bundle', 'universe-features.css'), featCss);
+    atomicWrite(path.join(next, 'bundle', 'universe-bundle.js'), js);
+    atomicWrite(path.join(next, 'bundle', 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
+
+    const daemonDst = path.join(next, 'sidecars', 'universe-daemon');
+    const sidecarCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'sidecar.json'), 'utf8').replace(/^\uFEFF/, ''));
+    if (!sidecarCfg.command || sidecarCfg.command === 'node') {
+      sidecarCfg.command = process.execPath.replace(/\\/g, '/');
     }
+    atomicWrite(path.join(daemonDst, 'sidecar.json'), JSON.stringify(sidecarCfg, null, 2) + '\n');
+    for (const f of ['assets.mjs', 'injection.mjs', 'rpc-client.mjs', 'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'updater.mjs', 'main.mjs']) {
+      atomicWrite(path.join(daemonDst, f), fs.readFileSync(path.join(REPO_ROOT, 'daemon', f)));
+    }
+
+    if (fs.existsSync(pluginDir)) fs.renameSync(pluginDir, previous);
+    fs.renameSync(next, pluginDir);
+    published = true;
+    if (registerConfig) {
+      let cfg = {};
+      if (fs.existsSync(configPath)) {
+        const rawCfg = fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '').trim();
+        cfg = rawCfg ? JSON.parse(rawCfg) : {};
+      }
+      if (!cfg || typeof cfg !== 'object') cfg = {};
+      if (!cfg.plugins || typeof cfg.plugins !== 'object') cfg.plugins = {};
+      if (!cfg.plugins[PLUGIN_ID] || cfg.plugins[PLUGIN_ID].enabled !== true) {
+        cfg.plugins[PLUGIN_ID] = { ...(cfg.plugins[PLUGIN_ID] || {}), enabled: true };
+        atomicWrite(configPath, JSON.stringify(cfg, null, 2) + '\n');
+        configUpdated = true;
+      }
+    }
+
+    committed = true;
+  } finally {
+    if (!committed) {
+      if (published) fs.renameSync(pluginDir, next);
+      if (fs.existsSync(previous)) fs.renameSync(previous, pluginDir);
+    }
+    fs.rmSync(staging, { recursive: true, force: true });
   }
 
   return {

@@ -50,7 +50,8 @@ test('Command Deck honors only the configured chord, skips IME and visible nativ
   h.update({ featCommandDeck: false });
   assert.equal(h.doc.activeElement, editor);
   assert.equal(h.doc.querySelectorAll(owned('commandDeck')).length, 0);
-  assert.equal(h.count('keydown') + h.count('compositionstart') + h.count('compositionend'), 0);
+  assert.equal(h.count('keydown'), 1); // Alt+O remains active
+  assert.equal(h.count('compositionstart') + h.count('compositionend'), 0);
   assert.ok(!h.key('p', { altKey: true }).defaultPrevented);
   for (const invalid of ['Ctrl+K', 'Meta+K', 'Alt+X', 'Alt+Alt+K', 'Alt+Shift+K']) {
     assert.equal(sanitizeDiskSettings({ commandDeckHotkey: invalid }).commandDeckHotkey, 'Alt+K');
@@ -148,6 +149,7 @@ test('Command Deck restores a DOM range, protects a password and avoids replacin
 test('Orbit density only changes spacing and reading width, follows live settings and tears down on standby', t => {
   const h = hostDom(t);
   assert.equal(h.html.getAttribute('data-orb-density'), 'standard');
+  h.api.openSettings();
   const css = lazyStyles.layoutDensity;
   for (const [density, row, gap, width] of [
     ['compact', 28, 8, 720], ['standard', 32, 12, 840], ['spacious', 38, 20, 960],
@@ -247,15 +249,16 @@ test('Tone switches welcome lines and live terminal captions, leaving controls a
   assert.equal(read('.orb-hero-title'), error);
 });
 
-test('Settings groups only seven Boost modules, preserves legacy FX, persists each faucet and keeps Boost alive in standby', t => {
+test('Settings groups only eight Boost modules, preserves legacy FX, persists each faucet and keeps Boost alive in standby', t => {
   const h = hostDom(t, {
     featModelPicker: true, featCodexQuote: true, featMediaModalFix: true,
     featFileCtx: true, featStatsBar: true, featChronicle: true,
   });
+  h.api.openSettings();
   const view = h.doc.getElementById('agy-orbital-settings-view');
   assert.equal(view.querySelectorAll('[role="tab"]').length, 2);
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '7/7');
-  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 7);
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '8/8');
+  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 8);
   const advanced = view.querySelector('details.orb-adv-lab');
   assert.match(advanced.textContent, /进阶实验舱/);
   for (const key of ['crtScanlines', 'crtEnhanced', 'liquidGlass', 'bootIntro', 'bootIntroStyle']) {
@@ -282,11 +285,12 @@ test('Settings groups only seven Boost modules, preserves legacy FX, persists ea
   select.value = 'argon';
   select.dispatchEvent(event('change', select));
   set('featCommandDeck').click();
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '6/7');
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '7/8');
   set('featCommandDeck').click();
   set('enabled').click();
   assert.equal(h.api.getEnabled(), false);
   assert.ok(h.features.status().modules.commandDeck.active);
+  h.api.closeSettings();
   h.hot();
   for (const id of ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon']) {
     assert.ok(h.modal().querySelector('[data-deck="palette-' + id + '"]'));
@@ -345,7 +349,7 @@ test('Nominal 512K hosts keep their 512K / 1M chip functional across Wave 3 and 
   assert.equal(h.api.getSettings().statsCapMode, 'compact');
   assert.ok(file('src/features/stats-bar.js').includes('resolveContextMetrics'));
   assert.deepEqual(BYTE_BUDGETS, {
-    skinCss: 230000, featCss: 45000, js: 1200000, lazyCss: 130000, cssTotal: 380000, serializedCdp: 1600000,
+    skinCss: 180000, featCss: 45000, js: 980000, lazyCss: 110000, cssTotal: 305000, serializedCdp: 1269000,
   });
 });
 
@@ -361,6 +365,7 @@ test('Retired settings never enter defaults, disk snapshots or any reset', t => 
   assert.equal(doc.documentElement.hasAttribute('data-orb-motion'), false);
   assert.equal(doc.body.hasAttribute('data-orb-motion'), false);
   assert.equal(doc.documentElement.hasAttribute('data-orb-christmas'), false);
+  win.__AGY_ORBITAL__.openSettings();
   const view = doc.getElementById('agy-orbital-settings-view');
   assert.equal(view.querySelector('[data-setting="motion"]'), null);
   assert.equal(view.querySelector('[data-setting="fullAccessTint"]'), null);
@@ -368,7 +373,7 @@ test('Retired settings never enter defaults, disk snapshots or any reset', t => 
   assert.equal(doc.querySelector('.orb-sb-noel'), null);
   assert.equal(Object.hasOwn(lazyStyles, 'christmas'), false);
   const api = win.__AGY_ORBITAL_INTERNAL__;
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 7);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 8);
   for (const snapshot of [api.getSettings(), FAUCET_DEFAULTS, sanitizeFaucets(legacy), sanitizeDiskSettings({ enabled: true, ...legacy }),
     api.resetSkinSettings(), api.resetFeatureSettings(), api.resetSettings()]) {
     for (const key of retired) assert.equal(Object.hasOwn(snapshot, key), false, key);

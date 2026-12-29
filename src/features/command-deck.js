@@ -535,6 +535,7 @@
       }
     }
 
+    ctx.on('deck:open', () => { if (!dialog && !blocked()) open(); });
     ctx.on('settings:changed', () => { if (dialog && search) filter(); });
     ctx.onCleanup(close);
     ctx.listen(window, 'compositionstart', () => { composing = true; }, true);

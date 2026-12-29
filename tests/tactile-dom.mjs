@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { buildUniverseBundleJs } from '../scripts/build-and-install.mjs';
-import { createOrbitalDomHarness } from './orbital-dom.mjs';
+import { createOrbitalDomHarness, resolveChunk } from './orbital-dom.mjs';
 
 export const { js, lazyStyles } = buildUniverseBundleJs();
 const script = new vm.Script(js);
@@ -27,6 +27,7 @@ function hostDom(t, settings = {}, prepare = () => {}, bundle = script) {
     constructor(...args) { super(...(args.length ? args : [time])); }
     static now() { return time; }
   };
+  win.__HAKIMI_UNIVERSE_CHUNK_RESOLVER__ = resolveChunk;
   win.AbortSignal = AbortSignal;
   win.addEventListener = target.addEventListener.bind(target);
   win.removeEventListener = target.removeEventListener.bind(target);

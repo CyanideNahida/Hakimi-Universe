@@ -18,6 +18,8 @@ if (dry) {
       fs.mkdirSync(next);
       for (const name of ['plugin.json', 'assets', 'bundle', 'sidecars'])
         fs.cpSync(path.join(source, name), path.join(next, name), { recursive: true });
+      if (fs.existsSync(path.join(source, 'dist')))
+        fs.cpSync(path.join(source, 'dist'), path.join(next, 'dist'), { recursive: true });
       const file = path.join(next, daemon, 'sidecar.json');
       write(file, { ...read(file), command: process.execPath.split(path.sep).join('/') });
     } else {

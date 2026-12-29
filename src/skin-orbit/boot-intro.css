@@ -1,11 +1,5 @@
 @layer orbital.stage {
   /* ==================== 10. SCHEME A: CRT BEAM + GYROSCOPIC ORBITAL STAR BOOT INTRO ==================== */
-  .orb-sv-btn-sm {
-    padding: 4px 10px !important;
-    font-size: 11px !important;
-    line-height: 1.3 !important;
-  }
-
   @keyframes orb-boot-grid-drift {
     0% { transform: perspective(520px) rotateX(64deg) translateY(0px); opacity: 0; }
     14% { opacity: 0.56; }

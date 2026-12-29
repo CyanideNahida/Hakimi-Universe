@@ -159,3 +159,41 @@
     animation: orb-caret-blink 1s steps(1, end) infinite;
   }
 }
+
+@layer orbital.stage {
+  /* ==================== 7. WAVE 18: HERO ERROR JITTER (0.6s SCOPED TO VIEWPORT) & F8 DIAGNOSTICS PANEL ==================== */
+
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport {
+    animation: orb-error-viewport-jitter 600ms steps(4, end) 1;
+  }
+
+  html[data-agy-theme="orbital"]:not([data-agy-motion="off"]) #agy-orbital-hero-stage[data-error-jitter="on"] .orb-hero-viewport::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--orb-magenta) 14%, transparent) 0px,
+        color-mix(in srgb, var(--orb-magenta) 14%, transparent) 2px,
+        transparent 2px,
+        transparent 6px
+      );
+    animation: orb-signal-tear 600ms steps(4, end) 1;
+  }
+
+  @keyframes orb-error-viewport-jitter {
+    0%   { transform: translateX(0); filter: none; }
+    20%  { transform: translateX(-3px); filter: drop-shadow(2px 0 0 color-mix(in srgb, var(--orb-cyan) 55%, transparent)) drop-shadow(-2px 0 0 color-mix(in srgb, var(--orb-magenta) 55%, transparent)); }
+    45%  { transform: translateX(3px); filter: drop-shadow(-2px 0 0 color-mix(in srgb, var(--orb-cyan) 45%, transparent)); }
+    75%  { transform: translateX(-1px); filter: none; }
+    100% { transform: translateX(0); filter: none; }
+  }
+}
+html[data-orb-safe-mode="1"] #agy-orbital-hero-stage,
+html[data-orb-safe-mode="1"] #agy-orbital-brand-card {
+  display: none !important;
+  visibility: hidden !important;
+}

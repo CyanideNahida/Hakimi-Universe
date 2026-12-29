@@ -359,3 +359,16 @@
 }
 
 [data-settings-apply-update="1"][data-hidden="1"] { display: none !important; }
+
+@layer orbital.stage {
+  .orb-sv-btn-sm {
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+  }
+}
+html #agy-orbital-settings-view [data-settings-copy-diag] {
+  white-space: nowrap;
+  margin-inline-start: auto;
+  margin-inline-end: 6px;
+}

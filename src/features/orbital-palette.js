@@ -4,11 +4,11 @@
 
   const categories = ['全部', '色板', '归档', '模块', '控制台'];
   const palettes = [
-    ['neon', '[Ne] 10 · 氖辉紫', 'ne 氖霓虹'],
-    ['carbon', '[C] 6 · 碳晶墨', 'c 碳金晶'],
-    ['hydrogen', '[H] 1 · 氢羽蓝', 'h 氢星白'],
-    ['helium', '[He] 2 · 氦辉桃', 'he'],
-    ['orchestrator', '[Or] · 星轨金', 'or'],
+    ['neon', '[Ne] 10 · 氖霓虹', 'ne 氖紫金'],
+    ['helium', '[He] 2 · 氦辉桃', 'he 桃金日冕'],
+    ['hydrogen', '[H] 1 · 氢星白', 'h 氢冰白'],
+    ['carbon', '[C] 6 · 碳金晶', 'c 碳熔金'],
+    ['argon', '[Ar] 18 · 氩弧蓝', 'ar 氩冷蓝'],
     ['pixel', '[Px] · 电子墨水', 'px 黑曜墨纸', 'ink'],
     ['pixel', '[Px] · 工程蓝图', 'px 氰版蓝图', 'blueprint'],
   ];
@@ -138,7 +138,9 @@
     current?.dispose();
   }
 
+  let sheet;
   function openDialog(ctx) {
+    sheet ??= ctx.style(HU_MODULE_STYLES.orbitalPalette);
     const { create } = ctx;
     const previous = document.activeElement;
     const dialog = create('dialog', 'notranslate');
@@ -147,7 +149,7 @@
     dialog.setAttribute('spellcheck', 'false');
     const header = dialog.appendChild(create('header'));
     header.appendChild(create('strong', '', '星轨命令面板'));
-    header.appendChild(create('small', '', 'ALT + K'));
+    header.appendChild(create('small', '', 'ALT + O'));
     const search = dialog.appendChild(create('input'));
     search.type = 'text';
     search.autocomplete = 'off';
@@ -359,7 +361,7 @@
     }
     function keydown(e) {
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return;
-      const hot = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key?.toLowerCase() === 'k';
+      const hot = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key?.toLowerCase() === 'o';
       if (!session && (!hot || blocked())) return;
       if (!hot && !['Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return;
       e.preventDefault();
@@ -374,6 +376,6 @@
   }
 
   hub.registerModule('orbital-palette', {
-    key: 'featOrbitalPalette', styleKey: 'orbitalPalette', mount, unmount: close,
+    key: 'featOrbitalPalette', styleKey: 'orbitalPalette', mount, unmount() { close(); sheet = null; },
   });
 })();

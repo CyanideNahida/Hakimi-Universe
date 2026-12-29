@@ -32,7 +32,7 @@ function mount(t, motion = true) {
   vm.runInContext('(()=>{\n'+instrumented+'\n})();', h.ctx);
   const api = h.win.__AGY_ORBITAL__;
   t.after(()=>api.teardownStandalone());
-  api.updateSettings({accessMode:'full',heroStageMode:'terminal'});
+  api.updateSettings({accessMode:'full',heroStageMode:'terminal',terminalRenderer:'ascii'});
   h.flushRafs();
   const root = h.doc.querySelector('.orb-root-terminal');
   const step = ms => {

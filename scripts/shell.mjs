@@ -32,6 +32,17 @@ export function validateRuntime(root, requireHashes = true) {
   const meta = read(path.join(root, 'bundle/meta.json'));
   if (manifest.name !== id || !meta.version || manifest.version !== meta.version)
     throw Error('Invalid plugin identity or bundle version');
+  if (Object.hasOwn(meta, 'chunks')) {
+    const names = ['settings', 'diagnostics', 'boot-intro'].flatMap(name => [name + '.js', name + '.css']);
+    if (!meta.chunks || Object.keys(meta.chunks).length !== names.length) throw Error('Invalid chunk manifest');
+    for (const name of names) {
+      const file = path.join(root, 'dist', 'chunks', name);
+      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!stat?.isFile() || !stat.size) throw Error('Missing or empty chunk: ' + name);
+      const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
+      if (hash !== meta.chunks[name]) throw Error('Mismatched chunk SHA-256: ' + name);
+    }
+  }
   for (const [file, key] of Object.entries(hashes)) {
     if (!requireHashes && !Object.hasOwn(meta, key)) continue;
     const bytes = fs.readFileSync(path.join(root, 'bundle', file));

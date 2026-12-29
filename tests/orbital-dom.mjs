@@ -1,3 +1,6 @@
+import { buildUniverseBundleJs } from '../scripts/build-and-install.mjs';
+const { chunks } = buildUniverseBundleJs();
+export const resolveChunk = name => ({ js: chunks[name + '.js'], css: chunks[name + '.css'] });
 import vm from 'node:vm';
 
 export function createOrbitalDomHarness() {
@@ -391,6 +394,7 @@ export function createOrbitalDomHarness() {
       error: (...args) => warnings.push(args.join(' ')),
     },
   };
+  win.__HAKIMI_UNIVERSE_CHUNK_RESOLVER__ = resolveChunk;
   win.window = win;
   win.globalThis = win;
   win.self = win;

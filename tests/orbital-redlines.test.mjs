@@ -194,6 +194,7 @@ test('Canary drift merges cleanly into the single Settings diagnostics button af
   h.flushRafs();
   assert.equal(h.doc.querySelector('#agy-orbital-statusbar .orb-sb-canary'), null);
   assert.equal(h.doc.querySelector('#agy-orbital-settings-view [data-settings-canary]'), null);
+  api.openSettings();
   const diagBtn = h.doc.querySelector('#agy-orbital-settings-view [data-settings-diag="1"]');
   assert.ok(diagBtn, 'missing single diagnostics button inside Settings');
   const parent = h.titleBar.parentNode;

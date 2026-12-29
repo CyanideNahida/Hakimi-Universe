@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const source = fileURLToPath(new URL('../src/', import.meta.url));
 const css = (folder, name) => fs.readFileSync(path.join(source, folder, name + '.css'), 'utf8');
-export const STAGE_SOURCES = ['stage', 'terminal', 'stage-effects', 'settings', 'diagnostics', 'glass', 'boot-intro'];
+export const STAGE_SOURCES = ['stage', 'terminal', 'stage-effects', 'glass'];
 export const FEATURE_SOURCES = {
   fileCtx: 'file-ctx',
   modelPicker: 'model-picker',
@@ -12,6 +12,7 @@ export const FEATURE_SOURCES = {
   statsBar: 'stats-bar',
   liquidGlass: 'liquid-glass',
   chronicle: 'chronicle',
+  orbitalPalette: 'orbital-palette',
   commandDeck: 'command-deck',
 };
 
@@ -102,12 +103,16 @@ export function skinStyles(version) {
   ].join('\n');
 }
 
+export function buildLazyChunkStyles(version) {
+  return Object.fromEntries(['settings', 'diagnostics', 'boot-intro'].map(name =>
+    [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + orbit(name)]));
+}
+
 export function standbyStyles(version) {
   return [
     '/* Hakimi Universe Standby CSS (v' + version + ') */',
     '@layer orbital.tokens, orbital.stage, orbital.crt, orbital.frame, orbital.standalone, orbital.override;',
     '@layer orbital.stage { #agy-orbital-settings-view { display: none; } }',
-    orbit('settings'),
     orbit('standby'),
     '',
   ].join('\n');

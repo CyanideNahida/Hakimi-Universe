@@ -28,10 +28,11 @@ const swipe = (node, dx, ms = 200) => {
 
 test('Native tactile features ship without trial faucet switches and compact windows suppress titleMenuBar drift', t => {
   const h = hostDom(t);
+  h.api.openSettings();
   const view = h.doc.getElementById('agy-orbital-settings-view');
-  assert.equal(FAUCET_DEFAULTS.length, 7);
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 7);
-  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 7);
+  assert.equal(FAUCET_DEFAULTS.length, 8);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 8);
+  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 8);
   assert.doesNotMatch(view.innerHTML, /水龙头|data-orb-craft|expHeroCarousel|expDragReorder|expChronicleCalendar|expToastSwipe/);
   for (const key of ['expHeroCarousel', 'expDragReorder', 'expChronicleCalendar', 'expToastSwipe']) {
     assert.equal(Object.hasOwn(h.api.getSettings(), key), false);

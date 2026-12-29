@@ -206,6 +206,7 @@ for (const key of ['sidebar', 'rightPane']) test('safe mode requires three criti
     assert.deepEqual([...c.criticalMissing], [key === 'sidebar' ? key : 'rightPaneZ0']);
   }
   assert.equal(h.html.getAttribute('data-orb-safe-mode'), '1');
+  assert.equal(h.api.openSettings(), true);
   assert.match(h.doc.querySelector('[data-settings-diag="1"]').textContent, /安全模式/);
   if (key === 'sidebar') assert.ok(h.api.getDiagnostics().sidebarEntryVisible);
   assert.equal(h.api.openSettings(), true);
@@ -234,6 +235,7 @@ test('both copy actions export only safe fields and release feedback timers', as
   const output = [];
   h.win.navigator.clipboard = { writeText(text) { output.push(text); } };
   h.api.openDiagnostics();
+  h.api.openSettings();
   for (const selector of ['[data-diag-copy="1"]', '[data-settings-copy-diag="1"]']) {
     const btn = h.doc.querySelector(selector);
     btn.click();

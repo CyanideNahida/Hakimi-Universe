@@ -93,7 +93,7 @@ function setup(t) {
     return event;
   }
   const key = (key, props) => fire('keydown', doc.activeElement, { key, ...props });
-  const hot = props => key('k', { altKey: true, ...props });
+  const hot = props => key('o', { altKey: true, ...props });
   const search = value => {
     const input = modal().querySelector('[data-palette-search="1"]');
     input.value = value;
@@ -101,6 +101,7 @@ function setup(t) {
   };
   const listeners = () => [target, ...created].reduce((sum, node) =>
     sum + [...node._listeners.values()].reduce((n, set) => n + set.size, 0), 0);
+  win.HU_MODULE_STYLES = { orbitalPalette: 'dialog{}' };
   source.runInContext(h.ctx);
   registry.sync({ featOrbitalPalette: true });
   t.after(() => {
@@ -138,7 +139,7 @@ test('mount is DOM-free, bus open is idempotent, disable and remount release all
   assert.equal(h.listeners(), 1);
 });
 
-test('Alt+K respects composition, repeat, password, approvals and visible modals, then restores focus', t => {
+test('Alt+O respects composition, repeat, password, approvals and visible modals, then restores focus', t => {
   const h = setup(t);
   for (const props of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { ctrlKey: true },
     { shiftKey: true }, { metaKey: true }, { defaultPrevented: true }]) {
@@ -161,15 +162,15 @@ test('Alt+K respects composition, repeat, password, approvals and visible modals
   assert.ok(h.modal());
   h.hot();
   assert.ok(h.doc.activeElement === h.editor);
-  assert.equal(h.doc.querySelectorAll('[data-hu-owner]').length, 0);
+  assert.equal(h.doc.querySelectorAll('style[data-hu-owner]').length, 1);
   assert.equal(h.listeners(), 1);
 });
 
 test('Chinese, English and shorthand filtering, category wrapping and empty results', t => {
   const h = setup(t);
   h.hot();
-  for (const [query, label] of [['碳墨', '碳晶墨'], ['HyDrGn', '氢羽蓝'], ['px bp', '工程蓝图'],
-    ['模型选择', 'Codex'], ['f8', '诊断'], ['he', '氦辉桃'], ['or', '星轨金'], ['mp', '模型选择器']]) {
+  for (const [query, label] of [['碳金', '碳金晶'], ['HyDrGn', '氢星白'], ['px bp', '工程蓝图'],
+    ['模型选择', 'Codex'], ['f8', '诊断'], ['he', '氦辉桃'], ['ar', '氩弧蓝'], ['mp', '模型选择器']]) {
     h.search(query);
     assert.ok(h.selected()?.textContent.includes(label), query);
   }
@@ -183,7 +184,7 @@ test('Chinese, English and shorthand filtering, category wrapping and empty resu
   h.key('ArrowUp');
   assert.match(h.selected().textContent, /工程蓝图/);
   h.key('ArrowDown');
-  assert.match(h.selected().textContent, /氖辉紫/);
+  assert.match(h.selected().textContent, /氖霓虹/);
   h.key('Tab', { shiftKey: true });
   h.key('Tab', { shiftKey: true });
   assert.equal(h.modal().querySelector('[aria-pressed="true"]').textContent, '控制台');
@@ -200,7 +201,7 @@ test('preview respects missing and distinct attributes, reverts on leaving color
   h.hot();
   assert.deepEqual(attrs(), before);
   h.key('ArrowDown');
-  assert.deepEqual(attrs(), ['carbon', null, 'carbon', 'ink']);
+  assert.deepEqual(attrs(), ['helium', null, 'helium', 'ink']);
   h.fire('pointerover', h.rows()[6]);
   assert.deepEqual(attrs(), ['pixel', 'blueprint', 'pixel', 'blueprint']);
   h.key('ArrowDown');
@@ -214,7 +215,7 @@ test('preview respects missing and distinct attributes, reverts on leaving color
 
 test('Enter commits each requested palette once and preserves runtime attributes', t => {
   const h = setup(t);
-  for (const [index, element] of ['neon', 'carbon', 'hydrogen', 'helium', 'orchestrator', 'pixel', 'pixel'].entries()) {
+  for (const [index, element] of ['neon', 'helium', 'hydrogen', 'carbon', 'argon', 'pixel', 'pixel'].entries()) {
     h.hot();
     h.fire('pointerover', h.rows()[index]);
     assert.equal(h.patches.length, index);
@@ -260,7 +261,7 @@ test('archive tab loads once, aborts on close and ignores late responses after r
   h.key('ArrowDown');
   pending.resolve(response([conversation]));
   await settle();
-  assert.match(h.selected().textContent, /碳晶墨/);
+  assert.match(h.selected().textContent, /氦辉桃/);
 });
 
 test('archive query authenticates, filters locally and navigates using encoded SPA route', async t => {
