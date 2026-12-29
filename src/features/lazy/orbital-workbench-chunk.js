@@ -572,10 +572,11 @@
     const cvRect = cv.getBoundingClientRect?.();
     const rightFrame = document.querySelector('#agy-orbital-frame-overlay .orb-frame-right');
     const frameRect = rightFrame?.getBoundingClientRect?.();
-    if (navOl && frameRect && frameRect.width > 0) {
-      if (shiftedRail && shiftedRail !== navOl) clearShiftedRail();
-      navOl.setAttribute('data-hu-wb-rail', '1');
-      shiftedRail = navOl;
+    const railTarget = navOl ? (navOl.closest?.('nav') || navOl.parentElement || navOl) : null;
+    if (railTarget && frameRect && frameRect.width > 0) {
+      if (shiftedRail && shiftedRail !== railTarget) clearShiftedRail();
+      railTarget.setAttribute('data-hu-wb-rail', '1');
+      shiftedRail = railTarget;
     } else {
       clearShiftedRail();
     }
@@ -586,8 +587,16 @@
       const centerX = dotRect && dotRect.width > 0 ? (dotRect.left + dotRect.right) / 2 : (olRect.left + olRect.width / 2);
       const aligned = Math.round(centerX - 12);
       const minLeft = frameRect && frameRect.width > 0 ? Math.round(frameRect.left + 8) : 4;
+      let topEdge = olRect.top;
+      const railBox = navOl.parentElement;
+      if (railBox) {
+        for (const child of railBox.children || []) {
+          const cr = child.getBoundingClientRect?.();
+          if (cr && cr.height > 0 && cr.top < topEdge) topEdge = cr.top;
+        }
+      }
       trigger.style.left = Math.max(minLeft, aligned) + 'px';
-      trigger.style.top = Math.max(54, Math.round(olRect.top - 30)) + 'px';
+      trigger.style.top = Math.max(54, Math.round(topEdge - 32)) + 'px';
     } else if (cvRect && cvRect.width > 0) {
       const minLeft = frameRect && frameRect.width > 0 ? Math.round(frameRect.left + 10) : Math.round(cvRect.left + 10);
       trigger.style.left = Math.max(4, minLeft) + 'px';
