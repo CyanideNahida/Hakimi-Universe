@@ -10,7 +10,7 @@ import { startUnifiedBridgeServer, sanitizeDiskSettings } from '../daemon/main.m
 import { hostDom, event, js, lazyStyles } from './tactile-dom.mjs';
 
 const { chunks } = buildUniverseBundleJs();
-const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench'];
+const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel'];
 const css = name => 'style[data-hu-chunk="' + name + '"]';
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-lazy-'));
@@ -24,12 +24,12 @@ function runTimer(h, ms) {
   return timer[1].fn();
 }
 
-test('Initial payload excludes all three factories and sheets and saves over 100 KiB', () => {
+test('Initial payload excludes all six factories and sheets and saves over 100 KiB', () => {
   const { bytes } = buildAndInstallPlugin({ check: true });
   assert.ok(bytes.serializedCdp < 1372095 - 102400);
   assert.ok(bytes.skinCss + bytes.js < 212307 + 1053860 - 102400);
   const skin = buildOrbitSkinCss();
-  assert.equal(Object.keys(chunks).length, 8);
+  assert.equal(Object.keys(chunks).length, 12);
   for (const name of names) {
     const body = chunks[name + '.js'];
     assert.ok(body.length > 1000);
@@ -432,7 +432,7 @@ test('RISK-06 failed writes and staged swaps preserve previous install, verify e
 
 test('Bundled Alt+O, Alt+K, deck:open, palette commits and persistent faucet', t => {
   const h = hostDom(t);
-  const sheet = () => h.doc.head.querySelectorAll('style[data-hu-owner="orbital-palette"]');
+  const sheet = () => h.doc.head.querySelectorAll('style[data-hu-chunk="orbital-palette"]');
   const open = () => {
     h.key('o', { altKey: true });
     const dialog = h.doc.getElementById('hu-orbital-palette');

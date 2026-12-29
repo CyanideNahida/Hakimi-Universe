@@ -134,6 +134,7 @@ export function buildUniverseBundleJs(options = {}) {
     'chronicle.js',
     'command-deck.js',
     'orbital-palette.js',
+    'orbital-feel.js',
     'orbital-workbench.js',
     'liquid-glass.js',
     'bootstrap.js',

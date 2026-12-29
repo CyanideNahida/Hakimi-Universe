@@ -47,7 +47,16 @@ function setup(t) {
     return () => { subscriptions--; off(); };
   };
   const registry = createFeatureRegistry({ win, doc, bus, report });
+  const factory = new Script(readFileSync(new URL('../src/features/lazy/orbital-palette-chunk.js', import.meta.url), 'utf8')).runInContext(h.ctx);
+  let sheet;
   win.__HAKIMI_UNIVERSE_HUB__ = {
+    loadChunk(name, context, options) {
+      assert.equal(name, 'orbital-palette');
+      assert.equal(options.fresh, true);
+      sheet = context.ctx.style('dialog{}');
+      return factory(context);
+    },
+    unloadChunkCss() { sheet?.remove(); sheet = null; },
     ...bus, host: { selectors: { blockedDialog: '.native-modal' } },
     getSettings: () => settings, toast: message => messages.push(message),
     registerModule(id, def) {
@@ -101,7 +110,6 @@ function setup(t) {
   };
   const listeners = () => [target, ...created].reduce((sum, node) =>
     sum + [...node._listeners.values()].reduce((n, set) => n + set.size, 0), 0);
-  win.HU_MODULE_STYLES = { orbitalPalette: 'dialog{}' };
   source.runInContext(h.ctx);
   registry.sync({ featOrbitalPalette: true });
   t.after(() => {
@@ -157,12 +165,13 @@ test('Alt+O respects composition, repeat, password, approvals and visible modals
     blocker.setAttribute('hidden', '');
   }
   assert.equal(h.hot().stopped, true);
+  assert.equal(h.doc.querySelectorAll('style[data-hu-owner]').length, 1);
   assert.ok(h.doc.activeElement === h.modal().querySelector('input'));
   h.key('Escape', { isComposing: true });
   assert.ok(h.modal());
   h.hot();
   assert.ok(h.doc.activeElement === h.editor);
-  assert.equal(h.doc.querySelectorAll('style[data-hu-owner]').length, 1);
+  assert.equal(h.doc.querySelectorAll('style[data-hu-owner]').length, 0);
   assert.equal(h.listeners(), 1);
 });
 

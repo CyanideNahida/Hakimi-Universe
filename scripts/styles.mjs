@@ -12,7 +12,6 @@ export const FEATURE_SOURCES = {
   statsBar: 'stats-bar',
   liquidGlass: 'liquid-glass',
   chronicle: 'chronicle',
-  orbitalPalette: 'orbital-palette',
   commandDeck: 'command-deck',
 };
 
@@ -109,7 +108,7 @@ export function buildLazyChunkStyles(version) {
 }
 
 export function buildFeatureChunkStyles(version) {
-  return Object.fromEntries(['orbital-workbench'].map(name =>
+  return Object.fromEntries(['orbital-workbench', 'orbital-palette', 'orbital-feel'].map(name =>
     [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + compactCss(css('features/lazy', name))]));
 }
 

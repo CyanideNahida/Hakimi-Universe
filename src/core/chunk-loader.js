@@ -5,6 +5,8 @@ export function createChunkLoader() {
   const styles = new Map();
 
   function unloadChunkCss(name) {
+    pending.get(name)?.controller.abort();
+    pending.delete(name);
     styles.get(name)?.remove();
     styles.delete(name);
   }
@@ -29,7 +31,7 @@ export function createChunkLoader() {
   }
 
   function loadChunk(name, context, options = {}) {
-    if (!['settings', 'diagnostics', 'boot-intro', 'orbital-workbench'].includes(name)) throw Error('Unknown chunk');
+    if (!['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel'].includes(name)) throw Error('Unknown chunk');
     if (loaded.has(name)) {
       const entry = loaded.get(name);
       if (options.fresh) entry.api = entry.factory(context);

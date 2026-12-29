@@ -2051,7 +2051,7 @@
     };
 
     const boostModules = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle',
-      'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench'];
+      'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel'];
     const getLocationKey = host.locationKey;
 
     const getSelectedHistoryRowKey = () => {

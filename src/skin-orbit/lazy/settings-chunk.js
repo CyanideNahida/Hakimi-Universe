@@ -805,6 +805,10 @@
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨航道工作台 (Alt+G)</span><span class="orb-setting-hint">全会话提问目录速搜、Alt+↑/↓ 声呐瞬跳、长代码块吸顶折叠与一键收起步骤</span></div>' +
                   '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalWorkbench" aria-checked="true" aria-label="星轨航道工作台 (Alt+G)"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                 '</div>' +
+                '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨流式质感</span><span class="orb-setting-hint">让新回复逐渐显色，输入时光标平滑跟随</span></div>' +
+                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalFeel" aria-checked="true" aria-label="星轨流式质感"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                '</div>' +
                 '</div>' +
                 '</details>' +
               '</section>' +
