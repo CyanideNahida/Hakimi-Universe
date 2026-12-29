@@ -49,7 +49,6 @@ export const VALID_SETTINGS_KEYS = [
   // Independent feature settings
   'featModelPicker',
   'featCodexQuote',
-  'featMediaModalFix',
   'featFileCtx',
   'featStatsBar',
   'featChronicle',
@@ -404,7 +403,6 @@ export function loadDiskState(overridePath = null, legacyOrbitOverride = null) {
           ...parsed,
           featModelPicker: true,
           featCodexQuote: true,
-          featMediaModalFix: true,
           featFileCtx: true,
           featStatsBar: true,
           featChronicle: true,

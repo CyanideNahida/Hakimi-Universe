@@ -479,7 +479,7 @@ test('v1.9 settings migrate losslessly with sanitized faucet defaults and surviv
   const file = tempState(t);
   const legacy = {
     enabled: false, element: 'argon', showHero: false, liquidGlass: true, statsCapMode: 'physical',
-    featStatsBar: false, featMediaModalFix: false, featFileCtx: false, featCodexQuote: true,
+    featStatsBar: false, featFileCtx: false, featCodexQuote: true,
     featChronicle: false, featModelPicker: true, chronicleConsent: false, weatherConsent: false,
     modelEffortMemory: { test: 'High' }, _memoryTimestamps: { test: 100 },
     lastSession: { path: '/c/test', title: 'Test', updatedAt: 100 }, _updatedAt: 120,

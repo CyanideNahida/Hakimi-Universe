@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v2.0.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.0--beta.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-369%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-365%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,10 +24,10 @@
 
 ## What's New / 最新亮点
 
-> **v2.0.0 · 模块化懒加载引擎、守护进程全链路加固、Boost 生产力进化与零常驻星轨命令面板**
-> - **模块化按需懒加载引擎** · 将单体 `orbital-stage.js` 拆分为 4 个核心子系统与 3 组按需拉取的 JS + CSS 懒加载块（设置页、F8 诊断、开机演出，经本机鉴权 `/api/chunk/*` 与 SHA-256 校验），首包 `skinCss` 降至 `175.3 KB`、首次 CDP 注入载荷直降 **`121.8 KB`**，同时清零 `PERF-01` 分区观察器、Layout Read/Write 分离、Canvas 跳过 ASCII 栅格化、F8 原地单元格更新等全套待办性能债务。
-> - **守护进程全链路加固** · 落地热更新崩溃恢复事务日志（`SYS-01`）、Language Server 凭证动态重发现（`SYS-02`）、受控 `--supervised-handover` 交接（`SYS-03`）、原子分段构建与非托管文件保留（`RISK-06`）、内容哈希缓存（`RISK-07`）、CDP 握手状态机（`RISK-08`）与 Windows 卸载重试（`RISK-09`）。
-> - **零常驻星轨命令面板（`Alt+O`）& Boost 进化** · 新增闭态 **0 DOM / 0 CSS** 的星轨命令面板（7 色板无盘实时预览、已归档懒加载恢复与 8 模块热切）；指令舱支持 `{{selection}}`/`{{clipboard}}`/`{{file}}`/`{{cwd}}`/`{{date}}`/`{{time}}`/`{{cursor}}` 模板变量与 Web Locks 跨窗同步；划词批注支持按会话持久化与一键复制 Review Markdown；航行日志支持 `409` 冲突重放与幂等重传；全套 **369 项**自动化测试（21 套件）与 14 张视觉基线全绿，详见 [docs/BACKLOG.md](docs/BACKLOG.md)。
+> **v2.0.0-beta.1 · 星轨工作台、流式质感、脉冲灯带与模块化懒加载重构**
+> - **三大 2.0 旗舰按需体验模块** · 全新推出 **星轨航道工作台**（`Alt+G` 全历史提问速搜与最新轮次默认置底、`Alt+↑/↓` 声呐瞬跳、长代码块吸顶折叠、一键收起步骤）、**星轨流式质感**（原生 `CSS.highlights` 5 阶丝绒墨迹 + 零回流 GPU 平滑光标）与 **星轨脉冲灯带**（侧边栏多会话运行/待审批/完成微光 + 生成时输入框内壁 `1px` 贴边细光束，冷启动零拉取、空闲零帧耗）。
+> - **模块化懒加载引擎与体积瘦身** · 将单体 `orbital-stage.js` 拆分为 4 大子系统与 6 组按需拉取的 JS + CSS 懒加载块（`/api/chunk/*` + SHA-256），合并 `Alt+O` 与 `Alt+K` 为单一 **统一星图指令舱**（7 色板 + `/api/archived` 归档恢复 + Prompt 模板变量）并移除冗余开关；首次 CDP 注入压至 **`1,245 KB`**（较 `v1.9` 净减 `136 KB`）。
+> - **守护进程全链路加固** · 清零全部 17 项遗留架构/性能债务（`PERF-01`、`SYS-01..03`、`RISK-06..09`、`T3-10/11/14/18`），支持 SemVer Beta 预发布更新校验；全套 **365 项**自动化测试（23 套件）与 14 张视觉基线全绿，详见 [docs/BACKLOG.md](docs/BACKLOG.md)。
 
 ---
 
@@ -188,7 +188,7 @@
 
 ---
 
-### 二、`Hakimi Boost` — 八大实用增强模块
+### 二、`Hakimi Boost` — 九大实用增强模块
 
 所有功能模块共享统一事件总线（`src/features/shared.js`）与独立 `try/catch` 熔断器，任意模块支持独立热开关且彼此隔离。
 
@@ -200,26 +200,29 @@
 #### 2. Codex 划词多条批注（`featCodexQuote`）
 - 在 AI 回复正文中划选任意片段即弹出轻量批注浮标，支持逐条补充评论与按会话草稿持久化（上限 12 组、7 天自动清理，空白页纯内存隔离）；多条引用收纳为输入框上方紧凑胶囊与可折叠多行卡片，支持 `⋮⋮` FLIP 重排与一键复制完整 Review Markdown，发送后在用户气泡中自动折叠回显。
 
-#### 3. 图片预览关闭按钮避让（`featMediaModalFix`）
-- 自动将 Windows 桌面端全屏/放大图片预览右上角操作条安全下移、避开系统标题栏三键并放大点击热区，杜绝误关窗口。
-
-#### 4. 聊天文件右键本地增强（`featFileCtx`）
+#### 3. 聊天文件右键本地增强（`featFileCtx`）
 - 在聊天内容中右键本地文件链接（`file:///`）或 Brain Artifact 卡片，直接调用 **在资源管理器中显示**（`explorer /select`）、**使用默认程序打开** 或 **选择打开方式**（Windows `OpenAs_RunDLL`），全部经本地 Token 鉴权接口 `/api/local-open` 安全调度。
 
-#### 5. 输入栏上下文统计条（`featStatsBar`）
+#### 4. 输入栏上下文统计条（`featStatsBar`）
 - 紧贴输入框下方单行展示：**对话轮次与工具步数**、**实时生成速度（`tok/s`）**、**累计 Token 与缓存命中率（`%`）**、**上下文窗口占用进度环**（支持 `512K / 1M` 刻度切换与跨重启持久化记忆）与 **自动压缩次数徽章**。
 - 点击展开完整拆解浮层：实时呈现当前模型、新输入 / 缓存读取 / 输出 Token 拆解、首字延迟（**TTFT**）以及 `System Prompt`、`MCP 工具`、`子智能体`、`技能`、`插件`、`规则` 各分组占比。
 
-#### 6. 宇宙航行日志（`featChronicle`）
+#### 5. 宇宙航行日志（`featChronicle`）
 - **显式隐私知情同意 + 随时一键撤回清空**：未授权前零扫描、零请求、零落盘；开启后仅只读本机安装与会话目录时间戳，绝不读取任何聊天正文或代码路径，随时可在弹窗底部或设置页二次确认撤回并清空 `chronicle.json`。
 - **4 行趣味航行月报**：自动汇总 **本月活跃（含当前连续打卡与最长连航天数）**、**本月对话（含历史累计次数）**、**常驻时段（24 小时数据自动拟合最密集 4 小时窗口 + 本月 23:00–05:00 深夜出没次数）** 与 **哈基米手记（本机首次启航日期与已相伴天数）**。
 - **6 枚随色板联动隐藏成就 & PNG 纪念卡导出**：解锁前展示谜语、解锁后展示达成条件与日期（其中 `element_collector` 同步覆盖全 5 套在役元素色板，保留老用户已解锁状态），图标默认暖金并随当前元素色板自动变色，支持一键预览并导出 `720×420` 本地纪念卡 PNG。
 
-#### 7. 星图指令舱（`featCommandDeck`）
-- 按 `Alt+K` 打开指令舱，搜索设置或插入支持动态上下文变量的本地 Prompt 片段（`{{selection}}`、`{{clipboard}}` 按需读取、`{{file}}`、`{{cwd}}`、`{{date}}`、`{{time}}`、`{{cursor}}`），支持 Web Locks 跨窗口同步与粘贴确认，绝不误发草稿。可在「功能」中更换快捷键。
+#### 6. 统一星图指令舱（`featCommandDeck`）
+- 按 `Alt+K`（可改 `Ctrl+Shift+K` / `Alt+P`）打开统一命令中枢，一站式切换全部 7 套元素色板（含 `[Px]` 电子墨水与工程蓝图）、按需检索与一键恢复 `/api/archived` 已归档会话、热切 Boost 开关与舞台模式，或插入支持动态上下文变量的本地 Prompt 片段（`{{selection}}`、`{{clipboard}}`、`{{file}}`、`{{cwd}}`、`{{date}}`、`{{time}}`、`{{cursor}}`）。
 
-#### 8. 零常驻星轨命令面板（`featOrbitalPalette`）
-- 按 **`Alt+O`** 唤起全局命令中枢，闭态 **0 DOM、0 CSS**；支持全 7 套官方元素色板悬停/方向键无盘实时预览（`Esc` 即刻回滚）、按需检索与一键恢复 `/api/archived` 已归档对话、8 大 Boost 模块开关热切、首页舞台切换以及无缝跳入星图指令舱。
+#### 7. 星轨航道工作台（`featOrbitalWorkbench`）
+- 对话区左缘与原生轮次圆点中轴对齐的轻量目录入口（`Alt+G`），默认定位到最新轮次，支持经 `/api/turns` 读取全历史提问目录并标出「上下文压缩」节点、`Alt+↑/↓` 声呐瞬跳、一键收起全部展开步骤以及 48 行以上已完成长代码块吸顶折叠。
+
+#### 8. 星轨流式质感（`featOrbitalFeel`）
+- 采用原生 `CSS.highlights` API 实现 5 阶丝绒墨迹流式显色（零 DOM 改写、跳过代码块与表格），并配备 FastDOM 零回流 GPU 平滑光标，遇中文输入法、框选、失焦、切页或遮挡自动交还原生光标。
+
+#### 9. 星轨脉冲灯带（`featOrbitalPulse`）
+- 侧边栏多会话运行/待审批/后台完成微光指示与非侵入式 `[N]` 标题提醒，配合主会话生成期间紧贴输入框内壁的 `1px` 细扫光束；冷启动零拉取、空闲严格 0 FPS。
 
 ---
 
@@ -235,18 +238,19 @@
 - **Universal Light-Host Self-Defense Shield**: Single-point `!important` bridge neutralizing Antigravity's inline Light-Mode `<html>` variables (`--onyx-*`, `--glass*`, `--content`, `--shell`, `--editor-diff-*`, `color-scheme`), `.agy-user-bubble` user bubbles, `.theme-light .token` syntax highlighting, and light tooltips—while keeping Standby 100% excluded so toggling the skin off restores native Light Mode cleanly.
 - **Twin Stage, 21 RGBA Portraits, Live Preview & Optional FX**: Decoupled `Twin Cruise` / `Portrait Only` / `Terminal Only` modes with smooth 60fps 340ms CRT beam flips, 21 true RGBA portraits + 21 matching 256×256 avatars (8 Hakimi daily with 3 dialogue variants each + 3×4 DeepSeek/ChatGPT/Claude guest arcs + rare 10-character Family Photo), cursor-reactive 2px Pixel Sky with conversation-mode auto-dimming, draggable 3D Dot-Matrix Planet, zero-network Random sky & consent-gated Local Weather, hidden-tab clock freeze, optional blur-free CRT FX, and opt-in zero-dependency SVG **Liquid Glass (Beta)**.
 
-### `Hakimi Boost` (8 Isolated Feature Modules)
+### `Hakimi Boost` (9 Isolated Feature Modules)
 Each module runs behind an independent error circuit-breaker and can be toggled individually from **Settings → Hakimi Boost**:
 
 | Module | Setting Key | Summary |
 | :--- | :--- | :--- |
 | **Codex Single-Screen Model Picker** | `featModelPicker` | `316px` dual-tab (`Gemini` / `Other`) panel with `Gemini Helium` ordering (`Hydrogen → Helium → Neon → Carbon`), clean `New` badge hygiene, persistent 144Hz Reasoning Effort pill slider (`Extra` alias support), Bolt/Reset shortcuts, inline Orchestrator sub-model pills, cross-restart per-model effort memory, and zero-flash Base UI bridging. |
 | **Codex Multi-Annotation Quote** | `featCodexQuote` | Highlight reply text to attach multi-item quote pills & collapsible review cards with per-conversation draft persistence, FLIP drag-reorder, and one-click Review Markdown copy. |
-| **Media Modal Avoidance** | `featMediaModalFix` | Shifts full-screen image preview top-right controls clear of the Windows titlebar and enlarges click targets. |
 | **Local File Context Menu** | `featFileCtx` | Right-click chat file links or Brain Artifact cards to Reveal in Explorer, Open with Default App, or invoke Windows "Open With" via token-gated `/api/local-open`. |
 | **Input Context Telemetry Bar** | `featStatsBar` | Live turns, steps, speed (`tok/s`), cumulative tokens, cache hit %, persistent `1M / 512K` cap ring, compaction counter, TTFT, and prompt-group breakdown popover. |
-| **Command Deck** | `featCommandDeck` | Press `Alt+K` to search commands and insert local prompt snippets with dynamic context tokens (`{{selection}}`, lazy `{{clipboard}}`, `{{file}}`, `{{cwd}}`, `{{date}}`, `{{time}}`, `{{cursor}}`), Web Locks multi-window sync, and paste confirmation. |
-| **Orbital Command Palette** | `featOrbitalPalette` | Press `Alt+O` for a zero-resident-DOM/CSS command palette with non-destructive live preview across all 7 official palettes, lazy `/api/archived` search/restore, Boost switches, and stage controls. |
+| **Unified Command Deck** | `featCommandDeck` | Press `Alt+K` (`Ctrl+Shift+K` / `Alt+P`) for all 7 palettes (including `[Px]` ink & blueprint), lazy `/api/archived` search/restore, Boost switches, stage controls, and dynamic local prompt snippets (`{{selection}}`, `{{clipboard}}`, `{{file}}`, `{{cwd}}`, `{{date}}`, `{{time}}`, `{{cursor}}`). |
+| **Orbital Workbench** | `featOrbitalWorkbench` | Center-aligned left-rail full-history outline (`Alt+G`, opens at latest turn), `Alt+↑/↓` sonar jump, one-click step collapse, and sticky fold bars for 48+ line completed code blocks. |
+| **Orbital Feel** | `featOrbitalFeel` | Native `CSS.highlights` 5-step velvet ink streaming (zero DOM mutation) + FastDOM GPU smooth composer caret with IME/occlusion/blur auto-yield. |
+| **Orbital Pulse** | `featOrbitalPulse` | Zero-idle-FPS sidebar multi-session running/waiting/done lightbands, non-intrusive `[N]` title badge, and 1px inset composer work beam while generating. |
 | **Orbital Chronicle** | `featChronicle` | Privacy-consent-gated local voyage log (read-only filesystem timestamps only) with `409` event-journal replay, idempotent batch retries, monthly stats, 6 palette-synced achievements, PNG export, and one-click revoke/wipe. |
 
 ---
@@ -426,10 +430,10 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
-- **v2.0.0 — 模块化懒加载引擎、守护进程全链路加固、Boost 生产力进化与零常驻星轨命令面板 (2026-12-29 10:40)**
-  - **架构**：拆分单体 `orbital-stage.js` 为 4 大子系统与 3 组按需懒加载块（`/api/chunk/*` + SHA-256），首次 CDP 注入直降 `121.8 KB`、`skinCss` 降至 `175.3 KB`、`standbyCss` 降至 `6.9 KB`，清零 `PERF-01`、`P2-07`–`P2-11` 与 Layout Read/Write 分离。
-  - **新增与加固**：新增闭态 0 DOM / 0 CSS 的星轨命令面板（`Alt+O`）；指令舱动态模板变量 + Web Locks 跨窗同步；批注持久化 + Review Markdown 一键复制；航行日志 `409` 冲突重放与幂等重传；守护进程热更新事务日志、LS 凭证动态重发现与原子分段构建。
-  - **验证**：21 个测试套件 **369 / 369** 自动化测试全绿，14 张视觉基线距离均为 0。
+- **v2.0.0-beta.1 — 星轨工作台、流式质感、脉冲灯带与模块化懒加载重构 (2026-12-29 19:50)**
+  - **新增**：推出按需懒加载 **星轨航道工作台（`Alt+G`）**（全历史提问速搜默认置底、与原生圆点 `0px` 中轴对齐、长代码吸顶折叠）、**星轨流式质感**（`CSS.highlights` 5 阶显色 + 防穿透 GPU 平滑光标）与 **星轨脉冲灯带**（侧边栏多会话微光 + 生成态 `1px` 输入框内壁扫光）。
+  - **架构与精简**：拆分单体引擎为 4 大子系统 + 6 组按需分片并增强无损 CSS 压缩，首次 CDP 注入降至 `1,245 KB`；将 `Alt+O` 能力整合进单一 **统一星图指令舱（`Alt+K`）** 并移除冗余 `featMediaModalFix`；清零全套 17 项遗留架构/性能债务并支持 Beta 预发布更新校验。
+  - **验证**：23 个测试套件 **365 / 365** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v1.9.10.1 — 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复 (2026-12-29 09:00)**
   - **修复**：统一航行日志撤回删除态与 6s 硬超时交接；新增逐字段 `_consentTimestamps` 与跨窗口同步，防止旧窗口复活已撤回隐私授权并统一严格布尔口径；修复归档筛选覆盖报错、恢复/刷新竞态及写死「前 50 页」提示；FLIP 拖拽松手重算最终落点。
   - **验证**：280 项自动化测试通过，14 张视觉基线距离均为 0。

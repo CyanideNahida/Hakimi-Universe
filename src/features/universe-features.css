@@ -34,42 +34,6 @@ html[data-orb-active="1"] #hu-toast {
   color: var(--orb-text-primary, #f0eeff);
 }
 
-/* ==================== 1. Media Modal Close Button Avoidance ==================== */
-html[data-hu-media-fix="1"] [data-testid="media-modal-header"] {
-  height: auto !important;
-  min-height: 94px !important;
-  padding-top: 46px !important;
-  padding-right: 16px !important;
-  padding-bottom: 8px !important;
-  align-items: flex-start !important;
-}
-html[data-hu-media-fix="1"] [data-testid="media-modal-header"] > div {
-  gap: 8px !important;
-}
-html[data-hu-media-fix="1"] [data-testid="media-modal-copy"],
-html[data-hu-media-fix="1"] [data-testid="media-modal-download"],
-html[data-hu-media-fix="1"] [data-testid="media-modal-close"] {
-  min-width: 40px !important;
-  min-height: 40px !important;
-  background: rgba(30, 32, 42, 0.84) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
-  cursor: pointer !important;
-}
-html[data-hu-media-fix="1"] [data-testid="media-modal-close"] {
-  background: rgba(45, 48, 62, 0.92) !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
-}
-html[data-hu-media-fix="1"] [data-testid="media-modal-copy"]:hover,
-html[data-hu-media-fix="1"] [data-testid="media-modal-download"]:hover {
-  background: rgba(52, 56, 72, 0.96) !important;
-  border-color: rgba(255, 255, 255, 0.38) !important;
-}
-html[data-hu-media-fix="1"] [data-testid="media-modal-close"]:hover {
-  background: rgba(217, 68, 68, 0.92) !important;
-  border-color: rgba(255, 160, 160, 0.55) !important;
-}
-
 /* Tactile UI */
 #agy-input-stats-bar { contain: layout style; }
 #agy-input-stats-popover, #hu-cq-card, #hu-cq-sel-pop, #hu-cq-sent-pop {

@@ -2050,8 +2050,8 @@
       }
     };
 
-    const boostModules = ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle',
-      'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalPulse'];
+    const boostModules = ['featModelPicker', 'featCodexQuote', 'featFileCtx', 'featStatsBar', 'featChronicle',
+      'featCommandDeck', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalPulse'];
     const getLocationKey = host.locationKey;
 
     const getSelectedHistoryRowKey = () => {

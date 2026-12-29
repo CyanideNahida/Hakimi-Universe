@@ -133,7 +133,11 @@ test('Orbital Workbench loads lazily, searches full outline with compaction mark
   const panel = h.doc.getElementById('hu-wb-panel');
   assert.ok(panel);
   assert.equal(panel.getAttribute('data-hidden'), null);
-  assert.equal(panel.querySelectorAll('.hu-wb-row').length, 3);
+  const openRows = panel.querySelectorAll('.hu-wb-row');
+  assert.equal(openRows.length, 3);
+  assert.equal(openRows[2].getAttribute('aria-selected'), 'true', 'opens defaulted to latest/current turn at bottom');
+  const wbList = panel.querySelector('.hu-wb-list');
+  assert.equal(wbList.scrollTop, wbList.scrollHeight || 0);
   assert.equal(panel.querySelectorAll('.hu-wb-divider').length, 1);
 
   // Filter for "beta" and jump

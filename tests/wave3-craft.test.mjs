@@ -249,16 +249,16 @@ test('Tone switches welcome lines and live terminal captions, leaving controls a
   assert.equal(read('.orb-hero-title'), error);
 });
 
-test('Settings groups eleven Boost modules, preserves legacy FX, persists each faucet and keeps Boost alive in standby', t => {
+test('Settings groups nine Boost modules, preserves legacy FX, persists each faucet and keeps Boost alive in standby', t => {
   const h = hostDom(t, {
-    featModelPicker: true, featCodexQuote: true, featMediaModalFix: true,
+    featModelPicker: true, featCodexQuote: true,
     featFileCtx: true, featStatsBar: true, featChronicle: true,
   });
   h.api.openSettings();
   const view = h.doc.getElementById('agy-orbital-settings-view');
   assert.equal(view.querySelectorAll('[role="tab"]').length, 2);
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '10/11');
-  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 11);
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '9/9');
+  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 9);
   const advanced = view.querySelector('details.orb-adv-lab');
   assert.match(advanced.textContent, /进阶实验舱/);
   for (const key of ['crtScanlines', 'crtEnhanced', 'liquidGlass', 'bootIntro', 'bootIntroStyle']) {
@@ -285,7 +285,7 @@ test('Settings groups eleven Boost modules, preserves legacy FX, persists each f
   select.value = 'argon';
   select.dispatchEvent(event('change', select));
   set('featCommandDeck').click();
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '9/11');
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '8/9');
   set('featCommandDeck').click();
   set('enabled').click();
   assert.equal(h.api.getEnabled(), false);
@@ -307,7 +307,7 @@ test('Settings groups eleven Boost modules, preserves legacy FX, persists each f
   assert.equal(stored.element, 'helium');
   assert.equal(stored.layoutDensity, 'compact');
   assert.equal(stored.featCommandDeck, false);
-  assert.equal(h.html.getAttribute('data-hu-media-fix'), '1');
+  assert.equal(h.html.getAttribute('data-hu-media-fix'), null);
 });
 
 test('Nominal 512K hosts keep their 512K / 1M chip functional across Wave 3 and skin toggles', async t => {
@@ -373,7 +373,7 @@ test('Retired settings never enter defaults, disk snapshots or any reset', t => 
   assert.equal(doc.querySelector('.orb-sb-noel'), null);
   assert.equal(Object.hasOwn(lazyStyles, 'christmas'), false);
   const api = win.__AGY_ORBITAL_INTERNAL__;
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 11);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 10);
   for (const snapshot of [api.getSettings(), FAUCET_DEFAULTS, sanitizeFaucets(legacy), sanitizeDiskSettings({ enabled: true, ...legacy }),
     api.resetSkinSettings(), api.resetFeatureSettings(), api.resetSettings()]) {
     for (const key of retired) assert.equal(Object.hasOwn(snapshot, key), false, key);

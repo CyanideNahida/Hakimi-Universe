@@ -65,7 +65,6 @@
     return {
       featModelPicker: true,
       featCodexQuote: true,
-      featMediaModalFix: true,
       featFileCtx: true,
       featStatsBar: true,
       featChronicle: true,

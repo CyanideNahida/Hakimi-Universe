@@ -5,6 +5,7 @@
   const HOVER_HIDE_MS = 200;
 
   let trigger = null;
+  let shiftedRail = null;
   let panel = null;
   let searchInput = null;
   let listEl = null;
@@ -312,7 +313,7 @@
       if (fetchController === controller) fetchController = null;
       if (!disposed) {
         updateTriggerPosition();
-        if (open) renderList();
+        if (open) renderList(!String(searchInput?.value || '').trim());
       }
     }
   };
@@ -403,19 +404,25 @@
     }
   };
 
-  const renderList = () => {
+  const renderList = (scrollToLatest = false) => {
     if (!listEl || !metaEl) return;
     const q = String(searchInput?.value || '').trim().toLowerCase();
     const cur = detectCurrentTurnIndex();
     metaEl.textContent = checkpointsCount > 0 ? `${turns.length} 轮 · ${checkpointsCount} 压缩` : `${turns.length} 轮`;
     filtered = q ? turns.filter(t => t.text.toLowerCase().includes(q) || String(t.index + 1) === q) : turns;
-    if (activeRow >= filtered.length) activeRow = Math.max(0, filtered.length - 1);
+    if (scrollToLatest && !q && filtered.length) {
+      const curPos = cur >= 0 ? filtered.findIndex(t => t.index === cur) : -1;
+      activeRow = curPos >= 0 && curPos < filtered.length - 5 ? curPos : filtered.length - 1;
+    } else if (activeRow >= filtered.length) {
+      activeRow = Math.max(0, filtered.length - 1);
+    }
     listEl.textContent = '';
     if (!filtered.length) {
       listEl.appendChild(ctx.create('div', 'hu-wb-empty', turns.length ? '无匹配提问' : '当前会话暂无可索引提问'));
       return;
     }
     const container = typeof document.createDocumentFragment === 'function' ? document.createDocumentFragment() : listEl;
+    let activeBtn = null;
     for (let i = 0; i < filtered.length; i++) {
       const item = filtered[i];
       if (!q && item.compactedBefore) {
@@ -433,9 +440,14 @@
         jumpToTurn(item);
         if (!pinned) closePanel(false);
       });
+      if (i === activeRow) activeBtn = row;
       container.appendChild(row);
     }
     if (container !== listEl) listEl.appendChild(container);
+    if (scrollToLatest && !q) {
+      listEl.scrollTop = listEl.scrollHeight || 0;
+      activeBtn?.scrollIntoView?.({ block: 'end' });
+    }
   };
 
   const positionPanel = () => {
@@ -481,7 +493,7 @@
     open = true;
     panel.removeAttribute('data-hidden');
     trigger?.setAttribute('data-open', '1');
-    renderList();
+    renderList(true);
     positionPanel();
     if (focusSearch) searchInput?.focus?.();
     return true;
@@ -544,25 +556,41 @@
       document.querySelectorAll('[data-testid="conversation-navigator-turn"]').length,
       getDomBubbles().length,
     );
+    const clearShiftedRail = () => {
+      if (shiftedRail) {
+        shiftedRail.removeAttribute('data-hu-wb-rail');
+        shiftedRail = null;
+      }
+    };
     const hidden = isBlockedContext() || !cv || (!convId && turnCount < 2) || (window.innerWidth && window.innerWidth < 720);
     if (hidden) {
+      clearShiftedRail();
       trigger.setAttribute('data-hidden', '1');
       if (open && isBlockedContext()) closePanel(false);
       return;
     }
-    const olRect = navOl?.getBoundingClientRect?.();
     const cvRect = cv.getBoundingClientRect?.();
     const rightFrame = document.querySelector('#agy-orbital-frame-overlay .orb-frame-right');
     const frameRect = rightFrame?.getBoundingClientRect?.();
-    const minLeft = frameRect && frameRect.width > 0
-      ? Math.round(frameRect.left + 10)
-      : (cvRect && cvRect.width > 0 ? Math.round(cvRect.left + 12) : 14);
+    if (navOl && frameRect && frameRect.width > 0) {
+      if (shiftedRail && shiftedRail !== navOl) clearShiftedRail();
+      navOl.setAttribute('data-hu-wb-rail', '1');
+      shiftedRail = navOl;
+    } else {
+      clearShiftedRail();
+    }
+    const olRect = navOl?.getBoundingClientRect?.();
     if (olRect && olRect.width > 0 && olRect.height > 0) {
-      const centered = Math.round(olRect.left + (olRect.width - 24) / 2);
-      trigger.style.left = Math.max(minLeft, centered + 8) + 'px';
+      const firstDot = navOl.querySelector?.('[data-testid="conversation-navigator-turn"] span');
+      const dotRect = firstDot?.getBoundingClientRect?.();
+      const centerX = dotRect && dotRect.width > 0 ? (dotRect.left + dotRect.right) / 2 : (olRect.left + olRect.width / 2);
+      const aligned = Math.round(centerX - 12);
+      const minLeft = frameRect && frameRect.width > 0 ? Math.round(frameRect.left + 8) : 4;
+      trigger.style.left = Math.max(minLeft, aligned) + 'px';
       trigger.style.top = Math.max(54, Math.round(olRect.top - 30)) + 'px';
     } else if (cvRect && cvRect.width > 0) {
-      trigger.style.left = Math.max(minLeft, Math.round(cvRect.left + 12)) + 'px';
+      const minLeft = frameRect && frameRect.width > 0 ? Math.round(frameRect.left + 10) : Math.round(cvRect.left + 10);
+      trigger.style.left = Math.max(4, minLeft) + 'px';
       trigger.style.top = Math.max(60, Math.round(cvRect.top + 16)) + 'px';
     } else {
       trigger.setAttribute('data-hidden', '1');
@@ -690,6 +718,7 @@
       if (fetchController) { fetchController.abort(); fetchController = null; }
       clearJumpTimers();
       clearSonar();
+      if (shiftedRail) { shiftedRail.removeAttribute('data-hu-wb-rail'); shiftedRail = null; }
       if (hideTimer) { hideTimer(); hideTimer = null; }
       if (syncRaf) { syncRaf(); syncRaf = null; }
       for (const pre of document.querySelectorAll('pre[data-hu-wb-code="1"]')) {

@@ -214,7 +214,9 @@
     const { create } = ctx;
     let dialog, search, results, status, title, body, previous, values, confirmDelete;
     let snippets = [], actions = [], visible = [], active = 0, composing = false, storageOk;
+    let archiveItems = null, archiveState = 'idle', archiveController = null;
     let detachDrag;
+    const archiveTrigger = /^(?:已?归档(?:对话|会话)?|恢复|arch(?:i(?:v(?:ed?)?)?)?\b|unarchive\b|gd\b)\s*/i;
     const canDrag = () => tactileEnabled(hub.getSettings(), document) && !hub.chatBusy?.();
     function locked(fn) {
       const owner = dialog, form = body;
@@ -266,6 +268,10 @@
     function close() {
       detachDrag?.();
       detachDrag = null;
+      archiveController?.abort();
+      archiveController = null;
+      archiveItems = null;
+      archiveState = 'idle';
       if (!dialog) return;
       for (const off of release.splice(0)) off();
       dialog.close?.();
@@ -404,7 +410,17 @@
       ));
       const palettes = AGY_ORBITAL_COPY.settings.palettes;
       for (const key of ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon']) {
-        add('palette-' + key, palettes[key].name, '切换色板', done(() => update({ element: key })));
+        const label = key === 'pixel' ? '[Px] · 电子墨水' : palettes[key].name;
+        const patch = key === 'pixel' ? { element: 'pixel', pixelPolarity: 'ink' } : { element: key };
+        add('palette-' + key, label, '切换色板', done(() => update(patch)));
+      }
+      add('palette-pixel-blueprint', '[Px] · 工程蓝图', '切换色板', done(() => update({ element: 'pixel', pixelPolarity: 'blueprint' })));
+      add('archived-browse', '查看与恢复已归档会话', '归档 /api/archived', () => {
+        if (search) { search.value = '归档 '; filter(); search.focus(); }
+      });
+      add('toggle-skin', s.enabled === false ? '启用 Hakimi Orbit 皮肤' : '切换皮肤至待机模式', '皮肤状态', done(() => api?.setEnabled?.(s.enabled === false)));
+      for (const [heroStageMode, label] of [['persona', '立绘'], ['terminal', '终端影院'], ['auto', '双生巡航']]) {
+        add('stage-' + heroStageMode, '首页舞台 · ' + label, 'stage ' + heroStageMode, done(() => update({ heroStageMode })));
       }
       for (const [id, label] of [['compact', '紧凑'], ['standard', '标准'], ['spacious', '宽松']]) {
         add('density-' + id, '布局密度 · ' + label, id, done(() => update({ layoutDensity: id })));
@@ -414,11 +430,78 @@
       }
       for (const [key, label] of [
         ['dayNightEnabled', '昼夜双谱'],
+        ['featOrbitalWorkbench', '星轨航道工作台'],
+        ['featOrbitalFeel', '星轨流式质感'],
+        ['featOrbitalPulse', '星轨脉冲灯带'],
+        ['featCodexQuote', '划词多条批注'],
+        ['featStatsBar', '输入栏统计条'],
+        ['featFileCtx', '文件右键增强'],
         ['featCommandDeck', '星图指令舱'],
       ]) {
         add('toggle-' + key, (s[key] ? '关闭' : '开启') + label, '快捷开关', done(() => update({ [key]: !s[key] })));
       }
       return list;
+    }
+
+    async function archiveRequest(signal, id) {
+      const base = hub.getApiBase?.();
+      const tok = hub.getApiToken?.();
+      if (typeof base !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !tok) throw Error('no_bridge');
+      const headers = { Authorization: 'Bearer ' + tok };
+      if (id) headers['Content-Type'] = 'application/json';
+      const res = await fetch(base + '/api/archived' + (id ? '/unarchive' : ''), {
+        method: id ? 'POST' : 'GET', signal, headers, redirect: 'error',
+        body: id ? JSON.stringify({ id }) : undefined,
+      });
+      const data = await res.json();
+      if (res.ok === false || !data?.ok) throw Error('bad_archive');
+      return data;
+    }
+
+    function navigateConv({ id, projectId }) {
+      const p = '/c/' + encodeURIComponent(id) + (projectId ? '?project=' + encodeURIComponent(projectId) : '');
+      const cur = () => window.location.pathname + window.location.search;
+      const before = cur();
+      if (before === p) return;
+      try {
+        window.history.pushState({}, '', p);
+        window.dispatchEvent(typeof PopStateEvent === 'function' ? new PopStateEvent('popstate') : new Event('popstate'));
+        ctx.timeout(() => { if (cur() === before) window.location.assign?.(p); }, 120);
+      } catch { window.location.assign?.(p); }
+    }
+
+    function loadArchived() {
+      if (archiveState === 'loading' || archiveState === 'ready') return;
+      archiveState = 'loading';
+      archiveController?.abort();
+      archiveController = new AbortController();
+      const owner = dialog;
+      archiveRequest(archiveController.signal).then(data => {
+        if (ctx.signal.aborted || owner !== dialog) return;
+        archiveItems = Array.isArray(data.items) ? data.items : [];
+        archiveState = 'ready';
+        if (search) filter();
+      }, () => {
+        if (ctx.signal.aborted || owner !== dialog) return;
+        archiveState = 'error';
+        if (search) filter();
+      });
+    }
+
+    function restoreArchived(item) {
+      const owner = dialog;
+      const ctrl = new AbortController();
+      hint('正在恢复归档对话…');
+      archiveRequest(ctrl.signal, item.id).then(() => {
+        if (ctx.signal.aborted) return;
+        if (owner === dialog) close();
+        hub.toast('已恢复归档对话', { tone: 'ok' });
+        navigateConv(item);
+      }, () => {
+        if (ctx.signal.aborted) return;
+        if (owner === dialog) hint('恢复失败，请检查本机服务连接。');
+        else toast('恢复归档对话失败，请稍后重试。');
+      });
     }
 
     function select(i, scroll = true) {
@@ -435,10 +518,25 @@
     function filter() {
       detachDrag?.();
       detachDrag = null;
-      const query = search.value.trim().toLowerCase();
+      const rawQuery = search.value.trim();
+      const query = rawQuery.toLowerCase();
+      const inArchive = archiveTrigger.test(rawQuery);
       const draggable = !query && snippets.length >= 2 && tactileEnabled(hub.getSettings(), document);
       confirmDelete = null;
-      visible = actions.filter(({ key, label, detail }) => (label + ' ' + detail + ' ' + key).toLowerCase().includes(query));
+      if (inArchive) {
+        if (archiveState === 'idle') loadArchived();
+        const sub = rawQuery.replace(archiveTrigger, '').trim().toLowerCase();
+        visible = (archiveItems || [])
+          .filter(it => !sub || String(it.title || it.id || '').toLowerCase().includes(sub))
+          .map(it => ({
+            key: 'archived-' + it.id,
+            label: it.title || it.id,
+            detail: '恢复并打开',
+            run: () => restoreArchived(it),
+          }));
+      } else {
+        visible = actions.filter(({ key, label, detail }) => (label + ' ' + detail + ' ' + key).toLowerCase().includes(query));
+      }
       results.textContent = '';
       for (const [i, item] of visible.entries()) {
         const row = results.appendChild(create('div', 'hu-deck-row'));
@@ -461,7 +559,11 @@
           del.setAttribute('data-entry', item.key);
         }
       }
-      hint(!storageOk ? '本地片段暂时不可用。' : !visible.length ? '没有匹配的指令。' : '↑ ↓ 选择　Enter 执行　Esc 关闭');
+      hint(inArchive
+        ? (archiveState === 'loading' ? '正在读取本机已归档会话…'
+          : archiveState === 'error' ? '无法读取已归档会话，请检查本机服务连接。'
+          : !visible.length ? '没有匹配的已归档会话。' : '↑ ↓ 选择　Enter 恢复并打开　Esc 关闭')
+        : (!storageOk ? '本地片段暂时不可用。' : !visible.length ? '没有匹配的指令。' : '↑ ↓ 选择　Enter 执行　Esc 关闭'));
       if (draggable) detachDrag = attachFlipDragReorder(results, {
         itemSelector: '[data-snippet]', handleSelector: '.hu-drag-handle', enabled: canDrag,
         reducedMotion: () => !tactileMotion(window, document), onReorder: reorder,
@@ -480,7 +582,7 @@
       search.type = 'text';
       search.value = '';
       search.autocomplete = 'off';
-      search.placeholder = '搜索指令、色板或 Prompt 片段';
+      search.placeholder = '搜索指令、色板、归档会话或 Prompt 片段';
       search.setAttribute('aria-label', '搜索指令与片段');
       search.setAttribute('role', 'combobox');
       search.setAttribute('aria-controls', 'hu-deck-results');

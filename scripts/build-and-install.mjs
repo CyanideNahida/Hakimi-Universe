@@ -62,7 +62,7 @@ export function estimateInitialInject(bundle) {
     accessMode: 'standard', heroStageMode: 'terminal', terminalRenderer: 'canvas',
     crtScanlines: true, crtEnhanced: false, liquidGlass: false, bootIntro: true, bootIntroStyle: 'pixel-globe',
     pixelSky: true, pixelSkyMode: 'starfield', weatherConsent: false, chronicleConsent: false,
-    featModelPicker: true, featCodexQuote: true, featMediaModalFix: true, featFileCtx: true,
+    featModelPicker: true, featCodexQuote: true, featFileCtx: true,
     featStatsBar: true, statsCapMode: 'physical', featChronicle: true,
     lastSession: { path: '/c/' + 'a'.repeat(36), title: 'x'.repeat(120), updatedAt: 1_800_000_000_000 },
     modelEffortMemory: {}, _memoryTimestamps: {}, _updatedAt: 1_800_000_000_000,
@@ -126,14 +126,12 @@ export function buildUniverseBundleJs(options = {}) {
       fs.readFileSync(path.join(ORBIT_SRC_DIR, 'subsystems', name + '.js'), 'utf8').trimEnd());
 
   const featureFiles = [
-    'media-modal-fix.js',
     'file-ctx.js',
     'model-picker.js',
     'codex-quote.js',
     'stats-bar.js',
     'chronicle.js',
     'command-deck.js',
-    'orbital-palette.js',
     'orbital-feel.js',
     'orbital-workbench.js',
     'orbital-pulse.js',

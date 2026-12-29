@@ -1,7 +1,7 @@
 # Hakimi Universe — Completed v2.0.0 Roadmap & Architecture Ledger
 
-> Baseline: **`v2.0.0`** (2026-12-29 10:40 · **369 / 369** automated tests passing across 21 suites, 14 / 14 visual baselines at distance 0).
-> Status: **All 17 deferred `v1.9.10.1` backlog items and the `v2.0` modular lazy-load blueprint have been implemented, audited across two independent adversarial reviews, and verified.**
+> Baseline: **`v2.0.0-beta.1`** (2026-12-29 19:50 · **365 / 365** automated tests passing across 23 suites, 14 / 14 visual baselines at distance 0).
+> Status: **All 17 deferred `v1.9.10.1` backlog items, the `v2.0` modular lazy-load blueprint, and three flagship lazy-chunk UX modules (`Orbital Workbench`, `Orbital Feel`, `Orbital Pulse`) plus unified `Command Deck` have been implemented, audited, and live-verified on Electron 44.**
 
 ---
 
@@ -27,17 +27,21 @@
 | `T3-10` / `T3-11` Command Deck paste confirmation, Web Locks, `storage` sync & dynamic context variables | **DONE** | `src/features/command-deck.js` |
 | `T3-14` Chronicle `409` event-journal replay & `X-Chronicle-Batch-Id` idempotency | **DONE** | `src/features/chronicle.js`, `daemon/main.mjs` |
 | `T3-18` Hidden-window MutationObserver catch-up flush | **DONE** | `src/features/shared.js` |
-| `v2.0` Track D Zero-Footprint Orbital Command Palette (`Alt+O`) | **DONE** | `src/features/orbital-palette.js`, `src/features/orbital-palette.css` |
+| `v2.0` Unified Command Deck (`Alt+K`: 7 palettes + `/api/archived` restore + dynamic snippets) | **DONE** | `src/features/command-deck.js` |
+| `v2.0` Milestone 1 Orbital Workbench (`Alt+G` outline, sonar jump, sticky code fold, `/api/turns`) | **DONE** | `src/features/orbital-workbench.js`, `src/features/lazy/orbital-workbench-chunk.js`, `daemon/telemetry.mjs` |
+| `v2.0` Milestone 2 Orbital Feel (`CSS.highlights` 5-step ink & occlusion-safe FastDOM smooth caret) | **DONE** | `src/features/orbital-feel.js`, `src/features/lazy/orbital-feel-chunk.js` |
+| `v2.0` Milestone 4 Orbital Pulse (zero-idle sidebar lightband & 1px inset composer beam) | **DONE** | `src/features/orbital-pulse.js`, `src/features/lazy/orbital-pulse-chunk.js` |
 
 ---
 
-## Actual `v2.0.0` Modular Split Results
+## Actual `v2.0.0-beta.1` Modular Split Results
 
-- Monolithic `src/skin-orbit/orbital-stage.js` reduced from `443.9 KB` to `266 KB` (4 lexical subsystems + 3 lazy chunks).
-- `skinCss`: `212,307 B` -> **`175,329 B`** (`-37.0 KB`).
-- `standbyCss`: `23,251 B` -> **`6,916 B`** (`-16.3 KB`).
-- `universe-bundle.js`: `1,053,860 B` -> **`977,101 B`** (`-76.8 KB`).
-- Initial `serializedCdp` inject payload: `1,381,178 B` -> **`1,259,337 B`** (`-121.8 KB` saved on cold inject).
+- Monolithic `src/skin-orbit/orbital-stage.js` reduced from `443.9 KB` to `266 KB` (4 lexical subsystems + 6 total lazy chunks across Orbit & Boost).
+- `skinCss`: `212,307 B` -> **`175,341 B`** (`-37.0 KB`).
+- `featCss`: **`7,528 B`** (`featMediaModalFix` retired).
+- `standbyCss`: `23,251 B` -> **`6,914 B`** (`-16.3 KB`).
+- `universe-bundle.js`: `1,053,860 B` -> **`965,111 B`** (`-88.7 KB`).
+- Initial `serializedCdp` inject payload: `1,381,178 B` -> **`1,245,006 B`** (`-136.2 KB` saved on cold inject).
 
 ---
 

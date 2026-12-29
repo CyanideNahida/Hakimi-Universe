@@ -6,19 +6,31 @@ import { crc32, inflateRawSync } from 'node:zlib';
 export const REPO = 'CyanideNahida/Hakimi-Universe';
 export const ALLOWED_HOSTS = new Set(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
 const github = 'https://github.com';
-const versionPattern = /^\d+\.\d+\.\d+(?:\.\d+)?$/;
+const versionPattern = /^\d+\.\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?$/i;
 const sha = data => createHash('sha256').update(data).digest('hex');
 
+const PRE_RANK = { alpha: 1, beta: 2, rc: 3 };
+function parseVersion(value) {
+  if (typeof value !== 'string') return null;
+  const clean = value.replace(/^v/i, '');
+  if (!versionPattern.test(clean)) return null;
+  const [core, pre] = clean.split('-');
+  const nums = core.split('.').map(BigInt);
+  if (!pre) return { nums, preRank: 4, preNum: 0n };
+  const [tag, num] = pre.toLowerCase().split('.');
+  return { nums, preRank: PRE_RANK[tag] || 0, preNum: BigInt(num) };
+}
+
 export function compareVersions(a, b) {
-  const parts = [];
-  for (const value of [a, b]) {
-    if (typeof value !== 'string' || !versionPattern.test(value.replace(/^v/i, ''))) return null;
-    parts.push(value.replace(/^v/i, '').split('.').map(BigInt));
-  }
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return null;
   for (let i = 0; i < 4; i++) {
-    const delta = (parts[0][i] ?? 0n) - (parts[1][i] ?? 0n);
+    const delta = (pa.nums[i] ?? 0n) - (pb.nums[i] ?? 0n);
     if (delta) return delta > 0 ? 1 : -1;
   }
+  if (pa.preRank !== pb.preRank) return pa.preRank > pb.preRank ? 1 : -1;
+  if (pa.preNum !== pb.preNum) return pa.preNum > pb.preNum ? 1 : -1;
   return 0;
 }
 
@@ -156,7 +168,7 @@ export async function checkForUpdates({ currentVersion, force = false, cachePath
       { fetchImpl, allowLocalHttp, redirectMode: 'manual' });
     const text = data?.toString() || '';
     const link = location || text.match(/<link\b(?=[^>]*\brel=["']canonical["'])[^>]*\bhref=["']([^"']+)/i)?.[1];
-    let latest = link?.match(/\/releases\/tag\/v(\d+\.\d+\.\d+(?:\.\d+)?)(?=[/?#]|$)/i)?.[1];
+    let latest = link?.match(/\/releases\/tag\/v(\d+\.\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?)(?=[/?#]|$)/i)?.[1];
     if (!latest && text.trimStart().startsWith('{')) {
       try { latest = JSON.parse(text).tag_name?.replace(/^v/i, ''); } catch {}
     }

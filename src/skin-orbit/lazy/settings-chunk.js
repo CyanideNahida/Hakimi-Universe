@@ -779,15 +779,11 @@
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCodexQuote" aria-checked="true" aria-label="${escapeHtml(sc.featCodexQuoteName || 'Codex 划词多条批注')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
                 '<div class="orb-setting-row">' +
-                  `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featMediaModalFixName || '图片预览关闭按钮避让')}</span><span class="orb-setting-hint">${escapeHtml(sc.featMediaModalFixHint || '将图片预览右上角操作条下移避开 Windows 标题栏并放大点击热区')}</span></div>` +
-                  `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featMediaModalFix" aria-checked="true" aria-label="${escapeHtml(sc.featMediaModalFixName || '图片预览关闭按钮避让')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
-                '</div>' +
-                '<div class="orb-setting-row">' +
                   `<div class="orb-setting-info"><span class="orb-setting-name">${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}</span><span class="orb-setting-hint">${escapeHtml(sc.featFileCtxHint || '右键交付文件链接或卡片直达文件夹 / 用默认程序打开 / 选择打开方式')}</span></div>` +
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featFileCtx" aria-checked="true" aria-label="${escapeHtml(sc.featFileCtxName || '聊天文件右键本地增强')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
                 '<div class="orb-setting-row orb-setting-row-wrap">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">星图指令舱</span><span class="orb-setting-hint">按热键呼出指令舱与本地 Prompt 片段（保留原生 Ctrl+K，输入法与审批弹窗期间不响应）</span></div>' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">星图指令舱</span><span class="orb-setting-hint">统一命令中枢：按热键搜索 7 套色板、已归档会话恢复、模块开关与本地 Prompt 片段（保留原生 Ctrl+K）</span></div>' +
                   '<div class="orb-inline-controls">' +
                     '<div class="orb-seg-group">' +
                       '<button type="button" class="orb-seg-btn" data-setting="commandDeckHotkey" data-val="Alt+K">Alt+K</button>' +
@@ -796,10 +792,6 @@
                     '</div>' +
                     '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featCommandDeck" aria-checked="true" aria-label="星图指令舱"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                   '</div>' +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨命令面板 (Alt+O)</span><span class="orb-setting-hint">搜索色板、归档会话和模块开关（默认关闭）</span></div>' +
-                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalPalette" aria-checked="false" aria-label="星轨命令面板 (Alt+O)"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                 '</div>' +
                 '<div class="orb-setting-row">' +
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨航道工作台 (Alt+G)</span><span class="orb-setting-hint">全会话提问目录速搜、Alt+↑/↓ 声呐瞬跳、长代码块吸顶折叠与一键收起步骤</span></div>' +

@@ -11,7 +11,7 @@ import { compactCss } from '../scripts/styles.mjs';
 import { hostDom, event, js, lazyStyles } from './tactile-dom.mjs';
 
 const { chunks } = buildUniverseBundleJs();
-const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-pulse'];
+const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-feel', 'orbital-pulse'];
 const css = name => 'style[data-hu-chunk="' + name + '"]';
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-lazy-'));
@@ -30,7 +30,7 @@ test('Initial payload excludes all six factories and sheets and saves over 100 K
   assert.ok(bytes.serializedCdp < 1372095 - 102400);
   assert.ok(bytes.skinCss + bytes.js < 212307 + 1053860 - 102400);
   const skin = buildOrbitSkinCss();
-  assert.equal(Object.keys(chunks).length, 14);
+  assert.equal(Object.keys(chunks).length, 12);
   assert.equal(compactCss(' .a .b, .c { width: calc(100% - 8px); --x: ; color: red; } '), '.a .b,.c{width:calc(100% - 8px);--x: ;color:red}');
   for (const name of names) {
     const body = chunks[name + '.js'];
@@ -432,43 +432,42 @@ test('RISK-06 failed writes and staged swaps preserve previous install, verify e
   assert.throws(() => validateRuntime(pluginDir), /Missing/);
 });
 
-test('Bundled Alt+O defaults off, and when enabled handles Alt+O, Alt+K, deck:open, palette commits and persistent faucet', t => {
-  const h = hostDom(t);
-  const sheet = () => h.doc.head.querySelectorAll('style[data-hu-chunk="orbital-palette"]');
-  // Default off: Alt+O stays silent until opted in
-  assert.equal(h.api.getSettings().featOrbitalPalette, false);
-  h.key('o', { altKey: true });
-  assert.equal(h.doc.getElementById('hu-orbital-palette'), null);
-  assert.equal(sheet().length, 0);
-  h.update({ featOrbitalPalette: true });
-  const open = () => {
-    h.key('o', { altKey: true });
-    const dialog = h.doc.getElementById('hu-orbital-palette');
-    assert.ok(dialog);
-    assert.match(dialog.textContent, /ALT \+ O/);
-    assert.equal(sheet().length, 1);
-    assert.ok(!h.modal());
-    return dialog;
-  };
+test('Unified Command Deck (Alt+K) handles all 7 palettes including Pixel polarity, archived restore, and persistent faucet', async t => {
+  const archived = [{ id: '11111111-1111-1111-1111-111111111111', title: 'Old Archive Chat', projectId: 'proj-1' }];
+  const calls = [];
+  const h = hostDom(t, {}, ({ win }) => {
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4199';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'tok-deck';
+    win.fetch = async (url, opts) => {
+      calls.push([url, opts?.method || 'GET']);
+      if (url.endsWith('/api/archived')) return { ok: true, async json() { return { ok: true, items: archived }; } };
+      if (url.endsWith('/api/archived/unarchive')) return { ok: true, async json() { return { ok: true }; } };
+      return { ok: false, async json() { return { ok: false }; } };
+    };
+  });
   h.hot();
   assert.ok(h.modal());
-  h.key('Escape');
-  assert.equal(sheet().length, 0);
-  for (const [index, element] of ['neon', 'helium', 'hydrogen', 'carbon', 'argon', 'pixel', 'pixel'].entries()) {
-    const dialog = open();
-    const row = dialog.querySelectorAll('.hu-palette-row')[index];
-    h.click(row, dialog);
+  for (const [key, element, pol] of [
+    ['palette-neon', 'neon', null], ['palette-helium', 'helium', null], ['palette-hydrogen', 'hydrogen', null],
+    ['palette-carbon', 'carbon', null], ['palette-argon', 'argon', null],
+    ['palette-pixel', 'pixel', 'ink'], ['palette-pixel-blueprint', 'pixel', 'blueprint'],
+  ]) {
+    if (!h.modal()) h.hot();
+    h.command(key);
     assert.equal(h.api.getSettings().element, element);
-    if (index >= 5) assert.equal(h.api.getSettings().pixelPolarity, index === 5 ? 'ink' : 'blueprint');
+    if (pol) assert.equal(h.api.getSettings().pixelPolarity, pol);
   }
-  const dialog = open();
-  h.click(dialog.querySelectorAll('.hu-palette-row').find(n => n.textContent.includes('打开星图指令舱')), dialog);
-  assert.ok(h.modal());
-  h.key('Escape');
-  h.api.openSettings();
-  h.doc.querySelector('[data-setting="featOrbitalPalette"]').click();
-  assert.equal(sheet().length, 0);
-  const saved = JSON.parse(h.win.localStorage.getItem('agy-orbital-settings:v1'));
-  assert.equal(saved.featOrbitalPalette, false);
-  assert.equal(sanitizeDiskSettings(saved).featOrbitalPalette, false);
+  // Archived conversations lazy fetch and one-click restore inside unified Command Deck
+  h.hot();
+  const input = h.modal().querySelector('input');
+  input.value = '归档 Old';
+  h.modal().dispatchEvent(event('input', input));
+  await new Promise(r => setImmediate(r));
+  assert.equal(calls.filter(([u]) => u.endsWith('/api/archived')).length, 1);
+  const restoreBtn = h.modal().querySelector('[data-deck="archived-11111111-1111-1111-1111-111111111111"]');
+  assert.ok(restoreBtn);
+  h.click(restoreBtn, h.modal());
+  await new Promise(r => setImmediate(r));
+  assert.equal(calls.filter(([u]) => u.endsWith('/api/archived/unarchive')).length, 1);
+  assert.equal(h.modal(), null);
 });

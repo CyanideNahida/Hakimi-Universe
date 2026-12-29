@@ -101,7 +101,6 @@
       weatherConsent: false,
       featModelPicker: true,
       featCodexQuote: true,
-      featMediaModalFix: true,
       featFileCtx: true,
       featStatsBar: true,
       statsCapMode: 'compact',
@@ -135,7 +134,6 @@
       ...FEATURE_FAUCETS,
       featModelPicker: true,
       featCodexQuote: true,
-      featMediaModalFix: true,
       featFileCtx: true,
       featStatsBar: true,
       statsCapMode: 'compact',
@@ -231,7 +229,6 @@
       weatherConsent: obj.weatherConsent === true,
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
-      featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
       featFileCtx: normalizeBool(obj.featFileCtx, DEFAULT_SETTINGS.featFileCtx),
       statsCapMode: obj.statsCapMode === 'physical' ? 'physical' : 'compact',
       featChronicle: normalizeBool(obj.featChronicle, DEFAULT_SETTINGS.featChronicle),
@@ -1029,7 +1026,7 @@
           changed.push('statsCapMode');
         }
       }
-      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
+      for (const fk of ['featModelPicker', 'featCodexQuote', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
           const v = normalizeBool(patch[fk], next[fk]);
           if (v !== next[fk]) { next[fk] = v; changed.push(fk); }

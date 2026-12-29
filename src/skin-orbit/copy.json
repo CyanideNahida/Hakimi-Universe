@@ -603,8 +603,6 @@
     "featModelPickerHint": "Gemini / 其他模型双分类 + 药丸思考滑条与编排器三级联动，异常自动回退原生菜单",
     "featCodexQuoteName": "Codex 划词多条批注",
     "featCodexQuoteHint": "划词添加可选评论，归入输入框上方胶囊与悬浮多行卡片，不与正文并列",
-    "featMediaModalFixName": "图片预览关闭按钮避让",
-    "featMediaModalFixHint": "将图片预览右上角操作条下移避开 Windows 标题栏并放大点击热区",
     "featFileCtxName": "聊天文件右键本地增强",
     "featFileCtxHint": "右键交付文件链接或卡片直达文件夹 / 用默认程序打开 / 选择打开方式",
     "featStatsBarName": "输入栏上下文统计条",

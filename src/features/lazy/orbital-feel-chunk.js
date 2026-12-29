@@ -27,7 +27,7 @@
       const disp = window.getComputedStyle?.(sv)?.display;
       if (disp && disp !== 'none') return true;
     }
-    if (document.getElementById('hu-orbital-palette')) return true;
+    if (document.getElementById('hu-command-deck')) return true;
     return false;
   };
 

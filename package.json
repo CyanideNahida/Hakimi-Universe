@@ -1,6 +1,6 @@
 {
   "name": "hakimi-universe",
-  "version": "2.0.0",
+  "version": "2.0.0-beta.1",
   "private": true,
   "type": "module",
   "description": "Hakimi Universe — Unified zero-ASAR Antigravity plugin (Hakimi Orbit lazy-chunk skin + 8 interactive feature modules).",
@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build-and-install.mjs",
     "build:check": "node scripts/build-and-install.mjs --check",
-    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs tests/daemon-reliability.test.mjs tests/chronicle.test.mjs tests/quote-behavior.test.mjs tests/orbital-art.test.mjs tests/orbital-terminal-canvas.test.mjs tests/visual-regression.test.mjs tests/palette-contrast.test.mjs tests/color-audit.test.mjs tests/wave1-core-assets.test.mjs tests/wave3-craft.test.mjs tests/v200-engineering-shell.test.mjs tests/updater.test.mjs tests/tactile-ui.test.mjs tests/v200-tactile-faucets.test.mjs tests/v200-daemon-hardening.test.mjs tests/v200-boost-evolution.test.mjs tests/v200-orbital-palette.test.mjs tests/v200-lazy-architecture.test.mjs tests/v200-orbital-workbench.test.mjs tests/v200-orbital-feel.test.mjs tests/v200-orbital-pulse.test.mjs",
+    "test": "node --test tests/regression.test.mjs tests/model-picker-behavior.test.mjs tests/orbital-redlines.test.mjs tests/daemon-reliability.test.mjs tests/chronicle.test.mjs tests/quote-behavior.test.mjs tests/orbital-art.test.mjs tests/orbital-terminal-canvas.test.mjs tests/visual-regression.test.mjs tests/palette-contrast.test.mjs tests/color-audit.test.mjs tests/wave1-core-assets.test.mjs tests/wave3-craft.test.mjs tests/v200-engineering-shell.test.mjs tests/updater.test.mjs tests/tactile-ui.test.mjs tests/v200-tactile-faucets.test.mjs tests/v200-daemon-hardening.test.mjs tests/v200-boost-evolution.test.mjs tests/v200-lazy-architecture.test.mjs tests/v200-orbital-workbench.test.mjs tests/v200-orbital-feel.test.mjs tests/v200-orbital-pulse.test.mjs",
     "doctor": "node scripts/doctor.mjs",
     "uninstall": "node scripts/uninstall.mjs",
     "test:all": "node scripts/build-and-install.mjs --check && npm test && npm run visual:check",

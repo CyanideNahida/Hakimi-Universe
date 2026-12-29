@@ -82,7 +82,6 @@ async function main() {
       features: feat,
       statsBarMounted: Boolean(bar),
       statsBarText: bar ? (bar.textContent || '').replace(/\\s+/g, ' ').trim() : null,
-      mediaFixAttr: document.documentElement.getAttribute('data-hu-media-fix'),
       codexQuoteAttr: document.documentElement.getAttribute('data-hu-codex-quote'),
       modelTriggerBound: Boolean(document.querySelector('.hu-model-trigger')),
     };

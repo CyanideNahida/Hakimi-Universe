@@ -8,22 +8,32 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
-## v2.0.0 — 模块化懒加载引擎重构、守护进程全链路加固、Boost 生产力进化与零常驻星轨命令面板 (2026-12-29 10:40)
+## v2.0.0-beta.1 — 星轨工作台、流式质感、脉冲灯带与模块化懒加载重构 (2026-12-29 19:50)
 
 ### Added / 新增功能
-- **零常驻星轨命令面板（`Orbital Command Palette`, `Alt+O`, `featOrbitalPalette`）**：
-  - 闭态严格 **0 常驻 DOM、0 常驻 CSS**，首次唤起时按需注入样式并在关闭后彻底移除节点、归还焦点；
-  - 支持全部 7 套官方元素色板（`[Ne]` / `[He]` / `[H]` / `[C]` / `[Ar]` / `[Px]` 墨纸 & 蓝图）悬停与方向键实时无盘预览（`Esc` 秒回滚、`Enter` 提交）；
-  - 集成 `/api/archived` 懒加载筛选与一键恢复对话、8 大 Boost 开关热切、首页舞台切换及 `deck:open` 跨模块唤醒指令舱；严守中文/英文输入法组合态、密码框与审批浮窗避让。
-- **星图指令舱动态上下文模板变量（`Command Deck`）**：
-  - 支持 `{{selection}}`、`{{clipboard}}`（严格按需读取，绝不越过会话/路由/输入框上下文边界）、`{{file}}`、`{{cwd}}`、`{{date}}`、`{{time}}` 与 `{{cursor}}` 光标落点定位。
+- **星轨航道工作台（`Orbital Workbench`, `Alt+G` / `Alt+↑/↓`, `featOrbitalWorkbench`）**：
+  - 新增本机鉴权接口 `GET /api/turns`，对话区左缘导航圆点正上方精确中心对齐悬浮目录入口（`0px` 中轴对齐并自动避让星轨边框），打开默认自动定位至最新对话底部；
+  - 支持全历史提问目录速搜（含「上下文压缩」分隔线）、`Alt+↑` / `Alt+↓` 瞬跳与 720ms 星轨声呐脉冲、一键收起全部展开思考/工具步骤，以及 48 行以上已完成长代码块吸顶折叠与滚动锚点补偿。
+- **星轨流式质感（`Orbital Feel`, `featOrbitalFeel`）**：
+  - 基于浏览器原生 `CSS.highlights` API 实现 5 阶丝绒墨迹流式显色（零 DOM 改写、跳过代码块与表格、上限 48 区、停产即归零）；
+  - 新增 FastDOM 零回流 GPU 平滑光标（`[Px]` 模式自动切为 7px 1-bit 反色块光标），遇中文输入法、框选、失焦、切页、遮挡（`elementFromPoint` 检测）或减动效立即退隐还原。
+- **星轨脉冲灯带（`Orbital Pulse`, `featOrbitalPulse`）**：
+  - 侧边栏多会话状态灯带：运行中行底 `1.5px` 渐变流光、待审批/待输入行左 `2px` 暗金呼吸条、后台跑完亮静态完成竖条与未读 `[N]` 标题提示（尊重宿主原生 `(N)` 不叠标）；
+  - 主会话生成期间沿 `.surface-composer-card` 内壁贴边渲染 `1px` 细扫光束，冷启动零拉取、空闲与切后台彻底卸载零帧耗。
+- **统一星图指令舱升级（`Command Deck`, `Alt+K`, `featCommandDeck`）**：
+  - 将原 `Alt+O` 星轨命令面板能力完整并入单一星图指令舱，一站直达全部 7 套官方元素色板（含 `[Px]` 电子墨水 / 工程蓝图双极性）、`/api/archived` 已归档会话懒加载搜索与一键恢复、皮肤待机/舞台/Boost 模块快捷开关，以及支持动态模板变量（`{{selection}}`/`{{clipboard}}`/`{{file}}`/`{{cwd}}`/`{{date}}`/`{{time}}`/`{{cursor}}`）与 Web Locks 跨窗同步的本地 Prompt 片段。
 - **划词多条批注草稿持久化与 Review Markdown 一键复制（`Codex Quote`）**：
   - 批注草稿按会话 ID 独立持久化（上限 12 组、7 天自动过期，空白路由保持纯内存隔离不落盘），支持 3 条起折叠/展开与一键复制完整多行 Review Markdown（含剪贴板降级回退）。
 
+### Removed & Streamlined / 精简与收敛
+- 移除冗余的「图片预览关闭按钮避让（`featMediaModalFix`）」模块与开关，以及重复的 `Alt+O` 独立入口，将 `Hakimi Boost` 收敛为 9 个零重叠实用模块。
+- `scripts/styles.mjs` 无损 CSS 压缩增强（保留引号、十六进制转义后代空格、`calc()` 与空自定义属性值），在纳入全部懒加载分片后仍释放约 `6.3 KB` 样式预算余量。
+- 升级 `daemon/updater.mjs`、`scripts/release.mjs` 与 GitHub Release 工作流原生支持 SemVer 预发布版本号（如 `2.0.0-beta.1` 自动标记 GitHub Pre-release，并在未来正式版 `2.0.0` 发布时自动识别可升级）。
+
 ### Architecture & Performance / 引擎架构与性能飞跃
 - **真正按需懒加载架构（`src/core/chunk-loader.js` + `/api/chunk/*`）**：
-  - 将 443.9 KB 单体 `orbital-stage.js` 拆分为 4 个核心子系统（`layout-engine`、`telemetry-observer`、`status-signals`、`terminal`）与 3 组真正按需加载的 JS + CSS 懒加载块（`settings`、`diagnostics`、`boot-intro`），通过本机鉴权桥接端点 `/api/chunk/*`（严格 Origin 白名单 + Header-only Token + 原始路径校验）按需拉取并由构建清单 SHA-256 校验；
-  - `skinCss` 由 `212.3 KB` 降至 **`175.3 KB`**（`-37.0 KB`），`standbyCss` 由 `23.3 KB` 降至 **`6.9 KB`**（`-16.3 KB`），初始主包 `universe-bundle.js` 降至 **`977.1 KB`**，首次 CDP 注入总载荷由 `1,381.2 KB` 降至 **`1,259.3 KB`**（净减 **`121.8 KB`**）。
+  - 将 443.9 KB 单体 `orbital-stage.js` 拆分为 4 个核心子系统（`layout-engine`、`telemetry-observer`、`status-signals`、`terminal`）与 6 组真正按需加载的 JS + CSS 懒加载块（`settings`、`diagnostics`、`boot-intro`、`orbital-workbench`、`orbital-feel`、`orbital-pulse`），经本机鉴权 `/api/chunk/*` 拉取并由 SHA-256 清单校验；
+  - `skinCss` 降至 **`175.3 KB`**，`featCss` 降至 **`7.5 KB`**，`standbyCss` 降至 **`6.9 KB`**，首次 CDP 注入总载荷压在 **`1,245.0 KB`**（较 `v1.9` 净减 **`136.2 KB`**，6 项字节预算全部绿灯）。
 - **全套待办性能债务清零（`PERF-01` / `P2-07`–`P2-11` / Layout Read-Write 分离）**：
   - `PERF-01` 分区 `statusObserver`：结构观察器按活动作用域分区，待机态彻底挂起皮肤遥测，同时保留流式工具活动与错误节点的实时精准检测；
   - `Layout READ/WRITE` 阶段分离，集中采集宿主几何并缓存，避免布局抖动；
@@ -45,11 +55,9 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
   - `T3-11` 指令舱与批注草稿引入 Web Locks + 跨窗口 `storage` 实时刷新，基于唯一 UID 安全合并离线变更；
   - `T3-14` 航行日志 `409` 冲突事件重放与 `X-Chronicle-Batch-Id` 幂等重传，防止丢包重复计数；
   - `T3-18` 隐藏窗口 Mutation 脏标并在恢复可见时单次补刷。
-- **懒加载与交互细节打磨**：
-  - 统一待机态 `#agy-orbital-sidebar-entry[data-hidden="1"]` 隐藏兜底、未激活懒加载面板的 Esc/点击/切路由取消、开机动画待加载态不吞输入框回车与空格、懒加载失败统一温和提示，以及设置页关闭状态下自动更新提醒一致性。
 
 ### Engineering & Tests / 测试加固
-- 新增 `v200-daemon-hardening`、`v200-boost-evolution`、`v200-orbital-palette`、`v200-lazy-architecture` 4 套专项测试套件（净增 **89** 项测试），全量 **369 / 369** 自动化测试通过（21 个测试套件），14 张视觉基线距离均为 0。
+- 全量 **365 / 365** 自动化测试通过（23 个测试套件，含 `v200-daemon-hardening`、`v200-boost-evolution`、`v200-lazy-architecture`、`v200-orbital-workbench`、`v200-orbital-feel`、`v200-orbital-pulse`），14 张视觉基线距离均为 0。
 
 ---
 

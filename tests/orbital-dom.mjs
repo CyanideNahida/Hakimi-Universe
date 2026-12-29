@@ -382,7 +382,6 @@ export function createOrbitalDomHarness() {
       liquidGlass: false,
       featModelPicker: false,
       featCodexQuote: false,
-      featMediaModalFix: false,
       featFileCtx: false,
       featStatsBar: false,
       featChronicle: false,

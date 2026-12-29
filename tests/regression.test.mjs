@@ -21,7 +21,7 @@ import {
 import { parseTranscript } from '../daemon/telemetry.mjs';
 import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-open.mjs';
 
-test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 11 features', () => {
+test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 9 features', () => {
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
   const { js, chunks } = buildUniverseBundleJs();
@@ -31,7 +31,7 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
   assert.ok(!skinCss.includes('.hu-sv-tabs') && !standbyCss.includes('.hu-sv-tabs'));
   assert.ok(standbyCss.includes('#agy-orbital-settings-view'), 'Standby CSS includes settings view rules');
 
-  assert.ok(featCss.includes('html[data-hu-media-fix="1"]'), 'Features CSS has media modal fix');
+  assert.ok(!featCss.includes('html[data-hu-media-fix="1"]'), 'Retired media modal fix CSS removed');
   assert.ok(featCss.includes('#hu-file-ctx-menu'), 'Features CSS has file context menu');
   assert.ok(featCss.includes('#hu-model-picker'), 'Features CSS has model picker');
   assert.ok(featCss.includes('#hu-cq-bar'), 'Features CSS has codex quote');
@@ -44,7 +44,7 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
 
   assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
   assert.ok(chunks['settings.js'].includes('data-hu-tab="skin"') && chunks['settings.js'].includes('data-hu-tab="features"'), 'Dual tabs exist in settings chunk');
-  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalPulse']) {
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalPulse']) {
     assert.ok(js.includes(key), `Bundle registers ${key}`);
   }
 });

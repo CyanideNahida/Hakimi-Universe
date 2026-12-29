@@ -26,8 +26,9 @@ function temp(t) {
 }
 const redirect = location => new Response(null, { status: 302, headers: { location } });
 
-test('numeric release ordering, four parts, optional prefix and invalid versions', () => {
-  for (const [a,b] of [['1.9.6','1.9.5'], ['1.9.5','1.9.4.5'], ['1.9.4.5','1.9.4'], ['V1.10.0','v1.9.99']]) {
+test('numeric release ordering, prerelease tags, four parts, optional prefix and invalid versions', () => {
+  for (const [a,b] of [['1.9.6','1.9.5'], ['1.9.5','1.9.4.5'], ['1.9.4.5','1.9.4'], ['V1.10.0','v1.9.99'],
+    ['2.0.0','2.0.0-beta.1'], ['2.0.0-beta.2','2.0.0-beta.1'], ['2.0.0-beta.1','1.9.10.1'], ['2.0.0-rc.1','2.0.0-beta.9']]) {
     assert.equal(compareVersions(a,b), 1);
     assert.equal(compareVersions(b,a), -1);
   }
@@ -253,7 +254,7 @@ test('all bridge routes require both trusted origin and bearer token', async t =
 });
 
 test('settings DOM defaults silent, manual check and opt-in timer lifecycle', async t => {
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 11);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 10);
   for (const value of [true,false,'true',1])
     assert.equal(sanitizeDiskSettings({ autoCheckUpdate:value }).autoCheckUpdate,value === true);
   const stateFile = path.join(temp(t),'state.json');

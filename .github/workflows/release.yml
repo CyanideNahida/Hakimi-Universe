@@ -92,6 +92,10 @@ jobs:
           RELEASE_TITLE: ${{ steps.notes.outputs.title }}
           HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
         run: |
+          PRE_FLAG=""
+          if [[ "$TARGET_TAG" == *-* ]]; then
+            PRE_FLAG="--prerelease"
+          fi
           if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
             if [ "$HAS_NOTES" = "1" ]; then
               gh release edit "$TARGET_TAG" --title "$RELEASE_TITLE" --notes-file release-notes.md
@@ -100,9 +104,9 @@ jobs:
             fi
           else
             if [ "$HAS_NOTES" = "1" ]; then
-              gh release create "$TARGET_TAG" --verify-tag --title "$RELEASE_TITLE" --notes-file release-notes.md
+              gh release create "$TARGET_TAG" --verify-tag $PRE_FLAG --title "$RELEASE_TITLE" --notes-file release-notes.md
             else
-              gh release create "$TARGET_TAG" --verify-tag --title "$RELEASE_TITLE" --generate-notes
+              gh release create "$TARGET_TAG" --verify-tag $PRE_FLAG --title "$RELEASE_TITLE" --generate-notes
             fi
           fi
 
