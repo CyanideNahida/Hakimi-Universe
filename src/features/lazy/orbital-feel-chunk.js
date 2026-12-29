@@ -22,6 +22,12 @@
     if (!html || document.hidden || isReducedMotion()) return true;
     if (html.getAttribute('data-orb-settings-open') === '1') return true;
     if (html.getAttribute('data-agy-browser-hole') === '1' || html.getAttribute('data-orb-browser-hole') === '1') return true;
+    const sv = document.getElementById('agy-orbital-settings-view');
+    if (sv && !sv.hidden && sv.getAttribute('data-open') !== '0') {
+      const disp = window.getComputedStyle?.(sv)?.display;
+      if (disp && disp !== 'none') return true;
+    }
+    if (document.getElementById('hu-orbital-palette')) return true;
     return false;
   };
 
@@ -229,7 +235,10 @@
   };
 
   const readCaretGeometry = (editor) => {
-    if (!editor || editor.tagName === 'TEXTAREA') return null;
+    if (!editor || editor.tagName === 'TEXTAREA' || editor.isConnected === false) return null;
+    if (document.hasFocus?.() === false) return null;
+    const edStyle = window.getComputedStyle?.(editor);
+    if (edStyle && (edStyle.display === 'none' || edStyle.visibility === 'hidden' || edStyle.opacity === '0')) return null;
     const edRect = editor.getBoundingClientRect?.();
     if (!edRect || edRect.width <= 0 || edRect.height <= 0) return null;
     const sel = window.getSelection?.();
@@ -269,6 +278,10 @@
 
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(h) || h <= 0) return null;
     if (x < edRect.left - 2 || x > edRect.right + 2 || y + h < edRect.top || y > edRect.bottom) return null;
+    if (typeof document.elementFromPoint === 'function') {
+      const hit = document.elementFromPoint(Math.round(x + 1), Math.round(y + h / 2));
+      if (hit && hit !== editor && !editor.contains?.(hit) && !hit.contains?.(editor)) return null;
+    }
     return { x, y, h: Math.max(14, Math.min(32, Math.round(h))) };
   };
 
@@ -352,13 +365,19 @@
     if (activeEditor && (e.target === activeEditor || e.target?.contains?.(activeEditor))) scheduleCaret(false);
   }, true);
   ctx.listen(window, 'resize', () => { if (caretVisible) scheduleCaret(false); });
+  ctx.listen(window, 'blur', hideCaret);
   ctx.listen(document, 'visibilitychange', () => {
     if (document.hidden) { clearInkHighlights(); hideCaret(); }
     else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); }
   });
+  ctx.on('route:changed', () => {
+    clearInkHighlights();
+    hideCaret();
+    syncResponseObserver();
+  });
   ctx.on('settings:changed', () => {
     if (isOverlayBlocked()) { clearInkHighlights(); hideCaret(); }
-    else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); }
+    else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); else hideCaret(); }
   });
 
   function sync(composing = null) {
@@ -372,7 +391,7 @@
     syncResponseObserver();
     if (!composingEditor && document.activeElement?.matches?.(selector)) {
       scheduleCaret(false);
-    } else if (composingEditor) {
+    } else {
       hideCaret();
     }
   }

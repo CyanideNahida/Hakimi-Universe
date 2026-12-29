@@ -173,3 +173,64 @@ test('Orbital Feel Engine B: FastDOM smooth caret glides on focus/typing, yields
   assert.equal(h.doc.getElementById('hu-smooth-caret'), null);
   assert.equal(h.doc.head.querySelector('style[data-hu-chunk="orbital-feel"]'), null);
 });
+
+test('Orbital Feel caret never blinks or bleeds through on other pages, blur, occlusion, or route changes', t => {
+  let editor, hitNode;
+  const h = hostDom(t, { featOrbitalFeel: true }, ({ win, doc, html, composer }) => {
+    html.removeAttribute('data-agy-motion');
+    editor = composer.appendChild(doc.createElement('div'));
+    editor.setAttribute('contenteditable', 'true');
+    editor._rect = { left: 400, top: 680, width: 600, height: 48, right: 1000, bottom: 728 };
+    editor.focus = () => { doc.activeElement = editor; };
+    hitNode = editor;
+    doc.elementFromPoint = () => hitNode;
+    win.getSelection = () => ({
+      rangeCount: 1,
+      isCollapsed: true,
+      anchorNode: editor,
+      getRangeAt: () => ({
+        cloneRange: () => ({
+          collapse() {},
+          getClientRects: () => [{ left: 420, top: 688, width: 0, height: 20 }],
+          getBoundingClientRect: () => ({ left: 420, top: 688, width: 0, height: 20 }),
+        }),
+      }),
+    });
+  });
+
+  editor.focus();
+  h.doc.dispatchEvent(event('focusin', editor));
+  h.flushRafs();
+  const caret = h.doc.getElementById('hu-smooth-caret');
+  assert.equal(caret.getAttribute('data-vis'), '1');
+
+  // CSS guard: base #hu-smooth-caret must stay display:none without unconditional blink animation
+  const styleText = h.doc.head.querySelector('style[data-hu-chunk="orbital-feel"]')?.textContent || '';
+  const baseRule = styleText.match(/#hu-smooth-caret\{[^}]+\}/)?.[0] || '';
+  assert.ok(baseRule.includes('display:none'), 'hidden caret must be display:none');
+  assert.ok(!baseRule.includes('animation:'), 'hidden caret must not animate opacity when inactive');
+
+  // Occluded by another page/panel (Powertools, Plugins, Monitor, Settings) -> immediately hidden
+  const otherPage = h.body.appendChild(h.doc.createElement('div'));
+  hitNode = otherPage;
+  h.hub.emit('settings:changed', h.api.getSettings());
+  h.flushRafs();
+  assert.equal(caret.getAttribute('data-vis'), null);
+  assert.equal(editor.getAttribute('data-hu-smooth-caret'), null);
+
+  // Restore visibility, then route change hides immediately
+  hitNode = editor;
+  h.doc.dispatchEvent(event('focusin', editor));
+  h.flushRafs();
+  assert.equal(caret.getAttribute('data-vis'), '1');
+  h.hub.emit('route:changed', { convId: 'other-page' });
+  assert.equal(caret.getAttribute('data-vis'), null);
+  assert.equal(editor.getAttribute('data-hu-smooth-caret'), null);
+
+  // Window blur hides immediately
+  h.doc.dispatchEvent(event('focusin', editor));
+  h.flushRafs();
+  assert.equal(caret.getAttribute('data-vis'), '1');
+  h.target.dispatchEvent(event('blur', h.target));
+  assert.equal(caret.getAttribute('data-vis'), null);
+});
