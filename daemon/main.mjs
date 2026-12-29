@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { FAUCET_DEFAULTS, sanitizeFaucets } from './faucet-settings.mjs';
 import { isTrustedOrigin, serveAsset } from './assets.mjs';
 import { PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
-import { getConversationStats, listArchivedConversations, unarchiveConversation } from './telemetry.mjs';
-import { getCachedUpdateStatus, checkForUpdates, applyUpdate } from './updater.mjs';
+import { configureLsDiscovery, getConversationStats, listArchivedConversations, unarchiveConversation } from './telemetry.mjs';
+import { getCachedUpdateStatus, checkForUpdates, applyUpdate, reconcileUpdateJournal, compareVersions } from './updater.mjs';
 import { handleLocalOpenPayload } from './local-open.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -643,11 +643,26 @@ export function detectAntigravityActiveDates(options = {}) {
 
 export function createInjectionQueue() {
   let tail = Promise.resolve();
-  return task => {
+  let draining = false;
+  const enqueue = task => {
+    if (draining) return Promise.reject(Error('Daemon stopping'));
     const result = tail.then(task);
     tail = result.catch(() => {});
     return result;
   };
+  enqueue.drain = () => {
+    draining = true;
+    return tail;
+  };
+  return enqueue;
+}
+
+export async function prepareDaemonHandover({ stopLoops, drainQueue, closeBridge, releaseLock, exitProcess }) {
+  const stopped = stopLoops();
+  await Promise.all([stopped, drainQueue?.()]);
+  await closeBridge();
+  await releaseLock();
+  await exitProcess(0);
 }
 
 export function confirmedHotReload(results, version) {
@@ -658,7 +673,42 @@ export function confirmedHotReload(results, version) {
     r.version === version);
 }
 
+function serveChunk(req, res, dir, token) {
+  const finish = status => res.writeHead(status).end();
+  res.setHeader('Cache-Control', 'no-store');
+  if (!isTrustedOrigin(req.headers.origin)) return finish(403);
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Hakimi-Token, X-Orbital-Token');
+    return finish(204);
+  }
+  if (req.method !== 'GET') return finish(405);
+  if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token) &&
+      !isValidApiToken(req.headers['x-hakimi-token'], token) &&
+      !isValidApiToken(req.headers['x-orbital-token'], token)) return finish(403);
+  const name = req.url.split('?')[0].slice('/api/chunk/'.length);
+  if (!/^[a-z0-9-]+\.(?:js|css)$/.test(name)) return finish(400);
+  let fd;
+  try {
+    const file = path.join(dir, name);
+    const before = fs.lstatSync(file, { bigint: true });
+    if (!fs.lstatSync(dir).isDirectory() || !before.isFile() ||
+        path.dirname(fs.realpathSync(file)) !== fs.realpathSync(dir)) return finish(404);
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!stat.isFile() || stat.ino !== before.ino || stat.dev !== before.dev) return finish(404);
+    const data = fs.readFileSync(fd);
+    const mime = name.endsWith('.js') ? 'application/javascript' : 'text/css';
+    res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' }).end(data);
+  } catch {
+    return finish(404);
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 export function startUnifiedBridgeServer(options = {}) {
+  if (options.discoverCredentials) configureLsDiscovery({ discoverCredentials: options.discoverCredentials });
   const enqueue = options.enqueue || createInjectionQueue();
   const installed = __dirname === path.join(PLUGIN_ROOT, 'sidecars', 'universe-daemon');
   const pluginRoot = installed ? PLUGIN_ROOT : path.resolve(__dirname, '..');
@@ -682,6 +732,9 @@ export function startUnifiedBridgeServer(options = {}) {
         return res.end(JSON.stringify({ ok: false, error: 'forbidden_origin' }));
       }
       if (trusted) res.setHeader('Access-Control-Allow-Origin', origin);
+      if (req.url?.startsWith('/api/chunk/')) {
+        return serveChunk(req, res, options.chunksDir || path.join(pluginRoot, 'dist', 'chunks'), token);
+      }
       let u;
       try {
         u = new URL(req.url || '/', 'http://127.0.0.1');
@@ -934,9 +987,7 @@ export function startUnifiedBridgeServer(options = {}) {
         baseUrl,
         url: `${baseUrl}/settings`,
         token,
-        close: () => {
-          try { server.close(); } catch {}
-        },
+        close: () => new Promise(done => server.close(() => done())),
       };
       resolve(bridge);
     });
@@ -1004,8 +1055,7 @@ function isEligibleHubTarget(target) {
 let cachedBundle = null;
 let cachedMtimeKey = '';
 
-function loadBundles() {
-  const bundleDir = path.join(PLUGIN_ROOT, 'bundle');
+export function loadBundles(bundleDir = path.join(PLUGIN_ROOT, 'bundle')) {
   const skinCssPath = path.join(bundleDir, 'orbit-skin.css');
   const featCssPath = path.join(bundleDir, 'universe-features.css');
   const jsPath = path.join(bundleDir, 'universe-bundle.js');
@@ -1013,7 +1063,8 @@ function loadBundles() {
   const s1 = fs.statSync(skinCssPath);
   const s2 = fs.statSync(featCssPath);
   const s3 = fs.statSync(jsPath);
-  const mtimeKey = `${s1.mtimeMs}:${s1.size}|${s2.mtimeMs}:${s2.size}|${s3.mtimeMs}:${s3.size}`;
+  const metaStat = fs.statSync(metaPath, { throwIfNoEntry: false });
+  const mtimeKey = JSON.stringify([bundleDir, ...[s1, s2, s3, metaStat].map(s => s && [s.mtimeMs, s.size])]);
   if (cachedBundle && cachedMtimeKey === mtimeKey) return cachedBundle;
 
   let version = '1.0.0';
@@ -1261,47 +1312,82 @@ export async function injectIntoTarget(target, bundle, bridge = null) {
 
 const bindingWatchers = new Map();
 
-function ensureBindingWatcher(target) {
-  if (!target || !target.id || !target.webSocketDebuggerUrl) return;
-  const existing = bindingWatchers.get(target.id);
-  if (existing && existing.wsUrl === target.webSocketDebuggerUrl && existing.ws.readyState <= 1) return;
-  if (existing) {
-    try { existing.ws.close(); } catch {}
-    bindingWatchers.delete(target.id);
+export function ensureBindingWatcher(target, {
+  WebSocketCtor = globalThis.WebSocket, timeoutMs = 8000, schedule = setTimeout, cancel = clearTimeout,
+  persist = handleBindingPersistPayload,
+} = {}) {
+  const { id, webSocketDebuggerUrl: wsUrl } = target || {};
+  if (!id || !wsUrl) return;
+  const existing = bindingWatchers.get(id);
+  if (existing?.wsUrl === wsUrl) return existing;
+  existing?.stop();
+  let timer, failures = 0;
+  const entry = { wsUrl, ws: null, state: 'CONNECTING', stop };
+  function stop() {
+    if (bindingWatchers.get(id) !== entry) return;
+    bindingWatchers.delete(id);
+    entry.state = 'STOPPED';
+    disconnect();
   }
-  try {
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    const entry = { ws, wsUrl: target.webSocketDebuggerUrl };
-    bindingWatchers.set(target.id, entry);
-    let nextId = 1;
-    ws.addEventListener('open', () => {
-      try {
-        ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
-        ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.addBinding', params: { name: STATE_BINDING_NAME } }));
-      } catch {}
-    }, { once: true });
-    ws.addEventListener('message', (ev) => {
-      try {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.method === 'Runtime.bindingCalled' && msg.params && msg.params.name === STATE_BINDING_NAME) {
-          const payload = JSON.parse(String(msg.params.payload || '{}'));
-          handleBindingPersistPayload(payload);
-        }
-      } catch {}
-    });
-    const cleanup = () => {
-      if (bindingWatchers.get(target.id) === entry) bindingWatchers.delete(target.id);
-    };
-    ws.addEventListener('close', cleanup, { once: true });
-    ws.addEventListener('error', cleanup, { once: true });
-  } catch {}
+  bindingWatchers.set(id, entry);
+
+  function disconnect() {
+    cancel(timer);
+    const ws = entry.ws;
+    entry.ws = null;
+    try { ws?.close(); } catch {}
+  }
+  function connect() {
+    if (bindingWatchers.get(id) !== entry) return;
+    entry.state = 'CONNECTING';
+    let ws = null;
+    const active = () => entry.ws === ws && bindingWatchers.get(id) === entry;
+    function retry() {
+      if (!active()) return;
+      disconnect();
+      entry.state = 'BACKOFF';
+      timer = schedule(connect, Math.min(10000, 250 * 2 ** Math.min(failures++, 6)));
+    }
+    try {
+      ws = entry.ws = new WebSocketCtor(wsUrl);
+      timer = schedule(retry, timeoutMs);
+      ws.addEventListener('error', retry);
+      ws.addEventListener('close', retry);
+      const pending = new Set([1, 2]);
+      ws.addEventListener('open', () => {
+        if (!active()) return;
+        entry.state = 'HANDSHAKING';
+        try {
+          ws.send(JSON.stringify({ id: 1, method: 'Runtime.enable', params: {} }));
+          ws.send(JSON.stringify({ id: 2, method: 'Runtime.addBinding', params: { name: STATE_BINDING_NAME } }));
+        } catch { retry(); }
+      }, { once: true });
+      ws.addEventListener('message', ev => {
+        if (!active()) return;
+        try {
+          const msg = JSON.parse(String(ev.data));
+          if (entry.state === 'HANDSHAKING' && pending.has(msg.id)) {
+            if (msg.error || !msg.result || typeof msg.result !== 'object') return retry();
+            pending.delete(msg.id);
+            if (!pending.size) {
+              cancel(timer);
+              failures = 0;
+              entry.state = 'READY';
+            }
+          } else if (entry.state === 'READY' && msg.method === 'Runtime.bindingCalled' &&
+              msg.params?.name === STATE_BINDING_NAME) {
+            persist(JSON.parse(msg.params.payload));
+          }
+        } catch {}
+      });
+    } catch { retry(); }
+  }
+  connect();
+  return entry;
 }
 
 function closeAllBindingWatchers() {
-  for (const { ws } of bindingWatchers.values()) {
-    try { ws.close(); } catch {}
-  }
-  bindingWatchers.clear();
+  for (const watcher of bindingWatchers.values()) watcher.stop();
 }
 
 async function teardownTarget(target) {
@@ -1446,6 +1532,10 @@ export function releasePidLock(pidFile, nonce) {
 
 async function runCycle(bundle, mode, bridge = null, attachBindings = false) {
   const { port, targets } = await fetchEligibleTargets();
+  if (attachBindings) {
+    const ids = new Set(targets.map(t => t.id));
+    for (const [id, watcher] of bindingWatchers) if (!ids.has(id)) watcher.stop();
+  }
   if (!port || targets.length === 0) return { port, count: 0, results: [] };
   const results = [];
   for (const t of targets) {
@@ -1465,6 +1555,8 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   const once = args.has('--once');
   const teardown = args.has('--teardown');
+  const installed = __dirname === path.join(PLUGIN_ROOT, 'sidecars', 'universe-daemon');
+  if (installed) reconcileUpdateJournal(PLUGIN_ROOT);
   const availableBundle = () => {
     try { return loadBundles(); } catch (err) {
       if (err.code !== 'ENOENT') throw err;
@@ -1497,16 +1589,30 @@ async function main() {
   }
 
   let stopped = false;
-  const shutdown = () => {
-    stopped = true;
-    closeAllBindingWatchers();
-    if (bridge) bridge.close();
-    releasePidLock(lock.pidFile, lock.nonce);
-    process.exit(0);
-  };
+  let pollTimer = null;
+  let handover;
+  const shutdown = () => handover ??= prepareDaemonHandover({
+    stopLoops: () => {
+      stopped = true;
+      clearTimeout(pollTimer);
+    },
+    drainQueue: enqueue.drain,
+    closeBridge: () => {
+      closeAllBindingWatchers();
+      return bridge?.close();
+    },
+    releaseLock: () => releasePidLock(lock.pidFile, lock.nonce),
+    exitProcess: code => process.exit(code),
+  });
+  // Only a launcher that promises to respawn the sidecar should pass this flag.
+  const supervised = args.has('--supervised-handover');
+  if (supervised) process.on('message', message => {
+    if (message?.type === 'hakimi:handover') shutdown();
+  });
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
   process.on('exit', () => {
+    if (handover) return;
     closeAllBindingWatchers();
     if (bridge) bridge.close();
     releasePidLock(lock.pidFile, lock.nonce);
@@ -1516,7 +1622,6 @@ async function main() {
 
   const daemonStartedAt = Date.now();
   let inFlight = false;
-  let pollTimer = null;
 
   const scheduleNext = (delayMs) => {
     if (stopped) return;
@@ -1534,11 +1639,21 @@ async function main() {
     let nextDelay = inColdBurst ? COLD_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     try {
       await enqueue(async () => {
+        // Retry a failed rollback from the still-loaded daemon before treating a
+        // missing bundle as an uninstall. Swaps and polls share this queue.
+        if (installed) reconcileUpdateJournal(PLUGIN_ROOT);
         const currentBundle = isPluginEnabledInHostConfig() ? availableBundle() : null;
         if (!currentBundle) {
           try { await runCycle(cachedBundle || bundle, 'teardown', bridge); }
           finally { shutdown(); }
           return;
+        }
+        if (supervised && compareVersions(currentBundle.version, bundle.version) === 1) {
+          const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8'));
+          if (manifest.name === PLUGIN_ID && manifest.version === currentBundle.version) {
+            shutdown(); // Drain outside this queued task.
+            return;
+          }
         }
         const out = await runCycle(currentBundle, 'inject', bridge, true);
         for (const r of out.results) {

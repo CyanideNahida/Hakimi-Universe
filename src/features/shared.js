@@ -7,6 +7,7 @@
   const errorLog = [];
   let sharedObs = null;
   let mutFlushTimer = 0;
+  let hiddenDirty = false;
   let toastTimer = 0;
   function report(scope, err) {
     if (errorLog.length >= 30) errorLog.shift();
@@ -129,10 +130,16 @@
     return false;
   }
 
+  bus.on('visibility:changed', () => {
+    if (document.hidden || !hiddenDirty || !registry.needsObserver()) return;
+    hiddenDirty = false;
+    registry.onDomMutation();
+  });
+
   function ensureSharedObserver() {
     if (sharedObs || !document.body || typeof MutationObserver !== 'function') return;
     sharedObs = new MutationObserver((mutations) => {
-      if (mutFlushTimer) return;
+      if (mutFlushTimer && !document.hidden) return;
       let relevant = false;
       for (let i = 0; i < mutations.length; i += 1) {
         const m = mutations[i];
@@ -142,10 +149,16 @@
         }
       }
       if (!relevant) return;
+      if (document.hidden) {
+        hiddenDirty = true;
+        if (mutFlushTimer) window.clearTimeout(mutFlushTimer);
+        mutFlushTimer = 0;
+        return;
+      }
       // 240ms trailing throttle cuts streaming DOM mutation scans by >93% vs 60Hz rAF
       mutFlushTimer = window.setTimeout(() => {
         mutFlushTimer = 0;
-        if (document.hidden) return;
+        if (document.hidden) { hiddenDirty = true; return; }
         registry.onDomMutation();
       }, 240);
     });
@@ -161,6 +174,7 @@
   }
 
   function stopObserver() {
+    hiddenDirty = false;
     if (sharedObs) {
       try { sharedObs.disconnect(); } catch {}
       sharedObs = null;

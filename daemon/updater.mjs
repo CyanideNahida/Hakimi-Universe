@@ -195,6 +195,58 @@ export function validateStagedPlugin(root, expectedVersion) {
   return true;
 }
 
+function defaultJournal(root) {
+  return path.join(path.dirname(root), '.hakimi-update-journal.json');
+}
+
+function writeJournal(file, record) {
+  const tmp = file + '.' + randomUUID();
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+export function reconcileUpdateJournal(pluginRoot, { journalPath, validate = validateStagedPlugin } = {}) {
+  pluginRoot = path.resolve(pluginRoot);
+  const file = journalPath || defaultJournal(pluginRoot);
+  if (!fs.existsSync(file)) return false;
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const { phase, backupDir, stagingDir, targetVersion, ownerPid } = record;
+  const temp = path.dirname(backupDir);
+  // Only remove the updater's private sibling tree. Never trust arbitrary journal paths.
+  if (record.pluginRoot !== pluginRoot || !versionPattern.test(targetVersion) ||
+      !['prepared', 'original_moved', 'replacement_active', 'committed'].includes(phase) ||
+      path.dirname(temp) !== path.dirname(pluginRoot) || !temp.startsWith(pluginRoot + '.update-') ||
+      backupDir !== path.join(temp, 'previous') || stagingDir !== path.join(temp, 'next')) {
+    throw Error('Invalid update journal');
+  }
+  if (ownerPid && ownerPid !== process.pid) {
+    try { process.kill(ownerPid, 0); throw Error('Update still active'); }
+    catch (err) { if (err.code !== 'ESRCH') throw err; }
+  }
+  const stat = dir => fs.lstatSync(dir, { throwIfNoEntry: false });
+  for (const dir of [temp, backupDir, stagingDir, pluginRoot]) {
+    const entry = stat(dir);
+    if (entry && !entry.isDirectory()) throw Error('Unsafe update directory');
+  }
+  // A crash can fall between either rename and the following phase write.
+  if (stat(backupDir)) {
+    let valid = false;
+    if (stat(pluginRoot)) {
+      try { valid = validate(pluginRoot, targetVersion) === true; } catch {}
+      if (!valid) fs.renameSync(pluginRoot, path.join(temp, 'invalid'));
+    }
+    if (!valid) fs.renameSync(backupDir, pluginRoot);
+  }
+  if (!stat(pluginRoot)) throw Error('Installation and backup missing');
+  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+  fs.unlinkSync(file);
+  return true;
+}
+
 let inFlight = false;
 async function renameWithRetry(from, to) {
   for (let attempt = 1; ; attempt++) {
@@ -208,12 +260,12 @@ async function renameWithRetry(from, to) {
 }
 
 export async function applyUpdate({ pluginRoot, currentVersion, targetVersion, cachePath, fetchImpl = fetch,
-  repo = REPO, baseUrl = github, allowLocalHttp = false, execPath = process.execPath }) {
+  repo = REPO, baseUrl = github, allowLocalHttp = false, execPath = process.execPath, journalPath }) {
   if (inFlight) return { ok: false, busy: true, error: '更新正在进行中' };
   if (typeof targetVersion !== 'string' || !versionPattern.test(targetVersion) ||
       compareVersions(targetVersion, currentVersion) !== 1) return { ok: false, error: '无效的更新版本' };
   inFlight = true;
-  let temp, backupPending = false;
+  let temp, journaled = false, backupPending = false;
   try {
     const prefix = baseUrl + '/' + repo + '/releases/download/v' + targetVersion + '/';
     const filename = 'hakimi-universe-v' + targetVersion + '.zip';
@@ -225,6 +277,8 @@ export async function applyUpdate({ pluginRoot, currentVersion, targetVersion, c
     if (sha(zip) !== digest) return { ok: false, error: '更新包 SHA-256 校验失败' };
 
     pluginRoot = path.resolve(pluginRoot);
+    journalPath ||= defaultJournal(pluginRoot);
+    reconcileUpdateJournal(pluginRoot, { journalPath });
     if (!fs.lstatSync(pluginRoot).isDirectory()) throw Error('Invalid installation');
     temp = fs.mkdtempSync(pluginRoot + '.update-');
     const unpack = path.join(temp, 'unpack'), next = path.join(temp, 'next'), previous = path.join(temp, 'previous');
@@ -232,17 +286,30 @@ export async function applyUpdate({ pluginRoot, currentVersion, targetVersion, c
     fs.mkdirSync(next);
     for (const item of ['plugin.json', 'assets', 'bundle', 'sidecars'])
       await renameWithRetry(path.join(unpack, item), path.join(next, item));
+    if (fs.existsSync(path.join(unpack, 'dist'))) {
+      await renameWithRetry(path.join(unpack, 'dist'), path.join(next, 'dist'));
+    }
     const config = path.join(next, daemon, 'sidecar.json');
     const sidecar = JSON.parse(fs.readFileSync(config, 'utf8'));
     sidecar.command = execPath.split(path.sep).join('/');
     fs.writeFileSync(config, JSON.stringify(sidecar, null, 2) + '\n');
     validateStagedPlugin(next, targetVersion);
 
+    const record = { pluginRoot, backupDir: previous, stagingDir: next, targetVersion,
+      startedAt: Date.now(), ownerPid: process.pid };
+    const mark = phase => writeJournal(journalPath, { ...record, phase });
+    mark('prepared');
+    journaled = true;
     await renameWithRetry(pluginRoot, previous);
     backupPending = true;
     try {
+      mark('original_moved');
       await renameWithRetry(next, pluginRoot);
+      mark('replacement_active');
+      validateStagedPlugin(pluginRoot, targetVersion);
+      mark('committed');
     } catch (error) {
+      if (fs.existsSync(pluginRoot)) await renameWithRetry(pluginRoot, next);
       await renameWithRetry(previous, pluginRoot);
       backupPending = false;
       throw error;
@@ -256,7 +323,10 @@ export async function applyUpdate({ pluginRoot, currentVersion, targetVersion, c
   } finally {
     // Never discard the only remaining installation if rollback itself failed.
     if (temp && !backupPending) {
-      try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }); } catch {}
+      try {
+        if (journaled) reconcileUpdateJournal(pluginRoot, { journalPath });
+        else fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+      } catch { /* Retain the journal for the next startup. */ }
     }
     inFlight = false;
   }

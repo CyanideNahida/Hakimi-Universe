@@ -180,14 +180,20 @@
       lifetime?.own(card);
       card.id = 'hu-cq-card';
       card.className = 'notranslate';
-      card.innerHTML = '<div class="hu-cq-list" id="hu-cq-list"></div>';
+      card.innerHTML = '<header><button type="button" class="hu-cq-mini-btn" data-cq-act="copy-md">复制 MD</button></header>' +
+        '<div class="hu-cq-list" id="hu-cq-list"></div>';
       card.addEventListener('click', (e) => {
+        if (syncConversation()) return;
+        if (e.target.closest?.('[data-cq-act="copy-md"]')) return void copyReview();
         const btn = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
         if (!btn) return;
         const act = btn.getAttribute('data-act');
         const id = Number(btn.getAttribute('data-id'));
         if (!id) return;
-        if (act === 'del') removeAnnotation(id);
+        if (act === 'fold') {
+          if (!expanded.delete(id)) expanded.add(id);
+          renderCard();
+        } else if (act === 'del') removeAnnotation(id);
         else if (act === 'edit') { cqState.editingId = cqState.editingId === id ? null : id; renderCard(); }
         else if (act === 'cancel-edit') { cqState.editingId = null; renderCard(); }
         else if (act === 'save-edit') {
@@ -240,7 +246,63 @@
 
   const composerSelector = '.surface-composer, [data-testid="agent-input-box"]';
   const editorSelector = '[data-lexical-editor="true"], [contenteditable="true"], textarea';
-  const drafts = new Map();
+  const draftKey = 'hu-cq-drafts:v1';
+  const expanded = new Set();
+  let memoryDrafts = [], memoryOnly = false;
+
+  function drafts(save = false) {
+    let rows = memoryDrafts;
+    if (!memoryOnly) try {
+      const parsed = JSON.parse(window.localStorage.getItem(draftKey) || '[]');
+      if (Array.isArray(parsed)) rows = parsed;
+    } catch {}
+    const cutoff = Date.now() - 7 * 86400000;
+    const recent = rows.filter(row => typeof row?.id === 'string' && Number.isFinite(row.at) && row.at >= cutoff &&
+      (!save || row.id !== currentId) && Array.isArray(row.items) && row.items.length &&
+      row.items.every(item => typeof item?.quote === 'string' && typeof item.note === 'string'));
+    if (save && cqState.items.length) recent.unshift({ id: currentId, at: Date.now(), items: cqState.items });
+    memoryDrafts = recent.slice(0, 12);
+    if (save || rows.length !== memoryDrafts.length) {
+      try {
+        window.localStorage.setItem(draftKey, JSON.stringify(memoryDrafts));
+        memoryOnly = false;
+      } catch { memoryOnly = true; }
+    }
+    return memoryDrafts.find(row => row.id === currentId)?.items || [];
+  }
+
+  async function copyReview() {
+    const text = cqState.items.map(({ quote, note }, i) => {
+      const prefix = (i + 1) + '. ', indent = ' '.repeat(prefix.length);
+      return prefix + '> ' + quote.replace(/\r\n?|\n/g, '\n' + indent + '> ') +
+        '\n' + indent + '- 批注：' + note.replace(/\r\n?|\n/g, '\n' + indent + '  ');
+    }).join('\n\n');
+    const owner = lifetime;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {}
+    if (!mounted || lifetime !== owner) return;
+    if (!copied) {
+      const focus = document.activeElement;
+      const field = document.createElement('textarea');
+      try {
+        field.value = text;
+        field.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+        document.body.appendChild(field);
+        field.select();
+        copied = document.execCommand?.('copy');
+      } catch {} finally {
+        field.remove?.();
+        focus?.focus?.({ preventScroll: true });
+      }
+    }
+    if (copied) hub.toast('已复制评审 Markdown', { tone: 'ok' });
+    else hub.toast('复制失败，请检查剪贴板权限。', { tone: 'error' });
+  }
   const timers = new Set();
   let currentId, submitting = false;
 
@@ -260,14 +322,12 @@
   }
 
   function syncConversation() {
-    const id = hub.getConvId() || window.location?.href || '';
+    const id = hub.getConvId() || 'default';
     if (currentId === id) return false;
     cancelPending();
-    if (cqState.items.length) drafts.set(currentId, cqState.items);
     currentId = id;
-    cqState.items = drafts.get(id) || [];
-    drafts.delete(id);
-    if (drafts.size >= 20) drafts.delete(drafts.keys().next().value);
+    expanded.clear();
+    cqState.items = drafts().map(({ quote, note, timestamp }) => ({ id: cqState.nextId++, quote, note, timestamp }));
     hideSelPop();
     hideNotePop();
     closeCard();
@@ -343,6 +403,8 @@
     const draggable = cqState.items.length >= 2 && tactileEnabled(hub.getSettings?.(), document);
     list.innerHTML = cqState.items.map((item, idx) => {
       const editing = cqState.editingId === item.id;
+      const long = cqState.items.length >= 3 && (item.quote.length > 100 || /\n.*\n/.test(item.quote));
+      const folded = long && !expanded.has(item.id);
       const noteBlock = editing
         ? '<div class="hu-cq-edit-box">' +
             `<textarea class="hu-cq-edit-ta" data-edit-id="${item.id}" placeholder="输入这条引用的批注（留空则为纯引用）...">${hub.escHtml(item.note || '')}</textarea>` +
@@ -358,7 +420,8 @@
           `<div class="hu-cq-idx">${idx + 1}。</div>` +
           '<div class="hu-cq-body">' +
             '<div class="hu-cq-lbl">所选文本:</div>' +
-            `<div class="hu-cq-quote">${hub.escHtml(item.quote)}</div>` +
+            `<div class="hu-cq-quote${folded ? ' hu-cq-folded' : ''}">${hub.escHtml(item.quote)}</div>` +
+            (long ? `<button type="button" class="hu-cq-mini-btn" data-act="fold" data-id="${item.id}" aria-expanded="${!folded}">${folded ? '展开' : '收起'}</button>` : '') +
             noteBlock +
           '</div>' +
           '<div class="hu-cq-actions">' +
@@ -375,6 +438,7 @@
       onReorder(from, to) {
         const items = cqState.items;
         items.splice(0, items.length, ...reorderArray(items, from, to));
+        drafts(true);
         renderCard();
         syncBarUI();
         hub.toast('已调整批注发送顺序', { tone: 'ok' });
@@ -401,6 +465,7 @@
     if (!cleanQuote) return null;
     const item = { id: cqState.nextId++, quote: cleanQuote, note: String(note || '').trim(), timestamp: Date.now() };
     cqState.items.push(item);
+    drafts(true);
     mountBar();
     syncBarUI();
     if (cqState.cardOpen) renderCard();
@@ -412,6 +477,7 @@
     if (!target || !patch) return false;
     if (typeof patch.quote === 'string' && patch.quote.trim()) target.quote = patch.quote.trim();
     if (typeof patch.note === 'string') target.note = patch.note.trim();
+    drafts(true);
     syncBarUI();
     if (cqState.cardOpen) renderCard();
     return true;
@@ -419,13 +485,17 @@
 
   function removeAnnotation(id) {
     cqState.items = cqState.items.filter((x) => x.id !== id);
+    drafts(true);
+    expanded.delete(id);
     if (cqState.editingId === id) cqState.editingId = null;
     syncBarUI();
     if (cqState.cardOpen) renderCard();
   }
 
   function clearAnnotations() {
+    expanded.clear();
     cqState.items = [];
+    drafts(true);
     cqState.editingId = null;
     closeCard();
     syncBarUI();
@@ -822,6 +892,9 @@
     },
     unmount() {
       mounted = false;
+      currentId = undefined;
+      cqState.items = [];
+      expanded.clear();
       cancelPending();
       bubbleObserver?.disconnect();
       pendingBubbles.clear();

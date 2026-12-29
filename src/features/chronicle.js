@@ -227,7 +227,12 @@
     let lastInteraction = -Infinity, lastVisit = '', tab = 'report', warning = '', failed = false, retryDelay = 0;
     let localConsentFallback = null;
     let releaseDialog, releaseFab;
-    const off = [], pending = [];
+    const off = [], pending = [], unsavedEvents = [];
+    let conflicts = 0;
+    function resetJournal() {
+      unsavedEvents.length = 0;
+      conflicts = 0;
+    }
     const deletionKey = 'hu-chronicle-deletion-pending';
     let generation = 0, activeRequest;
     let consented = hub.getSettings?.()?.chronicleConsent === true;
@@ -350,6 +355,7 @@
       retryDelay = 0;
       dirty = false;
       pending.length = 0;
+      resetJournal();
       unread = false;
       warning = '';
       failed = false;
@@ -395,7 +401,7 @@
           heroVisible(false);
           return;
         }
-        if (action === 'retry') return void sync(syncAction());
+        if (action === 'retry') { conflicts = 0; return void sync(syncAction()); }
         if (!state || !action) return;
         if (action === 'clear') {
           btn.dataset.act = 'confirm';
@@ -455,18 +461,21 @@
       }
       const before = Object.keys(state.achievements).length;
       if (!observe(state, event, value, now)) return;
+      unsavedEvents.push([event, value, now]);
+      if (unsavedEvents.length > 64) unsavedEvents.shift();
       if (!dialog && Object.keys(state.achievements).length > before) {
         unread = true;
         fab?.setAttribute('data-unread', '1');
       }
       dirty = true;
-      schedule();
+      if (conflicts < 3) schedule();
       if (dialog && tab !== 'preview') render();
     }
 
     async function sync(action) {
       if (stopped || !hub.getApiBase() || !hub.getApiToken()) return;
       if (action === 'revoke-clear' ? !deletionPending : !isConsented()) return;
+      if (action === 'save' && conflicts >= 3) return;
       if (busy) {
         if (action === 'pause' || action === 'confirm' || action === 'revoke-clear' || !queuedAction) queuedAction = action;
         return;
@@ -485,6 +494,8 @@
       activeRequest = new AbortController();
       busy = true;
       inFlightSave = action === 'save';
+      // Events recorded after serialization belong to the next revision.
+      const submitted = unsavedEvents.at(-1);
       const wasDirty = dirty;
       const hadWarning = Boolean(warning);
       dirty = false;
@@ -519,9 +530,25 @@
         }
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
         const wasPaused = state?.paused;
-        if (!dirty || action !== 'save' || data.status === 'paused' || warning) {
+        if (action === 'save' && res.status === 409 && !data.state.paused && data.status !== 'paused') {
           state = data.state;
           dirty = false;
+          for (const args of unsavedEvents) {
+            if (observe(state, ...args)) dirty = true;
+          }
+          if (!dirty) resetJournal();
+          else if (++conflicts >= 3) {
+            failed = true;
+            warning = '多个窗口持续更新，已暂停自动保存，请稍后重试。';
+          } else warning = '另一窗口已更新，已合并本地活动，等待保存。';
+        } else if (action === 'save' && dirty && !data.state.paused && data.status !== 'paused') {
+          // A full journal may already have evicted the submitted prefix.
+          unsavedEvents.splice(0, unsavedEvents.indexOf(submitted) + 1);
+          conflicts = 0;
+        } else {
+          state = data.state;
+          dirty = false;
+          resetJournal();
         }
         if (action === 'load') {
           for (const args of pending.splice(0)) record(...args);
@@ -557,7 +584,7 @@
           schedule(retryDelay, 'revoke-clear');
         } else if (!stopped && isConsented() && dirty && !failed) {
           schedule();
-        } else if (!stopped && isConsented() && failed && (dirty || !state) && retryDelay < 30000) {
+        } else if (!stopped && isConsented() && failed && conflicts < 3 && (dirty || !state) && retryDelay < 30000) {
           retryDelay = retryDelay ? Math.min(30000, retryDelay * 3) : 5000;
           schedule(retryDelay, state && dirty ? 'save' : 'load');
         }

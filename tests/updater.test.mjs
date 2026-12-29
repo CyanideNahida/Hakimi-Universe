@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
 import { compareVersions, parseSha256Sums, safeFetch, extractZipSafe, checkForUpdates,
-  applyUpdate, validateStagedPlugin, REPO } from '../daemon/updater.mjs';
+  applyUpdate, reconcileUpdateJournal, validateStagedPlugin, REPO } from '../daemon/updater.mjs';
 import { createInjectionQueue, confirmedHotReload, startUnifiedBridgeServer, sanitizeChronicleState, sanitizeDiskSettings, saveDiskState, loadDiskState } from '../daemon/main.mjs';
 import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
 import { buildUniverseBundleJs, UNIVERSE_VERSION as version } from '../scripts/build-and-install.mjs';
@@ -150,8 +150,11 @@ test('real release via loopback checks digest, mutex, rollback, swap and runtime
   tamper = false;
   const rename = fs.renameSync;
   let restores = 0, promotions = 0, backups = 0;
+  const journal = path.join(root, '.hakimi-update-journal.json');
+  const phases = [];
   const locked = code => Object.assign(Error('simulated lock'), { code });
   const mock = t.mock.method(fs,'renameSync',(from,to) => {
+    if (to === journal) phases.push(JSON.parse(fs.readFileSync(from)).phase);
     if (from === pluginRoot && ++backups === 1) throw locked('EPERM');
     if (to === pluginRoot && path.basename(from) === 'next' && ++promotions <= 5) throw locked('EBUSY');
     if (to === pluginRoot && path.basename(from) === 'previous' && ++restores === 1) throw locked('EACCES');
@@ -160,7 +163,11 @@ test('real release via loopback checks digest, mutex, rollback, swap and runtime
   assert.equal((await applyUpdate(opts)).ok,false);
   assert.deepEqual([backups, promotions, restores], [2, 5, 2]);
   assert.equal(fs.readFileSync(marker,'utf8'),'original');
+  assert.deepEqual(phases.splice(0), ['prepared', 'original_moved']);
+  assert.ok(!fs.existsSync(journal));
   const result = await applyUpdate(opts);
+  assert.deepEqual(phases, ['prepared', 'original_moved', 'replacement_active', 'committed']);
+  assert.ok(!fs.existsSync(journal));
   mock.mock.restore();
   assert.equal(result.ok,true, JSON.stringify(result));
   assert.equal(fs.existsSync(marker),false);
@@ -217,7 +224,11 @@ test('real release via loopback checks digest, mutex, rollback, swap and runtime
   failure.mock.restore();
   assert.equal(failed.ok, false);
   assert.equal(rollbackAttempts, 5);
+  assert.equal(JSON.parse(fs.readFileSync(journal)).phase, 'original_moved');
   assert.equal(JSON.parse(fs.readFileSync(path.join(backup, 'plugin.json'))).version, version);
+  assert.equal(reconcileUpdateJournal(pluginRoot), true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pluginRoot, 'plugin.json'))).version, version);
+  assert.ok(!fs.existsSync(journal));
 });
 
 test('all bridge routes require both trusted origin and bearer token', async t => {

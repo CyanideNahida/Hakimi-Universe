@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const source = fs.readFileSync(new URL('../src/features/codex-quote.js', import.meta.url), 'utf8');
 
-function harness() {
+function harness(localStorage) {
   const ids = new Map(), handlers = {}, timers = new Map(), history = [];
   const counts = { queries: 0, reads: 0, bindings: 0 };
   let mod, notify, conv = 'A', now = 0, seq = 0;
@@ -65,6 +65,7 @@ function harness() {
   const anchor = new Element();
   anchor.closest = sel => sel.includes('data-quotable') ? anchor : null;
   const window = {
+    localStorage,
     __HAKIMI_UNIVERSE_HUB__: { getConvId: () => conv, registerModule(_, m) { mod = m; } },
     getSelection: () => ({ anchorNode: anchor, focusNode: anchor, rangeCount: 1, toString: () => '原文 ' + conv,
       getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 30, top: 120, width: 60, height: 20 }) }) }),
@@ -176,9 +177,12 @@ test('Unmount after paste cancels delayed send and preserves the draft', () => {
 });
 
 for (const type of ['click', 'keydown']) test(type + ' submits only the originating composer', () => {
-  const h = harness();
+  const store = new Map();
+  const h = harness({ getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) });
   h.mod.mount();
   h.annotate();
+  const drafts = () => JSON.parse(store.get('hu-cq-drafts:v1'));
+  assert.equal(drafts()[0].id, 'A');
   h.second.editor.textContent = '正文';
   const target = type === 'click' ? h.second.button : h.second.editor;
   assert.ok(h.submit(target, type));
@@ -193,6 +197,7 @@ for (const type of ['click', 'keydown']) test(type + ' submits only the originat
   assert.equal(h.first.editor.textContent, '');
   assert.equal(h.first.button.clicks, 0);
   assert.equal(h.second.button.clicks, 1);
+  assert.deepEqual(drafts(), []);
   assert.equal(h.label(), '0 条注释');
 });
 

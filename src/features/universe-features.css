@@ -204,3 +204,19 @@ html[data-hu-media-fix="1"] [data-testid="media-modal-close"]:hover {
   position: relative; z-index: 5; outline: 1px solid var(--orb-stroke,#9186b7);
   background: var(--orb-bg-popup,#242335);
 }
+
+#hu-command-deck .hu-deck-token {
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  opacity: .75;
+  flex: none;
+}
+#hu-cq-card header { padding: 8px 16px 0; text-align: right; }
+#hu-cq-card .hu-cq-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

@@ -13,13 +13,83 @@ function resolveTranscriptPath(convId, root) {
     return file;
   } catch { return null; }
 }
-const LS_ADDRESS = process.env.ANTIGRAVITY_LS_ADDRESS || '';
-const LS_CSRF = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
-
 const transcriptCache = new Map();
 const metaCache = new Map();
 const modelMapCache = { ts: 0, map: new Map(), pending: null };
 let lastForcedRefreshTs = -Infinity;
+
+function environmentCredentials() {
+  return { lsAddress: process.env.ANTIGRAVITY_LS_ADDRESS, lsCsrf: process.env.ANTIGRAVITY_CSRF_TOKEN };
+}
+
+let resolver = environmentCredentials;
+let credentials = { lsGeneration: 0 };
+let discovering, failures = 0, lastDiscovery = -Infinity;
+
+export function configureLsDiscovery({ resolver: source, discoverCredentials } = {}) {
+  resolver = source || discoverCredentials || environmentCredentials;
+  discovering = null;
+  lastDiscovery = -Infinity;
+  setCredentials({});
+}
+
+function setCredentials({ lsAddress, lsCsrf }) {
+  credentials = Object.freeze({ lsAddress, lsCsrf, lsGeneration: credentials.lsGeneration + 1 });
+  failures = 0;
+  metaCache.clear();
+  modelMapCache.map = new Map();
+  modelMapCache.ts = 0;
+  modelMapCache.pending = null;
+  lastForcedRefreshTs = -Infinity;
+  callLsRpc = createRpcClient(requestLs);
+}
+
+export async function resolveLsCredentials(refresh = false) {
+  if (discovering) { await discovering; return credentials; }
+  if ((!refresh && credentials.lsAddress) || Date.now() - lastDiscovery < 10000) return credentials;
+  const previous = credentials;
+  if (refresh) lastDiscovery = Date.now();
+  const pending = Promise.resolve().then(resolver).then(next => {
+    if (previous === credentials && next?.lsAddress && next?.lsCsrf &&
+        (next.lsAddress !== previous.lsAddress || next.lsCsrf !== previous.lsCsrf)) setCredentials(next);
+  }).catch(() => {}).finally(() => {
+    if (discovering === pending) {
+      discovering = null;
+      if (!credentials.lsAddress) lastDiscovery = Date.now();
+    }
+  });
+  discovering = pending;
+  await pending;
+  return credentials;
+}
+
+async function fetchLs(route, body, csrfHeader, timeoutMs, options = {}) {
+  const fixed = options.lsAddress !== undefined || options.lsCsrf !== undefined;
+  let current = fixed ? options : await resolveLsCredentials();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!current?.lsAddress || !current.lsCsrf) return null;
+    let response, error;
+    try {
+      response = await (options.fetchImpl || fetch)('http://' + current.lsAddress + '/' + route, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'Content-Type': 'application/json', [csrfHeader]: current.lsCsrf,
+          ...(csrfHeader === 'x-antigravity-csrf-token' ? { 'Connect-Protocol-Version': '1' } : {}) },
+        body: JSON.stringify(body),
+      });
+    } catch (err) { error = err; }
+    const rejected = [401, 403].includes(response?.status);
+    if (!fixed && current === credentials) failures = error || rejected ? failures + 1 : 0;
+    if (!fixed && !attempt && (rejected || (error && (failures >= 2 || current !== credentials)))) {
+      const next = current === credentials ? await resolveLsCredentials(true) : credentials;
+      if (next !== current) {
+        current = next;
+        continue;
+      }
+    }
+    if (error) throw error;
+    return response;
+  }
+}
 
 function parseDurationMs(raw) {
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
@@ -33,9 +103,14 @@ function parseDurationMs(raw) {
 // Compare only the old prefix, even when the file has grown.
 function fingerprint(fd, offset) {
   const size = Math.min(256, offset);
-  const bytes = Buffer.alloc(size * 2);
-  if (fs.readSync(fd, bytes, 0, size, 0) !== size ||
-      fs.readSync(fd, bytes, size, size, offset - size) !== size) throw Error('Transcript changed during read');
+  const starts = [0, offset - size];
+  if (offset >= 2048) {
+    for (const fraction of [0.25, 0.5, 0.75]) starts.push(Math.floor(offset * fraction) - 128);
+  }
+  const bytes = Buffer.alloc(size * starts.length);
+  for (const [index, start] of starts.entries()) {
+    if (fs.readSync(fd, bytes, index * size, size, start) !== size) throw Error('Transcript changed during read');
+  }
   return bytes;
 }
 
@@ -66,6 +141,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
     const cached = transcriptCache.get(cacheKey);
     const identity = [st.dev, st.ino, st.birthtimeMs].join(':');
     const same = cached?.identity === identity;
+    // Only growth may reuse totals. A same-size timestamp change always reparses.
     if (same && cached.lastOffset === st.size && cached.mtimeMs === st.mtimeMs && cached.ctimeMs === st.ctimeMs) {
       return cached.data;
     }
@@ -116,6 +192,10 @@ export function parseTranscript(convId, brainDirOverride = null) {
     // A valid final record without LF counts now, but is replayed only once on append.
     const totals = structuredClone(out);
     if (tail.length) consume(tail.toString('utf8'));
+    if (append && out.compactions > cached.totals.compactions) {
+      transcriptCache.delete(cacheKey);
+      return parseTranscript(convId, brainDirOverride);
+    }
     out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
     const denom = out.inputTokens + out.cacheReadTokens;
     out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
@@ -133,28 +213,14 @@ export function parseTranscript(convId, brainDirOverride = null) {
   }
 }
 
-const callLsRpc = createRpcClient(async (method, bodyObj, timeoutMs = 2500) => {
-  if (!LS_ADDRESS || !LS_CSRF) return null;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+async function requestLs(method, body, timeoutMs = 2500) {
   try {
-    const res = await fetch(`http://${LS_ADDRESS}/exa.language_server_pb.LanguageServerService/${method}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-codeium-csrf-token': LS_CSRF,
-      },
-      body: JSON.stringify(bodyObj || {}),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-});
+    const res = await fetchLs('exa.language_server_pb.LanguageServerService/' + method,
+      body, 'x-codeium-csrf-token', timeoutMs);
+    return res?.ok ? await res.json() : null;
+  } catch { return null; }
+}
+let callLsRpc = createRpcClient(requestLs);
 
 async function getModelLabelMap(force = false) {
   if (modelMapCache.pending) return modelMapCache.pending;
@@ -164,16 +230,16 @@ async function getModelLabelMap(force = false) {
     return modelMapCache.map;
   }
   if (force) lastForcedRefreshTs = now;
-  modelMapCache.pending = refreshModelLabelMap(now).finally(() => {
-    modelMapCache.pending = null;
+  const pending = modelMapCache.pending = refreshModelLabelMap(now).finally(() => {
+    if (modelMapCache.pending === pending) modelMapCache.pending = null;
   });
   return modelMapCache.pending;
 }
 
-async function refreshModelLabelMap(now) {
+async function refreshModelLabelMap(now, generation = credentials) {
   const res = await callLsRpc('GetCascadeModelConfigData', {});
   const configs = Array.isArray(res?.clientModelConfigs) ? res.clientModelConfigs : [];
-  if (configs.length > 0) {
+  if (generation === credentials && configs.length > 0) {
     const next = new Map();
     for (const c of configs) {
       const label = c?.label || '';
@@ -204,7 +270,8 @@ async function getGeneratorMeta(convId, sig) {
     tokPerSec: 0,
     groups: [],
   };
-  if (!LS_ADDRESS || !LS_CSRF || !convId) return empty;
+  const generation = await resolveLsCredentials();
+  if (!generation.lsAddress || !convId) return empty;
   const [gmRes, cachedMap] = await Promise.all([
     callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
       cascadeId: convId,
@@ -234,7 +301,7 @@ async function getGeneratorMeta(convId, sig) {
         cm.modelId ||
         '';
       const rawLbl = cm.modelDisplayName || item?.plannerConfig?.modelName || cm.responseModel || '';
-      const modelMap = mEnum && !cachedMap.has(String(mEnum))
+      const modelMap = generation !== credentials ? await getModelLabelMap() : mEnum && !cachedMap.has(String(mEnum))
         ? await getModelLabelMap(true)
         : cachedMap;
       modelLabel =
@@ -295,33 +362,24 @@ async function getGeneratorMeta(convId, sig) {
     tokPerSec: speedSamples.length ? median(speedSamples) : median(fallbackSamples),
     groups,
   };
-  metaCache.set(convId, { ts: now, sig, data });
+  if (generation === credentials) metaCache.set(convId, { ts: now, sig, data });
   if (metaCache.size > 60) metaCache.delete(metaCache.keys().next().value);
   return data;
 }
 
-async function conversationRequest(method, body, { fetchImpl = fetch, lsAddress = LS_ADDRESS, lsCsrf = LS_CSRF }) {
-  if (!lsAddress || !lsCsrf) return { ok: false, error: '宿主对话服务未就绪' };
-  const signal = AbortSignal.timeout(4000);
+async function conversationRequest(method, body, options) {
   let decoding = false;
   try {
-    const res = await fetchImpl(`http://${lsAddress}/product.v1.ConversationService/${method}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Connect-Protocol-Version': '1',
-        'x-antigravity-csrf-token': lsCsrf,
-      },
-      body: JSON.stringify(body),
-      signal,
-    });
+    const res = await fetchLs('product.v1.ConversationService/' + method,
+      body, 'x-antigravity-csrf-token', 4000, options);
+    if (!res) return { ok: false, error: '宿主对话服务未就绪' };
     if (!res.ok) return { ok: false, code: 'http', error: '宿主对话服务请求失败 (HTTP ' + res.status + ')' };
     decoding = true;
     const data = await res.json();
     if (!data || typeof data !== 'object' || Array.isArray(data) || data.error) return invalidResponse();
     return { ok: true, data };
   } catch (error) {
-    if (signal.aborted || ['AbortError', 'TimeoutError'].includes(error.name)) {
+    if (['AbortError', 'TimeoutError'].includes(error.name)) {
       return { ok: false, code: 'timeout', error: '宿主对话服务连接超时' };
     }
     return decoding ? invalidResponse() : { ok: false, code: 'network', error: '宿主对话服务连接失败' };

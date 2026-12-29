@@ -66,7 +66,26 @@
     };
   }
 
-  function insert(editor, text, previous) {
+  const token = /\{\{(selection|file|cwd|date|time|clipboard|cursor)\}\}/;
+  function expand(template, context, clipboard) {
+    if (!token.test(template)) return { text: template };
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const values = { ...context, clipboard,
+      date: [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-'),
+      time: pad(now.getHours()) + ':' + pad(now.getMinutes()),
+    };
+    let text = '', cursor, last = 0;
+    for (const match of template.matchAll(new RegExp(token, 'g'))) {
+      text += template.slice(last, match.index);
+      if (match[1] === 'cursor') cursor ??= text.length;
+      else text += values[match[1]];
+      last = match.index + match[0].length;
+    }
+    return { text: text + template.slice(last), cursor };
+  }
+
+  function insert(editor, text, previous, cursor, signal) {
     if (!editor || !text || editor.disabled || editor.readOnly || !editor.isConnected) return false;
     editor.focus({ preventScroll: true });
     if (editor.tagName === 'TEXTAREA') {
@@ -79,7 +98,8 @@
         Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
       if (setter) setter.call(editor, next);
       else editor.value = next;
-      editor.setSelectionRange(start + text.length, start + text.length);
+      const caret = start + text.slice(0, cursor).replace(/\r\n?/g, '\n').length;
+      editor.setSelectionRange(caret, caret);
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     }
@@ -92,20 +112,44 @@
       sel.removeAllRanges();
       sel.addRange(end);
     }
+    const before = editor.textContent, markup = editor.innerHTML;
+    const anchor = sel.anchorNode, offset = sel.anchorOffset;
+    function accepted() {
+      // Only reposition a host-managed caret when the inserted text is identifiable.
+      const node = sel.anchorNode, end = sel.anchorOffset;
+      if (cursor != null && node?.nodeType === 3 && editor.contains(node) &&
+          end >= text.length && node.data.slice(end - text.length, end) === text) {
+        sel.collapse?.(node, end - text.length + cursor);
+      }
+      return true;
+    }
     // Let rich text editors (including Lexical) apply their own plain-text paste transaction.
     if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
       const data = new DataTransfer();
       data.setData('text/plain', text);
       const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
-      if (!editor.dispatchEvent(paste) || paste.defaultPrevented) return true;
+      const canceled = editor.dispatchEvent(paste) === false || paste.defaultPrevented;
+      const changed = () => editor.textContent !== before || editor.innerHTML !== markup || sel.anchorNode !== anchor ||
+        sel.anchorOffset !== offset || canceled && editor.dataset?.huAcceptsCanceledPaste === '1';
+      if (changed()) return accepted();
+      // A canceled transaction belongs to the host. Never retry it and risk a duplicate.
+      if (canceled) return new Promise(resolve => {
+        const cancel = () => { window.clearTimeout(timer); resolve(false); };
+        const timer = window.setTimeout(() => {
+          signal?.removeEventListener('abort', cancel);
+          resolve(editor.isConnected && changed() && accepted());
+        }, 32);
+        signal?.addEventListener('abort', cancel, { once: true });
+      });
     }
-    if (document.execCommand?.('insertText', false, text)) return true;
+    if (document.execCommand?.('insertText', false, text)) return accepted();
     if (!sel.rangeCount || !editor.contains(sel.anchorNode) || !editor.contains(sel.focusNode)) return false;
     const range = sel.getRangeAt(0);
     range.deleteContents();
     const content = document.createTextNode(text);
     range.insertNode(content);
-    range.setStartAfter(content);
+    if (cursor != null && range.setStart) range.setStart(content, cursor);
+    else range.setStartAfter(content);
     range.collapse(true);
     sel.removeAllRanges();
     sel.addRange(range);
@@ -128,7 +172,11 @@
 
   const newId = () => window.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
 
-  function readSnippets() {
+  async function withSnippetLock(fn) {
+    return navigator.locks?.request ? navigator.locks.request(storeKey, fn) : fn();
+  }
+
+  function readSnippets(locked = false) {
     const entries = JSON.parse(window.localStorage.getItem(storeKey) || '[]');
     if (!Array.isArray(entries)) throw new Error('Invalid snippet store');
     // Assign legacy entries an identity once, before another window can reorder them.
@@ -142,7 +190,10 @@
       }
       ids.add(entry.id);
     }
-    if (migrated) window.localStorage.setItem(storeKey, JSON.stringify(entries));
+    if (migrated) {
+      if (!locked && navigator.locks?.request) return null;
+      window.localStorage.setItem(storeKey, JSON.stringify(entries));
+    }
     return entries.filter(s => typeof s?.title === 'string' && s.title.length <= 64 &&
       typeof s.text === 'string' && s.text.length <= maxText && s.text.trim()).slice(0, maxSnippets);
   }
@@ -153,10 +204,28 @@
     let snippets = [], actions = [], visible = [], active = 0, composing = false, storageOk;
     let detachDrag;
     const canDrag = () => tactileEnabled(hub.getSettings(), document) && !hub.chatBusy?.();
-    function reorder(from, to) {
+    function locked(fn) {
+      const owner = dialog, form = body;
+      withSnippetLock(() => {
+        if (owner === dialog && body === form) fn();
+      }).catch(() => {
+        if (owner === dialog) hint('未能保存片段，请检查本地存储空间。');
+      });
+    }
+    function refresh(lockedRead = false) {
       try {
-        const latest = readSnippets();
-        const locate = i => latest.findIndex(item => item.id === snippets[i].id);
+        const rows = readSnippets(lockedRead);
+        if (!rows) return locked(() => refresh(true));
+        snippets = rows;
+        storageOk = true;
+      } catch { storageOk = false; snippets = []; }
+      if (search) { actions = commands(); filter(); }
+    }
+    function reorder(from, to) {
+      const original = snippets;
+      locked(() => {
+        const latest = readSnippets(true);
+        const locate = i => latest.findIndex(item => item.id === original[i].id);
         const a = locate(from), b = locate(to);
         if (a < 0 || b < 0 || Math.sign(a - b) !== Math.sign(from - to)) {
           snippets = latest;
@@ -170,9 +239,7 @@
         actions = commands();
         filter();
         hub.toast('已调整星图片段顺序', { tone: 'ok' });
-      } catch {
-        hint('未能保存片段，请检查本地存储空间。');
-      }
+      });
     }
     const release = [];
     const control = (key, label, name = '') => {
@@ -201,8 +268,8 @@
 
     function save(id, value) {
       if (!storageOk) { hint('无法读取本地片段，暂时不能写入。'); return false; }
-      try {
-        const next = readSnippets();
+      locked(() => {
+        const next = readSnippets(true);
         const index = next.findIndex(entry => entry.id === id);
         if (!id) {
           if (next.length >= maxSnippets) return hint('片段已满，请先删除不再使用的片段。');
@@ -213,11 +280,9 @@
         }
         window.localStorage.setItem(storeKey, JSON.stringify(next));
         snippets = next;
-        return true;
-      } catch {
-        hint('未能保存片段，请检查本地存储空间。');
-        return false;
-      }
+        hub.toast(id ? '已删除星图片段' : '已保存星图片段', { tone: id ? 'info' : 'ok' });
+        palette();
+      });
     }
 
     function edit(text) {
@@ -235,10 +300,10 @@
       title.maxLength = 64;
       body = dialog.appendChild(create('textarea'));
       body.setAttribute('aria-label', '片段内容');
-      body.placeholder = '例如：请检查 {{file}} 中的这段代码：\n{{selection}}';
+      body.placeholder = '请检查 {{file}} 中的代码：\n{{selection}}\n要求：{{cursor}}';
       body.maxLength = maxText;
       body.value = text;
-      dialog.appendChild(create('p', '', '{{selection}} 选区 · {{file}} 当前文件 · {{cwd}} 工作目录。缺失的值会留空。'));
+      dialog.appendChild(create('p', '', '{{selection}} 选区 · {{clipboard}} 剪贴板 · {{file}} 文件 · {{cwd}} 目录 · {{date}} 日期 · {{time}} 时间 · {{cursor}} 光标'));
       const foot = dialog.appendChild(create('footer'));
       status = foot.appendChild(create('span', '', '仅保存在本机，可随时删除。'));
       status.setAttribute('role', 'status');
@@ -246,8 +311,14 @@
       title.focus();
     }
 
-    function applySnippet(snippet) {
-      const text = snippet.text.replace(/\{\{(selection|file|cwd)\}\}/g, (_, name) => values[name]);
+    async function applySnippet(snippet) {
+      const owner = search;
+      let clipboard = '';
+      if (snippet.text.includes('{{clipboard}}')) {
+        try { clipboard = await navigator.clipboard?.readText?.() || ''; } catch {}
+        if (search !== owner) return;
+      }
+      const { text, cursor } = expand(snippet.text, values, clipboard);
       const box = hub.host.findInputBox() || document.querySelector(selectors.composer);
       const editor = box?.matches(editors) ? box : box?.querySelector(editors);
       if (!editor || editor.disabled || editor.readOnly) return hint('当前页面没有可用的对话输入框。');
@@ -258,9 +329,9 @@
       const source = previous;
       close();
       try {
-        if (insert(editor, text, source)) return;
+        if (await insert(editor, text, source, cursor, ctx.signal)) return;
       } catch {}
-      toast('未能插入片段，请检查输入框。');
+      if (!ctx.signal.aborted) toast('未能插入片段，请检查输入框。');
     }
 
     function commands() {
@@ -343,6 +414,7 @@
         const btn = row.appendChild(control(item.key, '', 'hu-deck-action'));
         btn.tabIndex = -1;
         btn.appendChild(create('span', '', item.label));
+        if (item.snippet && token.test(item.snippet.text)) btn.appendChild(create('small', 'hu-deck-token', '{{变量}}'));
         btn.appendChild(create('small', '', item.detail));
         if (item.snippet) {
           const del = row.appendChild(control('delete', '删除'));
@@ -395,10 +467,7 @@
         const name = title.value.trim(), text = body.value;
         if (!name || !text.trim()) return hint('请填写片段名称和内容。');
         if (name.length > 64 || text.length > maxText) return hint('名称最多 64 字，内容最多 16,000 字。');
-        if (save(null, { title: name, text })) {
-          hub.toast('已保存星图片段', { tone: 'ok' });
-          palette();
-        }
+        save(null, { title: name, text });
         return;
       }
       if (key === 'delete') {
@@ -408,10 +477,7 @@
           if (confirmDelete) confirmDelete.textContent = '删除';
           confirmDelete = btn;
           btn.textContent = '确认删除';
-        } else if (save(entry.id)) {
-          hub.toast('已删除星图片段', { tone: 'info' });
-          palette();
-        }
+        } else save(entry.id);
         return;
       }
       return visible.find(item => item.key === key)?.run();
@@ -422,17 +488,18 @@
       previous = snapshot();
       values = contextFor(previous);
       storageOk = true;
-      try { snippets = readSnippets(); } catch { storageOk = false; snippets = []; }
       dialog = create('dialog', 'notranslate');
       dialog.id = 'hu-command-deck';
       dialog.setAttribute('aria-label', '星图指令舱');
       dialog.setAttribute('spellcheck', 'false');
       document.body.appendChild(dialog);
       release.push(
+        ctx.listen(window, 'storage', e => { if (e.key === storeKey || e.key === null) refresh(); }),
         ctx.listen(dialog, 'click', click),
         ctx.listen(dialog, 'input', e => { if (e.target === search) filter(); }),
         ctx.listen(dialog, 'cancel', e => { e.preventDefault(); if (!composing) close(); }),
       );
+      refresh();
       dialog.showModal();
       palette();
     }
