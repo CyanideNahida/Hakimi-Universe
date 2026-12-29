@@ -632,6 +632,8 @@ test('Archive scans beyond five pages, stopping on exhaustion, token cycles or t
       return Response.json({ conversations: [{ id: String(calls), annotations: { archived: true } }], nextPageToken });
     }));
     assert.equal(result.ok, true);
+    assert.equal(result.pagesScanned, expected);
+    assert.equal(result.truncatedReason, limit === 'repeat' ? 'repeated_token' : truncated ? 'page_limit' : undefined);
     assert.equal(result.truncated, truncated);
     assert.equal(result.conversations.length, expected);
     assert.equal(calls, expected);
@@ -676,4 +678,41 @@ test('OS file actions propagate thrown, emitted and callback errors without open
       assert.equal(result.error, 'failed');
     }
   }
+});
+
+test('Archive pagination reports only processed pages on a mid-scan error', async () => {
+  let calls = 0;
+  const result = await listArchivedConversations(service(() => ++calls === 1
+    ? Response.json({ nextPageToken: 'second' }) : new Response('', { status: 503 })));
+  assert.equal(result.ok, false);
+  assert.equal(result.pagesScanned, 1);
+  assert.equal(result.truncated, true);
+  assert.equal(result.truncatedReason, 'error');
+});
+
+test('Consent timestamps are independently sanitized, retained and included in state deduplication', t => {
+  const file = temporaryState(t);
+  const save = patch => daemon.saveDiskStateDetailed(patch, file);
+  const flags = { weatherConsent: false, chronicleConsent: false };
+  assert.deepEqual(daemon.sanitizeDiskSettings({ ...flags,
+    _consentTimestamps: { weatherConsent: 4, chronicleConsent: '5', injected: 6 },
+  })._consentTimestamps, { weatherConsent: 4 });
+  for (const invalid of [NaN, Infinity, -1, 0]) {
+    assert.equal(daemon.sanitizeDiskSettings({ ...flags, _consentTimestamps: { weatherConsent: invalid } })._consentTimestamps, undefined);
+  }
+  save({ ...flags, _updatedAt: 10, _consentTimestamps: { weatherConsent: 9, chronicleConsent: 10 } });
+  save({ ...flags, _updatedAt: 11, _consentTimestamps: { chronicleConsent: 11 } });
+  save({ weatherConsent: true, chronicleConsent: true, _updatedAt: 12 });
+  const disk = () => daemon.loadDiskState(file);
+  assert.deepEqual(disk()._consentTimestamps, { weatherConsent: 9, chronicleConsent: 11 });
+  assert.equal(disk().weatherConsent, false);
+  assert.equal(disk().chronicleConsent, false);
+  save({ weatherConsent: true, chronicleConsent: true, _updatedAt: 13,
+    _consentTimestamps: { weatherConsent: 13, chronicleConsent: 10 } });
+  assert.equal(disk().weatherConsent, true);
+  assert.equal(disk().chronicleConsent, false);
+  // Same-millisecond tie preserves revocation (false) over grant (true)
+  save({ weatherConsent: true, chronicleConsent: true, _updatedAt: 13,
+    _consentTimestamps: { weatherConsent: 13, chronicleConsent: 11 } });
+  assert.equal(disk().chronicleConsent, false);
 });

@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v1.9.10-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.9.10.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-267%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-280%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,9 +24,9 @@
 
 ## What's New / 最新亮点
 
-> **v1.9.10 · 圣诞限定彩蛋收官与进阶实验舱精简**
-> - **季节限定下架** · 圣诞季结束，干净下架圣诞星轨彩蛋（`Noel Orbit`）及相关铃音、雪幕、样式与设置行，旧配置与热更新残留属性自动清理。
-> - **承接 `v1.9.9.1` 全栈加固** · 包含三路可靠性加固、隐私撤回持久化重试与全套 267 项自动化回归守护，规划路线见 [docs/BACKLOG.md](docs/BACKLOG.md)。
+> **v1.9.10.1 · 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复**
+> - **隐私与多窗口加固** · 统一航行日志撤回删除态与 generation 守卫（关闭开关无缝移交并加 6s 硬超时），新增逐字段 `_consentTimestamps` 与跨窗口同步，杜绝多窗口互相复活已撤回的日志/天气授权，浏览器端隐私开关收紧为严格布尔。
+> - **归档与触感细节** · 归档面板保留报错状态并拦截迟到列表复活已恢复会话、如实展示扫描页数；FLIP 拖拽松手按最终坐标落位；全套 **280 项**自动化回归测试全绿，规划路线见 [docs/BACKLOG.md](docs/BACKLOG.md)。
 
 ---
 
@@ -421,6 +421,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v1.9.10.1 — 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复 (2026-12-29 09:00)**
+  - **修复**：统一航行日志撤回删除态与 6s 硬超时交接；新增逐字段 `_consentTimestamps` 与跨窗口同步，防止旧窗口复活已撤回隐私授权并统一严格布尔口径；修复归档筛选覆盖报错、恢复/刷新竞态及写死「前 50 页」提示；FLIP 拖拽松手重算最终落点。
+  - **验证**：280 项自动化测试通过，14 张视觉基线距离均为 0。
 - **v1.9.10 — 季节限定下架与进阶实验舱精简 (2026-12-27 00:26)**
   - **优化**：圣诞季结束，正式下架圣诞星轨彩蛋（`Noel Orbit`）及全部关联样式、铃音、点阵特效与设置开关，自动清理旧配置与热更新属性。
   - **验证**：267 项自动化测试通过，14 张视觉基线距离均为 0。

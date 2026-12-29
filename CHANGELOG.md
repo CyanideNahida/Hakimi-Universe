@@ -8,6 +8,25 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v1.9.10.1 — 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复 (2026-12-29 09:00)
+
+### Fixed / 问题修复
+- **航行日志撤回协调与重授权保护**：
+  - 统一 `chronicle.js` 与 `orbital-stage.js` 的删除态同步（`chronicle:deletion-state` + generation 守卫）：删除确认后同步清理双方待删标记，避免重新授权积累新记录后在关闭开关 + 桥接刷新时误发旧 `DELETE`；
+  - 首次撤回删除失败重试期间关闭「航行日志」开关时，立即将待删任务移交给设置页兜底删除并补齐覆盖 `fetch()` 与 `res.json()` 的 6000 ms 硬超时，杜绝异常挂起锁死重试。
+- **多窗口隐私授权防回滚与严格布尔校验**：
+  - 守护进程与浏览器端引入逐字段 `_consentTimestamps` 及跨窗口 `storage` 同步（同毫秒打平优先保留撤回），防止另一窗口修改无关设置或保存 `lastSession` 时把已撤回的航行日志 / 本地天气授权悄悄复活；
+  - 浏览器端 `weatherConsent` / `chronicleConsent` 统一收紧为严格 `=== true`，与守护进程清洗口径完全一致。
+- **已归档面板与 FLIP 拖拽边界修复**：
+  - 已归档面板显式维护 `loading / loaded / error` 状态，加载失败后输入筛选关键词不再误显示「当前没有已归档的对话」；
+  - 引入变更版本与请求序号守卫，防止先发后至的 `/api/archived` 响应复活已恢复对话；后端返回真实 `pagesScanned` 与 `truncatedReason`，前端按实际扫描页数提示而非写死「前 50 页」；
+  - `drag-reorder.js` 在 `pointerup` 时按松手 `clientY` 重算最终目标行索引，修复快速跨行松手时少移一格的边角问题。
+
+### Engineering & Tests / 测试加固
+- 新增 13 项针对性回归测试并加固 Hero 快滑确定性断言，全量 **280 / 280** 自动化测试通过，14 张视觉基线距离均为 0。
+
+---
+
 ## v1.9.10 — 季节限定下架与进阶实验舱精简 (2026-12-27 00:26)
 
 ### Improved / 优化与精简

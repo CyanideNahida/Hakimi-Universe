@@ -335,6 +335,7 @@ function invalidResponse() {
 export async function listArchivedConversations(options = {}) {
   const items = [];
   const seen = new Set();
+  let pagesScanned = 0, truncatedReason;
   let pageToken = '';
   for (let page = 0; page < 50; page++) {
     const body = { pageSize: 100, includeArchived: true };
@@ -343,8 +344,9 @@ export async function listArchivedConversations(options = {}) {
     const { data } = result;
     if (!result.ok || (data.conversations !== undefined && !Array.isArray(data.conversations)) ||
         (data.nextPageToken !== undefined && typeof data.nextPageToken !== 'string')) {
-      return { ...(result.ok ? invalidResponse() : result), items, conversations: items, truncated: true };
+      return { ...(result.ok ? invalidResponse() : result), items, conversations: items, pagesScanned, truncated: true, truncatedReason: 'error' };
     }
+    pagesScanned++;
     const convs = data.conversations || [];
     for (const c of convs) {
       if (!c || c.annotations?.archived !== true || typeof c.id !== 'string') continue;
@@ -359,11 +361,16 @@ export async function listArchivedConversations(options = {}) {
       });
     }
     pageToken = data.nextPageToken || '';
-    if (!pageToken || seen.has(pageToken)) break;
+    if (!pageToken) break;
+    if (seen.has(pageToken)) {
+      truncatedReason = 'repeated_token';
+      break;
+    }
     seen.add(pageToken);
   }
   items.sort((a, b) => b.updateTime.localeCompare(a.updateTime));
-  return { ok: true, items, conversations: items, truncated: Boolean(pageToken) };
+  return { ok: true, items, conversations: items, pagesScanned, truncated: Boolean(pageToken),
+    ...(pageToken && { truncatedReason: truncatedReason || 'page_limit' }) };
 }
 
 export async function unarchiveConversation(conversationId, options = {}) {

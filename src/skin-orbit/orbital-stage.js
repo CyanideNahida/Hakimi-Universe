@@ -1222,7 +1222,9 @@
 
     let archivedItems = [];
     let archivedTruncated = false;
-    let archivedLoading = false;
+    let archivedStatus = 'idle', archivedError = '';
+    let archivedPagesScanned = 0, archivedTruncatedReason = '';
+    let archivedMutationRev = 0, archivedLoadSeq = 0;
     let archiveController = null;
     let archiveNavTimer = null;
     let archiveSearchTimer = null;
@@ -1233,6 +1235,7 @@
     let glassRaf = null;
     const CHRONICLE_DELETE_PENDING_KEY = 'hu-chronicle-deletion-pending';
     const isChronicleDeletePending = () => {
+      if (getSettings().chronicleConsent === true) return false;
       if (chronicleFallbackDeletePending) return true;
       try { return window.localStorage?.getItem(CHRONICLE_DELETE_PENDING_KEY) === '1'; } catch { return false; }
     };
@@ -1242,6 +1245,15 @@
         if (chronicleFallbackDeletePending) window.localStorage?.setItem(CHRONICLE_DELETE_PENDING_KEY, '1');
         else window.localStorage?.removeItem(CHRONICLE_DELETE_PENDING_KEY);
       } catch {}
+    };
+    let offDeletionState, fallbackController, fallbackDeadline;
+    const resetChronicleFallback = () => {
+      chronicleFallbackDeleteTimer = clearTimer(chronicleFallbackDeleteTimer, false);
+      chronicleFallbackDeleteDelay = 0;
+      fallbackDeadline = clearTimer(fallbackDeadline, false);
+      fallbackController?.abort();
+      fallbackController = null;
+      chronicleFallbackDeleteBusy = false;
     };
     const runChronicleFallbackDelete = async () => {
       if (!mounted || chronicleFallbackDeleteBusy || !isChronicleDeletePending() || getSettings().featChronicle) return;
@@ -1257,35 +1269,50 @@
       };
       if (!base || !token || typeof fetch !== 'function') return scheduleNext();
       chronicleFallbackDeleteBusy = true;
+      // Controller identity also invalidates late completions from an older revocation.
+      const controller = fallbackController = new AbortController();
+      const { signal } = controller;
+      fallbackDeadline = window.setTimeout(() => controller.abort(), 6000);
       try {
-        const res = await fetch(base + '/api/chronicle', {
-          method: 'DELETE',
-          headers: { Authorization: 'Bearer ' + token },
-          cache: 'no-store',
+        const aborted = new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
         });
-        const data = await res.json();
-        if (res.status >= 200 && res.status < 300 && data?.ok) {
+        const request = async () => {
+          const res = await fetch(base + '/api/chronicle', {
+            method: 'DELETE', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal,
+          });
+          return res.ok && (await res.json())?.ok === true;
+        };
+        const reqPromise = request();
+        reqPromise.catch(() => {});
+        const ok = await Promise.race([reqPromise, aborted]);
+        if (ok && controller === fallbackController && !signal.aborted) {
           markChronicleDeletePending(false);
-          chronicleFallbackDeleteDelay = 0;
-          chronicleFallbackDeleteTimer = clearTimer(chronicleFallbackDeleteTimer, false);
-        } else {
-          scheduleNext();
+          resetChronicleFallback();
         }
       } catch {
-        scheduleNext();
+        // A failed or timed-out request keeps the durable pending marker.
       } finally {
-        chronicleFallbackDeleteBusy = false;
+        if (controller === fallbackController) {
+          fallbackDeadline = clearTimer(fallbackDeadline, false);
+          fallbackController = null;
+          chronicleFallbackDeleteBusy = false;
+          scheduleNext();
+        }
       }
     };
     const archiveSignal = () => (archiveController ??= new AbortController()).signal;
     const cancelSettingsWork = () => {
       archiveController?.abort();
       archiveController = null;
-      archivedLoading = false;
+      archivedStatus = 'idle';
+      archivedError = '';
+      archivedPagesScanned = 0;
+      archivedTruncatedReason = '';
+      archivedTruncated = false;
       archiveNavTimer = clearTimer(archiveNavTimer, false);
       archiveSearchTimer = clearTimer(archiveSearchTimer, false);
-      chronicleFallbackDeleteTimer = clearTimer(chronicleFallbackDeleteTimer, false);
-      chronicleFallbackDeleteDelay = 0;
+      resetChronicleFallback();
       if (glassRaf !== null) window.cancelAnimationFrame(glassRaf);
       glassRaf = null;
     };
@@ -1321,18 +1348,23 @@
     };
 
     const formatArchivedHint = () => archivedTruncated
-      ? `已扫描前 50 页找到 ${archivedItems.length} 条已归档会话（部分结果，可点右侧「宿主搜索」查找全部）`
+      ? `已扫描${archivedPagesScanned ? `前 ${archivedPagesScanned} 页` : '部分历史'}找到 ${archivedItems.length} 条已归档会话（部分结果，可点右侧「宿主搜索」查找全部）`
       : `共找到 ${archivedItems.length} 条已归档历史会话，点击直达或恢复到侧边栏`;
 
-    const renderArchivedList = (view, errorText = '') => {
+    const renderArchivedList = (view) => {
       if (!view) return;
       const listEl = view.querySelector('[data-archived-list="1"]');
       const countEl = view.querySelector('[data-archived-count="1"]');
       const filterEl = view.querySelector('[data-archived-filter="1"]');
       if (!listEl || !countEl) return;
-      if (errorText) {
+      if (archivedStatus === 'loading') {
+        countEl.textContent = '读取中';
+        listEl.innerHTML = '<div class="orb-archived-empty">正在读取已归档对话…</div>';
+        return;
+      }
+      if (archivedStatus === 'error') {
         countEl.textContent = '不可用';
-        listEl.innerHTML = `<div class="orb-archived-empty">${escapeHtml(errorText)}</div>`;
+        listEl.innerHTML = `<div class="orb-archived-empty">${escapeHtml(archivedError)}</div>`;
         return;
       }
       const q = String(filterEl?.value || '').trim().toLowerCase();
@@ -1341,7 +1373,7 @@
       if (!shown.length) {
         const emptyMsg = archivedItems.length
           ? '没有匹配的归档对话'
-          : (archivedTruncated ? '前 50 页未找到已归档对话，请点击右上角「宿主搜索」查看全部历史' : '当前没有已归档的对话');
+          : (archivedTruncated ? `${archivedPagesScanned ? `前 ${archivedPagesScanned} 页` : '当前扫描范围内'}未找到已归档对话，请点击右上角「宿主搜索」查看全部历史` : '当前没有已归档的对话');
         listEl.innerHTML = `<div class="orb-archived-empty">${emptyMsg}</div>`;
         return;
       }
@@ -1357,12 +1389,22 @@
     };
 
     const loadArchivedConversations = async (view) => {
-      if (!view || archivedLoading) return;
+      if (!view) return;
       const hint = view.querySelector('[data-archived-hint="1"]');
-      const listEl = view.querySelector('[data-archived-list="1"]');
       const signal = archiveSignal();
-      archivedLoading = true;
-      if (listEl) listEl.innerHTML = '<div class="orb-archived-empty">正在读取已归档对话…</div>';
+      const reqSeq = ++archivedLoadSeq;
+      const startMutRev = archivedMutationRev;
+      const stale = () => {
+        if (signal.aborted || reqSeq !== archivedLoadSeq) return true;
+        if (archivedMutationRev === startMutRev) return false;
+        if (settingsOpen && view.querySelector('[data-archived-panel="1"]')?.getAttribute('data-hidden') !== '1') {
+          void loadArchivedConversations(view);
+        }
+        return true;
+      };
+      archivedStatus = 'loading';
+      if (hint) hint.textContent = '';
+      renderArchivedList(view);
       try {
         const base = window.__HAKIMI_UNIVERSE_API_BASE__;
         const token = window.__HAKIMI_UNIVERSE_API_TOKEN__;
@@ -1375,19 +1417,21 @@
         });
         if (signal.aborted) return;
         const data = await res.json();
-        if (signal.aborted) return;
-        if (!data?.ok) throw Error(data?.error || '读取失败');
+        if (stale()) return;
+        if (!data?.ok || res.ok === false) throw Error(data?.error || '读取失败');
+        archivedStatus = 'loaded';
+        archivedError = '';
+        archivedPagesScanned = Number.isSafeInteger(data.pagesScanned) && data.pagesScanned > 0 ? data.pagesScanned : 0;
+        archivedTruncatedReason = data.truncatedReason || '';
         archivedItems = Array.isArray(data.items) ? data.items : [];
-        archivedTruncated = Boolean(data.truncated);
+        archivedTruncated = Boolean(data.truncated || archivedTruncatedReason);
         if (hint) hint.textContent = formatArchivedHint();
         renderArchivedList(view);
       } catch (err) {
-        if (signal.aborted) return;
-        archivedItems = [];
-        archivedTruncated = false;
-        renderArchivedList(view, (err && err.message) || '无法读取已归档对话，请点击右侧「宿主搜索」查看');
-      } finally {
-        if (!signal.aborted) archivedLoading = false;
+        if (stale()) return;
+        archivedStatus = 'error';
+        archivedError = err?.message || '无法读取已归档对话，请点击右侧「宿主搜索」查看';
+        renderArchivedList(view);
       }
     };
 
@@ -1453,10 +1497,11 @@
             const data = await res.json();
             if (signal.aborted) return;
             if (!data?.ok) throw Error(data?.error || '恢复失败');
+            archivedMutationRev++;
             archivedItems = archivedItems.filter((it) => it.id !== id);
             renderArchivedList(view);
             const hint = view.querySelector('[data-archived-hint="1"]');
-            if (hint) hint.textContent = formatArchivedHint();
+            if (hint && archivedStatus === 'loaded') hint.textContent = formatArchivedHint();
             hub.toast('已恢复对话到侧边栏', { tone: 'ok' });
           } catch {
             if (signal.aborted) return;
@@ -6847,6 +6892,14 @@
 
     const onSettingsChange = (nextSettings, changedKeys = [], pickedElement = false) => {
       if (!nextSettings) return;
+      if (changedKeys.includes('chronicleConsent') && nextSettings.chronicleConsent === true) {
+        resetChronicleFallback();
+        markChronicleDeletePending(false);
+      }
+      if (changedKeys.includes('featChronicle')) {
+        resetChronicleFallback();
+        if (!nextSettings.featChronicle && isChronicleDeletePending()) void runChronicleFallbackDelete();
+      }
       if (changedKeys.includes('autoCheckUpdate')) scheduleUpdates();
       craft.sync(skinActive, settingsView, changedKeys, pickedElement);
       accessMode = normalizeAccessMode(nextSettings.accessMode);
@@ -8847,6 +8900,10 @@
       skinActive = wantSkin;
       try {
       scheduleUpdates();
+      offDeletionState = window.__HAKIMI_UNIVERSE_HUB__?.on('chronicle:deletion-state', ({ pending }) => {
+        chronicleFallbackDeletePending = pending;
+        if (!pending) resetChronicleFallback();
+      });
       offBridgeUpdate = window.__HAKIMI_UNIVERSE_HUB__?.on('bridge:updated', () => {
         if (!mounted) return;
         if (isChronicleDeletePending() && !getSettings().featChronicle) {
@@ -9346,6 +9403,8 @@
       craft.stop();
       offRouteChange?.();
       offRouteChange = null;
+      offDeletionState?.();
+      offDeletionState = null;
       offBridgeUpdate?.();
       offBridgeUpdate = null;
       cancelArtwork();

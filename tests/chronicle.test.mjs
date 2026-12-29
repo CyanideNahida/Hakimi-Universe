@@ -600,7 +600,7 @@ test('Chronicle recovers from transient bridge failure on reopen and bridge rota
     assert.equal(url, apiBase + '/api/chronicle');
     assert.equal(opts.headers.Authorization, 'Bearer ' + apiToken);
     if (opts.method === 'POST') serverState = sanitizeChronicleState(JSON.parse(opts.body));
-    return { status: 200, json: async () => ({ ok: true, state: structuredClone(serverState), revision: 'rev-1' }) };
+    return { status: 200, ok: true, json: async () => ({ ok: true, state: structuredClone(serverState), revision: 'rev-1' }) };
   };
   let dialog = null;
   const makeDialog = () => ({
@@ -702,7 +702,7 @@ test('Offline revocation persists across remount and blocks recording until DELE
   h.hub.getApiToken = () => online ? 'secret' : '';
   h.fetch = async (_, { method }) => {
     calls.push(method);
-    return { status, json: async () => ({ ok: status === 200, state: sanitizeChronicleState() }) };
+    return { status, ok: status === 200, json: async () => ({ ok: status === 200, state: sanitizeChronicleState() }) };
   };
   vm.runInNewContext(source('chronicle'), h);
   const m = h.modules.chronicle;
@@ -755,7 +755,7 @@ test('Revocation retries on independent backoff timer without bridge:updated and
   h.hub.getSettings = () => ({ chronicleConsent: consent });
   h.fetch = async (_, { method }) => {
     calls.push(method);
-    return { status, json: async () => ({ ok: status === 200, state: sanitizeChronicleState() }) };
+    return { status, ok: status === 200, json: async () => ({ ok: status === 200, state: sanitizeChronicleState() }) };
   };
   vm.runInNewContext(source('chronicle'), h);
   const m = h.modules.chronicle;
@@ -776,4 +776,29 @@ test('Revocation retries on independent backoff timer without bridge:updated and
   assert.equal(store.size, 0);
   m.unmount();
   assert.equal(h.events.size + h.timers.size, 0);
+});
+
+test('Remote revocation cancels a dirty Chronicle save and discards stale queued activity', async () => {
+  const h = harness(), calls = [];
+  let consent = true;
+  h.hub.getSettings = () => ({ chronicleConsent: consent });
+  h.fetch = async (_, { method }) => {
+    calls.push(method);
+    return Response.json({ ok: true, state: sanitizeChronicleState(), revision: 'test' });
+  };
+  vm.runInNewContext(source('chronicle'), h);
+  h.modules.chronicle.mount();
+  await tick();
+  h.hub.emit('chronicle:interaction');
+  const lateSave = h.timers.get(1600);
+  assert.ok(lateSave);
+  consent = false;
+  h.hub.emit('settings:changed', h.hub.getSettings());
+  assert.equal(h.timers.size, 0);
+  lateSave();
+  h.hub.emit('chronicle:interaction');
+  h.hub.emit('bridge:updated');
+  h.modules.chronicle.unmount();
+  assert.deepEqual(calls, ['GET']);
+  assert.equal(h.events.size, 0);
 });

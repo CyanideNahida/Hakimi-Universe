@@ -29,6 +29,15 @@ export function attachFlipDragReorder(container, {
     container.setPointerCapture?.(e.pointerId);
     doc.addEventListener('keydown', escape, true);
   }
+  function resolveTarget(drag, clientY) {
+    const { rects, rows, from } = drag;
+    const dy = clientY - drag.y;
+    const center = i => rects[i].top + rects[i].height / 2;
+    let to = from;
+    while (to + 1 < rows.length && center(from) + dy >= center(to + 1)) to++;
+    while (to > 0 && center(from) + dy <= center(to - 1)) to--;
+    return to;
+  }
   function move(e) {
     if (!drag || drag.id !== e.pointerId) return;
     if (doc.defaultView?.__HAKIMI_UNIVERSE_HUB__?.chatBusy?.()) return cancel();
@@ -43,10 +52,7 @@ export function attachFlipDragReorder(container, {
         ? 'none' : 'transform 180ms cubic-bezier(0.22,1,0.36,1)';
     }
     const rects = drag.rects;
-    const center = i => rects[i].top + rects[i].height / 2;
-    let to = from;
-    while (to + 1 < rows.length && center(from) + dy >= center(to + 1)) to++;
-    while (to > 0 && center(from) + dy <= center(to - 1)) to--;
+    const to = resolveTarget(drag, e.clientY);
     row.style.transform = 'translate3d(0,' + dy + 'px,0)' + (drag.reduce ? '' : ' scale(1.02)');
     if (to === drag.to) return;
     drag.to = to;
@@ -75,7 +81,9 @@ export function attachFlipDragReorder(container, {
   }
   function finish(e) {
     if (!drag || drag.id !== e.pointerId) return;
-    const { from, to, rows } = drag;
+    const { from, rows } = drag;
+    const to = e.type === 'pointerup' && drag.rects && Number.isFinite(e.clientY)
+      ? resolveTarget(drag, e.clientY) : drag.to;
     cancel();
     if (e.type !== 'pointerup' || from === to || !value(enabled) || !container.isConnected) return;
     const current = container.querySelectorAll(itemSelector);

@@ -228,14 +228,14 @@
       pixelSky: normalizeBool(obj.pixelSky, DEFAULT_SETTINGS.pixelSky),
       pixelSkyMode: normalizePixelSkyMode(obj.pixelSkyMode),
       autoCheckUpdate: obj.autoCheckUpdate === true,
-      weatherConsent: normalizeBool(obj.weatherConsent, DEFAULT_SETTINGS.weatherConsent),
+      weatherConsent: obj.weatherConsent === true,
       featModelPicker: normalizeBool(obj.featModelPicker, DEFAULT_SETTINGS.featModelPicker),
       featCodexQuote: normalizeBool(obj.featCodexQuote, DEFAULT_SETTINGS.featCodexQuote),
       featMediaModalFix: normalizeBool(obj.featMediaModalFix, DEFAULT_SETTINGS.featMediaModalFix),
       featFileCtx: normalizeBool(obj.featFileCtx, DEFAULT_SETTINGS.featFileCtx),
       statsCapMode: obj.statsCapMode === 'physical' ? 'physical' : 'compact',
       featChronicle: normalizeBool(obj.featChronicle, DEFAULT_SETTINGS.featChronicle),
-      chronicleConsent: normalizeBool(obj.chronicleConsent, DEFAULT_SETTINGS.chronicleConsent),
+      chronicleConsent: obj.chronicleConsent === true,
       featStatsBar: normalizeBool(obj.featStatsBar, DEFAULT_SETTINGS.featStatsBar),
     });
 
@@ -271,6 +271,17 @@
       }
       return disk || local || null;
     };
+
+    const consentKeys = ['weatherConsent', 'chronicleConsent'];
+    const consentTimestamps = {};
+    const consentTime = (source, key) => {
+      const ts = source?._consentTimestamps?.[key];
+      return Number.isFinite(ts) && ts > 0 && Object.hasOwn(source, key) ? ts : 0;
+    };
+    const privacySnapshot = values => ({
+      weatherConsent: values.weatherConsent, chronicleConsent: values.chronicleConsent,
+      _consentTimestamps: { ...consentTimestamps },
+    });
 
     const loadInitialSettings = () => {
       let localParsed = null;
@@ -308,12 +319,23 @@
 
       if (chosen) {
         const normalized = normalizeSettingsObject(chosen);
+        for (const key of consentKeys) {
+          const diskTime = consentTime(diskParsed, key);
+          const localTime = consentTime(localParsed, key);
+          if (!diskTime && !localTime) continue;
+          consentTimestamps[key] = Math.max(diskTime, localTime);
+          normalized[key] = (diskTime >= localTime ? diskParsed : localParsed)[key] === true;
+        }
+        if (consentTimestamps.weatherConsent && !normalized.weatherConsent && normalized.pixelSkyMode === 'auto') {
+          normalized.pixelSkyMode = 'starfield';
+        }
+        window.__AGY_ORBITAL_DISK_SETTINGS__ = { ...diskParsed, ...privacySnapshot(normalized) };
         const chosenTs = Number(chosen._updatedAt) || 0;
         if (chosenTs > 0) {
           window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ = chosenTs;
         }
         if (fromDisk) {
-          safeSetStorage(ORB_SETTINGS_STORE, JSON.stringify({ ...normalized, _updatedAt: chosenTs }));
+          safeSetStorage(ORB_SETTINGS_STORE, JSON.stringify({ ...normalized, ...privacySnapshot(normalized), _updatedAt: chosenTs }));
           safeSetStorage(ORB_ELEMENT_STORE, normalized.element);
           safeSetStorage(ORB_CRT_STORE, normalized.crtEnhanced ? 'on' : 'off');
           safeSetStorage(ORB_ACCESS_STORE, normalized.accessMode);
@@ -360,9 +382,12 @@
       }
     };
 
-    const persistSettings = () => {
-      const updatedAt = Date.now();
-      const payload = { ...settings, lastSession: lastSession ? { ...lastSession } : null, _updatedAt: updatedAt };
+    const persistSettings = (
+      updatedAt = Math.max(Date.now(), Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__) || 0),
+      timestamps = window.__AGY_ORBITAL_DISK_SETTINGS__?._consentTimestamps,
+    ) => {
+      const snapshot = { ...settings, _consentTimestamps: { ...timestamps }, _updatedAt: updatedAt };
+      const payload = { ...snapshot, lastSession: lastSession ? { ...lastSession } : null };
       window.__AGY_ORBITAL_SETTINGS_REV__ = (Number(window.__AGY_ORBITAL_SETTINGS_REV__) || 0) + 1;
       window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ = updatedAt;
       const previous = window.__AGY_ORBITAL_DISK_SETTINGS__;
@@ -371,7 +396,7 @@
         ...(previous?.modelEffortMemory && { modelEffortMemory: previous.modelEffortMemory }),
         ...(previous?._memoryTimestamps && { _memoryTimestamps: previous._memoryTimestamps }),
       };
-      safeSetStorage(ORB_SETTINGS_STORE, JSON.stringify({ ...settings, _updatedAt: updatedAt }));
+      safeSetStorage(ORB_SETTINGS_STORE, JSON.stringify(snapshot));
       safeSetStorage(ORB_ELEMENT_STORE, settings.element);
       safeSetStorage(ORB_CRT_STORE, settings.crtEnhanced ? 'on' : 'off');
       safeSetStorage(ORB_ACCESS_STORE, settings.accessMode);
@@ -990,7 +1015,7 @@
         changed.push('autoCheckUpdate');
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'weatherConsent')) {
-        const v = normalizeBool(patch.weatherConsent, next.weatherConsent);
+        const v = patch.weatherConsent === true;
         if (v !== next.weatherConsent) { next.weatherConsent = v; changed.push('weatherConsent'); }
         if (!v && next.pixelSkyMode === 'auto') {
           next.pixelSkyMode = 'starfield';
@@ -1004,11 +1029,16 @@
           changed.push('statsCapMode');
         }
       }
-      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'chronicleConsent']) {
+      for (const fk of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle']) {
         if (Object.prototype.hasOwnProperty.call(patch, fk)) {
           const v = normalizeBool(patch[fk], next[fk]);
           if (v !== next[fk]) { next[fk] = v; changed.push(fk); }
         }
+      }
+
+      if (Object.hasOwn(patch, 'chronicleConsent') && next.chronicleConsent !== (patch.chronicleConsent === true)) {
+        next.chronicleConsent = patch.chronicleConsent === true;
+        changed.push('chronicleConsent');
       }
 
       const faucets = sanitizeFaucets(patch);
@@ -1023,7 +1053,10 @@
       if (changed.includes('weatherConsent') && !settings.weatherConsent) {
         window.__AGY_PIXEL_ENGINES__?.clearWeatherCache?.();
       }
-      persistSettings();
+      const stamped = consentKeys.filter(key => Object.hasOwn(patch, key) && (changed.includes(key) || patch[key] === false));
+      const updatedAt = Math.max(Date.now(), Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__) || 0, ...stamped.map(key => (consentTimestamps[key] || 0) + 1));
+      for (const key of stamped) consentTimestamps[key] = updatedAt;
+      persistSettings(updatedAt, consentTimestamps);
       syncOrbitalBodyAttrs(false);
       if (
         next.element === 'pixel' &&
@@ -1032,6 +1065,11 @@
         triggerEinkPolarityPulse();
       }
 
+      notifySettings(changed, Object.hasOwn(patch, 'element'));
+      return getSettingsSnapshot();
+    };
+
+    const notifySettings = (changed, pickedElement = false) => {
       if (window.__HAKIMI_UNIVERSE_FEATURES__ && typeof window.__HAKIMI_UNIVERSE_FEATURES__.sync === 'function') {
         try {
           window.__HAKIMI_UNIVERSE_FEATURES__.sync(getSettingsSnapshot(), changed);
@@ -1042,13 +1080,45 @@
 
       if (stageController && typeof stageController.onSettingsChange === 'function') {
         try {
-          stageController.onSettingsChange(getSettingsSnapshot(), changed, Object.hasOwn(patch, 'element'));
+          stageController.onSettingsChange(getSettingsSnapshot(), changed, pickedElement);
         } catch (err) {
           orbCatch('stage.onSettingsChange', err);
         }
       }
-      return getSettingsSnapshot();
     };
+
+    const onConsentStorage = event => {
+      if (event.key !== ORB_SETTINGS_STORE || !event.newValue) return;
+      let incoming;
+      try { incoming = JSON.parse(event.newValue); } catch { return; }
+      const changed = [];
+      for (const key of consentKeys) {
+        if (!incoming || !Object.hasOwn(incoming, key)) continue;
+        const ts = consentTime(incoming, key);
+        const current = consentTimestamps[key] || 0;
+        const value = incoming[key] === true;
+        if (ts < current || (ts === current && value)) continue;
+        if (ts) consentTimestamps[key] = ts;
+        if (settings[key] === value) continue;
+        settings[key] = value;
+        changed.push(key);
+      }
+      const disk = window.__AGY_ORBITAL_DISK_SETTINGS__;
+      window.__AGY_ORBITAL_DISK_SETTINGS__ = { ...disk, ...privacySnapshot(settings) };
+      if (!changed.length) return;
+      if (changed.includes('weatherConsent') && !settings.weatherConsent) {
+        window.__AGY_PIXEL_ENGINES__?.clearWeatherCache?.();
+        if (settings.pixelSkyMode === 'auto') {
+          settings.pixelSkyMode = 'starfield';
+          changed.push('pixelSkyMode');
+        }
+      }
+      notifySettings(changed);
+    };
+    const previousListener = window.__AGY_ORBITAL_CONSENT_LISTENER__;
+    if (previousListener) window.removeEventListener('storage', previousListener);
+    window.__AGY_ORBITAL_CONSENT_LISTENER__ = onConsentStorage;
+    window.addEventListener('storage', onConsentStorage);
 
     detachHeadPriorityObserver();
     // Tear down any previous hot-reloaded stage instance BEFORE replacing __AGY_ORBITAL_INTERNAL__
@@ -1242,6 +1312,8 @@
         return Boolean(settings.enabled);
       },
       teardownStandalone() {
+        window.removeEventListener('storage', onConsentStorage);
+        if (window.__AGY_ORBITAL_CONSENT_LISTENER__ === onConsentStorage) delete window.__AGY_ORBITAL_CONSENT_LISTENER__;
         try {
           if (window.__HAKIMI_UNIVERSE_FEATURES__ && typeof window.__HAKIMI_UNIVERSE_FEATURES__.teardown === 'function') {
             try { window.__HAKIMI_UNIVERSE_FEATURES__.teardown(); } catch (err) { orbCatch('features.teardown', err); }

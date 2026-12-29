@@ -11,11 +11,12 @@ import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
 import { compareVersions, parseSha256Sums, safeFetch, extractZipSafe, checkForUpdates,
   applyUpdate, validateStagedPlugin, REPO } from '../daemon/updater.mjs';
-import { createInjectionQueue, confirmedHotReload, startUnifiedBridgeServer, sanitizeDiskSettings, saveDiskState, loadDiskState } from '../daemon/main.mjs';
+import { createInjectionQueue, confirmedHotReload, startUnifiedBridgeServer, sanitizeChronicleState, sanitizeDiskSettings, saveDiskState, loadDiskState } from '../daemon/main.mjs';
 import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
 import { buildUniverseBundleJs, UNIVERSE_VERSION as version } from '../scripts/build-and-install.mjs';
 import { validateRuntime, daemon } from '../scripts/shell.mjs';
-import { buildInjectionExpression } from '../daemon/injection.mjs';
+import { buildInjectionExpression, PROBE_EXPRESSION } from '../daemon/injection.mjs';
+import { hostDom, event } from './tactile-dom.mjs';
 import { createOrbitalDomHarness } from './orbital-dom.mjs';
 
 function temp(t) {
@@ -357,6 +358,9 @@ test('Settings UI surfaces daemon restart requirement and truncated archive warn
   assert.match(h.doc.querySelector('[data-archived-list="1"]').textContent, /宿主搜索/);
   assert.doesNotMatch(h.doc.querySelector('[data-archived-list="1"]').textContent, /当前没有已归档的对话/);
 
+  assert.match(h.doc.querySelector('[data-archived-list="1"]').textContent, /当前扫描范围内/);
+  assert.match(h.doc.querySelector('[data-archived-hint="1"]').textContent, /已扫描部分历史/);
+
   // Settings Chronicle revocation must still revoke consent and DELETE even when featChronicle is disabled
   let deleteCalls = 0;
   const origFetch = h.win.fetch;
@@ -396,4 +400,237 @@ test('Actual bundle mounts standalone after marker commit without writing settin
   assert.equal(h.html.getAttribute('data-orb-standalone'), '1');
   assert.equal(h.html.getAttribute('data-orb-active'), '1');
   assert.equal(h.win.__AGY_ORBITAL_SETTINGS_REV__ || 0, 0);
+});
+
+const settle = () => new Promise(setImmediate);
+const settingsKey = 'agy-orbital-settings:v1';
+const pendingKey = 'hu-chronicle-deletion-pending';
+
+function settingsHost(t, settings, fetchApi) {
+  const h = hostDom(t, settings, ({ win }) => {
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'test';
+    win.fetch = async (url, opts) => {
+      if (url.endsWith('/api/chronicle') || url.includes('/api/archived')) return fetchApi(url, opts);
+      return Response.json({ ok: true });
+    };
+  });
+  h.api.openSettings();
+  return h;
+}
+
+function revoke(h) {
+  const button = h.doc.querySelector('[data-revoke-chronicle="1"]');
+  button.click();
+  button.click();
+}
+
+test('Completed Chronicle deletion cannot replay after new activity, disable and bridge refresh', async t => {
+  const calls = [];
+  const h = settingsHost(t, { featChronicle: true, chronicleConsent: true }, (_, opts) => {
+    calls.push(opts.method);
+    return Response.json({ ok: true, state: sanitizeChronicleState(), revision: 'r' });
+  });
+  await settle();
+  revoke(h);
+  await settle();
+  assert.equal(h.win.localStorage.getItem(pendingKey), null);
+  assert.equal(calls.at(-1), 'DELETE');
+  h.update({ chronicleConsent: true });
+  await settle();
+  h.hub.emit('chronicle:interaction');
+  h.hub.emit('bridge:updated');
+  await settle();
+  assert.equal(calls.at(-1), 'POST');
+  h.update({ featChronicle: false });
+  h.hub.emit('bridge:updated');
+  await settle();
+  assert.equal(calls.filter(m => m === 'DELETE').length, 1);
+});
+
+test('Disabling Chronicle takes over a failed modal revocation even without storage', async t => {
+  let deletes = 0;
+  const h = settingsHost(t, { featChronicle: true, chronicleConsent: true }, (_, opts) => {
+    if (opts.method === 'DELETE' && ++deletes === 1) return Response.json({ ok: false }, { status: 503 });
+    return Response.json({ ok: true, state: sanitizeChronicleState() });
+  });
+  await settle();
+  const set = h.win.localStorage.setItem;
+  h.win.localStorage.setItem = (key, value) => {
+    if (key === pendingKey) throw Error('blocked');
+    set(key, value);
+  };
+  h.hub.emit('chronicle:revoke');
+  await settle();
+  assert.equal(deletes, 1);
+  assert.equal(h.win.localStorage.getItem(pendingKey), null);
+  h.update({ featChronicle: false });
+  assert.equal(deletes, 2);
+  await settle();
+  h.hub.emit('bridge:updated');
+  assert.equal(deletes, 2);
+});
+
+for (const stall of ['fetch', 'json']) {
+  test('Disabled Chronicle bounds stalled ' + stall + ' and releases retry lock', async t => {
+    const signals = [];
+    const never = new Promise(() => {});
+    const h = settingsHost(t, { featChronicle: false, chronicleConsent: true }, (_, opts) => {
+      signals.push(opts.signal);
+      if (signals.length > 1) return Response.json({ ok: true });
+      return stall === 'fetch' ? never : { ok: true, json: () => never };
+    });
+    revoke(h);
+    await settle();
+    const deadline = [...h.activeTimeouts.values()].find(timer => timer.ms === 6000);
+    deadline.fn();
+    await settle();
+    assert.equal(signals[0].aborted, true);
+    assert.ok([...h.activeTimeouts.values()].some(timer => timer.ms === 5000));
+    h.hub.emit('bridge:updated');
+    await settle();
+    assert.equal(signals.length, 2);
+    assert.equal(h.win.localStorage.getItem(pendingKey), null);
+  });
+}
+
+test('Reconsent aborts a disabled fallback and invalidates late failure', async t => {
+  const request = Promise.withResolvers();
+  const signals = [];
+  const h = settingsHost(t, { featChronicle: false, chronicleConsent: true }, (_, opts) => {
+    signals.push(opts.signal);
+    return request.promise;
+  });
+  revoke(h);
+  h.update({ chronicleConsent: true });
+  assert.equal(signals[0].aborted, true);
+  request.resolve(Response.json({ ok: false }));
+  await settle();
+  h.hub.emit('bridge:updated');
+  assert.equal(signals.length, 1);
+  assert.equal(h.win.localStorage.getItem(pendingKey), null);
+});
+
+test('Unmount cancels the disabled deletion deadline and prevents late retries', async t => {
+  let signal;
+  const h = settingsHost(t, { featChronicle: false, chronicleConsent: true }, (_, opts) => {
+    signal = opts.signal;
+    return new Promise(() => {});
+  });
+  revoke(h);
+  h.api.teardownStandalone();
+  assert.equal(signal.aborted, true);
+  await settle();
+  assert.equal(h.activeTimeouts.size, 0);
+  assert.equal(h.win.localStorage.getItem(pendingKey), '1');
+});
+
+test('Consent rejects string aliases during load and patch, and merges disk/local decisions per field', t => {
+  const h = hostDom(t, { weatherConsent: 'true', chronicleConsent: '1' });
+  const check = () => {
+    assert.equal(h.api.getSettings().weatherConsent, false);
+    assert.equal(h.api.getSettings().chronicleConsent, false);
+  };
+  check();
+  for (const alias of ['on', '1', 'true']) {
+    h.update({ weatherConsent: true, chronicleConsent: true });
+    h.update({ weatherConsent: alias, chronicleConsent: alias });
+    check();
+  }
+  const mixed = hostDom(t, { weatherConsent: false, chronicleConsent: true, _updatedAt: 20,
+    _consentTimestamps: { weatherConsent: 19, chronicleConsent: 10 } }, ({ win }) => {
+    win.localStorage.setItem(settingsKey, JSON.stringify({ weatherConsent: true, chronicleConsent: false,
+      _updatedAt: 21, _consentTimestamps: { weatherConsent: 12, chronicleConsent: 18 } }));
+  });
+  assert.equal(mixed.api.getSettings().weatherConsent, false);
+  assert.equal(mixed.api.getSettings().chronicleConsent, false);
+});
+
+test('Stale settings and lastSession cannot restore either consent before storage delivery', t => {
+  const file = path.join(temp(t), 'state.json');
+  const initial = { weatherConsent: true, chronicleConsent: true, pixelSkyMode: 'auto',
+    _consentTimestamps: { weatherConsent: 10, chronicleConsent: 20 } };
+  const writes = [];
+  const connect = ({ win }) => {
+    win.__agyOrbitalPersistState = raw => {
+      const data = JSON.parse(raw);
+      writes.push(data);
+      saveDiskState(data, file);
+    };
+  };
+  const a = hostDom(t, initial, connect), b = hostDom(t, initial, connect);
+  a.update({ weatherConsent: false, chronicleConsent: false });
+  const newValue = a.win.localStorage.getItem(settingsKey);
+  const revoked = JSON.parse(newValue)._consentTimestamps;
+  b.setTime(new Date(2026, 0, 3));
+  b.update({ showHero: false });
+  b.api.saveLastSession({ path: '/c/abcd' });
+  assert.equal(loadDiskState(file).lastSession.path, '/c/abcd');
+  b.api.clearLastSession();
+  assert.equal(writes.length, 4);
+  for (const payload of writes.slice(1)) assert.deepEqual(payload._consentTimestamps, initial._consentTimestamps);
+  const disk = loadDiskState(file);
+  assert.equal(disk.weatherConsent, false);
+  assert.equal(disk.chronicleConsent, false);
+  assert.deepEqual(disk._consentTimestamps, revoked);
+  const count = b.storageWrites.filter(([key]) => key === settingsKey).length;
+  let clears = 0;
+  b.win.__AGY_PIXEL_ENGINES__ = { ...b.win.__AGY_PIXEL_ENGINES__, clearWeatherCache() { clears++; } };
+  b.target.dispatchEvent(event('storage', b.target, { key: settingsKey, newValue }));
+  assert.equal(b.api.getSettings().weatherConsent, false);
+  assert.equal(b.api.getSettings().chronicleConsent, false);
+  assert.equal(b.api.getSettings().pixelSkyMode, 'starfield');
+  assert.equal(clears, 1);
+  assert.equal(writes.length, 4);
+  assert.equal(b.storageWrites.filter(([key]) => key === settingsKey).length, count);
+  assert.deepEqual({ ...vm.runInContext(PROBE_EXPRESSION, b.ctx)._consentTimestamps }, revoked);
+  t.after(() => assert.equal(b.count('storage'), 0));
+});
+
+test('Archive errors survive filtering and a three-page cycle shows the actual scan range', async t => {
+  let calls = 0;
+  const h = settingsHost(t, {}, () => Response.json(++calls === 1
+    ? { ok: false, error: 'scan failed' }
+    : { ok: true, items: [], truncated: true, pagesScanned: 3, truncatedReason: 'repeated_token' }));
+  const find = name => h.doc.querySelector('[data-archived-' + name + '="1"]');
+  h.doc.querySelector('[data-settings-archived-toggle="1"]').click();
+  await settle();
+  const filter = find('filter');
+  filter.value = 'abc';
+  filter.dispatchEvent(event('input', filter));
+  assert.match(find('list').textContent, /scan failed/);
+  assert.doesNotMatch(find('list').textContent, /当前没有已归档的对话/);
+  find('refresh').click();
+  await settle();
+  assert.match(find('hint').textContent, /已扫描前 3 页/);
+  assert.match(find('list').textContent, /前 3 页未找到/);
+});
+
+test('A late archive response cannot resurrect a restored item or override a newer refresh', async t => {
+  const requests = [];
+  const h = settingsHost(t, {}, url => {
+    if (url.endsWith('/unarchive')) return Response.json({ ok: true });
+    const request = Promise.withResolvers();
+    requests.push(request);
+    return request.promise;
+  });
+  const list = h.doc.querySelector('[data-archived-list="1"]');
+  const refresh = h.doc.querySelector('[data-archived-refresh="1"]');
+  const old = () => Response.json({ ok: true, items: [{ id: 'a', title: 'old item' }] });
+  h.doc.querySelector('[data-settings-archived-toggle="1"]').click();
+  requests[0].resolve(old());
+  await settle();
+  h.click(list.querySelector('[data-archived-restore]'), list);
+  refresh.click();
+  await settle();
+  requests[1].resolve(old());
+  await settle();
+  assert.equal(requests.length, 3);
+  assert.doesNotMatch(list.textContent, /old item/);
+  refresh.click();
+  requests[3].resolve(Response.json({ ok: true, items: [] }));
+  await settle();
+  requests[2].resolve(old());
+  await settle();
+  assert.match(list.textContent, /当前没有已归档的对话/);
 });

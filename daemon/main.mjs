@@ -132,6 +132,8 @@ function sanitizeMemoryTimestamps(raw) {
   return out;
 }
 
+const CONSENT_KEYS = ['weatherConsent', 'chronicleConsent'];
+
 export function sanitizeDiskSettings(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const out = {};
@@ -167,6 +169,10 @@ export function sanitizeDiskSettings(raw) {
     if (memTs !== undefined && Object.keys(memTs).length > 0) {
       out._memoryTimestamps = memTs;
     }
+  }
+  for (const key of CONSENT_KEYS) {
+    const ts = raw._consentTimestamps?.[key];
+    if (Object.hasOwn(out, key) && Number.isFinite(ts) && ts > 0) (out._consentTimestamps ??= {})[key] = ts;
   }
   if (!hasAny) return null;
   Object.assign(out, sanitizeFaucets(raw));
@@ -233,6 +239,7 @@ function buildStateCoreJson(obj) {
     core.modelEffortMemory = obj.modelEffortMemory;
     core._memoryTimestamps = obj._memoryTimestamps;
   }
+  core._consentTimestamps = obj._consentTimestamps;
   return JSON.stringify(core);
 }
 
@@ -274,6 +281,15 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
 
   if (baselineUpdatedAt > 0 && sanitized._updatedAt < baselineUpdatedAt) {
     return { ok: false, status: 'stale', state: existingSanitized || undefined };
+  }
+
+  for (const key of CONSENT_KEYS) {
+    const previous = existingSanitized?._consentTimestamps?.[key];
+    const incoming = sanitized._consentTimestamps?.[key] ?? 0;
+    if (previous && (incoming < previous || (incoming === previous && existingSanitized[key] === false && sanitized[key] === true))) {
+      sanitized[key] = existingSanitized[key];
+      (sanitized._consentTimestamps ??= {})[key] = previous;
+    }
   }
 
   if (sanitized.modelEffortMemory || existingSanitized?.modelEffortMemory) {
@@ -1162,6 +1178,7 @@ export async function injectIntoTarget(target, bundle, bridge = null) {
     if (probe.settings && (probe.settingsRev > 0 || !diskSettings)) {
       const merged = {
         ...probe.settings,
+        _consentTimestamps: probe._consentTimestamps,
         _updatedAt: probe.settingsUpdatedAt || Date.now(),
       };
       if (probe.lastSession !== undefined) {

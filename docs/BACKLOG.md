@@ -1,7 +1,7 @@
 # Hakimi Universe — Deferred Backlog & v2.0 Architecture Roadmap
 
-> Baseline: **`v1.9.9.1`** (`9864ab9`, 2026-12-27 00:18 · 272/272 automated tests passing, 14/14 visual baselines at distance 0).  
-> Scope: Items uncovered during the three-track forensic audit that were intentionally deferred beyond `v1.9.9.1` because they require structural refactoring, multi-process protocol work, or belong to the `v2.0` modular lazy-load architecture.
+> Baseline: **`v1.9.10.1`** (2026-12-29 09:00 · 280/280 automated tests passing, 14/14 visual baselines at distance 0).
+> Scope: Items uncovered during the three-track forensic audit that were intentionally deferred beyond `v1.9.10.1` because they require structural refactoring, multi-process protocol work, or belong to the `v2.0` modular lazy-load architecture.
 
 ---
 

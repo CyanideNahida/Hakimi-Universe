@@ -229,6 +229,8 @@
     let releaseDialog, releaseFab;
     const off = [], pending = [];
     const deletionKey = 'hu-chronicle-deletion-pending';
+    let generation = 0, activeRequest;
+    let consented = hub.getSettings?.()?.chronicleConsent === true;
     let deletionPending = false;
     try { deletionPending = window.localStorage?.getItem(deletionKey) === '1'; } catch {}
     function setDeletionPending(value) {
@@ -237,6 +239,7 @@
         if (deletionPending) window.localStorage?.setItem(deletionKey, '1');
         else window.localStorage?.removeItem(deletionKey);
       } catch {}
+      hub.emit('chronicle:deletion-state', { pending: deletionPending, generation });
     }
     const isConsented = () => {
       if (deletionPending || localConsentFallback === false) return false;
@@ -330,7 +333,18 @@
       dialog = null;
     }
 
-    function revokeConsent() {
+    function resetActivity() {
+      generation++;
+      activeRequest?.abort();
+      activeRequest = null;
+      busy = inFlightSave = false;
+      queuedAction = attemptedKey = null;
+      revision = undefined;
+      state = lastContext = null;
+      lastVisit = '';
+      hostActiveDates = [];
+      hostFirstRunDate = '';
+      hostActivity = null;
       window.clearTimeout(timer);
       timer = 0;
       retryDelay = 0;
@@ -340,11 +354,13 @@
       warning = '';
       failed = false;
       fab?.removeAttribute('data-unread');
+    }
+
+    function revokeConsent() {
+      resetActivity();
+      consented = false;
       setDeletionPending(true);
       persistConsent(false);
-      state = null;
-      lastContext = null;
-      lastVisit = '';
       if (hub.getApiBase() && hub.getApiToken()) {
         void sync('revoke-clear');
       } else {
@@ -370,6 +386,7 @@
         const action = btn?.dataset.act || btn?.getAttribute?.('data-act');
         if (e.target === dialog || action === 'close') return close();
         if (action === 'consent-accept' && !deletionPending) {
+          consented = true;
           persistConsent(true);
           tab = 'report';
           render();
@@ -424,7 +441,10 @@
     function schedule(delayMs = 1600, action = 'save') {
       if (action === 'revoke-clear' ? !deletionPending : !isConsented()) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void sync(action), delayMs);
+      const scheduled = generation;
+      timer = window.setTimeout(() => {
+        if (scheduled === generation) void sync(action);
+      }, delayMs);
     }
 
     function record(event, value, now = Date.now()) {
@@ -461,6 +481,8 @@
         headers['If-Match'] = revision;
         body = JSON.stringify(action === 'pause' ? (state.paused ? { paused: false } : { ...state, paused: true }) : state);
       }
+      const started = generation;
+      activeRequest = new AbortController();
       busy = true;
       inFlightSave = action === 'save';
       const wasDirty = dirty;
@@ -468,13 +490,13 @@
       dirty = false;
       try {
         const res = await fetch(hub.getApiBase() + '/api/chronicle', {
-          method, headers, body, cache: 'no-store', signal: AbortSignal.timeout(6000),
+          method, headers, body, cache: 'no-store', signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(6000)]),
         });
         const data = await res.json();
-        if (stopped) return;
+        if (stopped || started !== generation) return;
         if (!data.ok && res.status !== 409) throw new Error();
         if (action === 'revoke-clear') {
-          if (data.ok !== true || !(res.status >= 200 && res.status < 300)) return;
+          if (!res.ok || data?.ok !== true) return;
           setDeletionPending(false);
         }
         revision = data.revision;
@@ -515,13 +537,15 @@
         }
         if (action !== 'save' || warning || hadWarning) render();
       } catch {
-        if (stopped) return;
+        if (stopped || started !== generation) return;
         if (action === 'revoke-clear' || !isConsented()) return;
         dirty ||= wasDirty;
         failed = true;
         warning = '本地日志暂时不可用，请稍后重试。';
         render();
       } finally {
+        if (started !== generation) return;
+        activeRequest = null;
         busy = false;
         inFlightSave = false;
         if (!stopped && queuedAction) {
@@ -610,6 +634,7 @@
     };
     dispose = () => {
       if (isConsented() && dirty && !busy) void sync('save');
+      if (deletionPending) activeRequest?.abort();
       stopped = true;
       if (observer) observer.disconnect();
       window.clearTimeout(timer);
@@ -621,6 +646,19 @@
       scan = dispose = null;
     };
     window.addEventListener('keydown', key, true);
+    off.push(hub.on('settings:changed', settings => {
+      if (stopped || !Object.hasOwn(settings || {}, 'chronicleConsent')) return;
+      const next = settings.chronicleConsent === true;
+      if (next === consented) return;
+      consented = localConsentFallback = next;
+      resetActivity();
+      if (next) {
+        if (deletionPending) setDeletionPending(false);
+        void sync('load');
+        scan();
+      }
+      render();
+    }));
     off.push(hub.on('bridge:updated', () => {
       if (stopped) return;
       if (deletionPending) {
@@ -649,6 +687,8 @@
     });
     off.push(hub.on('visibility:changed', () => { if (!document.hidden) scan(); }));
     if (deletionPending) {
+      consented = false;
+      setDeletionPending(true);
       persistConsent(false);
       if (hub.getApiBase() && hub.getApiToken()) void sync('revoke-clear');
       else {

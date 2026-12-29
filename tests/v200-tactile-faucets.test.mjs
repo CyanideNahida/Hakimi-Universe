@@ -11,6 +11,12 @@ import { reorderArray, attachFlipDragReorder } from '../src/core/drag-reorder.js
 // Seed private model data in the VM only. Exercise production DOM handlers and settings events.
 const bundle = new vm.Script(js
   .replace('function addAnnotation(quote, note)', 'window.quoteFixture = { addAnnotation, openCard, cqState }; function addAnnotation(quote, note)')
+  .replace('let welcomeEntry = null;', `let welcomeEntry = null;
+    window.seedGuest = () => {
+      const guest = Object.values(GUEST_CATALOG).find(g => g.scripts?.length > 1 && resolveGuestAsset(g.scripts[1][7]));
+      welcomeEntry = guest.scripts[0];
+      return guest.scripts[1][8];
+    };`)
   .replace('let welcomeIndex = 0;', 'let welcomeIndex = 0; window.welcomeSnap = () => ({ index: welcomeIndex, len: welcomeOrder.length, entry: welcomeEntry, order: welcomeOrder.slice() });'));
 const pointer = (root, type, target, clientX = 0, clientY = 0, timeStamp = 200) =>
   root.dispatchEvent(event('pointer' + type, target, { clientX, clientY, timeStamp, pointerId: 1, button: 0 }));
@@ -73,6 +79,10 @@ test('FLIP measures once, cancels without mutation, commits once and detaches mi
   const count = rows(root, 'p'), calls = [];
   const [first, second] = root.children;
   const detach = attachFlipDragReorder(root, { itemSelector: 'p', onReorder: (...args) => calls.push(args) });
+  pointer(root, 'down', first);
+  pointer(root, 'move', first, 0, 5);
+  pointer(root, 'up', first, 0, 85);
+  assert.deepEqual(calls, [], 'release alone cannot activate a drag');
   for (const action of ['cancel', 'escape', 'up', 'detach']) {
     const before = count();
     pointer(root, 'down', first);
@@ -84,10 +94,10 @@ test('FLIP measures once, cancels without mutation, commits once and detaches mi
     assert.match(second.style.transform, /-40px/);
     if (action === 'escape') (root.ownerDocument || root).dispatchEvent(event('keydown', root, { key: 'Escape' }));
     else if (action === 'detach') detach();
-    else pointer(root, action, first);
+    else pointer(root, action, first, 0, 85);
     assert.equal(second.style.transform, '');
   }
-  assert.deepEqual(calls, [[0, 1]]);
+  assert.deepEqual(calls, [[0, 2]]);
   assert.equal(root._listeners.get('pointerdown').size, 0);
 });
 
@@ -161,18 +171,25 @@ test('Hero swipe has no chrome or toggle, uses natural-wait weighted progression
   const afterRight = h.win.welcomeSnap();
   assert.ok(afterRight.index === 2 || (afterLeft.entry[7]?.startsWith('guest:') && afterRight.index === 1));
 
-  // Quick flick advances too
-  const beforeFlick = h.win.welcomeSnap();
+  // Force one same-index guest follow-up, then advance normally through wrap.
+  const expectedGuest = h.win.seedGuest();
+  const guest = h.win.welcomeSnap();
+  vm.runInContext('Math.random = () => 0', h.ctx);
   swipe(view, -17, 20);
-  const afterFlick = h.win.welcomeSnap();
-  assert.ok(afterFlick.index >= beforeFlick.index);
+  const followup = h.win.welcomeSnap();
+  assert.equal(followup.index, guest.index);
+  assert.notEqual(followup.entry[8], guest.entry[8]);
+  assert.equal(followup.entry[8], expectedGuest);
 
-  // Wrapping past the end of the weighted deck re-shuffles cleanly via the director weights
+  vm.runInContext('Math.random = () => 0.8', h.ctx);
   let wrapped = false;
-  for (let i = 0; i < start.len + 4; i++) {
-    const prev = h.win.welcomeSnap().index;
-    swipe(view, -60);
-    if (h.win.welcomeSnap().index === 0 && prev > 0) { wrapped = true; break; }
+  for (let i = 0; i < start.len; i++) {
+    const before = h.win.welcomeSnap();
+    swipe(view, -17, 20);
+    const after = h.win.welcomeSnap();
+    assert.equal(after.index, (before.index + 1) % before.len);
+    assert.notEqual(after.entry, before.entry);
+    if (after.index === 0) { wrapped = true; break; }
   }
   assert.equal(wrapped, true);
   assert.equal(h.doc.querySelector('.orb-hero-carousel-nav'), null);

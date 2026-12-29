@@ -28,6 +28,7 @@ export const PROBE_EXPRESSION = `(() => {
         settings: api && typeof api.getSettings === 'function' ? api.getSettings() : null,
         lastSession: api && typeof api.getLastSession === 'function' ? api.getLastSession() : undefined,
         settingsRev: Number(window.__AGY_ORBITAL_SETTINGS_REV__ || 0),
+        _consentTimestamps: window.__AGY_ORBITAL_DISK_SETTINGS__?._consentTimestamps,
         settingsUpdatedAt: Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ || 0),
         apiBase: window.__HAKIMI_UNIVERSE_API_BASE__ || null,
         apiToken: window.__HAKIMI_UNIVERSE_API_TOKEN__ || null,
