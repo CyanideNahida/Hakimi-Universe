@@ -809,6 +809,10 @@
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨流式质感</span><span class="orb-setting-hint">让新回复逐渐显色，输入时光标平滑跟随</span></div>' +
                   '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalFeel" aria-checked="true" aria-label="星轨流式质感"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                 '</div>' +
+                '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨右键菜单与 /btw</span><span class="orb-setting-hint">对话区右键速启原生 /btw 侧边追问、划词批注与常用斜杠指令（Shift+右键或再次右键回退原生菜单）</span></div>' +
+                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalContext" aria-checked="true" aria-label="星轨右键菜单与 /btw"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                '</div>' +
                 '</div>' +
                 '</details>' +
               '</section>' +

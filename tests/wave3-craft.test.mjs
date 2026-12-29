@@ -157,9 +157,9 @@ test('Orbit density only changes spacing and reading width, follows live setting
     h.doc.querySelector('[data-setting="layoutDensity"][data-val="' + density + '"]').click();
     assert.equal(h.html.getAttribute('data-orb-density'), density);
     const rule = css.split('[data-orb-density="' + density + '"]')[1].split('}')[0];
-    assert.ok(rule.includes('--orb-row-height: ' + row + 'px'));
-    assert.ok(rule.includes('--orb-turn-gap: ' + gap + 'px'));
-    assert.ok(rule.includes('--orb-reading-width: ' + width + 'px'));
+    assert.ok(rule.includes('--orb-row-height:' + row + 'px'));
+    assert.ok(rule.includes('--orb-turn-gap:' + gap + 'px'));
+    assert.ok(rule.includes('--orb-reading-width:' + width + 'px'));
   }
   assert.doesNotMatch(css, /font|zoom|transform|scale|navigator-turn|opacity/);
   assert.equal(h.body.style.getPropertyValue('font-size'), '');
@@ -249,7 +249,7 @@ test('Tone switches welcome lines and live terminal captions, leaving controls a
   assert.equal(read('.orb-hero-title'), error);
 });
 
-test('Settings groups ten Boost modules, preserves legacy FX, persists each faucet and keeps Boost alive in standby', t => {
+test('Settings groups eleven Boost modules, preserves legacy FX, persists each faucet and keeps Boost alive in standby', t => {
   const h = hostDom(t, {
     featModelPicker: true, featCodexQuote: true, featMediaModalFix: true,
     featFileCtx: true, featStatsBar: true, featChronicle: true,
@@ -257,8 +257,8 @@ test('Settings groups ten Boost modules, preserves legacy FX, persists each fauc
   h.api.openSettings();
   const view = h.doc.getElementById('agy-orbital-settings-view');
   assert.equal(view.querySelectorAll('[role="tab"]').length, 2);
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '10/10');
-  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 10);
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '11/11');
+  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 11);
   const advanced = view.querySelector('details.orb-adv-lab');
   assert.match(advanced.textContent, /进阶实验舱/);
   for (const key of ['crtScanlines', 'crtEnhanced', 'liquidGlass', 'bootIntro', 'bootIntroStyle']) {
@@ -285,7 +285,7 @@ test('Settings groups ten Boost modules, preserves legacy FX, persists each fauc
   select.value = 'argon';
   select.dispatchEvent(event('change', select));
   set('featCommandDeck').click();
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '9/10');
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '10/11');
   set('featCommandDeck').click();
   set('enabled').click();
   assert.equal(h.api.getEnabled(), false);
@@ -373,7 +373,7 @@ test('Retired settings never enter defaults, disk snapshots or any reset', t => 
   assert.equal(doc.querySelector('.orb-sb-noel'), null);
   assert.equal(Object.hasOwn(lazyStyles, 'christmas'), false);
   const api = win.__AGY_ORBITAL_INTERNAL__;
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 10);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 11);
   for (const snapshot of [api.getSettings(), FAUCET_DEFAULTS, sanitizeFaucets(legacy), sanitizeDiskSettings({ enabled: true, ...legacy }),
     api.resetSkinSettings(), api.resetFeatureSettings(), api.resetSettings()]) {
     for (const key of retired) assert.equal(Object.hasOwn(snapshot, key), false, key);

@@ -33,7 +33,7 @@ export function validateRuntime(root, requireHashes = true) {
   if (manifest.name !== id || !meta.version || manifest.version !== meta.version)
     throw Error('Invalid plugin identity or bundle version');
   if (Object.hasOwn(meta, 'chunks')) {
-    const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel'].flatMap(name => [name + '.js', name + '.css']);
+    const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-context'].flatMap(name => [name + '.js', name + '.css']);
     if (!meta.chunks || Object.keys(meta.chunks).length !== names.length) throw Error('Invalid chunk manifest');
     for (const name of names) {
       const file = path.join(root, 'dist', 'chunks', name);

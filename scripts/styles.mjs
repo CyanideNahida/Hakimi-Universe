@@ -31,15 +31,24 @@ function expandOrbitSelectors(text) {
 }
 
 // Keep quoted text, escapes and descendant combinators intact.
-export function compactCss(text) {
-  return text.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+/g,
-    (token, i) => {
-      if (token.startsWith('/*')) {
-        return !i || /\s/.test(text[i - 1]) || /\s/.test(text[i + token.length]) ? '' : '/**/';
-      }
-      if (text[i - 1] === ';' && /^\s/.test(token)) return '';
-      return /^\s/.test(token) ? ' ' : token;
-    }).trim();
+export function compactCss(text, preserveFormatting = false) {
+  // A hex escape consumes one optional whitespace character. Keep any
+  // following descendant space separate from that terminator.
+  const tokens = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\\(?:[\da-fA-F]{1,6}(?:\r\n|[ \t\r\n\f])?|[\s\S])|\/\*[\s\S]*?\*\/|;(?=[ \t\r\n\f]*\})|[ \t\r\n\f]+/g;
+  let escapedEnd = -1;
+  return text.replace(tokens, (token, i) => {
+    const before = i === escapedEnd ? '' : text[i - 1];
+    const after = text[i + token.length];
+    if (token.startsWith('\\')) escapedEnd = i + token.length;
+    if (token.startsWith('/*')) {
+      return !i || /\s/.test(before) || /\s/.test(after) ? '' : '/**/';
+    }
+    if (preserveFormatting) return /^[ \t\r\n\f]/.test(token) ? (before === ';' ? '' : ' ') : token;
+    if (token === ';') return '';
+    if (!/^[ \t\r\n\f]/.test(token)) return token;
+    if (before === ':') return !after || /[;}]/.test(after) ? ' ' : '';
+    return !i || !after || /[{};,]/.test(before) || /[{}]/.test(after) ? '' : ' ';
+  });
 }
 
 // Native nesting under a single parent retains specificity, unlike grouping
@@ -90,7 +99,7 @@ export function compactOrbitSelectors(text) {
 }
 
 function orbit(name) {
-  const expanded = compactCss(expandOrbitSelectors(css('skin-orbit', name)));
+  const expanded = compactCss(expandOrbitSelectors(css('skin-orbit', name)), true);
   return name === 'tokens' ? expanded : compactOrbitSelectors(expanded);
 }
 
@@ -104,11 +113,11 @@ export function skinStyles(version) {
 
 export function buildLazyChunkStyles(version) {
   return Object.fromEntries(['settings', 'diagnostics', 'boot-intro'].map(name =>
-    [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + orbit(name)]));
+    [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + compactCss(orbit(name))]));
 }
 
 export function buildFeatureChunkStyles(version) {
-  return Object.fromEntries(['orbital-workbench', 'orbital-palette', 'orbital-feel'].map(name =>
+  return Object.fromEntries(['orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-context'].map(name =>
     [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + compactCss(css('features/lazy', name))]));
 }
 

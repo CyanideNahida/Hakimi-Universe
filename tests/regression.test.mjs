@@ -21,7 +21,7 @@ import {
 import { parseTranscript } from '../daemon/telemetry.mjs';
 import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-open.mjs';
 
-test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 10 features', () => {
+test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 11 features', () => {
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
   const { js, chunks } = buildUniverseBundleJs();
@@ -37,14 +37,14 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
   assert.ok(featCss.includes('#hu-cq-bar'), 'Features CSS has codex quote');
   assert.ok(featCss.includes('#hu-chronicle-modal'));
   for (const id of ['hero-stage', 'brand-card', 'statusbar', 'settings-view']) {
-    assert.match(id === 'settings-view' ? chunks['settings.css'] : skinCss, new RegExp('#agy-orbital-' + id + '\\s*\\{\\s*contain:\\s*layout\\s+style;\\s*\\}'));
+    assert.match(id === 'settings-view' ? chunks['settings.css'] : skinCss, new RegExp('#agy-orbital-' + id + '\\s*\\{\\s*contain:\\s*layout\\s+style;?\\s*\\}'));
   }
   assert.match(skinCss, /#agy-orbital-pixel-sky\s*\{[^}]*contain:\s*strict;/);
   assert.ok(featCss.includes('#agy-input-stats-bar'), 'Features CSS has stats bar');
 
   assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
   assert.ok(chunks['settings.js'].includes('data-hu-tab="skin"') && chunks['settings.js'].includes('data-hu-tab="features"'), 'Dual tabs exist in settings chunk');
-  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel']) {
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalContext']) {
     assert.ok(js.includes(key), `Bundle registers ${key}`);
   }
 });
@@ -319,13 +319,13 @@ test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, 
   assert.ok(!mpJs.includes('if (mem) it.effortLabel = mem'), 'Never overrides native row efforts with remembered values');
 
   // Single-screen unified geometry & GPU sliding tab glider in CSS
-  assert.ok(featCss.includes('width: 316px;'), 'Popover width is 316px');
-  assert.ok(featCss.includes('height: auto !important;'), 'Popover height is auto-driven by content');
-  assert.ok(featCss.includes('.hu-mp-tabs[data-tab="other"] .hu-mp-tab-glider') && featCss.includes('transform: translateX(100%);'), 'Tab glider uses GPU translateX');
-  assert.ok(featCss.includes('width: 30px;') && featCss.includes('height: 30px;'), 'Knob is 30x30px');
+  assert.ok(featCss.includes('width:316px;'), 'Popover width is 316px');
+  assert.ok(featCss.includes('height:auto !important;'), 'Popover height is auto-driven by content');
+  assert.ok(featCss.includes('.hu-mp-tabs[data-tab="other"] .hu-mp-tab-glider') && featCss.includes('transform:translateX(100%)'), 'Tab glider uses GPU translateX');
+  assert.ok(featCss.includes('width:30px;') && featCss.includes('height:30px;'), 'Knob is 30x30px');
   assert.ok(featCss.includes('.hu-mp-fill-clip') && featCss.includes('.hu-mp-knob-pos'));
-  assert.ok(featCss.includes('translate3d(calc((var(--hu-pos, 0) - 1) * (100% - 30px) - 15px), 0, 0)'));
-  assert.ok(featCss.includes('translate3d(calc(var(--hu-pos, 0) * 100%), 0, 0)'));
+  assert.ok(featCss.includes('translate3d(calc((var(--hu-pos,0) - 1) * (100% - 30px) - 15px),0,0)'));
+  assert.ok(featCss.includes('translate3d(calc(var(--hu-pos,0) * 100%),0,0)'));
   assert.doesNotMatch(featCss, /(?:width|left):[^;{}]*--hu-pos/);
   assert.doesNotMatch(mpJs.slice(mpJs.indexOf('function triggerPeakWarning'), mpJs.indexOf('function fireArrivalBloom')), /offsetWidth/);
   assert.ok(featCss.includes('.hu-mp-warn-glow') && featCss.includes('.hu-mp-warn-text'), 'Warning uses dual-layer glow + clipped text');

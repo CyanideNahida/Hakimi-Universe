@@ -936,6 +936,9 @@
     mount(context) {
       if (mounted) return;
       lifetime = context;
+      context?.on?.('codexQuote:openNote', ({ quote, rect } = {}) => {
+        if (mounted && quote) openNotePop(String(quote), rect || null);
+      });
       context?.on?.('settings:changed', () => { if (cqState.cardOpen) renderCard(); });
       mounted = true;
       if (document.documentElement) document.documentElement.setAttribute('data-hu-codex-quote', '1');
