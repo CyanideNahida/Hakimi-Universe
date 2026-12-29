@@ -126,6 +126,7 @@
       latestLength = undefined;
       if (node) statusObserver.observe(node, { ...statusOptions, characterData: true });
     };
+    // Cache structural queries only. Activity inside a streaming reply can change independently.
     const statusQuery = (scope, selector, all = false) => {
       const read = () => all ? scope.querySelectorAll(selector) : scope.querySelector(selector);
       if (!skinActive || (!statusRoots.includes(scope) && scope !== latestResponse)) return read();

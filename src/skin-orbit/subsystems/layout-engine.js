@@ -863,8 +863,9 @@
       // Auto-dismiss first-class settings page ONLY on actual host route change (locChanged).
       // Explicit clicks on sidebar conversation rows already close Settings in pointerdown/click capture,
       // so background sidebar DOM updates / screenshot focus shifts / timestamp ticks never kick the user out!
-      if (settingsOpen && locChanged) {
-        closeSettings();
+      if (locChanged) {
+        if (settingsRequested()) closeSettings();
+        if (diagnosticsRequested()) closeDiagnostics();
       }
 
       const hostPageKindNow = detectHostPageKind(probe);

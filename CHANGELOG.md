@@ -8,6 +8,51 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v2.0.0 — 模块化懒加载引擎重构、守护进程全链路加固、Boost 生产力进化与零常驻星轨命令面板 (2026-12-29 10:40)
+
+### Added / 新增功能
+- **零常驻星轨命令面板（`Orbital Command Palette`, `Alt+O`, `featOrbitalPalette`）**：
+  - 闭态严格 **0 常驻 DOM、0 常驻 CSS**，首次唤起时按需注入样式并在关闭后彻底移除节点、归还焦点；
+  - 支持全部 7 套官方元素色板（`[Ne]` / `[He]` / `[H]` / `[C]` / `[Ar]` / `[Px]` 墨纸 & 蓝图）悬停与方向键实时无盘预览（`Esc` 秒回滚、`Enter` 提交）；
+  - 集成 `/api/archived` 懒加载筛选与一键恢复对话、8 大 Boost 开关热切、首页舞台切换及 `deck:open` 跨模块唤醒指令舱；严守中文/英文输入法组合态、密码框与审批浮窗避让。
+- **星图指令舱动态上下文模板变量（`Command Deck`）**：
+  - 支持 `{{selection}}`、`{{clipboard}}`（严格按需读取，绝不越过会话/路由/输入框上下文边界）、`{{file}}`、`{{cwd}}`、`{{date}}`、`{{time}}` 与 `{{cursor}}` 光标落点定位。
+- **划词多条批注草稿持久化与 Review Markdown 一键复制（`Codex Quote`）**：
+  - 批注草稿按会话 ID 独立持久化（上限 12 组、7 天自动过期，空白路由保持纯内存隔离不落盘），支持 3 条起折叠/展开与一键复制完整多行 Review Markdown（含剪贴板降级回退）。
+
+### Architecture & Performance / 引擎架构与性能飞跃
+- **真正按需懒加载架构（`src/core/chunk-loader.js` + `/api/chunk/*`）**：
+  - 将 443.9 KB 单体 `orbital-stage.js` 拆分为 4 个核心子系统（`layout-engine`、`telemetry-observer`、`status-signals`、`terminal`）与 3 组真正按需加载的 JS + CSS 懒加载块（`settings`、`diagnostics`、`boot-intro`），通过本机鉴权桥接端点 `/api/chunk/*`（严格 Origin 白名单 + Header-only Token + 原始路径校验）按需拉取并由构建清单 SHA-256 校验；
+  - `skinCss` 由 `212.3 KB` 降至 **`175.3 KB`**（`-37.0 KB`），`standbyCss` 由 `23.3 KB` 降至 **`6.9 KB`**（`-16.3 KB`），初始主包 `universe-bundle.js` 降至 **`977.1 KB`**，首次 CDP 注入总载荷由 `1,381.2 KB` 降至 **`1,259.3 KB`**（净减 **`121.8 KB`**）。
+- **全套待办性能债务清零（`PERF-01` / `P2-07`–`P2-11` / Layout Read-Write 分离）**：
+  - `PERF-01` 分区 `statusObserver`：结构观察器按活动作用域分区，待机态彻底挂起皮肤遥测，同时保留流式工具活动与错误节点的实时精准检测；
+  - `Layout READ/WRITE` 阶段分离，集中采集宿主几何并缓存，避免布局抖动；
+  - `P2-07` 待机态节点引用身份比对，同形 React 替换 `<main>` 或侧栏即刻重排；
+  - `P2-09` Canvas 点阵模式下彻底跳过 ASCII 帧栅格化与缓存分配（自动在 2D Canvas 不可用时无缝回退经典 ASCII）；
+  - `P2-10` `F8` 诊断浮层改为按键值单元格原地更新，消除整树 `innerHTML` 重建；
+  - `P2-11` 虚拟列表冷启动续接保护，目标行暂未渲染时不误删 `lastSession`。
+
+### Reliability & Hardening / 守护进程与交互可靠性加固
+- **守护进程全链路加固（`SYS-01` / `SYS-02` / `SYS-03` / `BUG-08` / `RISK-06`–`RISK-09`）**：
+  - `SYS-01` 热更新跨目录事务日志与开机/安装器/`doctor` 幂等崩溃恢复；
+  - `SYS-02` Language Server 端口与 CSRF 凭证在断连/鉴权失败时动态重发现；
+  - `SYS-03` 受控 `--supervised-handover` 优雅交接、2 秒桥接关闭截止保护与 PID 复用防误判守卫；
+  - `BUG-08` `transcript.jsonl` 小文件全前缀校验与大文件定期完整复核；
+  - `RISK-06` 开发构建与热装统一原子分段切换、目录身份校验、非托管本地文件保留、Windows 锁目录按文件回退与 `.tmp.*` 清理；守护进程增加瞬态换目录 `ENOENT` 重试；
+  - `RISK-07` 打包缓存键纳入 `meta.json` 与实际内容哈希；`RISK-08` CDP Binding 显式握手状态机与瞬态断连观察器保留；`RISK-09` Windows 卸载有界重试与同盘兄弟改名安全清理。
+- **Boost 并发与边界加固（`T3-10` / `T3-11` / `T3-14` / `T3-18`）**：
+  - `T3-10` 指令舱粘贴取消确认机制，精准区分异步受理与静默拒收，杜绝重复插入；
+  - `T3-11` 指令舱与批注草稿引入 Web Locks + 跨窗口 `storage` 实时刷新，基于唯一 UID 安全合并离线变更；
+  - `T3-14` 航行日志 `409` 冲突事件重放与 `X-Chronicle-Batch-Id` 幂等重传，防止丢包重复计数；
+  - `T3-18` 隐藏窗口 Mutation 脏标并在恢复可见时单次补刷。
+- **懒加载与交互细节打磨**：
+  - 统一待机态 `#agy-orbital-sidebar-entry[data-hidden="1"]` 隐藏兜底、未激活懒加载面板的 Esc/点击/切路由取消、开机动画待加载态不吞输入框回车与空格、懒加载失败统一温和提示，以及设置页关闭状态下自动更新提醒一致性。
+
+### Engineering & Tests / 测试加固
+- 新增 `v200-daemon-hardening`、`v200-boost-evolution`、`v200-orbital-palette`、`v200-lazy-architecture` 4 套专项测试套件（净增 **89** 项测试），全量 **369 / 369** 自动化测试通过（21 个测试套件），14 张视觉基线距离均为 0。
+
+---
+
 ## v1.9.10.1 — 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复 (2026-12-29 09:00)
 
 ### Fixed / 问题修复

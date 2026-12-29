@@ -22,7 +22,8 @@
       const runElapsed = reduced ? 0 : Math.max(0, elapsed - TERMINAL_POWER_ON_MS);
       const compact = heroStage?.getAttribute('data-stage-compact') === '1';
       const px = document.documentElement.getAttribute('data-orbital-element') === 'pixel';
-      const { index, sceneTime, scene, art: clean } = renderVoyage(runElapsed, seed, compact, px, reduced, getSettings().terminalRenderer === 'ascii');
+      const needsAscii = !terminalCanvasRenderer;
+      const { index, sceneTime, scene, art: clean } = renderVoyage(runElapsed, seed, compact, px, reduced, needsAscii);
       const choose = items => items[(Math.floor(runElapsed / loopMs) + seed) % items.length];
 
       const random = (value) => {

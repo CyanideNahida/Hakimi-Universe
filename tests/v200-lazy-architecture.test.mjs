@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { buildAndInstallPlugin, buildUniverseBundleJs, buildOrbitSkinCss, atomicWrite } from '../scripts/build-and-install.mjs';
 import { validateRuntime } from '../scripts/shell.mjs';
 import { startUnifiedBridgeServer, sanitizeDiskSettings } from '../daemon/main.mjs';
-import { hostDom, event, js } from './tactile-dom.mjs';
+import { hostDom, event, js, lazyStyles } from './tactile-dom.mjs';
 
 const { chunks } = buildUniverseBundleJs();
 const names = ['settings', 'diagnostics', 'boot-intro'];
@@ -86,6 +86,128 @@ test('Installed chunks load through the authenticated HTTP bridge once per name 
   assert.equal(h.doc.querySelectorAll('[data-hu-chunk]').length, 0);
 });
 
+function delayedChunks(t, auto = false) {
+  const h = hostDom(t, { bootIntro: auto }, ({ win, html }) => {
+    if (auto) html.removeAttribute('data-agy-motion');
+    delete win.__HAKIMI_UNIVERSE_CHUNK_RESOLVER__;
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'fixture';
+    // Fetch and response.text settle on later microtasks, after synchronous input.
+    win.fetch = async url => url.includes('/api/chunk/')
+      ? new Response(chunks[path.basename(url)]) : Response.json({ ok: true });
+  });
+  return h;
+}
+
+for (const action of ['Escape', 'route', 'sidebar', 'outside']) {
+  test('Pending panels respect ' + action + ' before chunk activation', async t => {
+    const h = delayedChunks(t);
+    const pending = [h.api.openDiagnostics()];
+    if (action !== 'outside') pending.push(h.api.openSettings());
+    assert.ok(pending.every(p => typeof p.then === 'function'));
+    if (action === 'Escape') h.doc.dispatchEvent(event('keydown', h.composer, { key: action }));
+    if (action === 'route') {
+      h.win.location.pathname = '/conversation/next';
+      h.tickIntervals();
+      h.flushRafs();
+    }
+    if (action === 'sidebar') {
+      const row = h.body.appendChild(h.doc.createElement('button'));
+      row.setAttribute('data-testid', 'conversation-row-sidebar');
+      h.click(row);
+    }
+    if (action === 'outside') h.click(h.composer);
+    for (const request of pending) assert.equal(await request, false);
+    for (const name of ['settings', 'diagnostics']) assert.equal(h.doc.querySelector(css(name)), null);
+  });
+}
+
+for (const key of [' ', 'Enter', 'Escape']) {
+  test('Pending intro yields composer key ' + JSON.stringify(key), async t => {
+    const h = delayedChunks(t, true);
+    const pending = h.api.playBootIntro(false);
+    assert.equal(typeof pending.then, 'function');
+    const e = event('keydown', h.composer, { key });
+    h.doc.dispatchEvent(e);
+    assert.ok(!e.defaultPrevented && !e.stopped);
+    assert.equal(await pending, false);
+    assert.equal(h.doc.querySelector(css('boot-intro')), null);
+    assert.ok(!h.win.__HU_BOOT_INTRO_DONE__);
+  });
+}
+
+test('Automatic intro rechecks visibility and session before activation and allows forced preview', async t => {
+  const h = delayedChunks(t, true);
+  const pending = h.api.playBootIntro(false);
+  h.doc.hidden = true;
+  assert.equal(await pending, false);
+  assert.ok(!h.win.__HU_BOOT_INTRO_DONE__);
+  assert.equal(h.doc.getElementById('agy-orbital-boot-intro'), null);
+  h.doc.hidden = false;
+  assert.equal(h.api.playBootIntro(false), true);
+  assert.equal(h.api.playBootIntro(false), false);
+  assert.equal(h.api.playBootIntro(true), true);
+  const e = event('keydown', h.composer, { key: 'Enter' });
+  h.doc.dispatchEvent(e);
+  assert.ok(e.defaultPrevented);
+});
+
+test('Volatile tool activity changes inside the same cached response', t => {
+  let reply, tool, indicator;
+  const script = new vm.Script(js.replace('const collectStatusSignals = () => {',
+    'const collectStatusSignals = window.sample = () => {'));
+  const h = hostDom(t, {}, ({ win, rightPane, doc }) => {
+    win.MutationObserver.prototype.takeRecords = () => [];
+    const view = rightPane.appendChild(doc.createElement('main'));
+    view.setAttribute('data-testid', 'conversation-view');
+    reply = view.appendChild(doc.createElement('div'));
+    reply.setAttribute('data-testid', 'agent-response');
+    tool = reply.appendChild(doc.createElement('div'));
+    tool.setAttribute('data-testid', 'tool-group-collapsible');
+    indicator = tool.appendChild(doc.createElement('span'));
+    indicator.setAttribute('class', 'animate-shimmer-text');
+  }, script);
+  assert.equal(h.win.sample().running, true);
+  const observer = h.observers.find(o => o.target === reply && o.options.characterData).observer;
+  const check = (expected, type = 'attributes') => {
+    observer.cb([{ target: type === 'attributes' ? indicator : tool, type,
+      attributeName: type === 'attributes' ? 'class' : null }]);
+    assert.equal(h.win.sample().running, expected);
+  };
+  indicator.removeAttribute('class');
+  check(false);
+  indicator.setAttribute('class', 'animate-shimmer-text');
+  check(true);
+  indicator.remove();
+  check(false, 'childList');
+  tool.appendChild(indicator);
+  check(true, 'childList');
+});
+
+for (const failure of ['null', 'throw']) {
+  test('Canvas context ' + failure + ' paints visible ASCII and retains the painter', t => {
+    const h = hostDom(t, { heroStageMode: 'terminal', terminalRenderer: 'canvas' }, ({ win }) => {
+      win.Element.prototype.getContext = () => {
+        if (failure === 'throw') throw Error('unsupported');
+        return null;
+      };
+    });
+    const root = h.doc.querySelector('.orb-root-terminal');
+    assert.equal(root.getAttribute('data-renderer'), 'ascii');
+    const planes = root.querySelectorAll('.orb-art-plane');
+    assert.ok(planes.some(p => p.firstChild?.data.trim()));
+    const text = planes[0].firstChild;
+    h.update({ terminalRenderer: 'ascii' });
+    h.update({ terminalRenderer: 'canvas' });
+    assert.equal(planes[0].firstChild, text);
+    assert.ok(planes.some(p => p.firstChild?.data.trim()));
+  });
+}
+
+test('Standby hides the sidebar entry on collapse or browser hole', () => {
+  assert.match(lazyStyles.standby, /#agy-orbital-sidebar-entry\[data-hidden="1"\]\s*\{\s*display:\s*none\s*!important;/);
+});
+
 test('Reject untrusted origins and abort both pending requests on teardown', async t => {
   const signals = [];
   const h = hostDom(t, {}, ({ win }) => {
@@ -125,19 +247,27 @@ test('Cold boot and replay release their sheet after completion, skip and skin s
   assert.equal(sheet(), null);
 });
 
-test('Automatic update check runs while Settings has never been fetched', async t => {
+test('Automatic checks announce available updates before and after opening Settings', async t => {
   const checks = [];
   const h = hostDom(t, { autoCheckUpdate: true }, ({ win }) => {
     win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
     win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'fixture';
     win.fetch = async (url, opts) => {
       if (url.endsWith('/api/update/check')) checks.push(JSON.parse(opts.body));
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, updateAvailable: true, latestVersion: '9.9.9' });
     };
   });
+  const messages = [];
+  h.hub.toast = message => messages.push(message);
   await runTimer(h, 6000);
   assert.deepEqual(checks, [{ force: false }]);
+  assert.deepEqual(messages, ['发现新版本 v9.9.9']);
   assert.equal(h.doc.querySelector(css('settings')), null);
+  assert.equal(h.api.openSettings(), true);
+  h.api.closeSettings();
+  await runTimer(h, 12 * 3600 * 1000);
+  assert.deepEqual(checks, [{ force: false }, { force: false }]);
+  assert.deepEqual(messages, ['发现新版本 v9.9.9', '发现新版本 v9.9.9']);
 });
 
 test('Chronicle retries a pending deletion on bridge recovery before Settings opens', async t => {
@@ -237,7 +367,11 @@ test('P2-09 Canvas schedules scenes without raster or frame cache, ASCII is opt-
   const script = new vm.Script(js.replace('const renderVoyage = voyage(scenes);',
     'const renderVoyage = voyage(scenes); window.scene = ms => orbitalTerminalScene(ms);')
     .replace('let bases, frames, scratch;', 'let bases, frames, scratch; window.hasFrames = () => !!(bases || frames || scratch);'));
-  const h = hostDom(t, { terminalRenderer: 'canvas' }, undefined, script);
+  const h = hostDom(t, { terminalRenderer: 'canvas' }, ({ win, doc }) => {
+    win.Element.prototype.ownerDocument = doc;
+    win.Element.prototype.getContext = () => ({ createImageData() {} });
+  }, script);
+  assert.equal(h.doc.querySelector('.orb-root-terminal').getAttribute('data-renderer'), 'canvas');
   for (let ms = 0; ms < 80000; ms += 125) assert.equal(h.win.scene(ms).art, undefined);
   assert.equal(h.win.hasFrames(), false);
   h.update({ terminalRenderer: 'ascii' });

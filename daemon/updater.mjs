@@ -209,7 +209,14 @@ function writeJournal(file, record) {
   }
 }
 
-export function reconcileUpdateJournal(pluginRoot, { journalPath, validate = validateStagedPlugin } = {}) {
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (err) { if (err.code !== 'ESRCH') throw err; return false; }
+}
+
+export function reconcileUpdateJournal(pluginRoot, {
+  journalPath, validate = validateStagedPlugin, ownerAlive = pidAlive,
+} = {}) {
   pluginRoot = path.resolve(pluginRoot);
   const file = journalPath || defaultJournal(pluginRoot);
   if (!fs.existsSync(file)) return false;
@@ -223,9 +230,9 @@ export function reconcileUpdateJournal(pluginRoot, { journalPath, validate = val
       backupDir !== path.join(temp, 'previous') || stagingDir !== path.join(temp, 'next')) {
     throw Error('Invalid update journal');
   }
-  if (ownerPid && ownerPid !== process.pid) {
-    try { process.kill(ownerPid, 0); throw Error('Update still active'); }
-    catch (err) { if (err.code !== 'ESRCH') throw err; }
+  if (ownerPid && ownerPid !== process.pid &&
+      !(Date.now() - record.startedAt > 300000) && ownerAlive(ownerPid)) {
+    throw Error('Update still active');
   }
   const stat = dir => fs.lstatSync(dir, { throwIfNoEntry: false });
   for (const dir of [temp, backupDir, stagingDir, pluginRoot]) {
@@ -236,7 +243,20 @@ export function reconcileUpdateJournal(pluginRoot, { journalPath, validate = val
   if (stat(backupDir)) {
     let valid = false;
     if (stat(pluginRoot)) {
-      try { valid = validate(pluginRoot, targetVersion) === true; } catch {}
+      for (let retry = 0; ; retry++) {
+        try {
+          valid = validate(pluginRoot, targetVersion) === true;
+          break;
+        } catch (error) {
+          if (['EPERM', 'EBUSY', 'EACCES'].includes(error.code) && retry < 3) {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40 * (retry + 1));
+            continue;
+          }
+          // Unknown I/O failures are not evidence of corruption.
+          if (error.code && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+          break;
+        }
+      }
       if (!valid) fs.renameSync(pluginRoot, path.join(temp, 'invalid'));
     }
     if (!valid) fs.renameSync(backupDir, pluginRoot);

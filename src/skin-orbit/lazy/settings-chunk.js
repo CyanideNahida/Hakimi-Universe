@@ -51,7 +51,7 @@
         hint.textContent = result.updateAvailable === true ? '发现新版本 v' + result.latestVersion : '已是最新 v' + ORB_STAGE_VERSION;
       }
       if (installing) hub.toast(hint.textContent, { tone: 'ok' });
-      else if (force && result.latestVersion) {
+      else if (action === 'check' && force && result.latestVersion) {
         if (result.updateAvailable === true) hub.toast('发现新版本 v' + result.latestVersion, { tone: 'info' });
         else hub.toast('已是最新版本 v' + ORB_STAGE_VERSION, { tone: 'ok' });
       }

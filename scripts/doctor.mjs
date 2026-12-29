@@ -11,6 +11,13 @@ const { values: v } = parseArgs({ options: {
 const home = path.resolve(v.home || os.homedir());
 const root = path.resolve(v['config-dir'] || path.join(home, '.gemini/config'));
 const plugin = path.join(root, 'plugins', id);
+if (fs.existsSync(path.join(path.dirname(plugin), '.hakimi-update-journal.json'))) {
+  const { reconcileUpdateJournal } = await import(
+    fs.existsSync(path.join(import.meta.dirname, 'sidecars')) ? './sidecars/universe-daemon/updater.mjs' :
+    fs.existsSync(path.join(import.meta.dirname, 'dist-plugin')) ? './dist-plugin/sidecars/universe-daemon/updater.mjs' :
+    '../daemon/updater.mjs');
+  reconcileUpdateJournal(plugin);
+}
 function inspect(fn, fallback = null) {
   try { return fn(); } catch { return fallback; }
 }

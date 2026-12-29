@@ -112,8 +112,7 @@
       sel.removeAllRanges();
       sel.addRange(end);
     }
-    const before = editor.textContent, markup = editor.innerHTML;
-    const anchor = sel.anchorNode, offset = sel.anchorOffset;
+    const before = editor.textContent;
     function accepted() {
       // Only reposition a host-managed caret when the inserted text is identifiable.
       const node = sel.anchorNode, end = sel.anchorOffset;
@@ -128,19 +127,32 @@
       const data = new DataTransfer();
       data.setData('text/plain', text);
       const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
-      const canceled = editor.dispatchEvent(paste) === false || paste.defaultPrevented;
-      const changed = () => editor.textContent !== before || editor.innerHTML !== markup || sel.anchorNode !== anchor ||
-        sel.anchorOffset !== offset || canceled && editor.dataset?.huAcceptsCanceledPaste === '1';
-      if (changed()) return accepted();
-      // A canceled transaction belongs to the host. Never retry it and risk a duplicate.
-      if (canceled) return new Promise(resolve => {
-        const cancel = () => { window.clearTimeout(timer); resolve(false); };
-        const timer = window.setTimeout(() => {
-          signal?.removeEventListener('abort', cancel);
-          resolve(editor.isConnected && changed() && accepted());
-        }, 32);
-        signal?.addEventListener('abort', cancel, { once: true });
-      });
+      let input = false;
+      const observe = () => { input = true; };
+      const cleanup = () => editor.removeEventListener('input', observe);
+      editor.addEventListener('input', observe);
+      let canceled;
+      try { canceled = editor.dispatchEvent(paste) === false || paste.defaultPrevented; }
+      catch (error) { cleanup(); throw error; }
+      const changed = () => input || editor.textContent !== before ||
+        canceled && editor.dataset?.huAcceptsCanceledPaste === '1';
+      if (!canceled || changed() || signal?.aborted) {
+        cleanup();
+        if (signal?.aborted) return false;
+        if (changed()) return accepted();
+      } else {
+        // A canceled paste belongs to the host. Never insert a second copy.
+        return new Promise(resolve => {
+          const finish = () => {
+            cleanup();
+            signal?.removeEventListener('abort', finish);
+            window.clearTimeout(timer);
+            resolve(!signal?.aborted && editor.isConnected && changed() && accepted());
+          };
+          const timer = window.setTimeout(finish, 80);
+          signal?.addEventListener('abort', finish, { once: true });
+        });
+      }
     }
     if (document.execCommand?.('insertText', false, text)) return accepted();
     if (!sel.rangeCount || !editor.contains(sel.anchorNode) || !editor.contains(sel.focusNode)) return false;
@@ -311,16 +323,23 @@
       title.focus();
     }
 
+    let applying = 0;
     async function applySnippet(snippet) {
-      const owner = search;
+      const owner = search, sequence = ++applying;
+      const convId = hub.getConvId(), href = window.location?.href;
+      const resolveEditor = () => {
+        const box = hub.host.findInputBox() || document.querySelector(selectors.composer);
+        return box?.matches(editors) ? box : box?.querySelector(editors);
+      };
+      const editor = resolveEditor();
       let clipboard = '';
       if (snippet.text.includes('{{clipboard}}')) {
+        if (!editor?.isConnected) return hint('当前页面没有可用的对话输入框。');
         try { clipboard = await navigator.clipboard?.readText?.() || ''; } catch {}
-        if (search !== owner) return;
+        if (ctx.signal.aborted || sequence !== applying || search !== owner || hub.getConvId() !== convId ||
+            window.location?.href !== href || !editor.isConnected || resolveEditor() !== editor) return;
       }
       const { text, cursor } = expand(snippet.text, values, clipboard);
-      const box = hub.host.findInputBox() || document.querySelector(selectors.composer);
-      const editor = box?.matches(editors) ? box : box?.querySelector(editors);
       if (!editor || editor.disabled || editor.readOnly) return hint('当前页面没有可用的对话输入框。');
       if (!text.trim()) return hint('展开后没有内容，请检查选区或文件信息。');
       if (previous.focus === editor && previous.draft != null && previous.draft !== editor.value) {
@@ -354,15 +373,35 @@
       for (const [i, snippet] of snippets.entries()) {
         add('insert-' + i, snippet.title, '插入片段', () => applySnippet(snippet), snippet);
       }
+      const openLazy = (fn, disabledMsg, failedMsg) => done(() => {
+        if (disabledMsg && hub.getSettings().enabled === false) {
+          toast(disabledMsg);
+          return false;
+        }
+        return (async () => {
+          try {
+            const ok = await Promise.resolve(fn?.());
+            if (!ok && !ctx.signal.aborted) {
+              toast(disabledMsg && hub.getSettings().enabled === false ? disabledMsg : failedMsg);
+            }
+            return Boolean(ok);
+          } catch {
+            if (!ctx.signal.aborted) toast(failedMsg);
+            return false;
+          }
+        })();
+      });
       add('new', '新建 Prompt 片段', '本机', () => edit(''));
-      add('settings', '打开设置', 'Hakimi Universe', done(() => api.openSettings()));
+      add('settings', '打开设置', 'Hakimi Universe', openLazy(() => api?.openSettings?.(), '', '未能加载设置面板，请稍后重试。'));
       add('chronicle', '打开航行日志', 'Chronicle', done(() => {
         if (s.featChronicle === false) toast('请先在「功能」中开启航行日志。');
         else hub.emit('chronicle:open');
       }));
-      add('diagnostics', '打开诊断面板', 'Diagnostics', done(() => {
-        if (!api.openDiagnostics()) toast('请先开启 Hakimi Orbit 皮肤。');
-      }));
+      add('diagnostics', '打开诊断面板', 'Diagnostics', openLazy(
+        () => api?.openDiagnostics?.(),
+        '请先开启 Hakimi Orbit 皮肤。',
+        '未能加载诊断面板，请稍后重试。',
+      ));
       const palettes = AGY_ORBITAL_COPY.settings.palettes;
       for (const key of ['neon', 'helium', 'hydrogen', 'carbon', 'pixel', 'argon']) {
         add('palette-' + key, palettes[key].name, '切换色板', done(() => update({ element: key })));

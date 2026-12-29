@@ -839,9 +839,6 @@
     let terminalCanvasRenderer = null;
     const syncTerminalRenderer = () => {
       if (!terminalNode) return;
-      if (getSettings().terminalRenderer !== 'ascii' && painters.delete(terminalNode)) {
-        for (const plane of terminalNode.querySelectorAll('.orb-art-plane')) plane.textContent = '';
-      }
       if (getSettings().terminalRenderer === 'ascii') {
         terminalCanvasRenderer?.dispose();
         terminalCanvasRenderer = null;
@@ -853,6 +850,12 @@
           });
         } catch {
           terminalCanvasRenderer = null;
+        }
+      }
+      if (terminalCanvasRenderer) {
+        renderVoyage.release();
+        if (painters.delete(terminalNode)) {
+          for (const plane of terminalNode.querySelectorAll('.orb-art-plane')) plane.textContent = '';
         }
       }
       terminalNode.setAttribute('data-renderer', terminalCanvasRenderer ? 'canvas' : 'ascii');
@@ -874,9 +877,7 @@
         if (settingsUi) await settingsUi.requestUpdate('check', false);
         else {
           try {
-            const result = await fetchUpdate('check', false);
-            if (mounted && skinActive && result.ok && result.updateAvailable)
-              hub.toast('发现新版本 v' + result.latestVersion, { tone: 'info' });
+            await fetchUpdate('check', false);
           } catch (err) { stageOrbCatch('autoUpdate', err); }
         }
         scheduleUpdates(12 * 3600 * 1000);
@@ -894,7 +895,10 @@
         redirect: 'error',
         body: action === 'status' ? undefined : JSON.stringify(installing ? { version } : { force }),
       });
-      return response.json();
+      const result = await response.json();
+      if (action === 'check' && !force && mounted && skinActive && !settingsOpen && result.ok && result.updateAvailable)
+        hub.toast('发现新版本 v' + result.latestVersion, { tone: 'info' });
+      return result;
     };
 
     let chronicleFallbackDeleteTimer = null;
@@ -4493,6 +4497,8 @@
     // Coalesce activation as well as downloads: a repeated shortcut must not
     // construct two dialogs, issue two status requests or restart a cold boot.
     const opening = new Map();
+    const diagnosticsRequested = () => diagPanelOpen || opening.has('diagnostics');
+    const settingsRequested = () => settingsOpen || opening.has('settings');
     const showChunk = (name, activate) => {
       if (opening.has(name)) return opening.get(name);
       const fail = err => {
@@ -4623,7 +4629,7 @@
       return true;
     };
 
-    const toggleSettings = () => (settingsOpen || opening.has('settings') ? closeSettings() : openSettings());
+    const toggleSettings = () => (settingsRequested() ? closeSettings() : openSettings());
 
     const onSettingsChange = (nextSettings, changedKeys = [], pickedElement = false) => {
       if (!nextSettings) return;
@@ -4645,7 +4651,6 @@
         if (heroStage) heroStage.setAttribute('data-stage-mode', nextSettings.heroStageMode || 'auto');
       }
       if (changedSet.has('terminalRenderer')) {
-        if (nextSettings.terminalRenderer !== 'ascii') renderVoyage.release();
         syncTerminalRenderer();
         lastTerminalSnapshot = undefined;
       }
@@ -4827,7 +4832,7 @@
       return ui.openDiagnostics();
     });
 
-    const toggleDiagnostics = () => (diagPanelOpen || opening.has('diagnostics') ? closeDiagnostics() : openDiagnostics());
+    const toggleDiagnostics = () => (diagnosticsRequested() ? closeDiagnostics() : openDiagnostics());
 
     const attachDiagKeydown = () => {
       if (diagKeydownHandler || !mounted || !skinActive) return;
@@ -4837,7 +4842,7 @@
           if (event.key === 'F8') {
             if (typeof event.preventDefault === 'function') event.preventDefault();
             toggleDiagnostics();
-          } else if (diagPanelOpen && (event.key === 'Escape' || event.key === 'Esc')) {
+          } else if (diagnosticsRequested() && (event.key === 'Escape' || event.key === 'Esc')) {
             closeDiagnostics();
           }
         } catch (err) {
@@ -4895,7 +4900,8 @@
       if (!mounted || !skinActive) return false;
       if (now - lastAvatarClickAt < AVATAR_NEW_SESSION_DEBOUNCE_MS) return false;
       lastAvatarClickAt = now;
-      if (settingsOpen) closeSettings();
+      if (settingsRequested()) closeSettings();
+      if (diagnosticsRequested()) closeDiagnostics();
       let newConvBtn = null;
       try {
         const candidates = typeof document.querySelectorAll === 'function' ? document.querySelectorAll(NEW_CONV_SELECTOR) : [];
@@ -5415,23 +5421,18 @@
       opening.delete('boot-intro');
       bootUi?.stopBootIntro(immediate);
     };
+    const canPlayAutoBoot = () => {
+      if (!mounted || !skinActive || getSettings().bootIntro === false ||
+          document.hidden || isReducedMotion() || hasActiveBrowserHole()) return false;
+      if (window.__HU_BOOT_INTRO_DONE__ === true) return false;
+      try { return window.sessionStorage?.getItem(BOOT_INTRO_SESSION_KEY) !== '1'; }
+      catch { return true; }
+    };
     const playBootIntro = (force = false) => {
-      if (!mounted || !document.body) return false;
-      const s = getSettings();
-      if (!force) {
-        if (!skinActive || s.bootIntro === false) return false;
-        if (isReducedMotion() || document.hidden || hasActiveBrowserHole()) return false;
-        try {
-          if (window.__HU_BOOT_INTRO_DONE__ === true) return false;
-          if (typeof window.sessionStorage !== 'undefined' && window.sessionStorage.getItem(BOOT_INTRO_SESSION_KEY) === '1') {
-            return false;
-          }
-        } catch {}
-      }
-
+      if (!mounted || !document.body || (!force && !canPlayAutoBoot())) return false;
       return showChunk('boot-intro', ui => {
         bootUi = ui;
-        if (mounted && (force || skinActive) && ui.playBootIntro(force)) return true;
+        if ((force || canPlayAutoBoot()) && ui.playBootIntro(force)) return true;
         if (!bootIntroNode) unloadChunkCss('boot-intro');
         return false;
       });
@@ -5698,7 +5699,7 @@
           const target = event && event.target;
           if (!target) return;
 
-          if (diagPanelOpen) {
+          if (diagnosticsRequested()) {
             const inDiag = Boolean(diagPanel && matchClosest(target, `#${DIAG_PANEL_ID}`));
             const onDiagTrigger = Boolean(matchClosest(target, '[data-settings-diag="1"]'));
             if (!inDiag && !onDiagTrigger) {
@@ -5706,7 +5707,7 @@
             }
           }
 
-          if (settingsOpen && isSettingsNavExitTarget(target)) {
+          if (settingsRequested() && isSettingsNavExitTarget(target)) {
             closeSettings();
           }
 
@@ -5796,7 +5797,7 @@
           ) {
             markColdAuxCollapseDone();
           }
-          if (!settingsOpen) return;
+          if (!settingsRequested()) return;
           if (isSettingsNavExitTarget(target)) {
             closeSettings();
           }
@@ -5832,13 +5833,17 @@
         const activatingFlip = (event.key === 'Enter' || event.key === ' ') && matchClosest(event.target, '.orb-stage-flip');
         if (!activatingFlip) wakeHero();
         try {
-          if ((bootIntroNode || opening.has('boot-intro')) && event && (event.key === 'Escape' || event.key === 'Esc' || event.key === ' ' || event.key === 'Enter')) {
+          const escape = event.key === 'Escape' || event.key === 'Esc';
+          const skipIntro = escape || event.key === ' ' || event.key === 'Enter';
+          if (skipIntro) opening.delete('boot-intro');
+          if (skipIntro && bootIntroNode?.isConnected && !bootIntroNode.hidden &&
+              bootIntroNode.getAttribute('data-phase') !== 'exit' && !document.hidden) {
             if (typeof event.preventDefault === 'function') event.preventDefault();
             if (typeof event.stopPropagation === 'function') event.stopPropagation();
             stopBootIntro(false);
             return;
           }
-          if (settingsOpen && event && (event.key === 'Escape' || event.key === 'Esc')) {
+          if (settingsRequested() && escape) {
             // Guard against stray Escape events emitted when external screenshot overlays return focus
             if (event.repeat || Date.now() - lastWindowFocusAt < 500) return;
             // Yield Escape to any native floating menu or modal above Hakimi Universe first

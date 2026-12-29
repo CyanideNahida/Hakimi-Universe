@@ -2,7 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { validateRuntime, daemon, destinations, id, read, write, syncWindow } from './shell.mjs';
 
-const { plugin, config, cfg, dry, skip } = destinations();
+import os from 'node:os';
+import { parseArgs } from 'node:util';
+
+// destinations() inspects the manifest, which may be missing mid-swap.
+const { values } = parseArgs({ options: {
+  'plugin-dir': { type: 'string' }, 'config-file': { type: 'string' },
+  'dry-run': { type: 'boolean' }, 'skip-cdp': { type: 'boolean' },
+} });
+const plugin = path.resolve(values['plugin-dir'] ?? path.join(os.homedir(), '.gemini/config/plugins', id));
+if (!values['dry-run'] && fs.existsSync(path.join(path.dirname(plugin), '.hakimi-update-journal.json'))) {
+  const { reconcileUpdateJournal } = await import(
+    fs.existsSync(path.join(import.meta.dirname, 'sidecars')) ? './sidecars/universe-daemon/updater.mjs' :
+    fs.existsSync(path.join(import.meta.dirname, 'dist-plugin')) ? './dist-plugin/sidecars/universe-daemon/updater.mjs' :
+    '../daemon/updater.mjs');
+  reconcileUpdateJournal(plugin);
+}
+const { config, cfg, dry, skip } = destinations();
 const dist = path.join(import.meta.dirname, 'dist-plugin');
 const source = fs.existsSync(dist) ? dist :
   fs.existsSync(path.join(import.meta.dirname, 'build-and-install.mjs')) ? null : import.meta.dirname;

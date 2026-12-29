@@ -328,7 +328,7 @@ export function voyage(scenes) {
     for(const idx of order) { starts.push(acc); acc+=scenes[idx].ms; }
   };
   rebuildSchedule(0);
-  const render = (elapsed,seed=0,compact=false,px=false,reduced=false,ascii=true)=>{
+  const render = (elapsed,seed=0,compact=false,px=false,reduced=false,needsAscii=true)=>{
     const effectiveSeed=reduced?0:(seed>>>0);
     const mode=Number(compact)+2*Number(px);
     if(lastSeed!==effectiveSeed || lastMode!==mode) {
@@ -344,7 +344,7 @@ export function voyage(scenes) {
     const slot=Math.floor(time/125);
     const loopCount=Math.floor(elapsed/duration);
     const visit=loopCount+effectiveSeed;
-    if (!ascii) {
+    if (!needsAscii) {
       if (frames) render.release();
       return { index, pos, visit, sceneTime: t * 125, scene: scenes[index] };
     }

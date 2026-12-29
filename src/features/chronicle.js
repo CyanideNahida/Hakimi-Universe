@@ -228,8 +228,9 @@
     let localConsentFallback = null;
     let releaseDialog, releaseFab;
     const off = [], pending = [], unsavedEvents = [];
-    let conflicts = 0;
+    let conflicts = 0, pendingBatch;
     function resetJournal() {
+      pendingBatch = null;
       unsavedEvents.length = 0;
       conflicts = 0;
     }
@@ -495,10 +496,19 @@
       busy = true;
       inFlightSave = action === 'save';
       // Events recorded after serialization belong to the next revision.
-      const submitted = unsavedEvents.at(-1);
+      let submitted = unsavedEvents.at(-1);
+      if (inFlightSave) {
+        // Retry the exact snapshot first, even if newer events have arrived.
+        pendingBatch ??= {
+          id: window.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2),
+          body, submitted,
+        };
+        headers['X-Chronicle-Batch-Id'] = pendingBatch.id;
+        ({ body, submitted } = pendingBatch);
+      } else if (method === 'DELETE') pendingBatch = null;
       const wasDirty = dirty;
       const hadWarning = Boolean(warning);
-      dirty = false;
+      dirty = inFlightSave && submitted !== unsavedEvents.at(-1);
       try {
         const res = await fetch(hub.getApiBase() + '/api/chronicle', {
           method, headers, body, cache: 'no-store', signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(6000)]),
@@ -510,6 +520,7 @@
           if (!res.ok || data?.ok !== true) return;
           setDeletionPending(false);
         }
+        if (action === 'save') pendingBatch = null;
         revision = data.revision;
         hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
         hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
@@ -544,6 +555,12 @@
         } else if (action === 'save' && dirty && !data.state.paused && data.status !== 'paused') {
           // A full journal may already have evicted the submitted prefix.
           unsavedEvents.splice(0, unsavedEvents.indexOf(submitted) + 1);
+          if (data.duplicate) {
+            state = data.state;
+            dirty = false;
+            for (const args of unsavedEvents) if (observe(state, ...args)) dirty = true;
+            if (!dirty) resetJournal();
+          }
           conflicts = 0;
         } else {
           state = data.state;

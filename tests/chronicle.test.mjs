@@ -802,3 +802,27 @@ test('Remote revocation cancels a dirty Chronicle save and discards stale queued
   assert.deepEqual(calls, ['GET']);
   assert.equal(h.events.size, 0);
 });
+
+test('Chronicle recognizes lost acknowledgements before If-Match, bounds IDs and clears on DELETE', async t => {
+  const bridge = await startUnifiedBridgeServer({ stateFile: path.join(temp(t), 'state.json'), hostFirstRunDate: '' });
+  t.after(() => bridge.close());
+  const url = bridge.baseUrl + '/api/chronicle';
+  const headers = { Authorization: 'Bearer ' + bridge.token, Origin: 'http://localhost:1234' };
+  const preflight = await fetch(url, { method: 'OPTIONS', headers });
+  assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /X-Chronicle-Batch-Id/i);
+  const initial = await (await fetch(url, { headers })).json();
+  const post = (id, revision) => fetch(url, { method: 'POST',
+    headers: { ...headers, 'X-Chronicle-Batch-Id': String(id), ...(revision ? { 'If-Match': revision } : {}) },
+    body: JSON.stringify({ paused: false, interactionsCount: id }) });
+  assert.equal((await post(1, initial.revision)).status, 200);
+  for (let i = 2; i <= 16; i++) assert.equal((await post(i)).status, 200);
+  const retry = await post(1, initial.revision);
+  assert.equal(retry.status, 200);
+  const data = await retry.json();
+  assert.ok(data.ok && data.duplicate && data.revision);
+  assert.equal(data.state.interactionsCount, 16);
+  await post(17);
+  assert.equal((await post(1, initial.revision)).status, 409);
+  assert.ok((await fetch(url, { method: 'DELETE', headers })).ok);
+  assert.equal((await post(17, data.revision)).status, 409);
+});

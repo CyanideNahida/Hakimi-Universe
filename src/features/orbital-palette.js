@@ -109,12 +109,19 @@
       });
     }
     const add = (label, alias, run) => items.push({ category: 4, label, alias, run });
-    add('打开哈基米设置', 'settings', () => api.openSettings());
+    const openPanel = async (method, warning) => {
+      try {
+        if (await api[method]() !== false) return;
+      } catch {}
+      toast(warning, 'warn');
+    };
+    const openSettings = () => openPanel('openSettings', '无法打开设置页，请检查本地连接');
+    add('打开哈基米设置', 'settings', openSettings);
     add('切换皮肤在线 / 待机', 'skin standby', () => api.setEnabled(!hub.getSettings().enabled));
     for (const [heroStageMode, name] of [['persona', '立绘'], ['terminal', '终端影院'], ['auto', '双生巡航']]) {
       add('首页舞台 · ' + name, 'stage ' + heroStageMode, () => update({ heroStageMode }));
     }
-    add('打开 F8 诊断浮层', 'diagnostics', () => api.toggleDiagnostics());
+    add('打开 F8 诊断浮层', 'diagnostics', () => openPanel('toggleDiagnostics', '请先开启皮肤或检查本地连接'));
     add('打开宇宙航行日志', 'open chronicle', () => {
       if (hub.getSettings().featChronicle === false) return toast('请先开启宇宙航行日志', 'warn');
       hub.emit('chronicle:open');
@@ -127,7 +134,7 @@
         toast('星图指令舱快捷键 · ' + (settings.commandDeckHotkey || 'Alt+K'), 'info');
       }
     });
-    add('立即检查版本更新 · 打开设置', 'check update', () => api.openSettings());
+    add('立即检查版本更新 · 打开设置', 'check update', openSettings);
     return items;
   }
 

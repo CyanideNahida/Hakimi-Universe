@@ -114,7 +114,8 @@ test('T3-10 verifies sync, deferred, explicitly accepted and silently rejected c
   const h = hostDom(t, {}, undefined, fixture);
   const editor = h.composer.appendChild(h.doc.createElement('div'));
   editor.setAttribute('contenteditable', 'true');
-  h.win.getSelection = () => ({ anchorNode: editor, focusNode: editor, anchorOffset: 0 });
+  const selection = { anchorNode: editor, focusNode: editor, anchorOffset: 0 };
+  h.win.getSelection = () => selection;
   h.win.DataTransfer = class { setData(_, value) { this.text = value; } };
   h.win.ClipboardEvent = class { constructor(type, opts) { return event(type, editor, opts); } };
   let fallback = 0, mode;
@@ -124,19 +125,27 @@ test('T3-10 verifies sync, deferred, explicitly accepted and silently rejected c
     const apply = () => { editor.textContent += e.clipboardData.text; };
     if (mode === 'sync') apply();
     if (mode === 'later') queueMicrotask(apply);
+    if (mode === 'move') selection.anchorOffset++;
+    if (mode === 'input') queueMicrotask(() => editor.dispatchEvent(event('input', editor)));
   });
   const insert = () => h.win.insertFixture(editor, 'X', { focus: editor });
   mode = 'sync';
   assert.equal(await insert(), true);
-  for (mode of ['later', 'reject']) {
+  for (mode of ['later', 'reject', 'move', 'input']) {
     const result = insert();
     await tick();
-    for (const [id, task] of h.activeTimeouts) if (task.ms === 32) {
+    for (const [id, task] of h.activeTimeouts) if (task.ms === 80) {
       h.win.clearTimeout(id);
       task.fn();
     }
-    assert.equal(await result, mode === 'later');
+    assert.equal(await result, mode === 'later' || mode === 'input');
   }
+  mode = 'reject';
+  const controller = new AbortController();
+  const pending = h.win.insertFixture(editor, 'X', { focus: editor }, null, controller.signal);
+  controller.abort();
+  assert.equal(await pending, false);
+  assert.equal(editor._listeners.get('input')?.size || 0, 0);
   editor.dataset.huAcceptsCanceledPaste = '1';
   assert.equal(await insert(), true);
   assert.equal(editor.textContent, 'XX');
@@ -162,6 +171,7 @@ test('Deck range fallback places the caret inside the inserted text node', t => 
 
 function quotes(t, saved) {
   const h = hostDom(t, { featCodexQuote: true }, h => {
+    h.win.location.pathname = '/c/00000000-0000-0000-0000-000000000001';
     if (saved) h.win.localStorage.setItem(draftKey, saved);
   }, fixture);
   const q = h.win.quotes;
@@ -258,12 +268,12 @@ async function chronicle(t, respond) {
   const emit = () => events.get('chronicle:compaction')();
   vm.runInNewContext(source('chronicle'), { window, document, AbortSignal, AbortController,
     async fetch(_, opts) {
-      let status = 200, state = {};
+      let status = 200, state = {}, duplicate;
       if (opts.method === 'POST') {
-        posts.push({ rev: opts.headers['If-Match'], body: JSON.parse(opts.body) });
-        ({ status, state } = respond(posts.length, emit));
+        posts.push({ batch: opts.headers['X-Chronicle-Batch-Id'], rev: opts.headers['If-Match'], body: JSON.parse(opts.body) });
+        ({ status, state, duplicate } = respond(posts.length, emit));
       }
-      return { status, json: async () => ({ ok: status === 200, revision: 'r' + posts.length,
+      return { status, json: async () => ({ ok: status === 200, duplicate, revision: 'r' + posts.length,
         state: sanitizeChronicleState(state) }) };
     },
   });
@@ -343,4 +353,142 @@ test('T3-18 flushes hidden mutations exactly once, including pending throttles, 
   show();
   assert.equal(calls, 2);
   api.teardown();
+});
+
+test('Clipboard cannot cross conversations, routes, editor replacement or a newer command', async t => {
+  for (const change of ['conversation', 'route', 'detach', 'overlap']) {
+    const h = hostDom(t), editor = textarea(h);
+    const before = editor.value;
+    const reads = [];
+    h.win.navigator.clipboard.readText = () => new Promise(resolve => reads.push(resolve));
+    seed(h, '{{clipboard}}');
+    h.hot();
+    h.command('insert-0');
+    if (change === 'conversation') h.hub.getConvId = () => 'another';
+    if (change === 'route') h.win.location.href += '?new';
+    if (change === 'detach') editor.remove();
+    if (change === 'overlap') h.command('insert-0');
+    reads[0]('secret');
+    await tick();
+    assert.equal(editor.value, before, change);
+    if (change === 'overlap') {
+      reads[1]('latest');
+      await tick();
+      assert.match(editor.value, /latest/);
+    }
+  }
+});
+
+test('Blank routes isolate drafts by pathname and query without storage or reload persistence', t => {
+  const h = quotes(t);
+  h.switchTo('');
+  h.addAnnotation('private');
+  h.win.location.search = '?new';
+  h.syncConversation();
+  assert.equal(h.cqState.items.length, 0);
+  h.addAnnotation('another');
+  h.win.location.pathname = '/other';
+  h.syncConversation();
+  assert.equal(h.cqState.items.length, 0);
+  assert.ok(!h.stored());
+  const next = quotes(t, h.stored());
+  next.switchTo('');
+  assert.equal(next.cqState.items.length, 0);
+});
+
+test('Quote retries offline edits under a lock using fresh storage without resurrecting stale items', async t => {
+  const a = quotes(t);
+  a.switchTo('A');
+  const first = a.addAnnotation('first');
+  const b = quotes(t, a.stored());
+  b.switchTo('A');
+  const storage = a.win.localStorage;
+  b.win.localStorage = storage;
+  a.win.localStorage = { getItem() { throw Error('offline'); } };
+  a.addAnnotation('offline');
+  b.removeAnnotation(b.cqState.items[0].id);
+  b.addAnnotation('remote');
+  b.switchTo('B');
+  b.addAnnotation('other');
+  a.win.localStorage = storage;
+  let locked = false;
+  a.win.navigator.locks = { async request(key, fn) {
+    assert.equal(key, draftKey);
+    await tick();
+    locked = true;
+    fn();
+  } };
+  a.addAnnotation('local');
+  await tick();
+  assert.ok(locked);
+  const [row, other] = JSON.parse(a.stored());
+  assert.equal(other.id, 'B');
+  assert.deepEqual(row.items.map(i => i.quote).sort(), ['local', 'offline', 'remote']);
+  assert.ok(first.uid && row.items.every(i => i.uid !== first.uid));
+});
+
+test('Chronicle retries a lost acknowledgement with identical payload and rotates after conflict', async t => {
+  const h = await chronicle(t, n => {
+    if (n === 1) throw Error('lost acknowledgement');
+    return { status: n === 2 ? 409 : 200, state: { compactionsSeen: 5 } };
+  });
+  h.emit();
+  await h.save();
+  h.timers.get(5000)();
+  await tick();
+  await h.save();
+  assert.ok(h.posts[0].batch);
+  assert.deepEqual(h.posts[0], h.posts[1]);
+  assert.notEqual(h.posts[1].batch, h.posts[2].batch);
+  assert.equal(h.posts[2].body.compactionsSeen, 6);
+});
+
+test('Lost Chronicle acknowledgement followed by new events rebases only the unsent suffix', async t => {
+  const h = await chronicle(t, n => {
+    if (n === 1) throw Error('timeout');
+    return { status: 200, duplicate: n === 2, state: { compactionsSeen: 9 } };
+  });
+  h.emit();
+  await h.save();
+  h.emit();
+  await h.save();
+  await h.save();
+  assert.deepEqual(h.posts[0], h.posts[1]);
+  assert.notEqual(h.posts[2].batch, h.posts[0].batch);
+  assert.equal(h.posts[2].body.compactionsSeen, 10);
+});
+
+test('W2-P2-02 Command Deck awaits lazy Diagnostics and Settings opens and distinguishes failure from disabled skin', async t => {
+  const h = hostDom(t);
+  textarea(h);
+  const toasts = [];
+  const origToast = h.hub.showToast;
+  h.hub.showToast = (msg, ...rest) => { toasts.push(msg); return origToast?.(msg, ...rest); };
+
+  h.api.openDiagnostics = () => Promise.resolve(false);
+  h.hot();
+  h.command('diagnostics');
+  await tick();
+  assert.equal(toasts.at(-1), '未能加载诊断面板，请稍后重试。');
+
+  h.api.openDiagnostics = () => Promise.reject(new Error('bridge down'));
+  h.hot();
+  h.command('diagnostics');
+  await tick();
+  assert.equal(toasts.at(-1), '未能加载诊断面板，请稍后重试。');
+
+  h.api.openSettings = () => Promise.resolve(false);
+  h.hot();
+  h.command('settings');
+  await tick();
+  assert.equal(toasts.at(-1), '未能加载设置面板，请稍后重试。');
+
+  let diagCalled = 0;
+  h.api.openDiagnostics = () => { diagCalled++; return true; };
+  h.update({ enabled: false });
+  h.hot();
+  h.command('diagnostics');
+  await tick();
+  assert.equal(diagCalled, 0);
+  assert.equal(toasts.at(-1), '请先开启 Hakimi Orbit 皮肤。');
 });

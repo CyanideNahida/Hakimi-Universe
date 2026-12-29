@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -102,16 +103,14 @@ function parseDurationMs(raw) {
 
 // Compare only the old prefix, even when the file has grown.
 function fingerprint(fd, offset) {
-  const size = Math.min(256, offset);
-  const starts = [0, offset - size];
-  if (offset >= 2048) {
-    for (const fraction of [0.25, 0.5, 0.75]) starts.push(Math.floor(offset * fraction) - 128);
-  }
+  const size = offset <= 65536 ? offset : 256;
+  const starts = offset <= 65536 ? [0] :
+    Array.from({ length: 8 }, (_, i) => Math.floor((offset - size) * i / 7));
   const bytes = Buffer.alloc(size * starts.length);
   for (const [index, start] of starts.entries()) {
     if (fs.readSync(fd, bytes, index * size, size, start) !== size) throw Error('Transcript changed during read');
   }
-  return bytes;
+  return createHash('sha256').update(bytes).digest();
 }
 
 export function parseTranscript(convId, brainDirOverride = null) {
@@ -147,6 +146,7 @@ export function parseTranscript(convId, brainDirOverride = null) {
     }
     fd = fs.openSync(fp, 'r');
     const append = same && st.size > cached.lastOffset &&
+      (cached.lastOffset <= 65536 || cached.appends < 15) &&
       cached.fingerprint.equals(fingerprint(fd, cached.lastOffset));
     const sample = fingerprint(fd, st.size);
     const out = { ...structuredClone(append ? cached.totals : empty), exists: true, mtimeMs: st.mtimeMs, size: st.size };
@@ -200,7 +200,8 @@ export function parseTranscript(convId, brainDirOverride = null) {
     const denom = out.inputTokens + out.cacheReadTokens;
     out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
     if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-    transcriptCache.set(cacheKey, { identity, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, lastOffset, fingerprint: sample, tail, totals, data: out });
+    transcriptCache.set(cacheKey, { appends: append && cached.lastOffset > 65536 ? cached.appends + 1 : 0,
+      identity, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, lastOffset, fingerprint: sample, tail, totals, data: out });
     if (transcriptCache.size > 60) {
       const firstKey = transcriptCache.keys().next().value;
       transcriptCache.delete(firstKey);

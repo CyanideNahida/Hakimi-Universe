@@ -230,13 +230,6 @@
     const s = getSettings();
 
     stopBootIntro(true, true);
-    try {
-      window.__HU_BOOT_INTRO_DONE__ = true;
-      if (typeof window.sessionStorage !== 'undefined') {
-        window.sessionStorage.setItem(BOOT_INTRO_SESSION_KEY, '1');
-      }
-    } catch {}
-
     const elemMap = {
       neon: 'NEON // ELECTRO',
       helium: 'HELIUM // SOLAR',
@@ -361,6 +354,12 @@
 
     document.body.appendChild(overlay);
     state.bootIntroNode = overlay;
+    try {
+      window.__HU_BOOT_INTRO_DONE__ = true;
+      if (typeof window.sessionStorage !== 'undefined') {
+        window.sessionStorage.setItem(BOOT_INTRO_SESSION_KEY, '1');
+      }
+    } catch {}
 
     if (usePixelBoot) {
       const engines = typeof window !== 'undefined' ? window.__AGY_PIXEL_ENGINES__ : null;

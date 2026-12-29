@@ -290,3 +290,38 @@ test('Synthetic Enter waits for acceptance and retries the same block with CRLF 
   assert.equal(enters, 2);
   assert.equal(h.label(), '0 条注释');
 });
+
+test('A confirmed quote retires only submitted IDs while another window adds an annotation', () => {
+  const store = new Map();
+  const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
+  const a = harness(storage), b = harness(storage);
+  a.mod.mount();
+  a.annotate();
+  b.mod.mount();
+  a.submit(a.first.editor);
+  a.advance(100);
+  b.annotate();
+  const items = () => JSON.parse(store.get('hu-cq-drafts:v1'))[0].items;
+  const ids = items().map(item => item.uid);
+  assert.equal(new Set(ids).size, 2);
+  a.bubble('accepted');
+  a.advance(500);
+  assert.deepEqual(items().map(item => item.uid), [ids[1]]);
+});
+
+test('Local annotations added while awaiting acceptance survive the submitted snapshot', () => {
+  const store = new Map();
+  const h = harness({ getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) });
+  h.mod.mount();
+  h.annotate();
+  h.submit(h.first.editor);
+  h.advance(100);
+  assert.equal(h.first.button.clicks, 1);
+  h.annotate();
+  const items = () => JSON.parse(store.get('hu-cq-drafts:v1'))[0].items;
+  const added = items()[1].uid;
+  h.bubble('accepted');
+  h.advance(500);
+  assert.deepEqual(items().map(i => i.uid), [added]);
+  assert.equal(h.label(), '1 条注释');
+});

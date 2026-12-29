@@ -187,6 +187,111 @@ export function atomicWrite(filePath, content) {
   }
 }
 
+function movePrevious(root, previous, platform) {
+  for (let retry = 0; ; retry++) {
+    try {
+      fs.renameSync(root, previous);
+      return true;
+    } catch (error) {
+      if (platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error.code)) throw error;
+      if (retry === 3) return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (retry + 1));
+    }
+  }
+}
+
+const MANAGED_TOP_ENTRIES = new Set(['plugin.json', 'assets', 'bundle', 'sidecars', 'dist']);
+const PRUNED_SUBTREES = new Set(['dist/chunks', 'bundle/assets', 'sidecars/universe-daemon']);
+
+function validateInstallTarget(pluginDir, configPath, registerConfig) {
+  if (registerConfig && (configPath === pluginDir || configPath.startsWith(pluginDir + path.sep))) {
+    throw new Error('Config must be outside plugin');
+  }
+  const stat = fs.lstatSync(pluginDir, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error('Refusing to replace a non-directory or symlink: ' + pluginDir);
+  }
+  if (
+    path.resolve(pluginDir) === REPO_ROOT ||
+    fs.existsSync(path.join(pluginDir, '.git')) ||
+    fs.existsSync(path.join(pluginDir, 'src')) ||
+    fs.existsSync(path.join(pluginDir, 'install.mjs'))
+  ) {
+    throw new Error('Refusing to replace a source, release or unrelated directory');
+  }
+  const entries = fs.readdirSync(pluginDir);
+  if (!entries.length) return;
+  const manifestPath = path.join(pluginDir, 'plugin.json');
+  if (fs.existsSync(manifestPath)) {
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      if (entries.every(name => MANAGED_TOP_ENTRIES.has(name))) return;
+      throw new Error('Refusing to replace a source, release or unrelated directory');
+    }
+    if (manifest?.name !== PLUGIN_ID) {
+      throw new Error('Refusing to replace a source, release or unrelated directory');
+    }
+    return;
+  }
+  if (!entries.every(name => MANAGED_TOP_ENTRIES.has(name))) {
+    throw new Error('Refusing to replace a source, release or unrelated directory');
+  }
+}
+
+function copyUnmanaged(srcRoot, dstRoot, copied, rel = '') {
+  const srcDir = rel ? path.join(srcRoot, rel) : srcRoot;
+  if (!fs.existsSync(srcDir)) return;
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || /\.tmp\./.test(entry.name)) continue;
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (PRUNED_SUBTREES.has(childRel)) continue;
+    const srcPath = path.join(srcDir, entry.name);
+    const dstPath = path.join(dstRoot, childRel);
+    if (entry.isDirectory()) {
+      copyUnmanaged(srcRoot, dstRoot, copied, childRel);
+      if (!fs.existsSync(dstPath)) fs.mkdirSync(dstPath, { recursive: true });
+    } else if (entry.isFile() && !fs.existsSync(dstPath)) {
+      fs.mkdirSync(path.dirname(dstPath), { recursive: true });
+      fs.copyFileSync(srcPath, dstPath);
+      copied.add(dstPath);
+    }
+  }
+}
+
+// Staging is on the same volume. Publish complete files by rename, manifests last.
+function publishFiles(next, root, undo, skip = new Set()) {
+  const files = [];
+  function walk(src, dst) {
+    if (fs.lstatSync(dst, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('Unsafe install directory');
+    fs.mkdirSync(dst, { recursive: true });
+    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+      const from = path.join(src, entry.name), to = path.join(dst, entry.name);
+      if (entry.isDirectory()) walk(from, to);
+      else if (!skip.has(from)) files.push([from, to]);
+    }
+  }
+  walk(next, root);
+  const chunks = path.join(root, 'dist/chunks');
+  for (const file of fs.readdirSync(chunks, { withFileTypes: true })) {
+    if (file.isFile() && !fs.existsSync(path.join(next, 'dist/chunks', file.name))) {
+      files.push([null, path.join(chunks, file.name)]);
+    }
+  }
+  const rank = file => file.endsWith('plugin.json') ? 3 : file.endsWith('meta.json') ? 2 : 1;
+  files.sort((a, b) => rank(a[1]) - rank(b[1]));
+  for (const [from, to] of files) {
+    const stat = fs.lstatSync(to, { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw Error('Unsafe install file');
+    const before = stat && fs.readFileSync(to);
+    if (from) fs.renameSync(from, to);
+    else fs.unlinkSync(to);
+    undo.push(() => before ? atomicWrite(to, before) : fs.unlinkSync(to));
+  }
+}
+
 export function buildAndInstallPlugin(options = {}) {
   const pluginDir = resolvePluginInstallDir(options.pluginDir);
   const configPath = resolveHostConfigPath(options.configPath);
@@ -231,11 +336,13 @@ export function buildAndInstallPlugin(options = {}) {
   const counts = { sprites: meta.spritesCount, avatars: meta.avatarsCount, guests: meta.guestsCount };
   if (options.check) return { ok: true, version: meta.version, bytes, budgets: BYTE_BUDGETS, lazyCss, counts };
 
+  validateInstallTarget(pluginDir, configPath, registerConfig);
   fs.mkdirSync(path.dirname(pluginDir), { recursive: true });
   const staging = fs.mkdtempSync(pluginDir + '.install-');
   const next = path.join(staging, 'next');
   const previous = path.join(staging, 'previous');
   let configUpdated = false;
+  const undo = [];
   let published = false;
   let committed = false;
   try {
@@ -262,9 +369,14 @@ export function buildAndInstallPlugin(options = {}) {
       atomicWrite(path.join(daemonDst, f), fs.readFileSync(path.join(REPO_ROOT, 'daemon', f)));
     }
 
-    if (fs.existsSync(pluginDir)) fs.renameSync(pluginDir, previous);
-    fs.renameSync(next, pluginDir);
-    published = true;
+    const unmanaged = new Set();
+    if (fs.existsSync(pluginDir)) copyUnmanaged(pluginDir, next, unmanaged);
+    if (fs.existsSync(pluginDir) && !movePrevious(pluginDir, previous, options.platform ?? process.platform)) {
+      publishFiles(next, pluginDir, undo, unmanaged);
+    } else {
+      fs.renameSync(next, pluginDir);
+      published = true;
+    }
     if (registerConfig) {
       let cfg = {};
       if (fs.existsSync(configPath)) {
@@ -282,11 +394,18 @@ export function buildAndInstallPlugin(options = {}) {
 
     committed = true;
   } finally {
-    if (!committed) {
-      if (published) fs.renameSync(pluginDir, next);
-      if (fs.existsSync(previous)) fs.renameSync(previous, pluginDir);
+    try {
+      if (!committed) {
+        for (const restore of undo.reverse()) restore();
+        if (published) fs.renameSync(pluginDir, next);
+        if (fs.existsSync(previous)) fs.renameSync(previous, pluginDir);
+      }
+    } finally {
+      // Keep the original if a directory rollback itself was blocked.
+      if (committed || !fs.existsSync(previous)) {
+        fs.rmSync(staging, { recursive: true, force: true, maxRetries: 3 });
+      }
     }
-    fs.rmSync(staging, { recursive: true, force: true });
   }
 
   return {

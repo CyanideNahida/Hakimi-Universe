@@ -352,3 +352,23 @@ test('console dispatches after closing and uses runtime stage values', t => {
   assert.deepEqual(h.calls, ['settings', false, 'F8', 'chronicle:open', 'deck:open', 'settings']);
   assert.deepEqual(h.patches.map(p => p.heroStageMode), ['persona', 'terminal', 'auto']);
 });
+
+test('Console warns on false and rejected lazy opens after dismissal', async t => {
+  const h = setup(t);
+  const warnings = [];
+  h.win.__HAKIMI_UNIVERSE_HUB__.toast = (msg, opts) => warnings.push([msg, opts.tone]);
+  h.win.__AGY_ORBITAL__.openSettings = async () => false;
+  h.win.__AGY_ORBITAL__.toggleDiagnostics = async () => { throw Error('offline'); };
+  for (const term of ['设置', 'F8', '更新']) {
+    h.hot();
+    h.search(term);
+    h.key('Enter');
+    assert.ok(!h.modal());
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(warnings, [
+    ['无法打开设置页，请检查本地连接', 'warn'],
+    ['请先开启皮肤或检查本地连接', 'warn'],
+    ['无法打开设置页，请检查本地连接', 'warn'],
+  ]);
+});

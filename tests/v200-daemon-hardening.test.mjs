@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { fork } from 'node:child_process';
+import { buildAndInstallPlugin } from '../scripts/build-and-install.mjs';
+import { validateRuntime } from '../scripts/shell.mjs';
+import { connect } from 'node:net';
+import { fork, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
-import { startUnifiedBridgeServer, loadBundles, ensureBindingWatcher, createInjectionQueue,
-  prepareDaemonHandover } from '../daemon/main.mjs';
+import { runCycle, startUnifiedBridgeServer, loadBundles, ensureBindingWatcher, createInjectionQueue,
+  prepareDaemonHandover, resolveActiveBundle } from '../daemon/main.mjs';
 import { reconcileUpdateJournal } from '../daemon/updater.mjs';
 import { configureLsDiscovery, resolveLsCredentials, listArchivedConversations,
   parseTranscript, getConversationStats } from '../daemon/telemetry.mjs';
@@ -365,7 +368,9 @@ test('RISK-09 failed removal leaves explicit disable even for absent registratio
   const read = () => JSON.parse(fs.readFileSync(config));
   let attempts = 0;
   await assert.rejects(uninstall({ plugin, config, cfg, skip: true }, {
-    platform: 'win32', sleep() {}, remove() {
+    platform: 'win32', sleep() {}, rename() { throw Object.assign(Error(), { code: 'EPERM' }); },
+    remove(dir) {
+      assert.equal(dir, plugin);
       attempts++;
       assert.equal(read().plugins['hakimi-universe'].enabled, false);
       throw Object.assign(Error(), { code: 'EBUSY' });
@@ -374,4 +379,244 @@ test('RISK-09 failed removal leaves explicit disable even for absent registratio
   assert.equal(attempts, 5);
   assert.deepEqual(read().plugins, { sibling: {}, 'hakimi-universe': { enabled: false } });
   assert.ok(fs.existsSync(plugin));
+});
+
+test('Transient validation preserves both trees and journal even after commit', t => {
+  for (const phase of ['replacement_active', 'committed']) {
+    const tx = transaction(t, phase);
+    fs.mkdirSync(tx.pluginRoot);
+    let attempts = 0;
+    const validate = () => {
+      const code = ['EPERM', 'EBUSY', 'EACCES', 'EPERM'][attempts++];
+      throw Object.assign(Error(code), { code });
+    };
+    assert.throws(() => reconcileUpdateJournal(tx.pluginRoot, { ...tx, validate }), /EPERM/);
+    assert.equal(attempts, 4);
+    for (const file of [tx.pluginRoot, tx.backupDir, tx.journalPath]) assert.ok(fs.existsSync(file));
+    assert.ok(reconcileUpdateJournal(tx.pluginRoot, { ...tx, validate() {
+      if (attempts++ === 4) throw Object.assign(Error(), { code: 'EBUSY' });
+      return true;
+    } }));
+    assert.equal(attempts, 6);
+    assert.ok(!fs.existsSync(path.join(tx.pluginRoot, 'original')));
+  }
+});
+
+test('Journal protects a live owner but expires a reused PID', t => {
+  const tx = transaction(t, 'original_moved');
+  const recover = () => reconcileUpdateJournal(tx.pluginRoot, { ...tx, ownerAlive: () => true });
+  const mark = age => fs.writeFileSync(tx.journalPath, JSON.stringify({ ...tx, ownerPid: 12345, startedAt: Date.now() - age }));
+  mark(0);
+  assert.throws(recover, /still active/);
+  mark(300001);
+  assert.ok(recover());
+  assert.ok(fs.existsSync(path.join(tx.pluginRoot, 'original')));
+});
+
+test('External doctor and installer recover a crash before the phase write and manifest inspection', t => {
+  const root = sandbox(t), parent = path.join(root, 'plugins');
+  const pluginRoot = path.join(parent, 'hakimi-universe');
+  const journal = path.join(parent, '.hakimi-update-journal.json');
+  fs.mkdirSync(parent);
+  for (const tool of ['doctor', 'install']) {
+    const temp = fs.mkdtempSync(pluginRoot + '.update-');
+    const backupDir = path.join(temp, 'previous');
+    if (fs.existsSync(pluginRoot)) fs.renameSync(pluginRoot, backupDir);
+    else {
+      fs.mkdirSync(backupDir);
+      fs.writeFileSync(path.join(backupDir, 'plugin.json'), '{"name":"hakimi-universe"}');
+    }
+    fs.writeFileSync(journal, JSON.stringify({ pluginRoot, backupDir, stagingDir: path.join(temp, 'next'),
+      phase: 'prepared', targetVersion: '2.0.0' }));
+    const args = tool === 'doctor' ? ['--config-dir', root, '--json'] :
+      ['--plugin-dir', pluginRoot, '--config-file', path.join(root, 'config.json'), '--skip-cdp'];
+    const out = execFileSync(process.execPath, ['scripts/' + tool + '.mjs', ...args], { encoding: 'utf8' });
+    if (tool === 'doctor') assert.ok(JSON.parse(out).checks.plugin.installed);
+    else validateRuntime(pluginRoot);
+    assert.ok(!fs.existsSync(journal) && !fs.existsSync(temp));
+  }
+});
+
+test('Bridge forces a stalled HTTP request closed and handover always releases and exits', { timeout: 3000 }, async t => {
+  const bridge = await startUnifiedBridgeServer({ stateFile: path.join(sandbox(t), 'state.json'), closeGraceMs: 25 });
+  const socket = connect(bridge.port, '127.0.0.1');
+  t.after(() => socket.destroy());
+  socket.on('error', () => {});
+  await once(socket, 'connect');
+  socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n');
+  const closed = new Promise(resolve => socket.once('close', resolve));
+  await bridge.close();
+  await closed;
+  const calls = [];
+  await assert.rejects(prepareDaemonHandover({ stopLoops() {}, closeBridge() { throw Error('broken'); },
+    releaseLock() { calls.push('release'); }, exitProcess() { calls.push('exit'); } }), /broken/);
+  assert.deepEqual(calls, ['release', 'exit']);
+});
+
+test('Bundle snapshots detect same-size replacements with restored timestamps and stale metadata', t => {
+  const dir = sandbox(t);
+  bundle(dir);
+  for (const [file, field] of Object.entries(files)) {
+    const target = path.join(dir, file);
+    fs.utimesSync(target, 1000, 1000);
+    const before = loadBundles(dir);
+    fs.writeFileSync(target + '.new', file.toUpperCase());
+    fs.utimesSync(target + '.new', 1000, 1000);
+    fs.renameSync(target + '.new', target);
+    const after = loadBundles(dir);
+    assert.notEqual(before.hash, after.hash);
+    assert.equal(after[field], createHash('sha256').update(file.toUpperCase()).digest('hex').slice(0, 16));
+  }
+});
+
+test('Watcher survives transient discovery failure until authoritative empty list', async t => {
+  class Socket extends EventTarget { close() { this.closed = true; } }
+  const w = ensureBindingWatcher({ id: 'live', webSocketDebuggerUrl: 'ws://localhost/1' }, { WebSocketCtor: Socket });
+  t.after(w.stop);
+  const socket = w.ws;
+  const cycle = port => runCycle(null, 'inject', null, true, async () => ({ port, targets: [] }));
+  await cycle(0);
+  assert.ok(!socket.closed);
+  await cycle(1234);
+  assert.ok(socket.closed);
+});
+
+test('Transcript checks every small prefix byte and reparses large files by append sixteen', t => {
+  const root = sandbox(t), id = 'b'.repeat(32);
+  const dir = path.join(root, id, '.system_generated/logs');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'transcript.jsonl');
+  for (const length of [65536, 100000]) {
+    const line = n => (' '.repeat(4096) + JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: n })).padEnd(length - 1) + '\n';
+    fs.writeFileSync(file, line(1));
+    assert.equal(parseTranscript(id, root).inputTokens, 1);
+    fs.writeFileSync(file, line(2));
+    for (let i = 1; i <= (length === 65536 ? 1 : 16); i++) {
+      fs.appendFileSync(file, '{}\n');
+      const tokens = parseTranscript(id, root).inputTokens;
+      if (length === 65536 || i === 16) assert.equal(tokens, 2);
+    }
+  }
+});
+
+test('Partial sibling removal leaves the install destination vacant and disabled', async t => {
+  const root = sandbox(t), plugin = path.join(root, 'plugin'), config = path.join(root, 'config.json');
+  fs.mkdirSync(plugin);
+  fs.writeFileSync(path.join(plugin, 'plugin.json'), '{}');
+  let attempts = 0;
+  await assert.rejects(uninstall({ plugin, config, cfg: { plugins: {} }, skip: true }, {
+    platform: 'win32', sleep() {}, rename(from, to) {
+      if (++attempts === 1) throw Object.assign(Error(), { code: 'EBUSY' });
+      fs.renameSync(from, to);
+    },
+    remove(dir) {
+      assert.ok(dir.startsWith(plugin + '.uninstall-'));
+      fs.rmSync(path.join(dir, 'plugin.json'), { force: true });
+      throw Object.assign(Error(), { code: 'EPERM' });
+    },
+  }), /Plugin disabled/);
+  assert.equal(attempts, 2);
+  assert.ok(!fs.existsSync(plugin));
+  assert.equal(JSON.parse(fs.readFileSync(config)).plugins['hakimi-universe'].enabled, false);
+});
+
+test('Windows locked build retries root rename then replaces all staged files and removes stale chunks', t => {
+  const root = sandbox(t), pluginDir = path.join(root, 'plugin');
+  const opts = { pluginDir, registerConfig: false, platform: 'win32' };
+  buildAndInstallPlugin(opts);
+  const stale = path.join(pluginDir, 'dist/chunks/old.js');
+  fs.writeFileSync(stale, 'old');
+  const originals = new Map();
+  for (const name of ['assets/logo.svg', 'dist/chunks/settings.js', 'plugin.json', 'bundle/universe-bundle.js',
+    'sidecars/universe-daemon/main.mjs']) {
+    const file = path.join(pluginDir, name);
+    originals.set(file, fs.readFileSync(file));
+    fs.writeFileSync(file, 'old');
+  }
+  const rename = fs.renameSync;
+  let attempts = 0;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from === pluginDir) throw Object.assign(Error(), { code: ++attempts % 2 ? 'EPERM' : 'EBUSY' });
+    rename(from, to);
+  });
+  buildAndInstallPlugin(opts);
+  assert.equal(attempts, 4);
+  for (const [file, bytes] of originals) assert.deepEqual(fs.readFileSync(file), bytes);
+  assert.ok(!fs.existsSync(stale));
+  assert.deepEqual(fs.readdirSync(root), ['plugin']);
+  validateRuntime(pluginDir);
+});
+
+test('Locked build rolls back replaced files and stale chunks on manifest publication failure', t => {
+  const root = sandbox(t), pluginDir = path.join(root, 'plugin');
+  const opts = { pluginDir, registerConfig: false, platform: 'win32' };
+  const stale = path.join(pluginDir, 'dist/chunks/old.js');
+  const skin = path.join(pluginDir, 'bundle/orbit-skin.css');
+  fs.mkdirSync(path.dirname(stale), { recursive: true });
+  fs.mkdirSync(path.dirname(skin));
+  fs.writeFileSync(stale, 'old chunk');
+  fs.writeFileSync(skin, 'old skin');
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from === pluginDir) throw Object.assign(Error(), { code: 'EPERM' });
+    if (to === path.join(pluginDir, 'plugin.json')) throw Error('manifest locked');
+    rename(from, to);
+  });
+  assert.throws(() => buildAndInstallPlugin(opts), /manifest locked/);
+  assert.equal(fs.readFileSync(stale, 'utf8'), 'old chunk');
+  assert.equal(fs.readFileSync(skin, 'utf8'), 'old skin');
+  assert.ok(!fs.existsSync(path.join(pluginDir, 'bundle/meta.json')));
+  assert.deepEqual(fs.readdirSync(root), ['plugin']);
+});
+
+test('W2-P1-05 resolveActiveBundle survives transient rename ENOENT but yields null on uninstall or disable', async () => {
+  const sleeps = [];
+  const sleep = async ms => { sleeps.push(ms); };
+  let calls = 0;
+  const recovered = await resolveActiveBundle(
+    () => (++calls < 3 ? null : { version: '2.0.0', hash: 'abc' }),
+    () => true,
+    { attempts: 4, delayMs: 120, sleep },
+  );
+  assert.deepEqual(recovered, { version: '2.0.0', hash: 'abc' });
+  assert.deepEqual(sleeps, [120, 120]);
+
+  sleeps.length = 0;
+  const uninstalled = await resolveActiveBundle(() => null, () => true, { attempts: 3, delayMs: 50, sleep });
+  assert.equal(uninstalled, null);
+  assert.deepEqual(sleeps, [50, 50]);
+
+  sleeps.length = 0;
+  let readCalls = 0;
+  const disabled = await resolveActiveBundle(() => { readCalls++; return { version: '2.0.0' }; }, () => false, { sleep });
+  assert.equal(disabled, null);
+  assert.equal(readCalls, 0);
+  assert.deepEqual(sleeps, []);
+});
+
+test('W2-P2-05 buildAndInstallPlugin rejects foreign targets and preserves unmanaged files in valid installs', t => {
+  const root = sandbox(t);
+  const foreign = path.join(root, 'foreign');
+  fs.mkdirSync(foreign);
+  fs.writeFileSync(path.join(foreign, 'unrelated.txt'), 'keep');
+  assert.throws(() => buildAndInstallPlugin({ pluginDir: foreign, registerConfig: false }), /Refusing to replace/);
+  assert.equal(fs.readFileSync(path.join(foreign, 'unrelated.txt'), 'utf8'), 'keep');
+
+  const wrongPlugin = path.join(root, 'other-plugin');
+  fs.mkdirSync(wrongPlugin);
+  fs.writeFileSync(path.join(wrongPlugin, 'plugin.json'), JSON.stringify({ name: 'other-plugin' }));
+  assert.throws(() => buildAndInstallPlugin({ pluginDir: wrongPlugin, registerConfig: false }), /Refusing to replace/);
+
+  const pluginDir = path.join(root, 'plugin');
+  buildAndInstallPlugin({ pluginDir, registerConfig: false });
+  const customNote = path.join(pluginDir, 'backups', 'local-note.txt');
+  fs.mkdirSync(path.dirname(customNote), { recursive: true });
+  fs.writeFileSync(customNote, 'do-not-delete');
+  const staleChunk = path.join(pluginDir, 'dist', 'chunks', 'stale.js');
+  fs.writeFileSync(staleChunk, 'remove-me');
+
+  buildAndInstallPlugin({ pluginDir, registerConfig: false });
+  assert.equal(fs.readFileSync(customNote, 'utf8'), 'do-not-delete');
+  assert.ok(!fs.existsSync(staleChunk));
+  validateRuntime(pluginDir);
 });

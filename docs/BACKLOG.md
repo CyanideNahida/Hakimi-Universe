@@ -1,78 +1,46 @@
-# Hakimi Universe — Deferred Backlog & v2.0 Architecture Roadmap
+# Hakimi Universe — Completed v2.0.0 Roadmap & Architecture Ledger
 
-> Baseline: **`v1.9.10.1`** (2026-12-29 09:00 · 280/280 automated tests passing, 14/14 visual baselines at distance 0).
-> Scope: Items uncovered during the three-track forensic audit that were intentionally deferred beyond `v1.9.10.1` because they require structural refactoring, multi-process protocol work, or belong to the `v2.0` modular lazy-load architecture.
-
----
-
-## 1. Architecture-Level Performance Priority (`P1`)
-
-### `PERF-01` (`P1-08`) — Partition Document-Wide `statusObserver` During Heavy Streaming
-- **Files**: `src/skin-orbit/orbital-stage.js` (`statusObserver`, `updateStatusBarTelemetry`)
-- **Problem**: `statusObserver` watches the entire `document` with `{ subtree: true, childList: true, attributes: true, attributeFilter: [..., 'class'] }`. Every syntax-highlight token or Markdown chunk mutation during streaming invalidates the entire status cache and can trigger repeated full-text reads; it also remains active during standalone standby.
-- **Target Fix (`v2.0`)**:
-  - Partition observations into scoped roots (conversation viewport, composer container, modal overlay).
-  - Track the latest response node directly and invalidate only the corresponding cached fields.
-  - Decouple shared Boost conversation signals from skin-only telemetry so standby does zero skin status work.
+> Baseline: **`v2.0.0`** (2026-12-29 10:40 · **369 / 369** automated tests passing across 21 suites, 14 / 14 visual baselines at distance 0).
+> Status: **All 17 deferred `v1.9.10.1` backlog items and the `v2.0` modular lazy-load blueprint have been implemented, audited across two independent adversarial reviews, and verified.**
 
 ---
 
-## 2. System & Sidecar Edge Risks (`P1` Architectural)
+## Completion Ledger (`v2.0.0`)
 
-### `SYS-01` (`RISK-02`) — Crash-Recovery Transaction Journal for Hot-Update Directory Swaps
-- **Files**: `daemon/updater.mjs`, `daemon/main.mjs`
-- **Problem**: Forward and rollback renames now retry up to 5 times with backoff and never delete an unrestored backup, but a hard power loss or `SIGKILL` occurring between `pluginRoot -> previous` and `next -> pluginRoot` leaves no external transaction journal to auto-reconcile on next boot.
-- **Target Fix**: Persist a minimal state journal outside `pluginRoot` (`prepared -> original_moved -> replacement_active -> committed`) and run idempotent reconciliation on daemon startup.
-
-### `SYS-02` (`RISK-05`) — Dynamic Language-Server Port & CSRF Rediscovery
-- **Files**: `daemon/telemetry.mjs`, `daemon/main.mjs`
-- **Problem**: Language-server address and CSRF token are captured once at daemon startup. If Antigravity restarts its internal language server while the sidecar daemon survives, `/api/archived` and metadata RPC calls continue targeting the stale endpoint until host restart.
-- **Target Fix**: Re-resolve language-server credentials on repeated connection-refused/auth failures and invalidate cached model metadata on host generation changes.
-
-### `SYS-03` (`BUG-01` Part 2) — Live Sidecar Daemon Handover After Hot Update
-- **Files**: `daemon/main.mjs`, `daemon/updater.mjs`
-- **Problem**: Currently `/api/update/apply` honestly reports `runningVersion`, `installedVersion`, and `restartRequired: true` and surfaces the restart notice in Settings UI, because the host manages the sidecar process lifecycle.
-- **Target Fix**: Investigate controlled sidecar restart / handover through the host's supported lifecycle without creating split-brain processes.
-
----
-
-## 3. Deferred `P2` Edge Cases & Engineering Polish
-
-### Daemon & Tooling
-- **`BUG-08` — Incremental `transcript.jsonl` interior same-length rewrite** (`daemon/telemetry.mjs`): Head/tail 256-byte sampling assumes append-only growth; add periodic full verification or chunk fingerprints on compaction/rewrite signals.
-- **`RISK-06` — Atomic staged directory swap for dev `scripts/build-and-install.mjs`**: Unify dev build installation with staged directory swap and add `finally` cleanup for `atomicWrite()` temp files.
-- **`RISK-07` — Include `meta.json` mtime/size in daemon bundle cache key** (`daemon/main.mjs`): Prevent stale metadata if `meta.json` updates independently of CSS/JS timestamps.
-- **`RISK-08` — Explicit handshake state for persistent CDP binding watcher** (`daemon/main.mjs`): Verify `Runtime.enable` and `Runtime.addBinding` command acknowledgments and add a `CONNECTING` stall timeout with bounded reconnect backoff.
-- **`RISK-09` — Bounded Windows retry on `scripts/uninstall.mjs` removal**: Keep the explicit disabled registration until recursive folder removal succeeds with bounded retries.
-
-### Hakimi Orbit Skin & Performance
-- **`P2-07` — Node-reference identity checks for standby observers** (`src/skin-orbit/orbital-stage.js`): Compare actual DOM node references rather than boolean presence bits when React swaps `<main>` or sidebar with same-shape elements.
-- **`P2-08` — Eager Settings & preview engine construction** (`src/skin-orbit/orbital-stage.js`): Defer Settings DOM, archive controls, and 3D preview globe until first open (see Section 4).
-- **`P2-09` — Skip ASCII frame rasterization & cache in Canvas terminal mode** (`src/skin-orbit/orbital-stage.js`, `src/skin-orbit/orbital-art.mjs`): Decouple scene timeline scheduling from ASCII glyph rasterization to avoid retaining up to ~1.16 MB of unused ASCII snapshots.
-- **`P2-10` — Avoid full `innerHTML` rebuilds in `F8` diagnostics panel** (`src/skin-orbit/orbital-stage.js`): Update value cells in place while the diagnostics overlay is open.
-- **`P2-11` — Virtualized history guard on cold session resume** (`src/skin-orbit/orbital-stage.js`): Avoid clearing saved `lastSession` solely because the target row is outside the currently rendered virtualized window.
-- **Layout Read/Write Separation** (`src/skin-orbit/orbital-stage.js:5026-6283`): Separate host DOM measurements (READ phase) from overlay style/rect writes (WRITE phase) inside a dedicated `layout/` subsystem.
-
-### Hakimi Boost Modules
-- **`T3-10` — Command Deck canceled-paste confirmation** (`src/features/command-deck.js`): Distinguish rich editors that accept canceled `paste` events from editors that reject paste without modifying content.
-- **`T3-11` — Command Deck concurrent multi-window snippet serialization** (`src/features/command-deck.js`): Guard simultaneous read-modify-write snippet updates with Web Locks where available and refresh open palettes on `storage` events.
-- **`T3-14` — Chronicle `409` conflict event-journal replay** (`src/features/chronicle.js`): Replay unsaved local activity events over the latest server revision instead of dropping them on concurrent save conflict.
-- **`T3-18` — Hidden-window MutationObserver catch-up flush** (`src/features/shared.js`): Record a pending dirty flag when mutations arrive while `document.hidden === true` and flush once on `visibilitychange`.
+| Item | Status | Delivered In |
+| :--- | :---: | :--- |
+| `PERF-01` Partitioned `statusObserver` & standby telemetry suspension | **DONE** | `src/skin-orbit/subsystems/telemetry-observer.js`, `status-signals.js` |
+| `SYS-01` Crash-recovery transaction journal for hot-update swaps | **DONE** | `daemon/updater.mjs`, `daemon/main.mjs`, `scripts/doctor.mjs`, `scripts/install.mjs` |
+| `SYS-02` Dynamic Language-Server port & CSRF rediscovery | **DONE** | `daemon/telemetry.mjs`, `daemon/main.mjs` |
+| `SYS-03` Controlled sidecar handover (`--supervised-handover`) & lock hardening | **DONE** | `daemon/main.mjs`, `daemon/updater.mjs` |
+| `BUG-08` Transcript exact small-file verification & periodic large-file reparse | **DONE** | `daemon/telemetry.mjs` |
+| `RISK-06` Atomic staged install, chunk SHA-256 verification, unmanaged preservation & Windows lock fallback | **DONE** | `scripts/build-and-install.mjs`, `scripts/shell.mjs` |
+| `RISK-07` Content-derived bundle hashes & `meta.json` cache key | **DONE** | `daemon/main.mjs` |
+| `RISK-08` Explicit CDP binding handshake state machine & transient fault preservation | **DONE** | `daemon/main.mjs` |
+| `RISK-09` Bounded Windows uninstall retries & sibling-rename cleanup | **DONE** | `scripts/uninstall.mjs` |
+| `P2-07` Node-reference identity checks for standby observers | **DONE** | `src/skin-orbit/subsystems/layout-engine.js` |
+| `P2-08` On-demand lazy Settings UI, archive controls & 3D preview globe | **DONE** | `src/core/chunk-loader.js`, `src/skin-orbit/lazy/settings-chunk.js`, `daemon/main.mjs` (`/api/chunk/*`) |
+| `P2-09` Skip ASCII rasterization & cache in Canvas mode with automatic fallback | **DONE** | `src/skin-orbit/subsystems/terminal.js`, `orbital-art.mjs`, `orbital-stage.js` |
+| `P2-10` In-place `F8` diagnostics value cells (zero full `innerHTML` rebuilds) | **DONE** | `src/skin-orbit/lazy/diagnostics-chunk.js` |
+| `P2-11` Virtualized history cold-resume guard | **DONE** | `src/skin-orbit/orbital-stage.js` |
+| Layout Read/Write separation | **DONE** | `src/skin-orbit/subsystems/layout-engine.js` |
+| `T3-10` / `T3-11` Command Deck paste confirmation, Web Locks, `storage` sync & dynamic context variables | **DONE** | `src/features/command-deck.js` |
+| `T3-14` Chronicle `409` event-journal replay & `X-Chronicle-Batch-Id` idempotency | **DONE** | `src/features/chronicle.js`, `daemon/main.mjs` |
+| `T3-18` Hidden-window MutationObserver catch-up flush | **DONE** | `src/features/shared.js` |
+| `v2.0` Track D Zero-Footprint Orbital Command Palette (`Alt+O`) | **DONE** | `src/features/orbital-palette.js`, `src/features/orbital-palette.css` |
 
 ---
 
-## 4. `v2.0` Modular Split & Lazy-Load Blueprint
+## Actual `v2.0.0` Modular Split Results
 
-Target: Break monolithic `src/skin-orbit/orbital-stage.js` (`~442 KB`) into focused subsystems (`lifecycle/`, `host/`, `layout/`, `hero/`, `terminal/`, `telemetry/`, `lazy/`) and serve non-critical chunks on demand through the authenticated local sidecar without adding runtime dependencies or modifying `app.asar`.
+- Monolithic `src/skin-orbit/orbital-stage.js` reduced from `443.9 KB` to `266 KB` (4 lexical subsystems + 3 lazy chunks).
+- `skinCss`: `212,307 B` -> **`175,329 B`** (`-37.0 KB`).
+- `standbyCss`: `23,251 B` -> **`6,916 B`** (`-16.3 KB`).
+- `universe-bundle.js`: `1,053,860 B` -> **`977,101 B`** (`-76.8 KB`).
+- Initial `serializedCdp` inject payload: `1,381,178 B` -> **`1,259,337 B`** (`-121.8 KB` saved on cold inject).
 
-| Lazy Chunk | Deferred JS | Deferred / Deduplicated CSS | Projected Initial Payload Saved |
-| :--- | :---: | :---: | :---: |
-| 1. Settings UI + Archive Controls + 3D Globe | `~77.9 KB` | `~39.1 KB` (incl. duplicated standby CSS literal & glass) | **`~117.0 KB`** |
-| 2. `F8` Diagnostics View (keeping snapshot API sync) | `~3.7 KB` | `~2.1 KB` | **`~5.7 KB`** |
-| 3. One-Shot Cold Boot Intro (unload CSS after 4.2s) | `~20.0 KB` | `~21.4 KB` | **`~41.5 KB`** |
-| **Total Projected Initial Savings** | **`~101.6 KB`** | **`~62.6 KB`** | **`~164.2 KB`** |
+---
 
-> **Pre-Split Guardrails**:
-> - Keep automatic update scheduling decoupled from lazy Settings DOM so background update checks still run before Settings is opened.
-> - Migrate shared `.orb-sv-btn-sm` out of `boot-intro.css` into Settings CSS before making boot CSS unloadable.
-> - Keep Hero error-jitter and Safe Mode rules out of lazy `diagnostics.css`.
+## Future Notes (Post-`v2.0.0`)
+
+- New backlog items discovered after `v2.0.0` will be tracked here as they arise.

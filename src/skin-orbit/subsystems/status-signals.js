@@ -83,7 +83,7 @@
         const scope = statusQuery(document, selectors.conversation);
         if (!scope || typeof scope.querySelectorAll !== 'function') return null;
         const sel = '[role="alert"], [data-testid*="error"], [class*="text-destructive"]';
-        const nodes = statusQuery(scope, sel, true);
+        const nodes = scope.querySelectorAll(sel);
         for (let i = 0; i < nodes.length; i += 1) {
           const n = nodes[i];
           if (!n || isOrbitalOwnedNode(n) || isPluginOverlayNode(n) || isInsideComposerBanner(n)) continue;
@@ -159,7 +159,7 @@
         const shimmerScope = statusView || document;
         const activeShimmer =
           shimmerScope && typeof shimmerScope.querySelector === 'function'
-            ? statusQuery(shimmerScope, selectors.shimmer)
+            ? shimmerScope.querySelector(selectors.shimmer)
             : null;
         const hasActiveShimmer = Boolean(
           activeShimmer && !isOrbitalOwnedNode(activeShimmer) && !isPluginOverlayNode(activeShimmer) && !isInsideSidebarNav(activeShimmer),
@@ -171,7 +171,7 @@
 
           const reasoningNode =
             shimmerScope && typeof shimmerScope.querySelector === 'function'
-              ? statusQuery(shimmerScope, THINKING_SELECTOR)
+              ? shimmerScope.querySelector(THINKING_SELECTOR)
               : null;
           const hasReasoningNode = Boolean(
             reasoningNode && !isOrbitalOwnedNode(reasoningNode) && !isPluginOverlayNode(reasoningNode) && !isInsideSidebarNav(reasoningNode),

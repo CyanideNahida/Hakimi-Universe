@@ -658,11 +658,14 @@ export function createInjectionQueue() {
 }
 
 export async function prepareDaemonHandover({ stopLoops, drainQueue, closeBridge, releaseLock, exitProcess }) {
-  const stopped = stopLoops();
-  await Promise.all([stopped, drainQueue?.()]);
-  await closeBridge();
-  await releaseLock();
-  await exitProcess(0);
+  try {
+    const stopped = stopLoops();
+    await Promise.all([stopped, drainQueue?.()]);
+    await closeBridge();
+  } finally {
+    try { await releaseLock(); }
+    finally { await exitProcess(0); }
+  }
 }
 
 export function confirmedHotReload(results, version) {
@@ -716,6 +719,8 @@ export function startUnifiedBridgeServer(options = {}) {
   const runningVersion = options.runningVersion ?? readManifest().version;
   let bridge;
   const instanceNonce = options.nonce || crypto.randomBytes(12).toString('hex');
+  // Each bridge serves one fixed Chronicle path.
+  const appliedBatches = new Set();
   const statePathOverride = options.stateFile || null;
   const brainDirOverride = options.brainDir || null;
   const assetRoot = options.assetRoot || path.join(PLUGIN_ROOT, 'bundle', 'assets');
@@ -752,7 +757,7 @@ export function startUnifiedBridgeServer(options = {}) {
         if (!trusted) return send(403, { ok: false });
         if (req.method === 'OPTIONS') {
           res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-          res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match');
+          res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match, X-Chronicle-Batch-Id');
           return send(204, {});
         }
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
@@ -846,7 +851,12 @@ export function startUnifiedBridgeServer(options = {}) {
         // Read after the await so a different window's pause or reset wins.
         let result = req.method === 'DELETE' ? clearChronicleState(file) : loadChronicleState(file);
         const revision = state => crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex');
+        if (result.ok && req.method === 'DELETE') appliedBatches.clear();
         if (result.ok && req.method === 'POST') {
+          const batch = req.headers['x-chronicle-batch-id'];
+          if (appliedBatches.has(batch)) {
+            return respond(200, { ...result, revision: revision(result.state), duplicate: true });
+          }
           if (!body || typeof body !== 'object' || typeof body.paused !== 'boolean') return respond(400, { ok: false });
           if (result.state.paused) {
             if (body.paused === false && Object.keys(body).length === 1) {
@@ -856,6 +866,10 @@ export function startUnifiedBridgeServer(options = {}) {
             return respond(409, { ...result, ok: false, revision: revision(result.state) });
           } else {
             result = saveChronicleState({ ...result.state, ...body }, file);
+          }
+          if (batch && result.ok && result.status !== 'paused') {
+            appliedBatches.add(batch);
+            if (appliedBatches.size > 16) appliedBatches.delete(appliedBatches.values().next().value);
           }
         }
         if (result.ok) result.revision = revision(result.state);
@@ -987,7 +1001,12 @@ export function startUnifiedBridgeServer(options = {}) {
         baseUrl,
         url: `${baseUrl}/settings`,
         token,
-        close: () => new Promise(done => server.close(() => done())),
+        close: () => new Promise(done => {
+          const timer = setTimeout(() => {
+            try { server.closeAllConnections?.(); } finally { done(); }
+          }, options.closeGraceMs ?? 2000);
+          server.close(() => { clearTimeout(timer); done(); });
+        }),
       };
       resolve(bridge);
     });
@@ -1064,32 +1083,22 @@ export function loadBundles(bundleDir = path.join(PLUGIN_ROOT, 'bundle')) {
   const s2 = fs.statSync(featCssPath);
   const s3 = fs.statSync(jsPath);
   const metaStat = fs.statSync(metaPath, { throwIfNoEntry: false });
-  const mtimeKey = JSON.stringify([bundleDir, ...[s1, s2, s3, metaStat].map(s => s && [s.mtimeMs, s.size])]);
+  const mtimeKey = JSON.stringify([bundleDir, ...[s1, s2, s3, metaStat].map(s => s && [s.mtimeMs, s.size, s.ctimeMs, s.ino])]);
   if (cachedBundle && cachedMtimeKey === mtimeKey) return cachedBundle;
 
   let version = '1.0.0';
-  let metaSkinHash = '';
-  let metaFeatHash = '';
-  let metaJsHash = '';
   try {
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-    if (meta && meta.version) version = String(meta.version);
-    if (meta && typeof meta.skinCssHash === 'string') metaSkinHash = meta.skinCssHash;
-    if (meta && typeof meta.featCssHash === 'string') metaFeatHash = meta.featCssHash;
-    if (meta && typeof meta.jsHash === 'string') metaJsHash = meta.jsHash;
+    if (meta?.version) version = String(meta.version);
   } catch {}
 
-  let skinCssHash = metaSkinHash;
-  let featCssHash = metaFeatHash;
-  let jsHash = metaJsHash;
-  if (!skinCssHash || !featCssHash || !jsHash) {
-    const skinCss = fs.readFileSync(skinCssPath, 'utf8');
-    const featCss = fs.readFileSync(featCssPath, 'utf8');
-    const js = fs.readFileSync(jsPath, 'utf8');
-    skinCssHash = crypto.createHash('sha256').update(skinCss).digest('hex').slice(0, 16);
-    featCssHash = crypto.createHash('sha256').update(featCss).digest('hex').slice(0, 16);
-    jsHash = crypto.createHash('sha256').update(js).digest('hex').slice(0, 16);
-  }
+  const skinCss = fs.readFileSync(skinCssPath, 'utf8');
+  const featCss = fs.readFileSync(featCssPath, 'utf8');
+  const js = fs.readFileSync(jsPath, 'utf8');
+  const digest = text => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
+  const skinCssHash = digest(skinCss);
+  const featCssHash = digest(featCss);
+  const jsHash = digest(js);
   const hash = crypto
     .createHash('sha256')
     .update(skinCssHash)
@@ -1099,16 +1108,16 @@ export function loadBundles(bundleDir = path.join(PLUGIN_ROOT, 'bundle')) {
     .update(jsHash)
     .digest('hex')
     .slice(0, 16);
-  // Read bundle contents only when an injection or CSS refresh is needed.
+  // Inject the exact snapshot that was hashed.
   cachedBundle = {
     version,
     hash,
     skinCssHash,
     featCssHash,
     jsHash,
-    readSkinCss: () => fs.readFileSync(skinCssPath, 'utf8'),
-    readFeatCss: () => fs.readFileSync(featCssPath, 'utf8'),
-    readJs: () => fs.readFileSync(jsPath, 'utf8'),
+    readSkinCss: () => skinCss,
+    readFeatCss: () => featCss,
+    readJs: () => js,
   };
   cachedMtimeKey = mtimeKey;
   return cachedBundle;
@@ -1530,9 +1539,9 @@ export function releasePidLock(pidFile, nonce) {
   } catch {}
 }
 
-async function runCycle(bundle, mode, bridge = null, attachBindings = false) {
-  const { port, targets } = await fetchEligibleTargets();
-  if (attachBindings) {
+export async function runCycle(bundle, mode, bridge = null, attachBindings = false, discover = fetchEligibleTargets) {
+  const { port, targets } = await discover();
+  if (attachBindings && port > 0) {
     const ids = new Set(targets.map(t => t.id));
     for (const [id, watcher] of bindingWatchers) if (!ids.has(id)) watcher.stop();
   }
@@ -1550,6 +1559,24 @@ async function runCycle(bundle, mode, bridge = null, attachBindings = false) {
   return { port, count: targets.length, results };
 }
 
+export async function resolveActiveBundle(
+  readBundle,
+  isEnabled = isPluginEnabledInHostConfig,
+  {
+    attempts = 4,
+    delayMs = 120,
+    sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  } = {},
+) {
+  for (let i = 0; i < attempts; i++) {
+    if (!isEnabled()) return null;
+    const bundle = readBundle();
+    if (bundle) return bundle;
+    if (i + 1 < attempts) await sleep(delayMs);
+  }
+  return null;
+}
+
 async function main() {
   assertWebSocketSupport();
   const args = new Set(process.argv.slice(2));
@@ -1563,7 +1590,7 @@ async function main() {
       return null;
     }
   };
-  const bundle = teardown ? null : availableBundle();
+  const bundle = teardown ? null : await resolveActiveBundle(availableBundle, () => true);
 
   if (teardown || !bundle) {
     const out = await runCycle(bundle, 'teardown');
@@ -1639,10 +1666,12 @@ async function main() {
     let nextDelay = inColdBurst ? COLD_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     try {
       await enqueue(async () => {
-        // Retry a failed rollback from the still-loaded daemon before treating a
-        // missing bundle as an uninstall. Swaps and polls share this queue.
-        if (installed) reconcileUpdateJournal(PLUGIN_ROOT);
-        const currentBundle = isPluginEnabledInHostConfig() ? availableBundle() : null;
+        // Retry a failed rollback and tolerate brief ENOENT windows during
+        // atomic installer swaps before treating a missing bundle as uninstall.
+        const currentBundle = await resolveActiveBundle(() => {
+          if (installed) reconcileUpdateJournal(PLUGIN_ROOT);
+          return availableBundle();
+        }, isPluginEnabledInHostConfig);
         if (!currentBundle) {
           try { await runCycle(cachedBundle || bundle, 'teardown', bridge); }
           finally { shutdown(); }

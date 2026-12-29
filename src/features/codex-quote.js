@@ -248,27 +248,100 @@
   const editorSelector = '[data-lexical-editor="true"], [contenteditable="true"], textarea';
   const draftKey = 'hu-cq-drafts:v1';
   const expanded = new Set();
-  let memoryDrafts = [], memoryOnly = false;
+  const ephemeral = new Map(), mutations = new Map();
+  let memoryDrafts = [], localItems = [];
+
+  function conversation() {
+    const id = hub.getConvId()?.trim();
+    if (id && id !== 'default') return id;
+    const route = (window.location?.pathname || '') + (window.location?.search || '');
+    if (!ephemeral.has(route)) ephemeral.set(route, { items: [] });
+    return ephemeral.get(route);
+  }
+
+  function recentRows() {
+    const rows = JSON.parse(window.localStorage.getItem(draftKey) || '[]');
+    if (!Array.isArray(rows)) throw Error('Invalid quote storage');
+    const cutoff = Date.now() - 7 * 86400000;
+    const recent = rows.filter(row => typeof row?.id === 'string' && row.id.trim() && row.id !== 'default' &&
+      Number.isFinite(row.at) && row.at >= cutoff && Array.isArray(row.items) && row.items.length &&
+      row.items.every(item => typeof item?.quote === 'string' && typeof item.note === 'string')).slice(0, 12);
+    for (const row of recent) {
+      // Give legacy entries the same identity in windows opened before migration.
+      row.items.forEach((item, i) => { item.uid ||= 'legacy-' + (item.timestamp ?? row.at) + '-' + (item.id ?? i); });
+    }
+    return { recent, prune: recent.length !== rows.length };
+  }
+
+  function mergeRows(rows) {
+    for (const [id, change] of mutations) {
+      const items = new Map(rows.find(row => row.id === id)?.items.map(item => [item.uid, item]));
+      for (const uid of change.removedUids) items.delete(uid);
+      for (const [uid, item] of change.edits) {
+        if (change.added.has(uid) || items.has(uid)) items.set(uid, item);
+      }
+      const ordered = [];
+      for (const uid of change.order) {
+        if (items.has(uid)) ordered.push(items.get(uid));
+        items.delete(uid);
+      }
+      ordered.push(...items.values());
+      rows = rows.filter(row => row.id !== id);
+      if (ordered.length) rows.unshift({ id, at: change.at, items: ordered });
+    }
+    return rows.slice(0, 12);
+  }
+
+  function flushDrafts() {
+    const write = () => {
+      try {
+        const { recent, prune } = recentRows();
+        memoryDrafts = mergeRows(recent);
+        if (prune || mutations.size) window.localStorage.setItem(draftKey, JSON.stringify(memoryDrafts));
+        mutations.clear();
+      } catch { /* Retain outstanding edits until storage recovers. */ }
+    };
+    const locks = window.navigator?.locks;
+    if (locks?.request) {
+      try { Promise.resolve(locks.request(draftKey, write)).catch(write); }
+      catch { write(); }
+    } else write();
+  }
 
   function drafts(save = false) {
-    let rows = memoryDrafts;
-    if (!memoryOnly) try {
-      const parsed = JSON.parse(window.localStorage.getItem(draftKey) || '[]');
-      if (Array.isArray(parsed)) rows = parsed;
-    } catch {}
-    const cutoff = Date.now() - 7 * 86400000;
-    const recent = rows.filter(row => typeof row?.id === 'string' && Number.isFinite(row.at) && row.at >= cutoff &&
-      (!save || row.id !== currentId) && Array.isArray(row.items) && row.items.length &&
-      row.items.every(item => typeof item?.quote === 'string' && typeof item.note === 'string'));
-    if (save && cqState.items.length) recent.unshift({ id: currentId, at: Date.now(), items: cqState.items });
-    memoryDrafts = recent.slice(0, 12);
-    if (save || rows.length !== memoryDrafts.length) {
-      try {
-        window.localStorage.setItem(draftKey, JSON.stringify(memoryDrafts));
-        memoryOnly = false;
-      } catch { memoryOnly = true; }
+    const snapshot = () => cqState.items.map(({ uid, quote, note, timestamp }) => ({ uid, quote, note, timestamp }));
+    if (typeof currentId !== 'string') {
+      if (save) currentId.items = snapshot();
+      return currentId.items;
     }
-    return memoryDrafts.find(row => row.id === currentId)?.items || [];
+    if (save) {
+      const change = mutations.get(currentId) || { removedUids: new Set(), added: new Set(), edits: new Map() };
+      const previous = new Map(localItems.map(item => [item.uid, item]));
+      localItems = snapshot();
+      for (const item of localItems) {
+        const old = previous.get(item.uid);
+        if (!old) change.added.add(item.uid);
+        if (!old || old.quote !== item.quote || old.note !== item.note) change.edits.set(item.uid, item);
+        previous.delete(item.uid);
+      }
+      for (const uid of previous.keys()) {
+        change.removedUids.add(uid);
+        change.edits.delete(uid);
+      }
+      change.order = localItems.map(item => item.uid);
+      change.at = Date.now();
+      mutations.set(currentId, change);
+      memoryDrafts = mergeRows(memoryDrafts);
+      flushDrafts();
+    } else {
+      try {
+        const { recent, prune } = recentRows();
+        memoryDrafts = mergeRows(recent);
+        if (prune || mutations.size) flushDrafts();
+      } catch { /* Continue with the last readable snapshot. */ }
+      localItems = memoryDrafts.find(row => row.id === currentId)?.items || [];
+    }
+    return localItems;
   }
 
   async function copyReview() {
@@ -322,12 +395,12 @@
   }
 
   function syncConversation() {
-    const id = hub.getConvId() || 'default';
+    const id = conversation();
     if (currentId === id) return false;
     cancelPending();
     currentId = id;
     expanded.clear();
-    cqState.items = drafts().map(({ quote, note, timestamp }) => ({ id: cqState.nextId++, quote, note, timestamp }));
+    cqState.items = drafts().map(item => ({ ...item, id: cqState.nextId++ }));
     hideSelPop();
     hideNotePop();
     closeCard();
@@ -463,7 +536,9 @@
   function addAnnotation(quote, note) {
     const cleanQuote = String(quote || '').trim();
     if (!cleanQuote) return null;
-    const item = { id: cqState.nextId++, quote: cleanQuote, note: String(note || '').trim(), timestamp: Date.now() };
+    if (syncConversation()) return null;
+    const uid = window.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
+    const item = { id: cqState.nextId++, uid, quote: cleanQuote, note: String(note || '').trim(), timestamp: Date.now() };
     cqState.items.push(item);
     drafts(true);
     mountBar();
@@ -492,9 +567,10 @@
     if (cqState.cardOpen) renderCard();
   }
 
-  function clearAnnotations() {
+  function clearAnnotations(included = cqState.items) {
     expanded.clear();
-    cqState.items = [];
+    const retired = new Set(included.map(item => item.uid));
+    cqState.items = cqState.items.filter(item => !retired.has(item.uid));
     drafts(true);
     cqState.editingId = null;
     closeCard();
@@ -606,6 +682,7 @@
         const send = button || findSendButton(composer);
         if (send && (!send.isConnected || send.disabled || !composer.contains(send))) return;
         const count = document.querySelectorAll(bubbleSelector).length;
+        if (!valid() || conversation() !== id) return;
         cqState.replaying = true;
         if (send) send.click();
         else {
@@ -615,10 +692,10 @@
         }
         const until = Date.now() + 500;
         function checkAcceptance() {
-          if (sameDraft() && !inComposition(editor) && Date.now() <= until) {
+          if (currentId === id && conversation() === id && !inComposition(editor) && Date.now() <= until) {
             if ((editor.isConnected && !editorText(editor)) || document.querySelectorAll(bubbleSelector).length > count) {
               unconfirmed.delete(editor);
-              clearAnnotations();
+              clearAnnotations(snapshot);
             } else {
               later(checkAcceptance, 50);
               return;
