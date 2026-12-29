@@ -137,6 +137,7 @@ export function buildUniverseBundleJs(options = {}) {
     'orbital-palette.js',
     'orbital-feel.js',
     'orbital-workbench.js',
+    'orbital-pulse.js',
     'liquid-glass.js',
     'bootstrap.js',
   ];

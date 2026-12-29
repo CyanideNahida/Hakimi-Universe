@@ -21,7 +21,7 @@ import {
 import { parseTranscript } from '../daemon/telemetry.mjs';
 import { normalizeLocalFilePath, resolveArtifactInBrain } from '../daemon/local-open.mjs';
 
-test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 11 features', () => {
+test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and all 12 features', () => {
   const skinCss = buildOrbitSkinCss();
   const standbyCss = buildStandbyCss();
   const { js, chunks } = buildUniverseBundleJs();
@@ -44,7 +44,7 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
 
   assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
   assert.ok(chunks['settings.js'].includes('data-hu-tab="skin"') && chunks['settings.js'].includes('data-hu-tab="features"'), 'Dual tabs exist in settings chunk');
-  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalContext']) {
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench', 'featOrbitalFeel', 'featOrbitalContext', 'featOrbitalPulse']) {
     assert.ok(js.includes(key), `Bundle registers ${key}`);
   }
 });

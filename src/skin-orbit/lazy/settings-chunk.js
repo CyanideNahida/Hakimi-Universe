@@ -813,6 +813,10 @@
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨右键菜单与 /btw</span><span class="orb-setting-hint">对话区右键速启原生 /btw 侧边追问、划词批注与常用斜杠指令（Shift+右键或再次右键回退原生菜单）</span></div>' +
                   '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalContext" aria-checked="true" aria-label="星轨右键菜单与 /btw"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                 '</div>' +
+                '<div class="orb-setting-row">' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨脉冲灯带</span><span class="orb-setting-hint">侧边栏多会话运行/待审批微光与完成未读提示，生成时输入框贴边 1px 细光束（空闲零帧）</span></div>' +
+                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalPulse" aria-checked="true" aria-label="星轨脉冲灯带"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                '</div>' +
                 '</div>' +
                 '</details>' +
               '</section>' +

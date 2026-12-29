@@ -10,7 +10,7 @@ import { startUnifiedBridgeServer, sanitizeDiskSettings } from '../daemon/main.m
 import { hostDom, event, js, lazyStyles } from './tactile-dom.mjs';
 
 const { chunks } = buildUniverseBundleJs();
-const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-context'];
+const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-context', 'orbital-pulse'];
 const css = name => 'style[data-hu-chunk="' + name + '"]';
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-lazy-'));
@@ -29,7 +29,7 @@ test('Initial payload excludes all six factories and sheets and saves over 100 K
   assert.ok(bytes.serializedCdp < 1372095 - 102400);
   assert.ok(bytes.skinCss + bytes.js < 212307 + 1053860 - 102400);
   const skin = buildOrbitSkinCss();
-  assert.equal(Object.keys(chunks).length, 14);
+  assert.equal(Object.keys(chunks).length, 16);
   for (const name of names) {
     const body = chunks[name + '.js'];
     assert.ok(body.length > 1000);

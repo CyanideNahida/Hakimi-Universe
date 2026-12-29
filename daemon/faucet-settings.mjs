@@ -12,6 +12,7 @@ export const FEATURE_FAUCETS = Object.freeze({
   featOrbitalWorkbench: true,
   featOrbitalFeel: true,
   featOrbitalContext: true,
+  featOrbitalPulse: true,
   featCommandDeck: true,
   commandDeckHotkey: 'Alt+K',
 });
