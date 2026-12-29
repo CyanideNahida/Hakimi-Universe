@@ -50,7 +50,7 @@ test('Command Deck honors only the configured chord, skips IME and visible nativ
   h.update({ featCommandDeck: false });
   assert.equal(h.doc.activeElement, editor);
   assert.equal(h.doc.querySelectorAll(owned('commandDeck')).length, 0);
-  assert.equal(h.count('keydown'), 1); // Alt+O remains active
+  assert.equal(h.count('keydown'), 2); // Alt+O and Alt+G remain active
   assert.equal(h.count('compositionstart') + h.count('compositionend'), 0);
   assert.ok(!h.key('p', { altKey: true }).defaultPrevented);
   for (const invalid of ['Ctrl+K', 'Meta+K', 'Alt+X', 'Alt+Alt+K', 'Alt+Shift+K']) {
@@ -257,8 +257,8 @@ test('Settings groups only eight Boost modules, preserves legacy FX, persists ea
   h.api.openSettings();
   const view = h.doc.getElementById('agy-orbital-settings-view');
   assert.equal(view.querySelectorAll('[role="tab"]').length, 2);
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '8/8');
-  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 8);
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '9/9');
+  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 9);
   const advanced = view.querySelector('details.orb-adv-lab');
   assert.match(advanced.textContent, /进阶实验舱/);
   for (const key of ['crtScanlines', 'crtEnhanced', 'liquidGlass', 'bootIntro', 'bootIntroStyle']) {
@@ -285,7 +285,7 @@ test('Settings groups only eight Boost modules, preserves legacy FX, persists ea
   select.value = 'argon';
   select.dispatchEvent(event('change', select));
   set('featCommandDeck').click();
-  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '7/8');
+  assert.equal(view.querySelector('[data-hu-feat-count]').textContent, '8/9');
   set('featCommandDeck').click();
   set('enabled').click();
   assert.equal(h.api.getEnabled(), false);
@@ -373,7 +373,7 @@ test('Retired settings never enter defaults, disk snapshots or any reset', t => 
   assert.equal(doc.querySelector('.orb-sb-noel'), null);
   assert.equal(Object.hasOwn(lazyStyles, 'christmas'), false);
   const api = win.__AGY_ORBITAL_INTERNAL__;
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 8);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 9);
   for (const snapshot of [api.getSettings(), FAUCET_DEFAULTS, sanitizeFaucets(legacy), sanitizeDiskSettings({ enabled: true, ...legacy }),
     api.resetSkinSettings(), api.resetFeatureSettings(), api.resetSettings()]) {
     for (const key of retired) assert.equal(Object.hasOwn(snapshot, key), false, key);

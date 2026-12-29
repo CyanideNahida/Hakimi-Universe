@@ -23,14 +23,18 @@ export function createChunkLoader() {
   function install(name, { js, css }, context) {
     if (!js?.trim() || !css?.trim()) throw Error('Empty chunk ' + name);
     const factory = new Function('"use strict"; return ' + js)();
-    const entry = { api: factory(context), css };
+    const entry = { factory, api: factory(context), css };
     loaded.set(name, entry);
     return activate(name, entry);
   }
 
-  function loadChunk(name, context) {
-    if (!['settings', 'diagnostics', 'boot-intro'].includes(name)) throw Error('Unknown chunk');
-    if (loaded.has(name)) return activate(name, loaded.get(name));
+  function loadChunk(name, context, options = {}) {
+    if (!['settings', 'diagnostics', 'boot-intro', 'orbital-workbench'].includes(name)) throw Error('Unknown chunk');
+    if (loaded.has(name)) {
+      const entry = loaded.get(name);
+      if (options.fresh) entry.api = entry.factory(context);
+      return activate(name, entry);
+    }
     if (pending.has(name)) return pending.get(name).promise;
     const local = window.__HAKIMI_UNIVERSE_CHUNK_RESOLVER__?.(name);
     if (local) return install(name, local, context);

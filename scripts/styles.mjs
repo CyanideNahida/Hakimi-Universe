@@ -108,6 +108,11 @@ export function buildLazyChunkStyles(version) {
     [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + orbit(name)]));
 }
 
+export function buildFeatureChunkStyles(version) {
+  return Object.fromEntries(['orbital-workbench'].map(name =>
+    [name, '/* Hakimi Universe ' + name + ' (v' + version + ') */\n' + compactCss(css('features/lazy', name))]));
+}
+
 export function standbyStyles(version) {
   return [
     '/* Hakimi Universe Standby CSS (v' + version + ') */',

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { buildFeaturesCss, buildModuleStyles, buildLazyChunkStyles, skinStyles, standbyStyles } from './styles.mjs';
+import { buildFeaturesCss, buildModuleStyles, buildLazyChunkStyles, buildFeatureChunkStyles, skinStyles, standbyStyles } from './styles.mjs';
 import { buildInjectionExpression, PROBE_EXPRESSION, serializeEvaluation } from '../daemon/injection.mjs';
 import { FAUCET_DEFAULTS } from '../daemon/faucet-settings.mjs';
 
@@ -114,6 +114,12 @@ export function buildUniverseBundleJs(options = {}) {
     chunks[name + '.js'] = js;
     chunks[name + '.css'] = css;
   }
+  for (const [name, css] of Object.entries(buildFeatureChunkStyles(UNIVERSE_VERSION))) {
+    const js = fs.readFileSync(path.join(FEATURES_SRC_DIR, 'lazy', name + '-chunk.js'), 'utf8').replaceAll('\r\n', '\n');
+    new vm.Script(js, { filename: name + '.js' });
+    chunks[name + '.js'] = js;
+    chunks[name + '.css'] = css;
+  }
   // Insert lexical subsystems in the stage closure so each mount owns its state.
   const stageSrc = fs.readFileSync(path.join(ORBIT_SRC_DIR, 'orbital-stage.js'), 'utf8')
     .replace(/^    \/\/ @subsystem ([a-z-]+)$/gm, (_, name) =>
@@ -128,6 +134,7 @@ export function buildUniverseBundleJs(options = {}) {
     'chronicle.js',
     'command-deck.js',
     'orbital-palette.js',
+    'orbital-workbench.js',
     'liquid-glass.js',
     'bootstrap.js',
   ];

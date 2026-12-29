@@ -166,6 +166,7 @@
   }
 
   const stack = createOrbitalToast({ win: window, doc: document });
+  const featureChunks = typeof createChunkLoader === 'function' ? createChunkLoader() : null;
   function sync(settingsSnapshot) {
     const settings = settingsSnapshot || getSettings();
     if (settings.enabled === false) stack.clear();
@@ -189,6 +190,7 @@
     stopObserver();
     stack.destroy();
     registry.teardown();
+    featureChunks?.teardownChunks?.();
     host.dispose();
     bus.clear();
     if (toastTimer) {
@@ -212,6 +214,8 @@
     showToast,
     safeCall,
     registerModule: registry.registerModule,
+    loadChunk: featureChunks ? featureChunks.loadChunk : undefined,
+    unloadChunkCss: featureChunks ? featureChunks.unloadChunkCss : undefined,
     setConvStats: conversation.setTelemetry,
     getConvRounds: conversation.getConvRounds,
   };

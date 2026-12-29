@@ -443,6 +443,68 @@ export async function unarchiveConversation(conversationId, options = {}) {
   return { ok: true, id: conversationId };
 }
 
+const turnsCache = new Map();
+const MAX_TURNS_CACHE = 16;
+const MAX_TURNS_RETURNED = 500;
+
+export function getConversationTurns(convId, brainDirOverride = null) {
+  if (!convId || !/^[0-9a-f-]{16,64}$/i.test(String(convId))) {
+    return { ok: false, error: 'invalid_conv_id', turns: [], total: 0, checkpoints: 0 };
+  }
+  const fp = resolveTranscriptPath(convId, brainDirOverride);
+  if (!fp || !fs.existsSync(fp)) {
+    return { ok: true, convId, turns: [], total: 0, checkpoints: 0 };
+  }
+  try {
+    const st = fs.statSync(fp);
+    const sig = `${st.mtimeMs}:${st.size}:${st.ctimeMs}`;
+    const cached = turnsCache.get(fp);
+    if (cached && cached.sig === sig) return cached.data;
+    const raw = fs.readFileSync(fp, 'utf8');
+    const lines = raw.split('\n');
+    const turns = [];
+    let checkpoints = 0;
+    let pendingCompact = false;
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (!s) continue;
+      let obj;
+      try { obj = JSON.parse(s); } catch { continue; }
+      const t = obj.type || '';
+      if (t === 'CHECKPOINT' || t === 'COMPACTION') {
+        checkpoints += 1;
+        pendingCompact = true;
+        continue;
+      }
+      if (t === 'USER_INPUT') {
+        const cleaned = String(obj.content || '')
+          .replace(/<ADDITIONAL_METADATA>[\s\S]*$/i, '')
+          .replace(/<\/?USER_REQUEST>/gi, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 96);
+        if (!cleaned) continue;
+        turns.push({
+          index: turns.length,
+          stepIndex: typeof obj.step_index === 'number' ? obj.step_index : null,
+          text: cleaned,
+          at: typeof obj.created_at === 'string' ? obj.created_at : '',
+          compactedBefore: pendingCompact,
+        });
+        pendingCompact = false;
+      }
+    }
+    const total = turns.length;
+    const sliced = total > MAX_TURNS_RETURNED ? turns.slice(total - MAX_TURNS_RETURNED) : turns;
+    const data = { ok: true, convId, total, checkpoints, turns: sliced };
+    if (turnsCache.size >= MAX_TURNS_CACHE) turnsCache.delete(turnsCache.keys().next().value);
+    turnsCache.set(fp, { sig, data });
+    return data;
+  } catch {
+    return { ok: true, convId, turns: [], total: 0, checkpoints: 0 };
+  }
+}
+
 export async function getConversationStats(convId, brainDirOverride = null) {
   if (!convId) return { ok: true, conv: null };
   const parsed = parseTranscript(convId, brainDirOverride);

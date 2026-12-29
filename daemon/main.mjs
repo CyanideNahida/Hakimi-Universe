@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { FAUCET_DEFAULTS, sanitizeFaucets } from './faucet-settings.mjs';
 import { isTrustedOrigin, serveAsset } from './assets.mjs';
 import { PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
-import { configureLsDiscovery, getConversationStats, listArchivedConversations, unarchiveConversation } from './telemetry.mjs';
+import { configureLsDiscovery, getConversationStats, getConversationTurns, listArchivedConversations, unarchiveConversation } from './telemetry.mjs';
 import { getCachedUpdateStatus, checkForUpdates, applyUpdate, reconcileUpdateJournal, compareVersions } from './updater.mjs';
 import { handleLocalOpenPayload } from './local-open.mjs';
 
@@ -749,7 +749,8 @@ export function startUnifiedBridgeServer(options = {}) {
       }
       const updateRoute = /^\/api\/update\/(status|check|apply)$/.exec(u.pathname)?.[1];
       const archivedRoute = u.pathname === '/api/archived' ? 'list' : u.pathname === '/api/archived/unarchive' ? 'unarchive' : null;
-      if (updateRoute || archivedRoute || u.pathname === '/api/chronicle') {
+      const turnsRoute = u.pathname === '/api/turns';
+      if (updateRoute || archivedRoute || turnsRoute || u.pathname === '/api/chronicle') {
         const send = (status, result) => {
           res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' });
           res.end(JSON.stringify(result));
@@ -762,6 +763,12 @@ export function startUnifiedBridgeServer(options = {}) {
         }
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
         if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(405, { ok: false });
+        if (turnsRoute) {
+          if (req.method !== 'GET') return send(405, { ok: false });
+          const convId = u.searchParams.get('convId') || '';
+          const out = getConversationTurns(convId, options.brainDir || null);
+          return send(out.ok ? 200 : 400, out);
+        }
         if (archivedRoute) {
           if (archivedRoute === 'list') {
             if (req.method !== 'GET') return send(405, { ok: false });

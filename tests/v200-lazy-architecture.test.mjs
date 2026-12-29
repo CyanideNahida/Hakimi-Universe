@@ -10,7 +10,7 @@ import { startUnifiedBridgeServer, sanitizeDiskSettings } from '../daemon/main.m
 import { hostDom, event, js, lazyStyles } from './tactile-dom.mjs';
 
 const { chunks } = buildUniverseBundleJs();
-const names = ['settings', 'diagnostics', 'boot-intro'];
+const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench'];
 const css = name => 'style[data-hu-chunk="' + name + '"]';
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-lazy-'));
@@ -29,7 +29,7 @@ test('Initial payload excludes all three factories and sheets and saves over 100
   assert.ok(bytes.serializedCdp < 1372095 - 102400);
   assert.ok(bytes.skinCss + bytes.js < 212307 + 1053860 - 102400);
   const skin = buildOrbitSkinCss();
-  assert.equal(Object.keys(chunks).length, 6);
+  assert.equal(Object.keys(chunks).length, 8);
   for (const name of names) {
     const body = chunks[name + '.js'];
     assert.ok(body.length > 1000);
@@ -75,7 +75,7 @@ test('Installed chunks load through the authenticated HTTP bridge once per name 
     assert.equal(h.doc.head.querySelector(css(name)).textContent, chunks[name + '.css']);
     assert.equal(h.api[open](), true);
   }
-  assert.deepEqual(requests.map(([url]) => path.basename(url)).sort(), Object.keys(chunks).sort());
+  assert.deepEqual(requests.map(([url]) => path.basename(url)).sort(), ['settings', 'diagnostics', 'boot-intro'].flatMap(n => [n + '.js', n + '.css']).sort());
   for (const [, opts] of requests) {
     assert.equal(opts.headers.Authorization, 'Bearer ' + bridge.token);
     assert.equal(opts.cache, 'no-store');

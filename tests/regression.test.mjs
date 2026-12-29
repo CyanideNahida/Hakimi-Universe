@@ -44,7 +44,7 @@ test('1. Bundle builds cleanly with Orbit skin, dual-tab UI, Standby CSS, and al
 
   assert.ok(js.includes('"entryLabel":"Hakimi Universe"') || js.includes('"entryLabel": "Hakimi Universe"'), 'Sidebar entry is Hakimi Universe');
   assert.ok(chunks['settings.js'].includes('data-hu-tab="skin"') && chunks['settings.js'].includes('data-hu-tab="features"'), 'Dual tabs exist in settings chunk');
-  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette']) {
+  for (const key of ['featModelPicker', 'featCodexQuote', 'featMediaModalFix', 'featFileCtx', 'featStatsBar', 'featChronicle', 'featCommandDeck', 'featOrbitalPalette', 'featOrbitalWorkbench']) {
     assert.ok(js.includes(key), `Bundle registers ${key}`);
   }
 });

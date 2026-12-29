@@ -125,10 +125,10 @@ test('Floating clamps oversized panels, keeps ties and respects disabled options
   assert.equal(place({ ...rect, top: 2 }, size, viewport, { shift: false, flip: false }).top, -36);
 });
 
-test('Tactile UI preserves the skin byte baseline and eight faucet keys', () => {
+test('Tactile UI preserves the skin byte baseline and nine faucet keys', () => {
   const normalized = buildOrbitSkinCss().replace(/v\d+\.\d+\.\d+(?:\.\d+)?/, 'v0.0.0');
   assert.ok(Buffer.byteLength(normalized) <= 226370);
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 8);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 9);
 });
 
 test('Anti-flicker CSS removes full-width mask-image offscreen passes and border transitions', () => {
