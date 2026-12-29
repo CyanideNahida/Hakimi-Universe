@@ -798,8 +798,8 @@
                   '</div>' +
                 '</div>' +
                 '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨命令面板 (Alt+O)</span><span class="orb-setting-hint">搜索色板、归档会话和模块开关</span></div>' +
-                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalPalette" aria-checked="true" aria-label="星轨命令面板 (Alt+O)"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨命令面板 (Alt+O)</span><span class="orb-setting-hint">搜索色板、归档会话和模块开关（默认关闭）</span></div>' +
+                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalPalette" aria-checked="false" aria-label="星轨命令面板 (Alt+O)"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                 '</div>' +
                 '<div class="orb-setting-row">' +
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨航道工作台 (Alt+G)</span><span class="orb-setting-hint">全会话提问目录速搜、Alt+↑/↓ 声呐瞬跳、长代码块吸顶折叠与一键收起步骤</span></div>' +
@@ -808,10 +808,6 @@
                 '<div class="orb-setting-row">' +
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨流式质感</span><span class="orb-setting-hint">让新回复逐渐显色，输入时光标平滑跟随</span></div>' +
                   '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalFeel" aria-checked="true" aria-label="星轨流式质感"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
-                '</div>' +
-                '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">星轨右键菜单与 /btw</span><span class="orb-setting-hint">对话区右键速启原生 /btw 侧边追问、划词批注与常用斜杠指令（Shift+右键或再次右键回退原生菜单）</span></div>' +
-                  '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featOrbitalContext" aria-checked="true" aria-label="星轨右键菜单与 /btw"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>' +
                 '</div>' +
                 '<div class="orb-setting-row">' +
                   '<div class="orb-setting-info"><span class="orb-setting-name">星轨脉冲灯带</span><span class="orb-setting-hint">侧边栏多会话运行/待审批微光与完成未读提示，生成时输入框贴边 1px 细光束（空闲零帧）</span></div>' +

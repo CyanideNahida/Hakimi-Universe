@@ -31,7 +31,7 @@ export function createChunkLoader() {
   }
 
   function loadChunk(name, context, options = {}) {
-    if (!['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-context', 'orbital-pulse'].includes(name)) throw Error('Unknown chunk');
+    if (!['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-pulse'].includes(name)) throw Error('Unknown chunk');
     if (loaded.has(name)) {
       const entry = loaded.get(name);
       if (options.fresh) entry.api = entry.factory(context);

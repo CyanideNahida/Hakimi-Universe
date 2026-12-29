@@ -8,10 +8,9 @@ export const SKIN_FAUCETS = Object.freeze({
 });
 
 export const FEATURE_FAUCETS = Object.freeze({
-  featOrbitalPalette: true,
+  featOrbitalPalette: false,
   featOrbitalWorkbench: true,
   featOrbitalFeel: true,
-  featOrbitalContext: true,
   featOrbitalPulse: true,
   featCommandDeck: true,
   commandDeckHotkey: 'Alt+K',

@@ -128,7 +128,6 @@ export function buildUniverseBundleJs(options = {}) {
   const featureFiles = [
     'media-modal-fix.js',
     'file-ctx.js',
-    'orbital-context.js',
     'model-picker.js',
     'codex-quote.js',
     'stats-bar.js',

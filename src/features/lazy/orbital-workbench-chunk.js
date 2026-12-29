@@ -552,11 +552,17 @@
     }
     const olRect = navOl?.getBoundingClientRect?.();
     const cvRect = cv.getBoundingClientRect?.();
+    const rightFrame = document.querySelector('#agy-orbital-frame-overlay .orb-frame-right');
+    const frameRect = rightFrame?.getBoundingClientRect?.();
+    const minLeft = frameRect && frameRect.width > 0
+      ? Math.round(frameRect.left + 10)
+      : (cvRect && cvRect.width > 0 ? Math.round(cvRect.left + 12) : 14);
     if (olRect && olRect.width > 0 && olRect.height > 0) {
-      trigger.style.left = Math.max(4, Math.round(olRect.left + (olRect.width - 24) / 2)) + 'px';
+      const centered = Math.round(olRect.left + (olRect.width - 24) / 2);
+      trigger.style.left = Math.max(minLeft, centered + 8) + 'px';
       trigger.style.top = Math.max(54, Math.round(olRect.top - 30)) + 'px';
     } else if (cvRect && cvRect.width > 0) {
-      trigger.style.left = Math.max(4, Math.round(cvRect.left + 4)) + 'px';
+      trigger.style.left = Math.max(minLeft, Math.round(cvRect.left + 12)) + 'px';
       trigger.style.top = Math.max(60, Math.round(cvRect.top + 16)) + 'px';
     } else {
       trigger.setAttribute('data-hidden', '1');

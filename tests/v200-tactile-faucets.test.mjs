@@ -30,9 +30,9 @@ test('Native tactile features ship without trial faucet switches and compact win
   const h = hostDom(t);
   h.api.openSettings();
   const view = h.doc.getElementById('agy-orbital-settings-view');
-  assert.equal(FAUCET_DEFAULTS.length, 12);
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 12);
-  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 12);
+  assert.equal(FAUCET_DEFAULTS.length, 11);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 11);
+  assert.equal(view.querySelectorAll('[data-hu-pane="features"] [role="switch"]').length, 11);
   assert.doesNotMatch(view.innerHTML, /水龙头|data-orb-craft|expHeroCarousel|expDragReorder|expChronicleCalendar|expToastSwipe/);
   for (const key of ['expHeroCarousel', 'expDragReorder', 'expChronicleCalendar', 'expToastSwipe']) {
     assert.equal(Object.hasOwn(h.api.getSettings(), key), false);

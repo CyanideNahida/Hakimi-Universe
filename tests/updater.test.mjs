@@ -253,7 +253,7 @@ test('all bridge routes require both trusted origin and bearer token', async t =
 });
 
 test('settings DOM defaults silent, manual check and opt-in timer lifecycle', async t => {
-  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 12);
+  assert.equal(Object.keys(FAUCET_DEFAULTS).length, 11);
   for (const value of [true,false,'true',1])
     assert.equal(sanitizeDiskSettings({ autoCheckUpdate:value }).autoCheckUpdate,value === true);
   const stateFile = path.join(temp(t),'state.json');

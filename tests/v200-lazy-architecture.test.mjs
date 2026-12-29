@@ -7,10 +7,11 @@ import vm from 'node:vm';
 import { buildAndInstallPlugin, buildUniverseBundleJs, buildOrbitSkinCss, atomicWrite } from '../scripts/build-and-install.mjs';
 import { validateRuntime } from '../scripts/shell.mjs';
 import { startUnifiedBridgeServer, sanitizeDiskSettings } from '../daemon/main.mjs';
+import { compactCss } from '../scripts/styles.mjs';
 import { hostDom, event, js, lazyStyles } from './tactile-dom.mjs';
 
 const { chunks } = buildUniverseBundleJs();
-const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-context', 'orbital-pulse'];
+const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-palette', 'orbital-feel', 'orbital-pulse'];
 const css = name => 'style[data-hu-chunk="' + name + '"]';
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hu-lazy-'));
@@ -29,7 +30,8 @@ test('Initial payload excludes all six factories and sheets and saves over 100 K
   assert.ok(bytes.serializedCdp < 1372095 - 102400);
   assert.ok(bytes.skinCss + bytes.js < 212307 + 1053860 - 102400);
   const skin = buildOrbitSkinCss();
-  assert.equal(Object.keys(chunks).length, 16);
+  assert.equal(Object.keys(chunks).length, 14);
+  assert.equal(compactCss(' .a .b, .c { width: calc(100% - 8px); --x: ; color: red; } '), '.a .b,.c{width:calc(100% - 8px);--x: ;color:red}');
   for (const name of names) {
     const body = chunks[name + '.js'];
     assert.ok(body.length > 1000);
@@ -430,9 +432,15 @@ test('RISK-06 failed writes and staged swaps preserve previous install, verify e
   assert.throws(() => validateRuntime(pluginDir), /Missing/);
 });
 
-test('Bundled Alt+O, Alt+K, deck:open, palette commits and persistent faucet', t => {
+test('Bundled Alt+O defaults off, and when enabled handles Alt+O, Alt+K, deck:open, palette commits and persistent faucet', t => {
   const h = hostDom(t);
   const sheet = () => h.doc.head.querySelectorAll('style[data-hu-chunk="orbital-palette"]');
+  // Default off: Alt+O stays silent until opted in
+  assert.equal(h.api.getSettings().featOrbitalPalette, false);
+  h.key('o', { altKey: true });
+  assert.equal(h.doc.getElementById('hu-orbital-palette'), null);
+  assert.equal(sheet().length, 0);
+  h.update({ featOrbitalPalette: true });
   const open = () => {
     h.key('o', { altKey: true });
     const dialog = h.doc.getElementById('hu-orbital-palette');
