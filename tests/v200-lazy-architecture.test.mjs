@@ -542,3 +542,32 @@ for (const close of [true, false]) test('Archive restore is single-flight and re
   assert.equal(navigations, 0);
   if (!close) h.key('Escape');
 });
+
+test('File preview duplicate sidebar-toggle does not collapse primary navigation frame', t => {
+  let primaryToggle, previewToggle;
+  const h = hostDom(t, {}, ({ doc, body, rightPane }) => {
+    const region = rightPane.appendChild(doc.createElement('div'));
+    region.setAttribute('role', 'region');
+    previewToggle = region.appendChild(doc.createElement('button'));
+    previewToggle.setAttribute('data-testid', 'sidebar-toggle');
+    previewToggle.setAttribute('aria-expanded', 'false');
+    previewToggle.getBoundingClientRect = () => ({ left: 1496, top: 52, right: 1524, bottom: 80, width: 28, height: 28 });
+
+    primaryToggle = body.appendChild(doc.createElement('button'));
+    primaryToggle.setAttribute('data-testid', 'sidebar-toggle');
+    primaryToggle.setAttribute('aria-expanded', 'true');
+    primaryToggle.getBoundingClientRect = () => ({ left: 58, top: 11, right: 86, bottom: 39, width: 28, height: 28 });
+  });
+  const leftFrame = h.doc.querySelector('#agy-orbital-frame-overlay .orb-frame-left');
+  const rightFrame = h.doc.querySelector('#agy-orbital-frame-overlay .orb-frame-right');
+  assert.equal(h.api.getDiagnostics().sidebarVisible, true);
+  assert.notEqual(leftFrame.getAttribute('data-hidden'), '1');
+  assert.ok(parseInt(rightFrame.style.left, 10) >= 240);
+
+  primaryToggle.setAttribute('aria-expanded', 'false');
+  previewToggle.setAttribute('aria-expanded', 'true');
+  h.tickIntervals();
+  h.flushRafs();
+  assert.equal(h.api.getDiagnostics().sidebarVisible, false);
+  assert.equal(leftFrame.getAttribute('data-hidden'), '1');
+});

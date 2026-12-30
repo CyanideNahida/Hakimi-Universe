@@ -750,6 +750,15 @@ function serveChunk(req, res, root, token) {
   }
 }
 
+const FETCH_UNSAFE_PORTS = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061,
+  6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080,
+]);
+
+export function isFetchUnsafePort(port) {
+  return !Number.isInteger(port) || port < 1024 || port > 65535 || FETCH_UNSAFE_PORTS.has(port);
+}
+
 export function startUnifiedBridgeServer(options = {}) {
   if (options.discoverCredentials) configureLsDiscovery({ discoverCredentials: options.discoverCredentials });
   const enqueue = options.enqueue || createInjectionQueue();
@@ -767,7 +776,7 @@ export function startUnifiedBridgeServer(options = {}) {
   return new Promise((resolve) => {
     const token = crypto.randomBytes(16).toString('hex');
     const assets = { root: assetRoot, verifyToken: input => isValidApiToken(input, token) };
-    const server = http.createServer(async (req, res) => {
+    const handleRequest = async (req, res) => {
       if (req.url?.startsWith('/api/asset/')) return serveAsset(req, res, assets);
       const origin = req.headers.origin;
       const trusted = isTrustedOrigin(origin);
@@ -1045,32 +1054,66 @@ export function startUnifiedBridgeServer(options = {}) {
 
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: false, error: 'not_found' }));
-    });
+    };
 
-    server.on('error', () => resolve(null));
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      if (!addr || typeof addr === 'string') {
-        try { server.close(); } catch {}
-        resolve(null);
-        return;
+    const createServer = options.createServer || ((handler) => http.createServer(handler));
+    const held = [];
+    const releaseHeld = () => {
+      while (held.length) {
+        const s = held.pop();
+        try { s.close(); } catch {}
       }
-      const baseUrl = `http://127.0.0.1:${addr.port}`;
-      bridge = {
-        port: addr.port,
-        nonce: instanceNonce,
-        baseUrl,
-        url: `${baseUrl}/settings`,
-        token,
-        close: () => new Promise(done => {
-          const timer = setTimeout(() => {
-            try { server.closeAllConnections?.(); } finally { done(); }
-          }, options.closeGraceMs ?? 2000);
-          server.close(() => { clearTimeout(timer); done(); });
-        }),
-      };
-      resolve(bridge);
-    });
+    };
+    let attempts = 0;
+    const tryBind = () => {
+      attempts += 1;
+      const server = createServer(handleRequest);
+      let settled = false;
+      server.on('error', () => {
+        if (settled) return;
+        settled = true;
+        releaseHeld();
+        resolve(null);
+      });
+      server.listen(0, '127.0.0.1', () => {
+        if (settled) return;
+        settled = true;
+        const addr = server.address();
+        if (!addr || typeof addr === 'string') {
+          try { server.close(); } catch {}
+          releaseHeld();
+          resolve(null);
+          return;
+        }
+        if (isFetchUnsafePort(addr.port) && attempts < 24) {
+          held.push(server);
+          tryBind();
+          return;
+        }
+        releaseHeld();
+        if (isFetchUnsafePort(addr.port)) {
+          try { server.close(); } catch {}
+          resolve(null);
+          return;
+        }
+        const baseUrl = `http://127.0.0.1:${addr.port}`;
+        bridge = {
+          port: addr.port,
+          nonce: instanceNonce,
+          baseUrl,
+          url: `${baseUrl}/settings`,
+          token,
+          close: () => new Promise(done => {
+            const timer = setTimeout(() => {
+              try { server.closeAllConnections?.(); } finally { done(); }
+            }, options.closeGraceMs ?? 2000);
+            server.close(() => { clearTimeout(timer); done(); });
+          }),
+        };
+        resolve(bridge);
+      });
+    };
+    tryBind();
   });
 }
 

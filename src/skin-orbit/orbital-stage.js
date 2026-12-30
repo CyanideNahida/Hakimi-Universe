@@ -4225,7 +4225,7 @@
       const composerNode = findComposer();
       const targets = scope === 'body' ? [connectedNode(document.body)] : [
         loaded && skinActive ? composer : null,
-        connectedNode(document.querySelector('[data-testid="sidebar-toggle"]')),
+        connectedNode(findPrimarySidebarToggle()),
         connectedNode(sidebarNode),
         connectedNode(mainNode),
       ];

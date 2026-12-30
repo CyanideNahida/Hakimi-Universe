@@ -782,3 +782,28 @@ test('BOM settings are readable and corrupt settings never trigger legacy migrat
   assert.equal(daemon.loadDiskState(file, legacy), null);
   assert.equal(fs.readFileSync(file, 'utf8'), '{');
 });
+
+test('Unified bridge skips WHATWG/Chromium fetch-unsafe ephemeral ports and releases rejected binds', async t => {
+  for (const unsafe of [80, 1719, 2049, 5060, 6000, 6667, 6697, 10080]) {
+    assert.equal(daemon.isFetchUnsafePort(unsafe), true, 'unsafe ' + unsafe);
+  }
+  assert.equal(daemon.isFetchUnsafePort(14567), false);
+  const ports = [6000, 10080, 14567];
+  const closed = [];
+  const bridge = await daemon.startUnifiedBridgeServer({
+    stateFile: temporaryState(t),
+    createServer() {
+      const assigned = ports.shift();
+      return {
+        on() {},
+        listen(_p, _h, cb) { queueMicrotask(cb); },
+        address() { return { port: assigned }; },
+        close(cb) { closed.push(assigned); cb?.(); },
+      };
+    },
+  });
+  assert.equal(bridge.port, 14567);
+  assert.deepEqual(closed.sort((a, b) => a - b), [6000, 10080]);
+  await bridge.close();
+  assert.ok(closed.includes(14567));
+});

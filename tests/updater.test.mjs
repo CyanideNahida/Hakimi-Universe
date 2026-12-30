@@ -134,13 +134,24 @@ test('real release via loopback checks digest, mutex, rollback, swap and runtime
   const zip = fs.readFileSync(out);
   const digest = createHash('sha256').update(zip).digest('hex');
   let tamper = true;
-  const server = http.createServer((req,res) => {
-    const prefix = '/' + REPO + '/releases/download/v' + version + '/';
-    if (req.url === prefix + 'SHA256SUMS.txt') return res.end(digest + '  ' + file);
-    if (req.url === prefix + file) return res.end(tamper ? zip.subarray(1) : zip);
-    res.writeHead(404).end();
-  });
-  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  const held = [];
+  let server;
+  for (let i = 0; i < 24; i += 1) {
+    const cand = http.createServer((req,res) => {
+      const prefix = '/' + REPO + '/releases/download/v' + version + '/';
+      if (req.url === prefix + 'SHA256SUMS.txt') return res.end(digest + '  ' + file);
+      if (req.url === prefix + file) return res.end(tamper ? zip.subarray(1) : zip);
+      res.writeHead(404).end();
+    });
+    await new Promise(resolve => cand.listen(0,'127.0.0.1',resolve));
+    const p = cand.address().port;
+    if (![1719,1720,1723,2049,3659,4045,4190,5060,5061,6000,6566,6665,6666,6667,6668,6669,6697,10080].includes(p)) {
+      server = cand;
+      break;
+    }
+    held.push(cand);
+  }
+  for (const s of held) s.close();
   t.after(() => server.close());
   const opts = { pluginRoot, currentVersion:'0.0.1', targetVersion:version,
     baseUrl:'http://127.0.0.1:' + server.address().port, allowLocalHttp:true };

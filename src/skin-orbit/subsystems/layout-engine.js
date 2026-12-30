@@ -219,9 +219,40 @@
       return null;
     };
 
+    const findPrimarySidebarToggle = () => {
+      try {
+        const btns = document.querySelectorAll('[data-testid="sidebar-toggle"]');
+        if (!btns || !btns.length) return null;
+        if (btns.length === 1) return btns[0];
+        const outsideSplit = [];
+        for (let i = 0; i < btns.length; i += 1) {
+          const b = btns[i];
+          if (!b) continue;
+          if (!matchClosest(b, '[data-testid="sidebar-split"], [role="region"]')) outsideSplit.push(b);
+        }
+        const pool = outsideSplit.length ? outsideSplit : Array.from(btns);
+        if (pool.length === 1) return pool[0];
+        let best = pool[0];
+        let bestScore = Infinity;
+        for (let i = 0; i < pool.length; i += 1) {
+          const r = readRect(pool[i]);
+          if (!r || (r.width <= 0 && r.height <= 0)) continue;
+          const score = r.left + r.top * 2;
+          if (score < bestScore) {
+            bestScore = score;
+            best = pool[i];
+          }
+        }
+        return best;
+      } catch (err) {
+        stageOrbCatch('layout.findPrimarySidebarToggle', err);
+        return null;
+      }
+    };
+
     const getSidebarToggleExpandedState = () => {
       try {
-        const btn = document.querySelector('[data-testid="sidebar-toggle"]');
+        const btn = findPrimarySidebarToggle();
         return btn ? (btn.getAttribute('aria-expanded') || '') : '';
       } catch (err) {
         stageOrbCatch('layout.sidebarToggleState', err);
