@@ -29,6 +29,19 @@
   const host = createHostAdapter({
     win: window, doc: document, bus, selectors: AGY_ORBITAL_COPY.selectors,
   });
+  function canAnimate() {
+    const a = host.activity();
+    return Boolean(a.focused && a.visible);
+  }
+  function syncActivity() {
+    const root = document.documentElement;
+    if (canAnimate()) root?.removeAttribute('data-hu-bg');
+    else root?.setAttribute('data-hu-bg', '1');
+  }
+  bus.on('focus:changed', syncActivity);
+  bus.on('visibility:changed', syncActivity);
+  syncActivity();
+
   const conversation = createConversationState({
     bus, core: AGY_ORBITAL_CORE, getConvId: host.getConvId,
   });
@@ -191,6 +204,7 @@
     registry.teardown();
     featureChunks?.teardownChunks?.();
     host.dispose();
+    document.documentElement?.removeAttribute('data-hu-bg');
     bus.clear();
     if (toastTimer) {
       toastTimer();
@@ -202,7 +216,7 @@
 
   window.__HAKIMI_UNIVERSE_HUB__ = {
     on: bus.on, off: bus.off, emit: bus.emit,
-    host, conversation,
+    host, conversation, canAnimate,
     escHtml,
     getConvId: host.getConvId,
     getApiBase,

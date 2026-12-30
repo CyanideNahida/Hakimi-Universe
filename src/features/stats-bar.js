@@ -19,6 +19,7 @@
   const subscriptions = [];
   let activeAbort = null;
   let pollTimer = 0;
+  const canAnimate = () => hub.canAnimate ? hub.canAnimate() : !document.hidden;
   function readCapMode() {
     const mode = hub.getSettings?.()?.statsCapMode;
     if (mode === 'physical' || mode === 'compact') {
@@ -119,7 +120,7 @@
     if (rebuild) bar.innerHTML = html;
     const nodes = rebuild ? Array.from(bar.querySelectorAll?.('[data-hu-number]') || []) : last.nodes;
     const now = Date.now();
-    const allowRoll = forceNextDigitAnim || (now - lastDigitAnimAt >= 1600 && !document.hidden);
+    const allowRoll = canAnimate() && (forceNextDigitAnim || now - lastDigitAnimAt >= 1600);
     forceNextDigitAnim = false;
     let rolled = false;
     nodes.forEach((el, i) => {
@@ -306,8 +307,8 @@
     activeAbort = null;
   }
 
-  async function refresh(forceSwitch = false) {
-    if (!mounted) return;
+  async function refresh(forceSwitch = false, allowBackground = false) {
+    if (!mounted || (!allowBackground && !canAnimate())) return;
     ensureBar();
     const convId = hub.getConvId();
     const switched = convId !== lastConvId;
@@ -359,7 +360,17 @@
   }
 
   const onRouteChange = () => { void refresh(true); };
-  const onVisChange = () => { if (!document.hidden) void refresh(true); };
+  function syncPolling(refreshVisible = false) {
+    if (!mounted || !canAnimate()) {
+      if (pollTimer) window.clearInterval(pollTimer);
+      pollTimer = 0;
+    } else if (!pollTimer) {
+      pollTimer = window.setInterval(() => void refresh(), 2000);
+      void refresh(true);
+    } else if (refreshVisible) {
+      void refresh();
+    }
+  }
   const onDocClick = (e) => {
     const p = owned(POP_ID);
     if (p && !p.contains(e.target) && !e.target?.closest?.(`#${BAR_ID}`)) closePopover();
@@ -383,25 +394,25 @@
       subscriptions.push(
         hub.on('settings:changed', refreshCap),
         hub.on('route:changed', onRouteChange),
-        hub.on('visibility:changed', onVisChange),
+        hub.on('visibility:changed', () => syncPolling(true)),
+        hub.on('focus:changed', () => syncPolling()),
         hub.on('bridge:updated', onRouteChange),
       );
       document.addEventListener('click', onDocClick);
       document.addEventListener('keydown', onKeyDown);
-      pollTimer = window.setInterval(() => {
-        if (!document.hidden) void refresh(false);
-      }, 2000);
       ensureBar();
-      void refresh(true);
+      if (canAnimate()) syncPolling();
+      else void refresh(true, true);
     },
     onDomMutation() {
+      if (!pollTimer || !canAnimate()) return;
       ensureBar();
       if (hub.getConvId() !== lastConvId) void refresh(true);
     },
     unmount() {
       mounted = false;
       cancelRequest();
-      if (pollTimer) { window.clearInterval(pollTimer); pollTimer = 0; }
+      syncPolling();
       for (const off of subscriptions.splice(0)) off();
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);

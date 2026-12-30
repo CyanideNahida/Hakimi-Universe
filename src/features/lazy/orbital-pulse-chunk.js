@@ -95,7 +95,7 @@ function createOrbitalPulse({ hub, ctx }) {
   }
 
   function isMainGenerating() {
-    if (document.hidden) return false;
+    if (hub.canAnimate ? !hub.canAnimate() : document.hidden) return false;
     const stops = document.querySelectorAll(STOP_SEL);
     for (const btn of stops) {
       if (!btn.closest?.(SIDE_SEL)) return true;

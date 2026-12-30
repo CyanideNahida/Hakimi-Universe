@@ -571,3 +571,77 @@ test('File preview duplicate sidebar-toggle does not collapse primary navigation
   assert.equal(h.api.getDiagnostics().sidebarVisible, false);
   assert.equal(leftFrame.getAttribute('data-hidden'), '1');
 });
+
+test('Stats polling refreshes once when focus and visibility both return', t => {
+  let calls = 0;
+  const h = hostDom(t, { featStatsBar: true }, ({ win }) => {
+    win.location.pathname = '/c/11111111-2222-3333-4444-555555555555';
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
+    win.fetch = async url => {
+      if (url.includes('/stats?')) calls++;
+      return Response.json({});
+    };
+  });
+  const polls = () => [...h.activeIntervals.values()].filter(v => v.ms === 2000);
+  const focus = type => h.target.dispatchEvent(event(type, h.target));
+  const hide = hidden => {
+    h.doc.hidden = hidden;
+    h.doc.dispatchEvent(event('visibilitychange', h.doc));
+  };
+  assert.equal(polls().length, 1);
+  const start = calls;
+  focus('blur');
+  assert.equal(polls().length, 0);
+  hide(true);
+  hide(false);
+  assert.equal(calls, start);
+  focus('focus');
+  focus('focus');
+  assert.equal(calls, start + 1);
+  assert.equal(polls().length, 1);
+  hide(true);
+  focus('blur');
+  focus('focus');
+  assert.equal(polls().length, 0);
+  hide(false);
+  assert.equal(calls, start + 2);
+  h.update({ featStatsBar: false });
+  focus('blur');
+  focus('focus');
+  assert.equal(polls().length, 0);
+  assert.equal(calls, start + 2);
+});
+
+test('Workbench defers queued and new geometry scans while blurred', t => {
+  let cv;
+  const h = hostDom(t, { featOrbitalWorkbench: true }, ({ win, doc, rightPane }) => {
+    win.location.pathname = '/c/11111111-2222-3333-4444-555555555555';
+    cv = rightPane.appendChild(doc.createElement('div'));
+    cv.setAttribute('data-testid', 'conversation-view');
+  });
+  const trigger = h.doc.getElementById('hu-wb-trigger');
+  const initialTop = trigger.style.top;
+  const pre = cv.appendChild(h.doc.createElement('pre'));
+  pre.textContent = 'line\n'.repeat(50);
+  cv._rect.top = 180;
+  let scans = 0;
+  const query = cv.querySelectorAll.bind(cv);
+  cv.querySelectorAll = selector => {
+    if (selector === 'pre') scans++;
+    return query(selector);
+  };
+  h.target.dispatchEvent(event('resize', h.target));
+  h.target.dispatchEvent(event('blur', h.target));
+  h.flushRafs();
+  h.target.dispatchEvent(event('resize', h.target));
+  h.flushRafs();
+  assert.equal(trigger.style.top, initialTop);
+  assert.equal(scans, 0);
+  assert.equal(pre.hasAttribute('data-hu-wb-code'), false);
+  h.target.dispatchEvent(event('focus', h.target));
+  h.doc.dispatchEvent(event('visibilitychange', h.doc));
+  h.flushRafs();
+  assert.notEqual(trigger.style.top, initialTop);
+  assert.equal(scans, 1);
+  assert.equal(pre.getAttribute('data-hu-wb-code'), '1');
+});

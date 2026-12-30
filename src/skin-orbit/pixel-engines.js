@@ -671,6 +671,12 @@
 
     const start = () => {
       if (!active || timerId || document.hidden || !surface.ready() || typeof window.setTimeout !== 'function') return;
+      // Discard transient effects and move expired deadlines beyond the first frame.
+      bolt = null;
+      meteors.length = bursts.length = 0;
+      if (nextMeteor && nextMeteor <= performance.now() + 250) nextMeteor = performance.now() + rand(1500, 4000) / climate.fxPace;
+      if (nextBolt && nextBolt <= performance.now() + 250) nextBolt = performance.now() + rand(1600, 4400) / climate.fxPace;
+      if (nextRandomShiftAt && nextRandomShiftAt <= Date.now() + 250) nextRandomShiftAt = Date.now() + Math.round(rand(120000, 240000));
       readColors();
       scheduleNext(16);
     };
@@ -762,8 +768,9 @@
       },
       getEffectiveMode: () => effectiveMode,
       refreshColors() {
+        if (!active || document.hidden || !surface.ready()) return;
         readColors();
-        if (active && resize()) draw(performance.now(), 0);
+        if (resize()) draw(performance.now(), 0);
       },
       refreshSize() {
         needsResize = true;
@@ -815,7 +822,7 @@
         bursts.push({ x: bx, y: by, age: 0, maxAge: 0.42, maxR: 16 });
       },
       clear() {
-        if (buf && img) {
+        if (active && !document.hidden && buf && img) {
           buf.fill(0);
           try { ctx.putImageData(img, 0, 0); } catch {}
         }
@@ -1071,6 +1078,8 @@
       }
       timerId = 0;
       lastTick = 0;
+      drag = null;
+      velocityLon = pings.length = 0;
     };
 
     const start = () => {
@@ -1140,8 +1149,9 @@
         pings.push({ t: performance.now() });
       },
       refreshColors() {
+        if (!active || document.hidden || !surface.ready()) return;
         readColors();
-        if (active && resize()) draw(performance.now());
+        if (resize()) draw(performance.now());
       },
       destroy() {
         active = false;

@@ -43,6 +43,14 @@ test('Orbital Pulse stub & CSS stay compact, theme-aware, pixel-ready and reduce
   }
 });
 
+test('Pulse slides a clipped strip and disables row and beam animation layers in the background', () => {
+  const css = lazyStyles[CHUNK + '.css'];
+  assert.match(css, /\[data-hu-pulse="running"\]::after\{[^}]*left:0;width:45%/);
+  assert.match(css, /@keyframes hu-pulse-row\{0%\{transform:translate3d\(-110%,0,0\)\}100%\{transform:translate3d\(240%,0,0\)\}\}/);
+  assert.doesNotMatch(css, /background-position|:is\([^)]*::/);
+  assert.match(css, /html\[data-agy-motion="off"\],html\[data-hu-bg="1"\]\{[^{}]*::before,[^{}]*::after,[^{}]*\.hu-pulse-sweep\{animation:none !important;will-change:auto !important/);
+});
+
 test('Sidebar multi-session lightband stays idle at cold boot, tracks running, waiting, background completion and title prefix cleanly', t => {
   const h = makeFixture(t);
   assert.equal(h.doc.head.querySelector(STYLE_SEL), null);
@@ -84,6 +92,57 @@ test('Sidebar multi-session lightband stays idle at cold boot, tracks running, w
   assert.equal(h.doc.title, '(2) Hakimi Universe - Antigravity');
 });
 
+test('Visible blur removes the beam but keeps sidebar completion and unread title tracking live', t => {
+  const h = makeFixture(t);
+  const beam = () => h.doc.getElementById('hu-pulse-beam');
+  const title = h.doc.title;
+  add(h.doc, h.composer, 'button', { 'data-testid': 'input-stop-button' });
+  const first = h.addRow('first', { spinner: true });
+  const second = h.addRow('second', { waiting: true });
+  h.sync();
+  assert.equal(h.doc.hasFocus, undefined);
+  assert.equal(h.hub.canAnimate(), true);
+  assert.ok(beam());
+
+  h.target.dispatchEvent(event('blur', h.target));
+  assert.equal(h.doc.hidden, false);
+  assert.equal(h.hub.canAnimate(), false);
+  assert.equal(h.html.getAttribute('data-hu-bg'), '1');
+  assert.equal(beam(), null);
+  assert.equal(h.composer.getAttribute('data-hu-beam'), null);
+
+  // Exercise the shared mutation path without relying on a settings or focus change.
+  const { observer } = h.observers.find(o => o.target === h.body && o.observer.connected &&
+    o.options.childList && o.options.subtree && !o.options.attributes);
+  function finish(row) {
+    const status = row.querySelector('span');
+    status.remove();
+    observer.cb([{ target: row, addedNodes: [], removedNodes: [status] }]);
+    const [id, { fn }] = [...h.activeTimeouts].find(([, timer]) => timer.ms === 240);
+    h.activeTimeouts.delete(id);
+    fn();
+  }
+  finish(first);
+  assert.equal(first.getAttribute('data-hu-pulse'), 'done');
+  assert.equal(h.html.getAttribute('data-hu-active-sessions'), '1');
+  assert.equal(h.doc.title, '[1] ' + title);
+  finish(second);
+  assert.equal(second.getAttribute('data-hu-pulse'), 'done');
+  assert.equal(h.html.getAttribute('data-hu-active-sessions'), null);
+  assert.equal(h.html.getAttribute('data-hu-unread'), '2');
+  assert.equal(h.doc.title, '[2] ' + title);
+  assert.equal(beam(), null);
+
+  h.target.dispatchEvent(event('focus', h.target));
+  assert.equal(h.html.getAttribute('data-hu-bg'), null);
+  assert.ok(beam());
+  assert.equal(h.doc.title, '[2] ' + title);
+  h.target.dispatchEvent(event('blur', h.target));
+  h.features.teardown();
+  assert.equal(h.html.getAttribute('data-hu-bg'), null);
+  assert.equal(h.doc.title, title);
+});
+
 test('1px composer work beam mounts only while main chat generates, ignores side panel and hidden tabs, and tears down cleanly', t => {
   const h = makeFixture(t);
   assert.equal(h.composer.getAttribute('data-hu-beam'), null);
@@ -107,13 +166,21 @@ test('1px composer work beam mounts only while main chat generates, ignores side
 
   // Hidden tab immediately tears down beam (0 idle GPU layers)
   h.doc.hidden = true;
-  h.hub.emit('visibility:changed', { visible: false, focused: false });
+  h.doc.dispatchEvent(event('visibilitychange', h.doc));
+  assert.equal(h.html.getAttribute('data-hu-bg'), '1');
   assert.equal(h.doc.getElementById('hu-pulse-beam'), null);
   assert.equal(h.composer.getAttribute('data-hu-beam'), null);
 
+  // Focus alone must not wake a still-hidden tab.
+  h.target.dispatchEvent(event('blur', h.target));
+  h.target.dispatchEvent(event('focus', h.target));
+  assert.equal(h.html.getAttribute('data-hu-bg'), '1');
+  assert.equal(h.doc.getElementById('hu-pulse-beam'), null);
+
   // Visible again restores beam; removing stop button removes beam
   h.doc.hidden = false;
-  h.hub.emit('visibility:changed', { visible: true, focused: true });
+  h.doc.dispatchEvent(event('visibilitychange', h.doc));
+  assert.equal(h.html.getAttribute('data-hu-bg'), null);
   assert.ok(h.doc.getElementById('hu-pulse-beam'));
   stopBtn.remove();
   h.sync();

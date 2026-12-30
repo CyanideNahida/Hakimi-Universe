@@ -1,4 +1,4 @@
-(function createOrbitalFeel({ ctx, selector }) {
+(function createOrbitalFeel({ hub, ctx, selector }) {
   const BATCH_MS = 52;
   const STEP_MS = 60;
   const MAX_RANGES = 48;
@@ -17,9 +17,10 @@
     catch { return false; }
   };
 
+  const canAnimate = () => hub.canAnimate ? hub.canAnimate() : !document.hidden;
   const isOverlayBlocked = () => {
     const html = document.documentElement;
-    if (!html || document.hidden || isReducedMotion()) return true;
+    if (!html || !canAnimate() || isReducedMotion()) return true;
     if (html.getAttribute('data-orb-settings-open') === '1') return true;
     if (html.getAttribute('data-agy-browser-hole') === '1' || html.getAttribute('data-orb-browser-hole') === '1') return true;
     const sv = document.getElementById('agy-orbital-settings-view');
@@ -319,6 +320,7 @@
   };
 
   const scheduleCaret = (markTyping = false) => {
+    if (!canAnimate()) return;
     if (markTyping) lastTypingAt = Date.now();
     if (disposed || caretRaf) return;
     caretRaf = ctx.frame(paintCaret);
@@ -365,25 +367,23 @@
     if (activeEditor && (e.target === activeEditor || e.target?.contains?.(activeEditor))) scheduleCaret(false);
   }, true);
   ctx.listen(window, 'resize', () => { if (caretVisible) scheduleCaret(false); });
-  ctx.listen(window, 'blur', () => { composingEditor = null; hideCaret(); });
-  ctx.listen(document, 'visibilitychange', () => {
-    if (document.hidden) { clearInkHighlights(); hideCaret(); }
-    else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); }
+  ctx.on('focus:changed', () => {
+    if (!canAnimate()) composingEditor = null;
+    sync();
   });
+  ctx.on('visibility:changed', () => sync());
   ctx.on('route:changed', () => {
     clearInkHighlights();
     hideCaret();
     syncResponseObserver();
   });
-  ctx.on('settings:changed', () => {
-    if (isOverlayBlocked()) { clearInkHighlights(); hideCaret(); }
-    else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); else hideCaret(); }
-  });
+  ctx.on('settings:changed', () => sync());
 
   function sync(composing) {
     if (disposed) return;
     if (composing !== undefined) composingEditor = composing;
     if (isOverlayBlocked()) {
+      disconnectRespObs();
       clearInkHighlights();
       hideCaret();
       return;

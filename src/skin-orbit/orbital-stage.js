@@ -786,11 +786,13 @@
     // Settings drawer state
     let settingsOpen = false;
     let settingsEnterTimer = null;
-    let windowFocusHandler = null;
+    let windowFocused;
+    const isForegroundActive = () => !document.hidden && windowFocused;
     let lastWindowFocusAt = 0;
     let skyInputUntil = 0;
     let skyResumeTimer = null;
     const deferSkyInput = () => {
+      if (!isForegroundActive()) return;
       skyInputUntil = performance.now() + 650;
       if (heroPixelSky && typeof heroPixelSky.setActive === 'function') heroPixelSky.setActive(false);
       skyResumeTimer = clearTimer(skyResumeTimer, false);
@@ -1085,7 +1087,7 @@
     };
 
     let pendingStorySession = false;
-    const heroInView = () => lastHeroVisible && !settingsOpen && !document.hidden &&
+    const heroInView = () => lastHeroVisible && !settingsOpen && isForegroundActive() &&
       heroStage?.isConnected && (writingLayout || (heroStage.getClientRects?.()?.length ?? 1) > 0);
 
     const recordEmptySessionStoryProgress = (now = Date.now()) => {
@@ -1205,7 +1207,7 @@
         !mounted ||
         !skinActive ||
         isReducedMotion() ||
-        document.hidden ||
+        !isForegroundActive() ||
         typeof window.requestAnimationFrame !== 'function'
       ) {
         return;
@@ -1219,7 +1221,7 @@
       let startTs = 0;
       const step = (ts) => {
         if (slot.el !== el || slot.target !== nextText) return;
-        if (!mounted || !skinActive || el.isConnected === false || isReducedMotion() || document.hidden) {
+        if (!mounted || !skinActive || el.isConnected === false || isReducedMotion() || !isForegroundActive()) {
           slot.raf = 0;
           if (el.isConnected !== false) {
             setText(el, nextText);
@@ -1272,7 +1274,7 @@
     let terminalHiddenSince;
     // Settings, layout and document visibility can overlap. Resume only once.
     const syncTerminalClock = now => {
-      if (document.hidden || settingsOpen || !lastHeroVisible) {
+      if (!isForegroundActive() || settingsOpen || !lastHeroVisible) {
         terminalHiddenSince ??= now;
         stopTransitionRaf();
       } else if (terminalHiddenSince !== undefined) {
@@ -3083,7 +3085,7 @@
 
     const welcomeFrame = () => {
       welcomeRaf = 0;
-      if (!mounted || !welcomePlaying || document.hidden || !heroStage || !heroStage.isConnected) return;
+      if (!mounted || !welcomePlaying || !isForegroundActive() || !heroStage || !heroStage.isConnected) return;
       const now = Date.now();
       advanceWelcome(now);
       updateWelcomeGlitch(now, true);
@@ -3225,7 +3227,7 @@
     };
     const checkCruise = now => {
       if (heroSource !== 'default' || getSettings().heroStageMode !== 'auto') return;
-      if (!isEmptyScreen || settingsOpen || document.hidden || isReducedMotion()) {
+      if (!isEmptyScreen || settingsOpen || !isForegroundActive() || isReducedMotion()) {
         idleSince = now;
         return;
       }
@@ -3240,7 +3242,7 @@
       carousel = null;
     }
     function syncCarousel() {
-      if (!heroStage || !lastHeroVisible || !skinActive || settingsOpen || document.hidden || heroStage.getAttribute('data-hidden') === '1' ||
+      if (!heroStage || !lastHeroVisible || !skinActive || settingsOpen || !isForegroundActive() || heroStage.getAttribute('data-hidden') === '1' ||
           safeMode || currentMood === 'error' || resolveHeroMode() !== 'persona' ||
           !tactileEnabled(getSettings(), document)) return removeCarousel();
       if (carousel) return;
@@ -3311,7 +3313,7 @@
     }
 
     const updateWelcomeAndTerminal = (now) => {
-      if (safeMode || !mounted || !heroStage || !lastHeroVisible || document.hidden || settingsOpen) {
+      if (safeMode || !mounted || !heroStage || !lastHeroVisible || !isForegroundActive() || settingsOpen) {
         stopWelcomeFrame();
         stopTransitionRaf();
         clearWelcomeGlitch();
@@ -3535,7 +3537,7 @@
         return;
       }
 
-      const playing = !reduced && !document.hidden;
+      const playing = !reduced;
       if (!playing || !welcomePlaying) {
         welcomeSince = now;
         paintWelcome(welcomeIndex, 'hold', 1);
@@ -3884,12 +3886,11 @@
     };
 
     const startClockTimer = () => {
-      if (clockTimer || !mounted || !skinActive) return;
+      if (clockTimer || !mounted || !skinActive || !isForegroundActive()) return;
       updateStatusBarTelemetry(Date.now());
       clockTimer = window.setInterval(() => {
         try {
-          if (!mounted) return;
-          if (document.hidden && statusCtx.state === 'idle') return;
+          if (!mounted || !isForegroundActive()) return;
           updateStatusBarTelemetry(Date.now());
         } catch (err) {
           stageOrbCatch('clockTimer', err);
@@ -3911,6 +3912,12 @@
     };
 
     const syncHeartbeatLifecycle = () => {
+      if (!isForegroundActive()) {
+        stopHeroTimers();
+        clearWelcomeGlitch();
+        welcomePlaying = false;
+        return;
+      }
       if (safeMode || !mounted || !skinActive) {
         stopHeartbeatTimer();
         return;
@@ -4000,11 +4007,11 @@
 
     const scheduleLayout = (includeSidebarAnchor = false) => {
       markLayoutDirty(includeSidebarAnchor);
-      if (!mounted || layoutRaf || document.hidden) return;
+      if (!mounted || layoutRaf || !isForegroundActive()) return;
       if (typeof window.requestAnimationFrame === 'function') {
         layoutRaf = window.requestAnimationFrame(() => {
           layoutRaf = 0;
-          if (mounted && layoutDirty) layoutAll();
+          if (mounted && layoutDirty && isForegroundActive()) layoutAll();
         });
       } else {
         layoutAll();
@@ -4169,7 +4176,7 @@
     };
 
     const tick = () => {
-      if (safeMode || !mounted || !skinActive || document.hidden) return;
+      if (safeMode || !mounted || !skinActive || !isForegroundActive()) return;
       perfHeartbeatTickCount += 1;
       if (pulsePhase !== 'idle' || statusBarState !== 'idle') updatePulse();
       const now = Date.now();
@@ -4429,7 +4436,7 @@
 
     // ==================== PUBLIC / DEVTOOLS HELPERS ====================
     const triggerGlitch = (mode = 'slice') => {
-      if (!mounted || isReducedMotion() || !heroStage) return false;
+      if (!mounted || !isForegroundActive() || isReducedMotion() || !heroStage) return false;
       const key = Object.prototype.hasOwnProperty.call(glitches, mode) ? mode : 'slice';
       const now = Date.now();
       if (key === 'slice' || key === 'chroma' || key === 'sync') {
@@ -4525,7 +4532,7 @@
     const chunkContext = () => ({
       fetchUpdate, ORB_STAGE_VERSION, SETTINGS_VIEW_ID, hub, clearTimer, closeSettings, escapeHtml,
       getSettings, craft, boostModules, setText, SETTINGS_COPY, getAvailableGuests, GUEST_CATALOG,
-      isReducedMotion, STATUSBAR_COPY, markChronicleDeletePending, getInternalBridge,
+      isReducedMotion, isForegroundActive, STATUSBAR_COPY, markChronicleDeletePending, getInternalBridge,
       runChronicleFallbackDelete, bindCopy, toggleDiagnostics, readRect, playBootIntro, syncCanaryBadge,
       getDiagnostics, SPRITES, AVATARS, GUESTS, DIAG_PANEL_ID, closeDiagnostics,
       BOOT_INTRO_ID, BOOT_INTRO_SESSION_KEY, unloadChunkCss,
@@ -5129,7 +5136,7 @@
         statusBarState === 'working' ||
         workspaceScrolling ||
         performance.now() < skyInputUntil;
-      const skyRunning = Boolean(skyAllowed && rightMetrics?.width > 0 && rightMetrics.height > 0 && !activeChatChurn);
+      const skyRunning = Boolean(skyAllowed && isForegroundActive() && rightMetrics?.width > 0 && rightMetrics.height > 0 && !activeChatChurn);
       const skyHost = pixelSkyNode || document.getElementById(PIXEL_SKY_ID);
       if (skyHost) {
         const wantHidden = skyAllowed ? '0' : '1';
@@ -5423,7 +5430,7 @@
     };
     const canPlayAutoBoot = () => {
       if (!mounted || !skinActive || getSettings().bootIntro === false ||
-          document.hidden || isReducedMotion() || hasActiveBrowserHole()) return false;
+          !isForegroundActive() || isReducedMotion() || hasActiveBrowserHole()) return false;
       if (window.__HU_BOOT_INTRO_DONE__ === true) return false;
       try { return window.sessionStorage?.getItem(BOOT_INTRO_SESSION_KEY) !== '1'; }
       catch { return true; }
@@ -5432,7 +5439,7 @@
       if (!mounted || !document.body || (!force && !canPlayAutoBoot())) return false;
       return showChunk('boot-intro', ui => {
         bootUi = ui;
-        if ((force || canPlayAutoBoot()) && ui.playBootIntro(force)) return true;
+        if (isForegroundActive() && (force || canPlayAutoBoot()) && ui.playBootIntro(force)) return true;
         if (!bootIntroNode) unloadChunkCss('boot-intro');
         return false;
       });
@@ -5479,6 +5486,7 @@
         return;
       }
       mounted = true;
+      windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() !== false : true;
       skinActive = wantSkin;
       try {
       scheduleUpdates();
@@ -5646,24 +5654,38 @@
 
       document.addEventListener('focusin', onComposerActivity, true);
       document.addEventListener('input', onComposerActivity, true);
-      visibilityHandler = () => {
-        idleSince = Date.now();
-        syncTerminalClock(idleSince);
+      // A covered Electron window can remain visible. Handle either event order once.
+      let foreground = isForegroundActive();
+      visibilityHandler = ({ type }) => {
+        if (type === 'focus') lastWindowFocusAt = Date.now();
+        windowFocused = type === 'visibilitychange' ? document.hasFocus?.() ?? windowFocused : type === 'focus';
+        if (foreground === isForegroundActive()) return;
+        foreground = isForegroundActive();
         try {
-          clearWelcomeGlitch();
-          stopWelcomeFrame();
-          stopChromeDecodes(false);
-          welcomePlaying = false;
-          if (!document.hidden) {
-            tick();
-            updateStatusBarTelemetry(Date.now());
-            syncWorkspacePixelSky(Boolean(lastChatPaneRect || lastRightBoxRect) && !settingsOpen && !hasActiveBrowserHole(), lastChatPaneRect || lastRightBoxRect);
-            syncSettingsPreviewEngines();
+          idleSince = Date.now();
+          syncTerminalClock(idleSince);
+          if (foreground) {
+            startClockTimer();
+            startPollTimer();
+            scheduleLayout(true);
+          } else {
+            heroPixelSky?.setActive(false);
+            stopClockTimer();
+            pollTimer = clearTimer(pollTimer, true);
+            if (layoutRaf) window.cancelAnimationFrame?.(layoutRaf);
+            layoutRaf = 0;
+            stopChromeDecodes(false);
+            if (bootIntroNode) stopBootIntro(true);
+            updatePulse();
           }
+          syncHeartbeatLifecycle();
+          syncSettingsPreviewEngines();
         } catch (err) {
-          stageOrbCatch('document.visibilitychange', err);
+          stageOrbCatch('window.activity', err);
         }
       };
+      window.addEventListener('focus', visibilityHandler);
+      window.addEventListener('blur', visibilityHandler);
       document.addEventListener('visibilitychange', visibilityHandler);
 
       // First-class page navigation helper: ONLY dismiss #agy-orbital-settings-view when clicking an actual
@@ -5808,13 +5830,8 @@
       };
       document.addEventListener('pointerdown', pointerDownCaptureHandler, true);
 
-      windowFocusHandler = () => {
-        lastWindowFocusAt = Date.now();
-      };
-      window.addEventListener('focus', windowFocusHandler);
-
       scrollPauseHandler = () => {
-        if (!skinActive || settingsOpen || !heroPixelSky) return;
+        if (!skinActive || settingsOpen || !heroPixelSky || !isForegroundActive()) return;
         if (!workspaceScrolling) {
           workspaceScrolling = true;
           if (typeof heroPixelSky.setActive === 'function') heroPixelSky.setActive(false);
@@ -5932,9 +5949,19 @@
         syncHeartbeatLifecycle();
         playBootIntro(false);
       }
+      startPollTimer();
+      } catch (err) {
+        mounted = false;
+        try { unmount(); } catch {}
+        throw err;
+      }
+    };
+
+    const startPollTimer = () => {
+      if (pollTimer || !mounted || !isForegroundActive()) return;
       pollTimer = window.setInterval(() => {
         try {
-          if (!mounted || document.hidden) return;
+          if (!mounted || !isForegroundActive()) return;
           bindDomObservers();
           const s = getSettings();
           const winW = window.innerWidth || 1280;
@@ -5968,11 +5995,6 @@
           stageOrbCatch('pollTimer', err);
         }
       }, 1800);
-      } catch (err) {
-        mounted = false;
-        try { unmount(); } catch {}
-        throw err;
-      }
     };
 
     const unmount = () => {
@@ -6132,10 +6154,6 @@
         try { window.removeEventListener('resize', resizeHandler); } catch (err) { stageOrbCatch('unmount.resizeHandler', err); }
         resizeHandler = null;
       }
-      if (windowFocusHandler) {
-        try { window.removeEventListener('focus', windowFocusHandler); } catch (err) { stageOrbCatch('unmount.windowFocusHandler', err); }
-        windowFocusHandler = null;
-      }
       if (scrollPauseHandler) {
         try { document.removeEventListener('scroll', scrollPauseHandler, true); } catch (err) { stageOrbCatch('unmount.scrollPauseHandler', err); }
         scrollPauseHandler = null;
@@ -6144,7 +6162,9 @@
       document.removeEventListener('input', onComposerActivity, true);
       heroStage?.querySelector('.orb-stage-flip')?.removeEventListener('click', flipStage);
       if (visibilityHandler) {
-        try { document.removeEventListener('visibilitychange', visibilityHandler); } catch (err) { stageOrbCatch('unmount.visibilityHandler', err); }
+        window.removeEventListener('focus', visibilityHandler);
+        window.removeEventListener('blur', visibilityHandler);
+        document.removeEventListener('visibilitychange', visibilityHandler);
         visibilityHandler = null;
       }
       if (clickCaptureHandler) {

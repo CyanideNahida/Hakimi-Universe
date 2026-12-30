@@ -2,7 +2,7 @@
   const {
     fetchUpdate, ORB_STAGE_VERSION, SETTINGS_VIEW_ID, hub, clearTimer, closeSettings, escapeHtml,
     getSettings, craft, boostModules, setText, SETTINGS_COPY, getAvailableGuests, GUEST_CATALOG,
-    isReducedMotion, STATUSBAR_COPY, markChronicleDeletePending, getInternalBridge,
+    isReducedMotion, isForegroundActive, STATUSBAR_COPY, markChronicleDeletePending, getInternalBridge,
     runChronicleFallbackDelete, bindCopy, toggleDiagnostics, readRect, playBootIntro, syncCanaryBadge,
   } = state;
 
@@ -443,12 +443,13 @@
   };
 
   let stopDemo = () => {};
+  let syncDemo = () => {};
   let svPreviewSky = null;
   let svPreviewGlobe = null;
 
   const destroySettingsPreviewEngines = () => {
     stopDemo();
-    stopDemo = () => {};
+    stopDemo = syncDemo = () => {};
     if (svPreviewSky && typeof svPreviewSky.destroy === 'function') {
       try { svPreviewSky.destroy(); } catch {}
     }
@@ -491,9 +492,11 @@
     const s = getSettings();
     const motionOk = !isReducedMotion();
     const activeTab = settingsView ? (settingsView.getAttribute('data-hu-active-tab') || 'skin') : 'skin';
+    const visible = Boolean(state.mounted && state.settingsOpen && settingsView &&
+      settingsView.getAttribute('data-hidden') !== '1' && activeTab === 'skin' && isForegroundActive());
     if (!state.settingsOpen || activeTab !== 'skin') stopDemo();
-    const previewVisible = Boolean(state.mounted && state.settingsOpen && settingsView &&
-      settingsView.getAttribute('data-hidden') !== '1' && activeTab === 'skin' && motionOk);
+    else syncDemo(visible);
+    const previewVisible = visible && motionOk;
     if (svPreviewSky) {
       const skyOn = Boolean(previewVisible && s.pixelSky !== false);
       if (skyOn && typeof svPreviewSky.setSize === 'function') {
@@ -502,7 +505,8 @@
         if (typeof svPreviewSky.refreshColors === 'function') svPreviewSky.refreshColors();
       }
       if (typeof svPreviewSky.setActive === 'function') svPreviewSky.setActive(skyOn);
-      if (!skyOn && typeof svPreviewSky.clear === 'function') svPreviewSky.clear();
+      const skyHost = settingsView?.querySelector('.orb-sv-live-sky');
+      if (skyHost) skyHost.hidden = !motionOk || s.pixelSky === false;
     }
     if (svPreviewGlobe) {
       if (previewVisible && typeof svPreviewGlobe.refreshColors === 'function') svPreviewGlobe.refreshColors();
@@ -1019,21 +1023,30 @@
       const label = view.querySelector('.orb-sv-live-title');
       const original = label?.textContent;
       let demoTimer = null;
-      const stopLiveDemo = () => {
-        if (demoTimer === null) return;
-        window.clearInterval(demoTimer);
-        demoTimer = null;
+      let advance;
+      syncDemo = visible => {
+        if (!visible && demoTimer !== null) {
+          window.clearInterval(demoTimer);
+          demoTimer = null;
+        } else if (visible && advance && demoTimer === null) {
+          demoTimer = window.setInterval(advance, 1500);
+        }
+      };
+      stopDemo = () => {
+        if (!advance) return;
+        syncDemo(false);
+        advance = null;
         setText(demo, '播放演示');
         setText(label, original);
         liveStageEl.removeAttribute('data-demo');
       };
       demo?.addEventListener('click', e => {
         e.stopPropagation();
-        stopDemo = stopLiveDemo;
-        if (demoTimer !== null) return stopDemo();
+        if (advance) return stopDemo();
+        if (!isForegroundActive()) return;
         const phases = ['待命', '思考', '执行', '输出', '完成'];
         let i = 0;
-        const advance = () => {
+        advance = () => {
           const phase = phases[i++ % phases.length];
           setText(label, '实时交互预览台 · ' + phase);
           liveStageEl.setAttribute('data-demo', phase);
@@ -1041,7 +1054,7 @@
         };
         setText(demo, '停止演示');
         advance();
-        demoTimer = window.setInterval(advance, 1500);
+        syncDemo(true);
       });
       view.addEventListener('click', e => { if (e.target !== demo) stopDemo(); }, true);
       liveStageEl?.addEventListener('pointerdown', e => { if (e.target !== demo) stopDemo(); });

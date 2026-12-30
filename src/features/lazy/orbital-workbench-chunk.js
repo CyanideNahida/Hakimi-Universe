@@ -27,6 +27,7 @@
   let visibleIdx = -1;
   let syncRaf = null;
   let disposed = false;
+  const canAnimate = () => hub.canAnimate ? hub.canAnimate() : !document.hidden;
 
   const isBlockedContext = () => {
     const html = document.documentElement;
@@ -565,7 +566,7 @@
   };
 
   const updateTriggerPosition = () => {
-    if (disposed) return;
+    if (disposed || !canAnimate()) return;
     ensureTrigger();
     const convId = hub.getConvId?.() || '';
     const navOl = getNavList();
@@ -630,7 +631,7 @@
 
   // Long (>=48 lines) completed code-block sticky fold pills (zero <pre> reparenting)
   const scanCodeBlocks = () => {
-    if (disposed) return;
+    if (disposed || !canAnimate()) return;
     const scope = getViewport();
     if (!scope) return;
     const pres = scope.querySelectorAll('pre');
@@ -677,6 +678,10 @@
   });
 
   const scheduleSync = () => {
+    if (!canAnimate()) {
+      if (syncRaf) { syncRaf(); syncRaf = null; }
+      return;
+    }
     if (disposed || syncRaf) return;
     syncRaf = ctx.frame(() => {
       syncRaf = null;
@@ -740,6 +745,8 @@
     scheduleSync();
   });
   ctx.on('settings:changed', scheduleSync);
+  ctx.on('focus:changed', scheduleSync);
+  ctx.on('visibility:changed', scheduleSync);
 
   updateTriggerPosition();
   scanCodeBlocks();

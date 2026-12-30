@@ -321,7 +321,7 @@ test('Release Automation Policy: SemVer bump, diff classifier & test-gate counte
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'AGENTS.md')), 'Root AGENTS.md release handbook must exist');
 });
 
-test('Scroll & Streaming Reflow Guard: zero forced-sync rect reads during scroll bursts & isolated GPU layer', () => {
+test('Scroll & Streaming Reflow Guard: zero forced-sync rect reads during scroll bursts and no forced overlay layer', () => {
   const h = createOrbitalDomHarness();
   vm.runInContext(BUNDLE_JS, h.ctx);
   h.flushRafs();
@@ -342,7 +342,8 @@ test('Scroll & Streaming Reflow Guard: zero forced-sync rect reads during scroll
   );
 
   const frameCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'frame.css'), 'utf8');
-  assert.match(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*translateZ\(0\)/, 'frame overlay must stay isolated on its own GPU compositor layer');
+  assert.match(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*contain:\s*strict\s*!important/);
+  assert.doesNotMatch(frameCss, /#agy-orbital-frame-overlay\s*\{[^}]*transform:\s*translateZ\(0\)/);
   assert.ok(!/main:not\(\[data-agy-has-hole="1"\]\)\s*\{\s*box-shadow:\s*var\(--orb-crt-box-glow\)/.test(frameCss), 'CRT glow box-shadow must not be applied directly onto scrolling <main>');
   h.win.__AGY_ORBITAL__.teardownStandalone();
 });
@@ -887,6 +888,154 @@ test('Streaming composer mutations and hover transitions skip geometry until a r
   assert.equal(api.status().perf.layoutCallCount, before.layoutCallCount + 1);
 });
 
+// Exercise the Electron case where blur leaves document.hidden false. Advance
+// both clocks and service the real bundle's intervals and canvas timeouts.
+function foregroundHarness(t, loaded) {
+  const h = createOrbitalDomHarness();
+  const { win, doc, activeIntervals, activeTimeouts } = h;
+  const events = doc.createElement('div');
+  win.addEventListener = events.addEventListener.bind(events);
+  win.removeEventListener = events.removeEventListener.bind(events);
+  let focused = true, now = 10000, draws = 0;
+  doc.hasFocus = () => focused;
+  win.Date = class extends Date { static now() { return now; } };
+  win.performance.now = () => now;
+  const setFocus = on => {
+    focused = on;
+    events.dispatchEvent(new win.Event(on ? 'focus' : 'blur'));
+  };
+  const advance = ms => {
+    h.flushRafs();
+    const end = now + ms;
+    let intervalTicks = 0;
+    for (;;) {
+      let next;
+      for (const [id, timer] of [...activeIntervals, ...activeTimeouts]) {
+        timer.due ??= now + timer.ms;
+        if (timer.due <= end && (!next || timer.due < next.timer.due)) next = { id, timer };
+      }
+      if (!next) break;
+      const { id, timer } = next;
+      now = timer.due;
+      if (!activeTimeouts.delete(id)) {
+        intervalTicks++;
+        timer.due += timer.ms;
+      }
+      timer.fn();
+      h.flushRafs();
+    }
+    now = end;
+    h.flushRafs();
+    return intervalTicks;
+  };
+  win.__AGY_ORBITAL_DISK_SETTINGS__ = {
+    ...win.__AGY_ORBITAL_DISK_STATE__, bootIntro: false, terminalRenderer: 'ascii', heroStageMode: 'auto', pixelSky: true,
+  };
+  if (loaded) {
+    h.rightPane.appendChild(doc.createElement('div')).setAttribute('data-quotable', 'true');
+    // An approval prompt activates both pulse indicators without pausing the sky for streaming.
+    h.rightPane.appendChild(doc.createElement('div')).setAttribute('role', 'alertdialog');
+    win.Element.prototype.getContext = () => ({
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData() { draws++; },
+    });
+  }
+  vm.runInContext(BUNDLE_JS, h.ctx);
+  const api = win.__AGY_ORBITAL__;
+  t.after(() => {
+    api.teardownStandalone();
+    assert.equal(activeIntervals.size + activeTimeouts.size + h.activeRafs.size, 0);
+    for (const target of [events, h.body]) {
+      for (const [name, listeners] of target._listeners) assert.equal(listeners.size, 0, name);
+    }
+  });
+  h.flushRafs();
+  if (loaded) {
+    assert.equal(api.status().stageMounted, true, api.status().lastError?.message);
+    const sky = doc.getElementById('agy-orbital-pixel-sky');
+    const canvas = sky.querySelector('canvas');
+    const { observer } = h.observers.find(o => o.target === canvas);
+    observer.cb([sky, canvas].map(target => ({ target, contentRect: target.getBoundingClientRect() })));
+  }
+  const intervals = () => [...activeIntervals.values()].map(i => i.ms).sort((a, b) => a - b);
+  return { api, doc, setFocus, advance, intervals, draws: () => draws };
+}
+
+test('Visible loaded chat suspends sky, clock, poll, heartbeat and pulse across window blur', t => {
+  const { api, doc, setFocus, advance, intervals, draws } = foregroundHarness(t, true);
+  const lights = ['statusbar', 'brand-card'].map(id => doc.getElementById('agy-orbital-' + id));
+  const periods = [125, 1000, 1800];
+  assert.equal(api.status().heroVisible, false);
+  assert.deepEqual(intervals(), periods);
+  advance(100);
+  assert.ok(draws() > 0);
+  for (const light of lights) assert.equal(light.getAttribute('data-pulse'), 'approval');
+  const before = draws();
+  setFocus(false);
+  assert.equal(doc.hidden, false);
+  for (const light of lights) assert.equal(light.hasAttribute('data-pulse'), false);
+  const perf = api.status().perf;
+  assert.equal(advance(30000), 0);
+  assert.equal(draws(), before);
+  assert.equal(api.status().perf.heartbeatTickCount, perf.heartbeatTickCount);
+  assert.equal(api.status().perf.layoutCallCount, perf.layoutCallCount);
+  setFocus(true);
+  assert.deepEqual(intervals(), periods);
+  advance(200);
+  // A meteor switches the loaded chat from 260 ms per frame to 60 ms.
+  assert.equal(draws() - before, 1, 'overdue meteors must not fire on the first resumed frame');
+  for (let i = 0; i < 50; i++) {
+    setFocus(false);
+    assert.deepEqual(intervals(), []);
+    setFocus(true);
+    assert.deepEqual(intervals(), periods);
+  }
+
+  // A focus event can precede visibility restoration. Resume exactly once.
+  const count = draws();
+  setFocus(false);
+  doc.hidden = true;
+  doc.dispatchEvent({ type: 'visibilitychange' });
+  setFocus(true);
+  assert.equal(advance(2000), 0);
+  assert.equal(draws(), count);
+  const layouts = api.status().perf.layoutCallCount;
+  doc.hidden = false;
+  doc.dispatchEvent({ type: 'visibilitychange' });
+  setFocus(true);
+  advance(100);
+  assert.deepEqual(intervals(), periods);
+  assert.equal(api.status().perf.layoutCallCount, layouts + 1);
+  assert.equal(draws(), count + 1);
+});
+
+test('Visible empty home spends 180s blurred without glitches or idle terminal flips', t => {
+  const { api, doc, setFocus, advance } = foregroundHarness(t, false);
+  const hero = doc.getElementById('agy-orbital-hero-stage');
+  advance(250);
+  assert.equal(api.status().heroVisible, true);
+  assert.equal(hero.getAttribute('data-hero-mode'), 'persona');
+  assert.equal(api.triggerGlitch('slice'), true);
+  assert.equal(hero.getAttribute('data-glitch-slice'), 'on');
+  const effects = [];
+  const set = hero.setAttribute.bind(hero);
+  hero.setAttribute = (key, value) => {
+    if (key.startsWith('data-glitch-') || (key === 'data-hero-mode' && value === 'terminal')) effects.push(key);
+    set(key, value);
+  };
+  setFocus(false);
+  assert.equal(doc.hidden, false);
+  assert.equal(hero.hasAttribute('data-glitch-slice'), false);
+  assert.equal(advance(180000), 0);
+  setFocus(true);
+  advance(1000);
+  assert.deepEqual(effects, []);
+  assert.equal(api.status().heroSource, 'default');
+  advance(45000);
+  assert.ok(effects.some(key => key.startsWith('data-glitch-')));
+  assert.equal(api.status().heroSource, 'idle');
+});
+
 test('Pixel engines suspend on zero size, visibility loss and preview deactivation', () => {
   let resize, timer, delay;
   class ResizeObserver {
@@ -898,11 +1047,15 @@ test('Pixel engines suspend on zero size, visibility loss and preview deactivati
     setTimeout(fn, ms) { timer = fn; delay = ms; return 1; },
     clearTimeout() { timer = null; },
   };
-  const canvas = { style: {}, setAttribute() {}, getContext: () => ({}) };
-  const host = { appendChild() {} };
+  let draws = 0;
+  const canvas = { style: {}, setAttribute() {}, getContext: () => ({
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() { draws++; }, clearRect() { draws++; }, fillRect() {},
+  }) };
+  const host = { appendChild() {}, getBoundingClientRect: () => ({ width: 200, height: 100 }) };
   const document = { createElement: () => canvas, addEventListener(type, fn) { this[type] = fn; } };
   vm.runInNewContext(fs.readFileSync(path.join(REPO_ROOT, 'src/skin-orbit/pixel-engines.js'), 'utf8'),
-    { window, document, ResizeObserver });
+    { window, document, ResizeObserver, performance });
   const engines = window.__AGY_PIXEL_ENGINES__;
   for (const make of [() => engines.createPixelSky(host), () => engines.createPixelOrbitalGlobe(canvas)]) {
     const engine = make();
@@ -920,15 +1073,24 @@ test('Pixel engines suspend on zero size, visibility loss and preview deactivati
     assert.ok(!timer);
     size(200, 100);
     assert.ok(timer);
+    const before = draws;
+    timer();
+    assert.equal(draws, before + 1);
     document.hidden = true;
     document.visibilitychange();
     assert.ok(!timer);
+    engine.refreshColors();
+    engine.clear?.();
+    assert.equal(draws, before + 1, 'hidden palette refresh must not repaint');
     document.hidden = false;
     document.visibilitychange();
     assert.ok(timer);
     engine.setActive(false);
     size(200, 100);
     assert.ok(!timer);
+    engine.refreshColors();
+    engine.clear?.();
+    assert.equal(draws, before + 1, 'inactive palette refresh must not repaint');
     engine.destroy();
   }
 });

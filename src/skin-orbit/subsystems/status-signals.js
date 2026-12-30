@@ -295,7 +295,7 @@
         syncHeartbeatLifecycle();
       }
       const t = pulseStep++;
-      const on = !isReducedMotion() && (pulsePhase === 'done' ? t < 2 :
+      const on = isForegroundActive() && !isReducedMotion() && (pulsePhase === 'done' ? t < 2 :
         phase === 'reasoning' ? t % 10 === 0 :
         phase === 'working' ? t % 14 === 0 :
         phase === 'streaming' ? t % 24 === 0 :

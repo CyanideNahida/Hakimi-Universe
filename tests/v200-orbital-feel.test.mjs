@@ -86,6 +86,46 @@ test('Orbital Feel Engine A: CSS.highlights 5-step velvet ink batches deltas, sk
   assert.equal(h.doc.head.querySelector('style[data-hu-chunk="orbital-feel"]'), null);
 });
 
+test('Orbital Feel cancels both ink timers on visible blur and resumes with fresh text only', t => {
+  let highlights, resp;
+  const h = hostDom(t, { featOrbitalFeel: true }, ({ win, doc, html, rightPane }) => {
+    html.removeAttribute('data-agy-motion');
+    highlights = makeHighlightEnv(win, doc);
+    const cv = rightPane.appendChild(doc.createElement('div'));
+    cv.setAttribute('data-testid', 'conversation-view');
+    resp = cv.appendChild(doc.createElement('div'));
+    resp.setAttribute('data-testid', 'agent-response');
+  });
+  const inkObserver = () => h.observers.find(o =>
+    o.target === resp && o.options.characterDataOldValue && o.observer.connected)?.observer;
+  const inkTimers = () => [...h.activeTimeouts.values()].map(v => v.ms).filter(ms => ms === 52 || ms === 60);
+  const append = (observer, text) => {
+    const node = resp.appendChild(h.doc.createTextNode(text));
+    observer.cb([{ type: 'childList', target: resp, addedNodes: [node] }]);
+    return node;
+  };
+  const initial = inkObserver();
+  append(initial, 'first');
+  runTimer(h, 52);
+  append(initial, 'pending');
+  assert.equal(highlights.get('hu-ink-0').size, 1);
+  assert.deepEqual(inkTimers().sort(), [52, 60]);
+
+  h.target.dispatchEvent(event('blur', h.target));
+  assert.equal(h.doc.hidden, false);
+  assert.equal(highlights.size, 0);
+  assert.deepEqual(inkTimers(), []);
+  append(initial, 'late mutation');
+  assert.deepEqual(inkTimers(), []);
+
+  h.target.dispatchEvent(event('focus', h.target));
+  assert.deepEqual(inkTimers(), []);
+  const fresh = append(inkObserver(), 'fresh');
+  runTimer(h, 52);
+  assert.equal(highlights.get('hu-ink-0').size, 1);
+  assert.equal(highlights.get('hu-ink-0').ranges[0].startContainer, fresh);
+});
+
 test('Orbital Feel Engine B: FastDOM smooth caret glides on focus/typing, yields on IME/selection/blur/reduced-motion and cleans up', t => {
   let editor, caretRect, isCollapsed;
   const h = hostDom(t, { featOrbitalFeel: true }, ({ win, doc, html, composer }) => {
@@ -242,4 +282,11 @@ test('Orbital Feel caret never blinks or bleeds through on other pages, blur, oc
   assert.equal(caret.getAttribute('data-vis'), '1');
   h.target.dispatchEvent(event('blur', h.target));
   assert.equal(caret.getAttribute('data-vis'), null);
+  h.doc.dispatchEvent(event('selectionchange', h.doc));
+  h.flushRafs();
+  assert.equal(caret.getAttribute('data-vis'), null);
+  h.target.dispatchEvent(event('focus', h.target));
+  h.flushRafs();
+  assert.equal(caret.getAttribute('data-vis'), '1');
+  assert.equal(caret.getAttribute('data-jump'), '1');
 });
