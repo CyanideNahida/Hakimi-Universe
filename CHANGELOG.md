@@ -8,6 +8,21 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v2.0.2 — 修复文件预览同名侧栏按钮误折叠与本地桥接避让禁连端口 (2026-12-30 22:20)
+
+### Fixed / 问题修复
+- **分屏文件/图片预览主导航框误收起修复（`Hakimi Orbit`）**：
+  - 打开右侧文件或图片预览页时，宿主会在预览窗右上角额外渲染一个同样带有 `data-testid="sidebar-toggle"` 的文件树切换按钮且在 DOM 中排在主侧栏按钮之前；
+  - 新增 `findPrimarySidebarToggle()` 排除 `[data-testid="sidebar-split"]` / `[role="region"]` 内部按钮并按最靠近左上角锁定主导航切换按钮，同时更新 `syncMoodObserverScope()` 观察目标，彻底消除预览分屏时 `/ hakimi.nav` 左框、品牌卡与侧栏入口消失及 `/ orbital.core` 右框左移遮挡 `+ 新建对话` 的问题。
+- **守护进程回环桥接自动避开 WHATWG / Chromium 禁连端口（`daemon/main.mjs`）**：
+  - Windows 低区间随机端口分配到 `6000`、`6665–6669`、`6697`、`10080` 等浏览器禁连端口时，Electron 渲染进程与 Node `fetch()` 会直接以 `ERR_UNSAFE_PORT` / `bad port` 拒绝连接；
+  - `startUnifiedBridgeServer()` 新增 `isFetchUnsafePort()` 检测，撞上禁连端口时暂持旧句柄重绑直至获取安全端口后再统一释放，根治偶发性桥接/懒加载失联。
+
+### Engineering & Tests / 测试加固
+- 新增同名双 `sidebar-toggle` 折叠与禁连端口自动重绑专项回归测试，全量 **392 / 392** 自动化测试（23 个测试套件）与 14 张视觉基线全部通过。
+
+---
+
 ## v2.0.1 — 模型选择器闪电拉满最高档与重置回次高档 (2026-12-30 19:15)
 
 ### Improved / 优化与调整
