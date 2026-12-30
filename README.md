@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v2.0.2-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.3-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-392%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-399%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -320,7 +320,7 @@ Hakimi-Universe/
 │   ├── locator.mjs                     # Antigravity 路径与 DevToolsActivePort 定位器
 │   ├── release.mjs                     # SemVer 评估、全量测试门禁与原子发版脚本
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康巡检
-└── tests/                              # 23 个测试套件 / 392 项自动化测试（含懒加载架构、守护进程加固、Boost 并发、工作台/流式质感/脉冲灯带、双层点阵与视觉回归）
+└── tests/                              # 23 个测试套件 / 399 项自动化测试（含懒加载架构、守护进程加固、Boost 并发、工作台/流式质感/脉冲灯带、双层点阵与视觉回归）
 ```
 
 ---
@@ -430,16 +430,15 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v2.0.3 — 后台失焦零重绘防闪屏与脉冲灯带纯合成层优化 (2026-12-31 00:30)**
+  - **修复**：引入全模块统一失焦静音门控（`hub.canAnimate()` + `html[data-hu-bg="1"]`），在窗口被遮挡失焦时零延迟冻结像素天幕、心跳、底栏时钟、流式墨迹、统计滚轮与全部无限循环 CSS 动画，并移除全视口 `#agy-orbital-frame-overlay` 残留的 `translateZ(0)`；`Orbital Pulse` 侧边栏流光改用纯 GPU `transform` 合成并修复 `:is()` 伪元素降动效规则。
+  - **验证**：23 个测试套件 **399 / 399** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v2.0.2 — 修复文件预览同名侧栏按钮误折叠与本地桥接避让禁连端口 (2026-12-30 22:20)**
   - **修复**：分屏打开文件/图片预览时精准区分左上角主侧栏按钮与预览区右上角同名 `sidebar-toggle` 文件树按钮，消除 `/ hakimi.nav` 左框/品牌卡/侧栏入口消失及 `/ orbital.core` 遮挡 `+ 新建对话` 的布局错位；守护进程本地回环桥接自动避让 `6000`/`6665–6669`/`10080` 等 Chromium/WHATWG 禁连端口，防止偶发 `ERR_UNSAFE_PORT`。
   - **验证**：23 个测试套件 **392 / 392** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v2.0.1 — 模型选择器闪电拉满最高档与重置回次高档 (2026-12-30 19:15)**
   - **优化**：左侧闪电按钮改为一键拉满当前模型最高档（`n - 1`），右侧重置按钮改为统一对比闪电降一级（`Math.max(0, n - 2)`：四档回 `High`、三档回 `Medium`），并随当前模型档位动态刷新悬停提示。
   - **验证**：23 个测试套件 **390 / 390** 自动化测试全绿，14 张视觉基线距离均为 0。
-- **v2.0.0 — 模块化懒加载架构、三大星轨新功能与发版前红队全面加固 (2026-12-30 08:40)**
-  - **正式版交付**：完整发布按需懒加载架构（4 大子系统 + 6 组 SHA-256 分片，首次 CDP 注入 `1,251 KB`）、三大旗舰模块（星轨航道工作台、星轨流式质感、星轨脉冲灯带）与统一星图指令舱（`Alt+K`）。
-  - **红队加固**：关闭发版前全部 31 项审计问题——含 `v1.9.10.1` 直升兼容分片副本、隐私撤权分轨防复活、航行日志后端强鉴权与零扫描清空、CDP 宿主隔离、无壳 `local-open`、定向模型捕获样式、Workbench 增量索引与前端异步竞态收敛。
-  - **验证**：23 个测试套件 **389 / 389** 自动化测试全绿，14 张视觉基线距离均为 0。
 
 ---
 

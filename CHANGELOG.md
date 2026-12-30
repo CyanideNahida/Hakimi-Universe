@@ -8,6 +8,22 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v2.0.3 — 后台失焦零重绘防闪屏与脉冲灯带纯合成层优化 (2026-12-31 00:30)
+
+### Fixed / 问题修复
+- **Windows Electron 44 后台挂机防闪屏（统一失焦 + 可见性门控）**：
+  - 针对宿主 `--disable-features=CalculateNativeWinOcclusion` 导致窗口被遮挡时 `document.hidden` 仍保持 `false` 的特性，在 `shared.js` 暴露 `hub.canAnimate()`（要求 `focused && visible`）并同步维护根节点 `html[data-hu-bg="1"]`；
+  - 失焦瞬间冻结 `#agy-orbital-pixel-sky` 画布绘制、暂停 `125ms` 心跳、`1s` 状态栏时钟、`1.8s` 布局轮询、Hero 故障/翻台计时、设置页预览引擎与演示定时器，清零底栏/品牌卡脉冲及全部 `infinite` CSS 动画；恢复前台时顺延过期流星/闪电/故障截止时间，杜绝切回瞬间补炸；
+  - 移除 `#agy-orbital-frame-overlay` 全视口残留的 `transform: translateZ(0) !important`（保留 `contain: strict` 隔离），消除多余全屏 GPU 合成层。
+- **脉冲灯带与 Boost 后台渲染优化（`Orbital Pulse` / `Orbital Feel` / `Stats Bar` / `Workbench`）**：
+  - 将 `Orbital Pulse` 侧边栏 `hu-pulse-row` 的主线程 `background-position` 重绘替换为纯 GPU `transform: translate3d` 滑条，失焦时移除 `#hu-pulse-beam` 并释放 `will-change: auto`（同时保留后台完成未读 `[N]` 标题提醒）；修复原先 `:is(...::before, ...::after)` 非法选择器导致 `data-agy-motion="off"` 无法停止侧边栏脉冲的缺陷；
+  - `Orbital Feel` 失焦清墨迹并暂停观察器；`Stats Bar` 失焦停 2s 轮询与数字滚轮（失焦热装仍静态渲染初始条）；`Orbital Workbench` 推迟非前台几何同步。
+
+### Engineering & Tests / 测试加固
+- 新增 7 项失焦静音、空首页 180s 零故障、50 次 Alt+Tab 零泄漏与 Pulse CSS 守卫回归测试，全量 **399 / 399** 自动化测试（23 个测试套件）与 14 张视觉基线全部通过。
+
+---
+
 ## v2.0.2 — 修复文件预览同名侧栏按钮误折叠与本地桥接避让禁连端口 (2026-12-30 22:20)
 
 ### Fixed / 问题修复
