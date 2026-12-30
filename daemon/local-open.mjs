@@ -5,9 +5,17 @@ import path from 'node:path';
 
 const DEFAULT_BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
 
-function isLocalAbsolute(s) {
+function isWindowsDrivePath(s) {
+  return typeof s === 'string' && /^[a-z]:[\\/]/i.test(s) && !/[":]/.test(s.slice(2));
+}
+
+function isNativeLocalAbsolute(s) {
   return typeof s === 'string' && !/^[\\/]{2}/.test(s) &&
-    (process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(s) && !/[":]/.test(s.slice(2)) : path.isAbsolute(s));
+    (process.platform === 'win32' ? isWindowsDrivePath(s) : path.isAbsolute(s));
+}
+
+function isLocalAbsolute(s) {
+  return isNativeLocalAbsolute(s) || (process.platform !== 'win32' && isWindowsDrivePath(s));
 }
 
 export function normalizeLocalFilePath(raw) {
@@ -20,6 +28,7 @@ export function normalizeLocalFilePath(raw) {
       if (u.hostname) return '';
       s = decodeURIComponent(u.pathname || '');
       if (process.platform === 'win32' && /^\/[A-Za-z]:/.test(s)) s = s.slice(1);
+      else if (process.platform !== 'win32') s = s.replace(/^\/+/, '/');
     } catch { return ''; }
   }
   if (!isLocalAbsolute(s.replace(/:(\d+)(?::\d+)?$/, ''))) return '';
@@ -92,7 +101,7 @@ export function resolveArtifactInBrain(title, convId, brainDirOverride = null) {
 
 export function runOsFileAction(action, targetPath, spawnFile = execFile) {
   return new Promise((resolve) => {
-    if (!isLocalAbsolute(targetPath) || !fs.existsSync(targetPath)) {
+    if (!isNativeLocalAbsolute(targetPath) || !fs.existsSync(targetPath)) {
       resolve({ ok: false, error: 'path_not_found', path: targetPath });
       return;
     }
