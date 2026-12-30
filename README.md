@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v2.0.0--beta.1-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.0-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-365%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-389%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -24,10 +24,10 @@
 
 ## What's New / 最新亮点
 
-> **v2.0.0-beta.1 · 星轨工作台、流式质感、脉冲灯带与模块化懒加载重构**
-> - **三大 2.0 旗舰按需体验模块** · 全新推出 **星轨航道工作台**（`Alt+G` 全历史提问速搜与最新轮次默认置底、`Alt+↑/↓` 声呐瞬跳、长代码块吸顶折叠、一键收起步骤）、**星轨流式质感**（原生 `CSS.highlights` 5 阶丝绒墨迹 + 零回流 GPU 平滑光标）与 **星轨脉冲灯带**（侧边栏多会话运行/待审批/完成微光 + 生成时输入框内壁 `1px` 贴边细光束，冷启动零拉取、空闲零帧耗）。
-> - **模块化懒加载引擎与体积瘦身** · 将单体 `orbital-stage.js` 拆分为 4 大子系统与 6 组按需拉取的 JS + CSS 懒加载块（`/api/chunk/*` + SHA-256），合并 `Alt+O` 与 `Alt+K` 为单一 **统一星图指令舱**（7 色板 + `/api/archived` 归档恢复 + Prompt 模板变量）并移除冗余开关；首次 CDP 注入压至 **`1,245 KB`**（较 `v1.9` 净减 `136 KB`）。
-> - **守护进程全链路加固** · 清零全部 17 项遗留架构/性能债务（`PERF-01`、`SYS-01..03`、`RISK-06..09`、`T3-10/11/14/18`），支持 SemVer Beta 预发布更新校验；全套 **365 项**自动化测试（23 套件）与 14 张视觉基线全绿，详见 [docs/BACKLOG.md](docs/BACKLOG.md)。
+> **v2.0.0 · 正式版：模块化懒加载架构、三大星轨新功能与发版前红队全面加固**
+> - **三大 2.0 旗舰按需体验模块** · 推出 **星轨航道工作台**（`Alt+G` 全历史提问速搜与最新轮次默认置底、`0px` 中轴对齐导轨、`Alt+↑/↓` 声呐瞬跳、长代码块吸顶折叠、一键收起步骤）、**星轨流式质感**（原生 `CSS.highlights` 5 阶丝绒墨迹 + 输入法/遮挡感知 GPU 平滑光标）与 **星轨脉冲灯带**（侧边栏多会话运行/中英文待审批/完成微光 + 生成时输入框内壁 `1px` 细光束，冷启动零拉取、空闲零帧耗）。
+> - **模块化懒加载引擎与体积瘦身** · 将单体 `orbital-stage.js` 拆分为 4 大子系统与 6 组按需鉴权拉取的 JS + CSS 分片（`/api/chunk/*` + SHA-256 + `v1.9.10.1` 兼容升级副本），合并 `Alt+O` 与 `Alt+K` 为单一 **统一星图指令舱**并移除冗余开关；首次 CDP 注入稳定在 **`1,251 KB`**（较 `v1.9` 净减 `130 KB`）。
+> - **全链路安全、隐私与可靠性加固** · 落地发版前红队审计全部 31 项加固（CDP 宿主隔离、隐私撤权分轨防复活、航行日志后端强鉴权零扫描、无壳本地打开、定向模型捕获隐身、异步加载票据/退避与多窗同步）；全套 **389 项**自动化测试（23 套件）与 14 张视觉基线全绿，详见 [docs/BACKLOG.md](docs/BACKLOG.md)。
 
 ---
 
@@ -430,6 +430,10 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v2.0.0 — 模块化懒加载架构、三大星轨新功能与发版前红队全面加固 (2026-12-30 08:40)**
+  - **正式版交付**：完整发布按需懒加载架构（4 大子系统 + 6 组 SHA-256 分片，首次 CDP 注入 `1,251 KB`）、三大旗舰模块（星轨航道工作台、星轨流式质感、星轨脉冲灯带）与统一星图指令舱（`Alt+K`）。
+  - **红队加固**：关闭发版前全部 31 项审计问题——含 `v1.9.10.1` 直升兼容分片副本、隐私撤权分轨防复活、航行日志后端强鉴权与零扫描清空、CDP 宿主隔离、无壳 `local-open`、定向模型捕获样式、Workbench 增量索引与前端异步竞态收敛。
+  - **验证**：23 个测试套件 **389 / 389** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v2.0.0-beta.1 — 星轨工作台、流式质感、脉冲灯带与模块化懒加载重构 (2026-12-29 19:50)**
   - **新增**：推出按需懒加载 **星轨航道工作台（`Alt+G`）**（全历史提问速搜默认置底、与原生圆点 `0px` 中轴对齐、长代码吸顶折叠）、**星轨流式质感**（`CSS.highlights` 5 阶显色 + 防穿透 GPU 平滑光标）与 **星轨脉冲灯带**（侧边栏多会话微光 + 生成态 `1px` 输入框内壁扫光）。
   - **架构与精简**：拆分单体引擎为 4 大子系统 + 6 组按需分片并增强无损 CSS 压缩，首次 CDP 注入降至 `1,245 KB`；将 `Alt+O` 能力整合进单一 **统一星图指令舱（`Alt+K`）** 并移除冗余 `featMediaModalFix`；清零全套 17 项遗留架构/性能债务并支持 Beta 预发布更新校验。
@@ -437,9 +441,6 @@ npm run release:suggest
 - **v1.9.10.1 — 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复 (2026-12-29 09:00)**
   - **修复**：统一航行日志撤回删除态与 6s 硬超时交接；新增逐字段 `_consentTimestamps` 与跨窗口同步，防止旧窗口复活已撤回隐私授权并统一严格布尔口径；修复归档筛选覆盖报错、恢复/刷新竞态及写死「前 50 页」提示；FLIP 拖拽松手重算最终落点。
   - **验证**：280 项自动化测试通过，14 张视觉基线距离均为 0。
-- **v1.9.10 — 季节限定下架与进阶实验舱精简 (2026-12-27 00:26)**
-  - **优化**：圣诞季结束，正式下架圣诞星轨彩蛋（`Noel Orbit`）及全部关联样式、铃音、点阵特效与设置开关，自动清理旧配置与热更新属性。
-  - **验证**：267 项自动化测试通过，14 张视觉基线距离均为 0。
 
 ---
 

@@ -8,6 +8,36 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v2.0.0 — 模块化懒加载架构、三大星轨新功能与发版前红队全面加固 (2026-12-30 08:40)
+
+### Highlights / 正式版核心交付
+- **模块化按需懒加载引擎**：将原单体 `orbital-stage.js` 拆分为 4 大核心子系统（`layout-engine`、`telemetry-observer`、`status-signals`、`terminal`）与 6 组按需鉴权拉取的 JS + CSS 分片（`settings`、`diagnostics`、`boot-intro`、`orbital-workbench`、`orbital-feel`、`orbital-pulse`，经 `/api/chunk/*` + SHA-256 核验），在纳入全部 2.0 新功能与安全加固后，首次 CDP 注入总载荷稳定在 **`1,251.5 KB`**（较 `v1.9` 净减 `129.7 KB`，6 项字节预算全部绿灯）。
+- **三大 2.0 旗舰按需效率模块**：
+  - **星轨航道工作台（`Orbital Workbench`, `Alt+G` / `Alt+↑/↓`）**：对话区左缘窄导轨与原生轮次圆点中轴 `0px` 对齐（独立 CSS `translate: 13px 0`），按需拉取 `/api/turns` 全历史提问目录并默认精准定位至最新一轮底部，支持 `Alt+↑/↓` 声呐瞬跳、一键收起全部展开步骤与 48 行以上已完成长代码块吸顶折叠。
+  - **星轨流式质感（`Orbital Feel`）**：基于原生 `CSS.highlights` API 实现 5 阶丝绒墨迹流式显色（零 DOM 改写、跳过代码块与表格），搭配 FastDOM 零回流 GPU 平滑光标与输入法/遮挡/失焦自动交还机制。
+  - **星轨脉冲灯带（`Orbital Pulse`）**：侧边栏多会话运行/待审批（中英文标签全覆盖）/后台完成微光指示与非侵入式 `[N]` 标题提醒，生成态紧贴输入框内壁渲染 `1px` 细扫光束，冷启动零拉取、空闲严格 0 FPS。
+- **统一星图指令舱（`Command Deck`, `Alt+K`）与精简收敛**：将原 `Alt+O` 能力完整并入单一星图指令舱（7 套官方元素色板、`/api/archived` 懒加载搜索与单飞归档恢复、模块热开关与动态上下文变量模板），移除冗余 `featMediaModalFix` 与独立 `Alt+O` 入口，全套 `Hakimi Boost` 收敛为 9 大零重叠实用模块。
+
+### Security, Upgrade & Privacy Hardening / 发版前红队 31 项全面加固
+- **旧稳定版 `v1.9.10.1` 无损直升与分片完整性校验**：发行包与构建产物同步提供 `dist/chunks/` 与 `bundle/chunks/` 兼容副本；更新器、运行校验器与 `/api/chunk/*` 服务统一强制校验 12 份分片清单与 SHA-256 哈希，杜绝旧版直升丢分片或残缺安装误过检。
+- **隐私撤权与航行日志后端强边界**：
+  - 设置持久化将普通偏好与 `weatherConsent` / `chronicleConsent` 分轨比对时间戳，全局快照过期时仍合并更新的撤权字段，同毫秒打平强制保留 `false`；
+  - `DELETE /api/chronicle` 独立零扫描清空路径并引入单调递增 `consentEpoch`，`GET` / `POST` 强制核验磁盘持久化授权状态（`POST` 在读取请求体后二次复核，拒收旧代次重放），前后端共同移除明文项目前缀 `labelHint` 并对齐知情同意说明。
+- **CDP 宿主隔离、Zero-ASAR 洁净度与本地打开加固**：
+  - 探针、注入与 binding 绑定前统一校验宿主窗口身份（`HOST_CHECK`），非宿主 localhost 页面零设置、零 Token 下发，初始化失败或卸载时对称清理桥接全局变量与样式；
+  - `local-open.mjs` 移除 Windows `cmd.exe` 壳调用、拒收 UNC/远程路径、高风险可执行扩展名自动降级定位，已知会话 ID 时严格限定在对应目录绝不串会话；
+  - 移除遗留清理脚本中的 ASAR 操作入口与美术脚本中的硬编码本机路径，新增全仓跟踪文件绝对路径泄漏检测。
+- **异步生命周期与边界竞态收口**：
+  - 懒加载器新增挂载票据所有权、桥接换代重置与指数退避（`2s -> 6s -> 15s -> 30s`），无桥接冷启模块在 `bridge:updated` 抵达后自动唤醒；
+  - 修复 Workbench 切页/回首页残留旧会话列表、`mergeLiveTail` 重复追加行、列表重绘监听器累积以及首帧提前读取全历史等热点（后端改为按字节偏移增量解析）；
+  - 修复 Command Deck 关窗后过期归档恢复劫持路由、多输入框定向歧义、Model Picker 失败档位污染记忆与全局 `[role="listbox"]` 捕获样式越界（改为定向 `[data-hu-mp-stealth="1"]`）、Orbital Feel 中文输入法合成期模拟光标误重现、Pulse 误删外部标题前缀与 Quote 误清草稿等问题；
+  - 修复 Windows CRLF 下发版脚本日志顺序、预发布版本号解析、`doctor` 默认只读模式与实机截图懒加载等待，发行包补齐 `CHANGELOG.md` 与 `SECURITY.md`。
+
+### Engineering & Tests / 测试与验证
+- 全量 **389 / 389** 自动化测试通过（23 个测试套件，含 `v1.9.10.1` 真实跨版本升级、乱序撤权、非宿主 CDP 隔离、路径防泄漏与前端竞态专项回归），14 张视觉基线距离均为 0，Electron 44 真机实测 492 轮长会话 `0px` 中轴对齐与全 12 分片加载通过。
+
+---
+
 ## v2.0.0-beta.1 — 星轨工作台、流式质感、脉冲灯带与模块化懒加载重构 (2026-12-29 19:50)
 
 ### Added / 新增功能

@@ -1,7 +1,7 @@
 # Hakimi Universe — Completed v2.0.0 Roadmap & Architecture Ledger
 
-> Baseline: **`v2.0.0-beta.1`** (2026-12-29 19:50 · **365 / 365** automated tests passing across 23 suites, 14 / 14 visual baselines at distance 0).
-> Status: **All 17 deferred `v1.9.10.1` backlog items, the `v2.0` modular lazy-load blueprint, and three flagship lazy-chunk UX modules (`Orbital Workbench`, `Orbital Feel`, `Orbital Pulse`) plus unified `Command Deck` have been implemented, audited, and live-verified on Electron 44.**
+> Baseline: **`v2.0.0`** (2026-12-30 08:40 · **389 / 389** automated tests passing across 23 suites, 14 / 14 visual baselines at distance 0).
+> Status: **All 17 deferred `v1.9.10.1` backlog items, the `v2.0` modular lazy-load blueprint, three flagship lazy-chunk UX modules (`Orbital Workbench`, `Orbital Feel`, `Orbital Pulse`), unified `Command Deck`, and all 31 pre-GA red-team audit hardenings have been implemented, audited, and live-verified on Electron 44.**
 
 ---
 
@@ -34,14 +34,14 @@
 
 ---
 
-## Actual `v2.0.0-beta.1` Modular Split Results
+## Actual `v2.0.0` Modular Split Results
 
-- Monolithic `src/skin-orbit/orbital-stage.js` reduced from `443.9 KB` to `266 KB` (4 lexical subsystems + 6 total lazy chunks across Orbit & Boost).
-- `skinCss`: `212,307 B` -> **`175,341 B`** (`-37.0 KB`).
-- `featCss`: **`7,528 B`** (`featMediaModalFix` retired).
-- `standbyCss`: `23,251 B` -> **`6,914 B`** (`-16.3 KB`).
-- `universe-bundle.js`: `1,053,860 B` -> **`965,111 B`** (`-88.7 KB`).
-- Initial `serializedCdp` inject payload: `1,381,178 B` -> **`1,245,006 B`** (`-136.2 KB` saved on cold inject).
+- Monolithic `src/skin-orbit/orbital-stage.js` reduced from `443.9 KB` to `266 KB` (4 lexical subsystems + 6 total lazy chunks across Orbit & Boost, with `bundle/chunks/` compat copies for `v1.9.10.1` upgrades).
+- `skinCss`: `212,307 B` -> **`175,348 B`** (`-37.0 KB`).
+- `featCss`: **`7,564 B`** (`featMediaModalFix` retired).
+- `standbyCss`: `23,251 B` -> **`6,921 B`** (`-16.3 KB`).
+- `universe-bundle.js`: `1,053,860 B` -> **`969,985 B`** (`-83.9 KB`).
+- Initial `serializedCdp` inject payload: `1,381,178 B` -> **`1,251,521 B`** (`-129.7 KB` saved on cold inject).
 
 ---
 

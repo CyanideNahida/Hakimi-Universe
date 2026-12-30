@@ -1,6 +1,6 @@
 {
   "name": "hakimi-universe",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Hakimi Universe — Unified zero-ASAR Antigravity plugin (Hakimi Orbit lazy-chunk skin + 9 interactive feature modules).",
