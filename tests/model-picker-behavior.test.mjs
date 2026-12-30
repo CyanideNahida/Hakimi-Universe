@@ -710,20 +710,21 @@ test('E2E 1: Single-screen dual-tab UI persists per-model effort memory, support
   assert.equal(getRowBadge('Gemini 4 Hydrogen'), 'High', 'Hydrogen displays active High');
   assert.equal(getRowBadge('Gemini 4 Carbon'), 'Medium', 'Untouched Carbon STILL displays Medium');
 
-  // 6. Test quick Bolt (lowest -> Low) and Reset (balanced -> Medium) then switch back to Neon (remembered High)
-  pop.querySelector('[data-hu-fast="1"]').click();
+  // 6. Test quick Bolt (max -> Extra High) and Reset (one below max -> High), plus dynamic titles
+  const fastBtn = pop.querySelector('[data-hu-fast="1"]');
+  const resetBtn = pop.querySelector('[data-hu-reset="1"]');
+  assert.equal(fastBtn.getAttribute('title'), '一键切至最高档 (Extra High)');
+  assert.equal(resetBtn.getAttribute('title'), '重置为次高档 (High)');
+  fastBtn.click();
   await sleep(320);
   assert.equal(nativeState.activeModel, 'Gemini 4 Hydrogen');
-  assert.equal(nativeState.activeEffort, 'Low', 'Bolt button switched Hydrogen to Low');
+  assert.equal(nativeState.activeEffort, 'Extra High', 'Bolt button switched Hydrogen to highest tier (Extra High)');
 
-  pop.querySelector('[data-hu-reset="1"]').click();
+  resetBtn.click();
   await sleep(320);
-  assert.equal(nativeState.activeEffort, 'Medium', 'Reset button restored Hydrogen to Medium');
+  assert.equal(nativeState.activeEffort, 'High', 'Reset button stepped Hydrogen down one tier from Bolt (High)');
 
-  // Raise Hydrogen back to High so we can verify cross-model memory persistence
-  pop.querySelector('[data-hu-rail="1"]').dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true, cancelable: true, preventDefault() {}, stopPropagation() {} });
-  await sleep(320);
-  assert.equal(nativeState.activeEffort, 'High');
+  // Hydrogen stays at High so we can verify cross-model memory persistence
 
   const heliumRow = Array.from(pop.querySelectorAll('.hu-mp-mlist .hu-mp-mrow')).find(r => r.getAttribute('data-model') === 'Gemini Helium');
   heliumRow.click();
@@ -975,6 +976,7 @@ test('Passive Medium on mount, conversation change, menu and failed intent prese
   assert.equal(picker.getRememberedEffort(key), 'High');
   triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
   triggerBtn.click();
+  const fast = () => doc.getElementById('hu-model-picker')?.querySelector('[data-hu-fast="1"]');
   const reset = () => doc.getElementById('hu-model-picker')?.querySelector('[data-hu-reset="1"]');
   await waitUntil(reset);
   assert.equal(picker.getRememberedEffort(key), 'High');
@@ -982,9 +984,12 @@ test('Passive Medium on mount, conversation change, menu and failed intent prese
   triggerBtn.textContent += ' ';
   registeredMod.onDomMutation();
   assert.equal(picker.getRememberedEffort(key), 'High');
+  fast().click();
+  await waitUntil(() => picker.getRememberedEffort(key) === 'Extra High');
+  assert.equal(JSON.parse(storage.get(memoryStore))[key], 'Extra High');
   reset().click();
-  await waitUntil(() => picker.getRememberedEffort(key) === 'Medium');
-  assert.equal(JSON.parse(storage.get(memoryStore))[key], 'Medium');
+  await waitUntil(() => picker.getRememberedEffort(key) === 'High');
+  assert.equal(JSON.parse(storage.get(memoryStore))[key], 'High');
 });
 
 test('Disk freshness, confirmed aliases, nested aliases and exact ties', () => {
@@ -1276,9 +1281,27 @@ test('Rejected native effort leaves persisted memory untouched and capture isola
   for (const el of others) assert.equal(el.closest('[data-hu-mp-stealth="1"]'), null);
   doc.getElementById('hu-model-picker').querySelector('[data-hu-fast="1"]').click();
   assert.equal(storage.get(memoryStore), before);
-  await waitUntil(() => nativeState.switchLog.includes('rejected:Low') && !picker.state.intent, 6000);
+  await waitUntil(() => nativeState.switchLog.includes('rejected:Extra High') && !picker.state.intent, 6000);
   assert.equal(nativeState.activeEffort, 'High');
   assert.equal(storage.get(memoryStore), before);
   assert.equal(picker.getRememberedEffort(key), 'High');
   assert.equal(doc.querySelector('[data-hu-mp-stealth="1"]'), null);
+});
+
+test('Bolt hits max tier and Reset steps one tier below max on 3-tier models too', async () => {
+  const { doc, triggerBtn, nativeState } = createMockEnvironment({ effort: 'Low' });
+  const neon = nativeState.models.find((m) => m.name === 'Gemini 4 Neon');
+  neon.tiers = ['Low', 'Medium', 'High'];
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, cancelable: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await waitUntil(() => doc.getElementById('hu-model-picker')?.querySelector('[data-hu-rail="1"]')?.getAttribute('aria-valuemax') === '2');
+  const pop = doc.getElementById('hu-model-picker');
+  const fastBtn = pop.querySelector('[data-hu-fast="1"]');
+  const resetBtn = pop.querySelector('[data-hu-reset="1"]');
+  assert.equal(fastBtn.getAttribute('title'), '一键切至最高档 (High)');
+  assert.equal(resetBtn.getAttribute('title'), '重置为次高档 (Medium)');
+  fastBtn.click();
+  await waitUntil(() => nativeState.activeEffort === 'High');
+  resetBtn.click();
+  await waitUntil(() => nativeState.activeEffort === 'Medium');
 });

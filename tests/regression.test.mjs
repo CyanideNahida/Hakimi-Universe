@@ -308,7 +308,7 @@ test('7. Codex single-screen dual-tab model picker spec, zero prompt injection, 
   assert.ok(!mpJs.includes('hu-mp-search') && !mpJs.includes('hu-mp-models-pane'), 'Search input and legacy two-pane flip are removed');
   assert.ok(!mpJs.includes('data-hu-usage'), 'Useless Usage button is removed from model picker header');
   assert.ok(!mpJs.includes('data-agy-mp-capturing'), 'Model picker must never set third-party data-agy-mp-capturing (prevents black-box blanking)');
-  assert.ok(mpJs.includes('data-hu-fast') && mpJs.includes('data-hu-reset'), 'Includes quick Bolt (lowest) and Reset (Medium) buttons');
+  assert.ok(mpJs.includes('data-hu-fast') && mpJs.includes('data-hu-reset'), 'Includes quick Bolt (max) and Reset (one tier below max) buttons');
   assert.ok(mpJs.includes('playTactileTick') && mpJs.includes('syncModelRowsInPlace'), 'Includes WebAudio tactile tick and in-place row sync');
   assert.ok(mpJs.includes("document.addEventListener('pointermove', drag.onMove, true)"), 'Owns slider drag at document capture phase');
   assert.ok(mpJs.includes('fireArrivalBloom') && mpJs.includes('triggerPeakWarning'), 'Has arrival bloom and peak warning sweep');

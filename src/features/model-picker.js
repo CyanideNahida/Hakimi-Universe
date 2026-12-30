@@ -1966,14 +1966,14 @@
       '</div>' +
       '<div class="hu-mp-eff-stage">' +
         '<div class="hu-mp-eff-top">' +
-          `<button type="button" class="hu-mp-icon-btn" data-hu-fast="1" title="一键切至最低档">` +
+          `<button type="button" class="hu-mp-icon-btn" data-hu-fast="1" title="一键切至最高档">` +
             svgIcon('bolt', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
           '</button>' +
           '<div class="hu-mp-eff-center">' +
             '<span class="hu-mp-heading" data-hu-head-label="1"></span>' +
             '<span class="hu-mp-model-name"></span>' +
           '</div>' +
-          `<button type="button" class="hu-mp-icon-btn" data-hu-reset="1" title="重置为均衡档 (Medium)">` +
+          `<button type="button" class="hu-mp-icon-btn" data-hu-reset="1" title="重置为次高档 (High)">` +
             svgIcon('reset', 'hu-mp-ico-sm', { strokeWidth: 1.9 }) +
           '</button>' +
         '</div>' +
@@ -2011,16 +2011,16 @@
     if (fastBtn) {
       fastBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        snapAndCommit(0, true);
+        const { n } = state.activeSliderCtx;
+        snapAndCommit(n - 1, true);
       });
     }
     const resetBtn = pane.querySelector('[data-hu-reset="1"]');
     if (resetBtn) {
       resetBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const { tiers, n } = state.activeSliderCtx;
-        const medIdx = tiers.findIndex((o) => /^Medium$/i.test(o.label));
-        snapAndCommit(medIdx >= 0 ? medIdx : Math.floor(n / 2), true);
+        const { n } = state.activeSliderCtx;
+        snapAndCommit(Math.max(0, n - 2), true);
       });
     }
 
@@ -2200,8 +2200,14 @@
     setAttr(name, 'title', ctx.displayModel);
     rail.hidden = n < 2;
     pane.querySelector('.hu-mp-noeffort').hidden = n >= 2;
-    pane.querySelector('[data-hu-fast="1"]').disabled = n < 2;
-    pane.querySelector('[data-hu-reset="1"]').disabled = n < 2;
+    const fastBtn = pane.querySelector('[data-hu-fast="1"]');
+    const resetBtn = pane.querySelector('[data-hu-reset="1"]');
+    fastBtn.disabled = n < 2;
+    resetBtn.disabled = n < 2;
+    const maxOpt = n >= 2 ? tiers[n - 1] : null;
+    const resetOpt = n >= 2 ? tiers[Math.max(0, n - 2)] : null;
+    setAttr(fastBtn, 'title', maxOpt ? `一键切至最高档 (${maxOpt.label})` : '一键切至最高档');
+    setAttr(resetBtn, 'title', resetOpt ? `重置为次高档 (${resetOpt.label})` : '重置为次高档');
     const signature = JSON.stringify(tiers.map(o => o.label));
     if (rail._huSignature !== signature) {
       rail._huSignature = signature;
