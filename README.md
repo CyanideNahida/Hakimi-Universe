@@ -7,12 +7,12 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v2.0.0-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.1-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-389%20Passing-22c55e)](#development--开发调试与自检)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-390%20Passing-22c55e)](#development--开发调试与自检)
 
 **非商业同人衍生** · 改编自 KeithTMaxwell 的 Deepsea TUI，视觉参考 MisakaZentai，详见[署名与授权](NOTICE.md) · 可按许可署名非商业分享、制作视频，禁止商业转售，权利人提出要求即刻替换相关素材。
 
@@ -193,7 +193,7 @@
 所有功能模块共享统一事件总线（`src/features/shared.js`）与独立 `try/catch` 熔断器，任意模块支持独立热开关且彼此隔离。
 
 #### 1. Codex 单屏双 Tab 模型选择器（`featModelPicker`）
-- **单屏双 Tab 一体设计（`316px`）**：`Gemini` / `其他模型` 滑块 Tab 与底部常驻 **Reasoning Effort 药丸滑条** 同屏展示，零页面跳转；完整支持 **`Gemini Helium`**（按 `Hydrogen → Helium → Neon → Carbon` 排位，智能收敛旧模型过期 `新` 标并保持 `16px` 居中对齐），附带一键闪电切换、重置均衡档（`Medium`）与触感滴答音效，拖拽走单 CSS 变量 144Hz 零回流快路径。
+- **单屏双 Tab 一体设计（`316px`）**：`Gemini` / `其他模型` 滑块 Tab 与底部常驻 **Reasoning Effort 药丸滑条** 同屏展示，零页面跳转；完整支持 **`Gemini Helium`**（按 `Hydrogen → Helium → Neon → Carbon` 排位，智能收敛旧模型过期 `新` 标并保持 `16px` 居中对齐），附带一键闪电切换最高档、重置回次高档（默认 `High`，对比闪电降一级）与触感滴答音效，拖拽走单 CSS 变量 144Hz 零回流快路径。
 - **分模型思考强度双层记忆**：自动记住每个模型上次使用的思考强度（`Low` / `Medium` / `High` / `Extra High`，兼容 `Extra` 独立别名及 Helium 无记录默认 `High` 兜底），同步落盘至 `localStorage` 与 `~/.gemini/antigravity/hakimi-universe/state.json`，跨重启不丢失。
 - **Orchestrator 内联子模型胶囊 & Base UI 零闪烁桥接**：选中 Orchestrator 直接原地展开子模型胶囊并独立记忆档位（每会话一次静默刷新子菜单缓存）；对 Antigravity 2.38+ Base UI 菜单做 0 帧隐身捕获，右上角可随时一键回退原生菜单。
 
@@ -320,7 +320,7 @@ Hakimi-Universe/
 │   ├── locator.mjs                     # Antigravity 路径与 DevToolsActivePort 定位器
 │   ├── release.mjs                     # SemVer 评估、全量测试门禁与原子发版脚本
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康巡检
-└── tests/                              # 23 个测试套件 / 389 项自动化测试（含懒加载架构、守护进程加固、Boost 并发、工作台/流式质感/脉冲灯带、双层点阵与视觉回归）
+└── tests/                              # 23 个测试套件 / 390 项自动化测试（含懒加载架构、守护进程加固、Boost 并发、工作台/流式质感/脉冲灯带、双层点阵与视觉回归）
 ```
 
 ---
@@ -430,6 +430,9 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v2.0.1 — 模型选择器闪电拉满最高档与重置回次高档 (2026-12-30 19:15)**
+  - **优化**：左侧闪电按钮改为一键拉满当前模型最高档（`n - 1`），右侧重置按钮改为统一对比闪电降一级（`Math.max(0, n - 2)`：四档回 `High`、三档回 `Medium`），并随当前模型档位动态刷新悬停提示。
+  - **验证**：23 个测试套件 **390 / 390** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v2.0.0 — 模块化懒加载架构、三大星轨新功能与发版前红队全面加固 (2026-12-30 08:40)**
   - **正式版交付**：完整发布按需懒加载架构（4 大子系统 + 6 组 SHA-256 分片，首次 CDP 注入 `1,251 KB`）、三大旗舰模块（星轨航道工作台、星轨流式质感、星轨脉冲灯带）与统一星图指令舱（`Alt+K`）。
   - **红队加固**：关闭发版前全部 31 项审计问题——含 `v1.9.10.1` 直升兼容分片副本、隐私撤权分轨防复活、航行日志后端强鉴权与零扫描清空、CDP 宿主隔离、无壳 `local-open`、定向模型捕获样式、Workbench 增量索引与前端异步竞态收敛。
@@ -438,9 +441,6 @@ npm run release:suggest
   - **新增**：推出按需懒加载 **星轨航道工作台（`Alt+G`）**（全历史提问速搜默认置底、与原生圆点 `0px` 中轴对齐、长代码吸顶折叠）、**星轨流式质感**（`CSS.highlights` 5 阶显色 + 防穿透 GPU 平滑光标）与 **星轨脉冲灯带**（侧边栏多会话微光 + 生成态 `1px` 输入框内壁扫光）。
   - **架构与精简**：拆分单体引擎为 4 大子系统 + 6 组按需分片并增强无损 CSS 压缩，首次 CDP 注入降至 `1,245 KB`；将 `Alt+O` 能力整合进单一 **统一星图指令舱（`Alt+K`）** 并移除冗余 `featMediaModalFix`；清零全套 17 项遗留架构/性能债务并支持 Beta 预发布更新校验。
   - **验证**：23 个测试套件 **365 / 365** 自动化测试全绿，14 张视觉基线距离均为 0。
-- **v1.9.10.1 — 隐私撤回与多窗口同步加固、归档竞态与拖拽落点修复 (2026-12-29 09:00)**
-  - **修复**：统一航行日志撤回删除态与 6s 硬超时交接；新增逐字段 `_consentTimestamps` 与跨窗口同步，防止旧窗口复活已撤回隐私授权并统一严格布尔口径；修复归档筛选覆盖报错、恢复/刷新竞态及写死「前 50 页」提示；FLIP 拖拽松手重算最终落点。
-  - **验证**：280 项自动化测试通过，14 张视觉基线距离均为 0。
 
 ---
 
