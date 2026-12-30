@@ -2,20 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
-import { validateRuntime, id, daemon, cdp, probe, read } from './shell.mjs';
+import { reconcileUpdateJournal, validateRuntime, id, daemon, cdp, probe, read } from './shell.mjs';
 
 const { values: v } = parseArgs({ options: {
-  json: { type: 'boolean' }, sanitize: { type: 'boolean' },
+  repair: { type: 'boolean' }, json: { type: 'boolean' }, sanitize: { type: 'boolean' },
   home: { type: 'string' }, 'config-dir': { type: 'string' },
 } });
 const home = path.resolve(v.home || os.homedir());
 const root = path.resolve(v['config-dir'] || path.join(home, '.gemini/config'));
 const plugin = path.join(root, 'plugins', id);
-if (fs.existsSync(path.join(path.dirname(plugin), '.hakimi-update-journal.json'))) {
-  const { reconcileUpdateJournal } = await import(
-    fs.existsSync(path.join(import.meta.dirname, 'sidecars')) ? './sidecars/universe-daemon/updater.mjs' :
-    fs.existsSync(path.join(import.meta.dirname, 'dist-plugin')) ? './dist-plugin/sidecars/universe-daemon/updater.mjs' :
-    '../daemon/updater.mjs');
+const journal = path.join(path.dirname(plugin), '.hakimi-update-journal.json');
+if (v.repair && fs.existsSync(journal)) {
   reconcileUpdateJournal(plugin);
 }
 function inspect(fn, fallback = null) {
@@ -32,6 +29,7 @@ const port = !v.home && v['config-dir'] ? null :
 const health = await probe(port, '/health');
 const [major, minor] = process.versions.node.split('.').map(Number);
 const checks = {
+  pendingUpdateJournal: fs.existsSync(journal),
   node: { version: process.version, supported: major > 22 || major === 22 && minor >= 4, webSocket: typeof WebSocket === 'function' },
   cdp: !v.home && isolated ? { skipped: true } : await cdp(home, isolated),
   plugin: { path: v.sanitize ? '~/.../plugins/' + id : plugin,
@@ -41,7 +39,7 @@ const checks = {
     fs.accessSync(command, fs.constants.X_OK);
     return /^node(?:\.exe)?$/i.test(path.basename(command)) && fs.statSync(command).isFile();
   }, false),
-  bundle: { version: /^\d+\.\d+\.\d+(?:\.\d+)?$/.test(meta?.version) ? meta.version : null, assets,
+  bundle: { version: /^\d+\.\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?$/i.test(meta?.version) ? meta.version : null, assets,
     matches: inspect(() => validateRuntime(plugin, false), false) &&
       Object.entries(assets).every(([key, n]) => n > 0 && n === meta?.[key + 'Count']) },
   daemon: health?.ok === true && health.plugin === id,

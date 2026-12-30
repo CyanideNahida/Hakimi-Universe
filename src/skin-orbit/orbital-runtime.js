@@ -321,7 +321,8 @@
           const localTime = consentTime(localParsed, key);
           if (!diskTime && !localTime) continue;
           consentTimestamps[key] = Math.max(diskTime, localTime);
-          normalized[key] = (diskTime >= localTime ? diskParsed : localParsed)[key] === true;
+          normalized[key] = diskTime === localTime ? diskParsed[key] === true && localParsed[key] === true
+            : (diskTime > localTime ? diskParsed : localParsed)[key] === true;
         }
         if (consentTimestamps.weatherConsent && !normalized.weatherConsent && normalized.pixelSkyMode === 'auto') {
           normalized.pixelSkyMode = 'starfield';
@@ -354,7 +355,7 @@
     let settings = loadInitialSettings();
     let lastSession = loadInitialLastSession();
 
-    const syncSettingsToDiskBridge = (payload) => {
+    const syncSettingsToDiskBridge = async (payload) => {
       try {
         if (typeof window.__agyOrbitalPersistState === 'function') {
           window.__agyOrbitalPersistState(JSON.stringify(payload));
@@ -365,31 +366,51 @@
       try {
         const syncUrl = window.__AGY_ORBITAL_SYNC_URL__;
         const syncToken = window.__AGY_ORBITAL_SYNC_TOKEN__;
-        if (!syncUrl || !syncToken || typeof fetch !== 'function') return;
-        fetch(syncUrl, {
+        if (!syncUrl || !syncToken || typeof fetch !== 'function') return false;
+        const res = await fetch(syncUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'X-Orbital-Token': String(syncToken),
           },
           body: JSON.stringify(payload),
-        }).catch(() => {});
-      } catch {
-        // CDP daemon probe will still sync settings to disk as fallback
-      }
+          signal: AbortSignal.timeout(5000),
+        });
+        return res.ok && (await res.json()).ok;
+      } catch { return false; }
+    };
+
+    const pendingKey = 'hu-consent-sync';
+    let pendingConsent = safeGetStorage(pendingKey);
+    let syncing;
+    const flushConsent = (snapshot) => {
+      if (!pendingConsent) return true;
+      if (syncing) return syncing;
+      const marker = pendingConsent;
+      const patch = { _updatedAt: Number(marker), _consentTimestamps: { ...consentTimestamps } };
+      for (const key of consentKeys) if (consentTimestamps[key]) patch[key] = settings[key];
+      return syncing = syncSettingsToDiskBridge(snapshot ?? patch).then(ok => {
+        if (marker === pendingConsent) {
+          syncing = null;
+          if (ok) {
+            pendingConsent = null;
+            try { if (safeGetStorage(pendingKey) === marker) localStorage.removeItem(pendingKey); } catch {}
+          }
+        }
+        return ok;
+      });
     };
 
     const persistSettings = (
       updatedAt = Math.max(Date.now(), Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__) || 0),
-      timestamps = window.__AGY_ORBITAL_DISK_SETTINGS__?._consentTimestamps,
+      timestamps = window.__AGY_ORBITAL_DISK_SETTINGS__?._consentTimestamps, trackConsent = false,
     ) => {
       const snapshot = { ...settings, _consentTimestamps: { ...timestamps }, _updatedAt: updatedAt };
-      const payload = { ...snapshot, lastSession: lastSession ? { ...lastSession } : null };
       window.__AGY_ORBITAL_SETTINGS_REV__ = (Number(window.__AGY_ORBITAL_SETTINGS_REV__) || 0) + 1;
       window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ = updatedAt;
       const previous = window.__AGY_ORBITAL_DISK_SETTINGS__;
       window.__AGY_ORBITAL_DISK_SETTINGS__ = {
-        ...payload,
+        ...snapshot, lastSession,
         ...(previous?.modelEffortMemory && { modelEffortMemory: previous.modelEffortMemory }),
         ...(previous?._memoryTimestamps && { _memoryTimestamps: previous._memoryTimestamps }),
       };
@@ -397,12 +418,15 @@
       safeSetStorage(ORB_ELEMENT_STORE, settings.element);
       safeSetStorage(ORB_CRT_STORE, settings.crtEnhanced ? 'on' : 'off');
       safeSetStorage(ORB_ACCESS_STORE, settings.accessMode);
-      if (lastSession) {
-        safeSetStorage(ORB_LAST_SESSION_STORE, JSON.stringify(lastSession));
-      } else {
-        try { localStorage.removeItem(ORB_LAST_SESSION_STORE); } catch {}
-      }
-      syncSettingsToDiskBridge(payload);
+      if (trackConsent) void flushConsent(snapshot);
+      else void syncSettingsToDiskBridge(snapshot);
+    };
+
+    const persistSession = () => {
+      if (lastSession) safeSetStorage(ORB_LAST_SESSION_STORE, JSON.stringify(lastSession));
+      else try { localStorage.removeItem(ORB_LAST_SESSION_STORE); } catch {}
+      window.__AGY_ORBITAL_DISK_SETTINGS__ = { ...window.__AGY_ORBITAL_DISK_SETTINGS__, lastSession };
+      void syncSettingsToDiskBridge({ lastSession, _updatedAt: Date.now() });
     };
 
     const getLastSessionSnapshot = () => (lastSession ? { ...lastSession } : null);
@@ -414,14 +438,14 @@
         return getLastSessionSnapshot();
       }
       lastSession = next;
-      persistSettings();
+      persistSession();
       return getLastSessionSnapshot();
     };
 
     const clearLastSession = () => {
       if (!lastSession) return null;
       lastSession = null;
-      persistSettings();
+      persistSession();
       return null;
     };
 
@@ -647,31 +671,6 @@
     };
 
     let repinningHead = false;
-    let repinWindowStart = 0;
-    let repinWindowCount = 0;
-
-    const hasActiveNonCoexistStyleAfter = (orbCssEl) => {
-      if (!orbCssEl || !document.head) return false;
-      let cur = orbCssEl.nextElementSibling;
-      while (cur) {
-        const tag = cur.tagName;
-        const isStyle =
-          tag === 'STYLE' ||
-          (tag === 'LINK' && String(cur.getAttribute('rel') || '').toLowerCase() === 'stylesheet');
-        if (isStyle && !cur.disabled && !isCompetingSkinStyleNode(cur)) {
-          const id = String(cur.id || '');
-          const isSafe =
-            (id && SAFE_COEXIST_STYLE_RX.test(id)) ||
-            cur.hasAttribute('data-orb-standby-css') ||
-            cur.hasAttribute('data-agy-density-style') ||
-            cur.hasAttribute('data-agy-panel-style');
-          if (!isSafe) return true;
-        }
-        cur = cur.nextElementSibling;
-      }
-      return false;
-    };
-
     const pinOrbitalCssToHeadTail = () => {
       if (repinningHead || !document.head) return;
       const orbCssEl = document.getElementById('agy-orbital-css');
@@ -1053,7 +1052,12 @@
       const stamped = consentKeys.filter(key => Object.hasOwn(patch, key) && (changed.includes(key) || patch[key] === false));
       const updatedAt = Math.max(Date.now(), Number(window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__) || 0, ...stamped.map(key => (consentTimestamps[key] || 0) + 1));
       for (const key of stamped) consentTimestamps[key] = updatedAt;
-      persistSettings(updatedAt, consentTimestamps);
+      if (stamped.length) {
+        pendingConsent = String(updatedAt);
+        safeSetStorage(pendingKey, pendingConsent);
+        syncing = null;
+      }
+      persistSettings(updatedAt, consentTimestamps, stamped.length > 0);
       syncOrbitalBodyAttrs(false);
       if (
         next.element === 'pixel' &&
@@ -1089,6 +1093,15 @@
       let incoming;
       try { incoming = JSON.parse(event.newValue); } catch { return; }
       const changed = [];
+      if (Number.isFinite(incoming?._updatedAt) && incoming._updatedAt >= (window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ || 0)) {
+        const next = normalizeSettingsObject(incoming);
+        for (const key of Object.keys(next)) {
+          if (!Object.hasOwn(incoming, key) || consentKeys.includes(key) || settings[key] === next[key]) continue;
+          settings[key] = next[key];
+          changed.push(key);
+        }
+        window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ = incoming._updatedAt;
+      }
       for (const key of consentKeys) {
         if (!incoming || !Object.hasOwn(incoming, key)) continue;
         const ts = consentTime(incoming, key);
@@ -1101,7 +1114,7 @@
         changed.push(key);
       }
       const disk = window.__AGY_ORBITAL_DISK_SETTINGS__;
-      window.__AGY_ORBITAL_DISK_SETTINGS__ = { ...disk, ...privacySnapshot(settings) };
+      window.__AGY_ORBITAL_DISK_SETTINGS__ = { ...disk, ...settings, ...privacySnapshot(settings), _updatedAt: window.__AGY_ORBITAL_SETTINGS_UPDATED_AT__ };
       if (!changed.length) return;
       if (changed.includes('weatherConsent') && !settings.weatherConsent) {
         window.__AGY_PIXEL_ENGINES__?.clearWeatherCache?.();
@@ -1110,8 +1123,10 @@
           changed.push('pixelSkyMode');
         }
       }
+      syncOrbitalBodyAttrs(false);
       notifySettings(changed);
     };
+    void flushConsent();
     const previousListener = window.__AGY_ORBITAL_CONSENT_LISTENER__;
     if (previousListener) window.removeEventListener('storage', previousListener);
     window.__AGY_ORBITAL_CONSENT_LISTENER__ = onConsentStorage;
@@ -1133,6 +1148,7 @@
 
     // Internal bridge for orbital-stage.js (L3 stage, L4 CRT & Settings Modal lifecycle)
     window.__AGY_ORBITAL_INTERNAL__ = {
+      flushConsent,
       version: ORB_VERSION,
       defaults: DEFAULT_SETTINGS,
       isDebugEnabled,

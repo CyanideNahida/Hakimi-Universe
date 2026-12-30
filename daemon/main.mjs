@@ -10,9 +10,9 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { FAUCET_DEFAULTS, sanitizeFaucets } from './faucet-settings.mjs';
 import { isTrustedOrigin, serveAsset } from './assets.mjs';
-import { PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
+import { CLEAR_BRIDGE, HOST_CHECK, PROBE_EXPRESSION, serializeEvaluation, buildInjectionExpression } from './injection.mjs';
 import { configureLsDiscovery, getConversationStats, getConversationTurns, listArchivedConversations, unarchiveConversation } from './telemetry.mjs';
-import { getCachedUpdateStatus, checkForUpdates, applyUpdate, reconcileUpdateJournal, compareVersions } from './updater.mjs';
+import { getCachedUpdateStatus, checkForUpdates, applyUpdate, reconcileUpdateJournal, compareVersions, chunkDirectory } from './updater.mjs';
 import { handleLocalOpenPayload } from './local-open.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -197,7 +197,7 @@ function readDiskJsonDetailed(filePath, io) {
     return { status: 'read_error', data: null, error: error.message };
   }
   try {
-    return { status: 'ok', data: JSON.parse(text) };
+    return { status: 'ok', data: JSON.parse(text.replace(/^\uFEFF/, '')) };
   } catch (error) {
     return { status: 'parse_error', data: null, error: error.message };
   }
@@ -279,7 +279,32 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
   const baselineUpdatedAt = Math.max(prevMeta ? prevMeta.updatedAt : 0, existingUpdatedAt);
 
   if (baselineUpdatedAt > 0 && sanitized._updatedAt < baselineUpdatedAt) {
-    return { ok: false, status: 'stale', state: existingSanitized || undefined };
+    const merged = { ...existingSanitized, _updatedAt: baselineUpdatedAt };
+    let changed = false;
+    for (const key of CONSENT_KEYS) {
+      const incoming = sanitized._consentTimestamps?.[key];
+      const previous = existingSanitized?._consentTimestamps?.[key] ?? 0;
+      if (incoming > previous || (incoming === previous && sanitized[key] === false && merged[key] === true)) {
+        merged[key] = sanitized[key];
+        merged._consentTimestamps = { ...merged._consentTimestamps, [key]: incoming };
+        changed = true;
+      }
+    }
+    if (!changed) {
+      // A binding may already have committed this exact consent before the HTTP retry.
+      const keys = CONSENT_KEYS.filter(key => sanitized._consentTimestamps?.[key]);
+      if (keys.length && keys.every(key => existingSanitized?.[key] === sanitized[key] &&
+          existingSanitized._consentTimestamps?.[key] === sanitized._consentTimestamps[key]) &&
+          Object.keys(raw).every(key => [...CONSENT_KEYS, '_updatedAt', '_consentTimestamps'].includes(key))) {
+        return { ok: true, status: 'unchanged', state: existingSanitized };
+      }
+      return { ok: false, status: 'stale', state: existingSanitized || undefined };
+    }
+    const written = writeDiskStateAtomic(filePath, merged, io);
+    if (!written.ok) return { ok: false, status: 'io_error', error: written.error, state: existingSanitized };
+    if (merged.chronicleConsent === false) clearActivityCache();
+    savedStateMetaByPath.set(filePath, { coreJson: buildStateCoreJson(merged), updatedAt: baselineUpdatedAt });
+    return { ok: true, status: 'saved', state: merged };
   }
 
   for (const key of CONSENT_KEYS) {
@@ -315,6 +340,7 @@ export function saveDiskStateDetailed(raw, overridePath = null, io = fs) {
   if (!written.ok) {
     return { ok: false, status: 'io_error', error: written.error, state: existingSanitized || undefined };
   }
+  if (sanitized.chronicleConsent === false && existingSanitized?.chronicleConsent === true) clearActivityCache();
   savedStateMetaByPath.set(filePath, { coreJson, updatedAt: sanitized._updatedAt });
   return { ok: true, status: unchanged ? 'unchanged' : 'saved', state: sanitized };
 }
@@ -386,19 +412,15 @@ export function handleBindingPersistPayload(payload, overridePath = null, io = f
 
 export function loadDiskState(overridePath = null, legacyOrbitOverride = null) {
   const filePath = resolveStateFilePath(overridePath);
-  try {
-    if (fs.existsSync(filePath)) {
-      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      const sanitized = sanitizeDiskSettings(parsed);
-      if (sanitized) return sanitized;
-    }
-  } catch {}
+  const current = readDiskJsonDetailed(filePath, fs);
+  if (current.status !== 'missing') return sanitizeDiskSettings(current.data);
 
   const legacyPath = legacyOrbitOverride || (!overridePath && !process.env.HAKIMI_UNIVERSE_STATE_FILE ? resolveLegacyOrbitStatePath() : null);
   if (legacyPath) {
     try {
       if (fs.existsSync(legacyPath)) {
-        const parsed = JSON.parse(fs.readFileSync(legacyPath, 'utf8'));
+        const parsed = readDiskJsonDetailed(legacyPath, fs).data;
+        if (!parsed) return null;
         const sanitized = sanitizeDiskSettings({
           ...parsed,
           featModelPicker: true,
@@ -459,7 +481,7 @@ export function sanitizeChronicleState(raw = {}) {
   for (const [id, p] of Object.entries(r.projects || {})) {
     if (!/^ws_[0-9a-f]{8}$/.test(id) || !p || typeof p !== 'object') continue;
     projects[id] = {
-      alias: shortLabel(p.alias), labelHint: shortLabel(p.labelHint),
+      alias: shortLabel(p.alias),
       firstDate: day(p.firstDate), lastDate: day(p.lastDate),
       activeDays: count(p.activeDays), revivedCount: count(p.revivedCount),
     };
@@ -473,7 +495,7 @@ export function sanitizeChronicleState(raw = {}) {
     }
   }
   return {
-    version: 1, paused: r.paused === true, firstSeenDate: day(r.firstSeenDate),
+    version: 1, consentEpoch: count(r.consentEpoch), paused: r.paused === true, firstSeenDate: day(r.firstSeenDate),
     activeDates: [...new Set(Array.isArray(r.activeDates) ? r.activeDates.filter(day) : [])].sort().slice(-400),
     projects, elementsSeen: elements.filter(el => Array.isArray(r.elementsSeen) && r.elementsSeen.includes(el)),
     compactionsSeen: count(r.compactionsSeen), interactionsCount: count(r.interactionsCount), achievements,
@@ -488,7 +510,11 @@ function chroniclePath(file) {
 
 export function loadChronicleState(file, io = fs) {
   try {
-    const state = sanitizeChronicleState(JSON.parse(io.readFileSync(chroniclePath(file), 'utf8')));
+    const raw = JSON.parse(io.readFileSync(chroniclePath(file), 'utf8').replace(/^\uFEFF/, ''));
+    const state = sanitizeChronicleState(raw);
+    if (Object.values(raw?.projects || {}).some(p => p && Object.hasOwn(p, 'labelHint'))) {
+      return saveChronicleState(state, file, io);
+    }
     return { ok: true, state };
   } catch (err) {
     if (err.code === 'ENOENT') return { ok: true, state: sanitizeChronicleState() };
@@ -503,13 +529,24 @@ export function saveChronicleState(raw, file, io = fs) {
 }
 
 export function clearChronicleState(file, io = fs) {
-  return saveChronicleState({}, file, io);
+  clearActivityCache();
+  const target = chroniclePath(file);
+  const previous = readDiskJsonDetailed(target, io);
+  if (previous.status === 'read_error') return { ok: false, status: 'io_error' };
+  const consentEpoch = count(previous.data?.consentEpoch) + 1;
+  if (!writeDiskStateAtomic(target, { consentEpoch }, io).ok) return { ok: false, status: 'io_error' };
+  return { ok: true, cleared: true, consentEpoch, state: sanitizeChronicleState({ consentEpoch }) };
 }
 
 let cachedFirstRunDate;
+export function clearActivityCache() {
+  cachedFirstRunDate = undefined;
+  cachedActivityMeta = { ts: 0, meta: null };
+}
 
 export function detectAntigravityFirstRunDate(options = {}) {
-  const useCache = arguments.length === 0;
+  const useCache = !options || Object.keys(options).length === 0;
+  options ??= {};
   if (useCache && cachedFirstRunDate !== undefined) return cachedFirstRunDate;
   const {
     io = fs, homeDir = os.homedir(), platform = process.platform,
@@ -555,7 +592,8 @@ export function detectAntigravityFirstRunDate(options = {}) {
 let cachedActivityMeta = { ts: 0, meta: null };
 
 export function detectAntigravityActivityMeta(options = {}) {
-  const useCache = arguments.length === 0;
+  const useCache = !options || Object.keys(options).length === 0;
+  options ??= {};
   const nowMs = options.nowMs ?? Date.now();
   if (useCache && nowMs - cachedActivityMeta.ts < 60000 && cachedActivityMeta.meta) {
     return cachedActivityMeta.meta;
@@ -674,7 +712,7 @@ export function confirmedHotReload(results, version) {
     r.version === version);
 }
 
-function serveChunk(req, res, dir, token) {
+function serveChunk(req, res, root, token) {
   const finish = status => res.writeHead(status).end();
   res.setHeader('Cache-Control', 'no-store');
   if (!isTrustedOrigin(req.headers.origin)) return finish(403);
@@ -691,6 +729,9 @@ function serveChunk(req, res, dir, token) {
   if (!/^[a-z0-9-]+\.(?:js|css)$/.test(name)) return finish(400);
   let fd;
   try {
+    const meta = JSON.parse(fs.readFileSync(path.join(root, 'bundle/meta.json'), 'utf8'));
+    if (!meta.chunks || !Object.hasOwn(meta.chunks, name)) return finish(404);
+    const dir = chunkDirectory(root);
     const file = path.join(dir, name);
     const before = fs.lstatSync(file, { bigint: true });
     if (!fs.lstatSync(dir).isDirectory() || !before.isFile() ||
@@ -699,6 +740,7 @@ function serveChunk(req, res, dir, token) {
     const stat = fs.fstatSync(fd, { bigint: true });
     if (!stat.isFile() || stat.ino !== before.ino || stat.dev !== before.dev) return finish(404);
     const data = fs.readFileSync(fd);
+    if (!data.length || crypto.createHash('sha256').update(data).digest('hex').slice(0, 16) !== meta.chunks[name]) return finish(500);
     const mime = name.endsWith('.js') ? 'application/javascript' : 'text/css';
     res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' }).end(data);
   } catch {
@@ -736,7 +778,7 @@ export function startUnifiedBridgeServer(options = {}) {
       }
       if (trusted) res.setHeader('Access-Control-Allow-Origin', origin);
       if (req.url?.startsWith('/api/chunk/')) {
-        return serveChunk(req, res, options.chunksDir || path.join(pluginRoot, 'dist', 'chunks'), token);
+        return serveChunk(req, res, options.chunksDir ? path.resolve(options.chunksDir, '../..') : pluginRoot, token);
       }
       let u;
       try {
@@ -756,7 +798,7 @@ export function startUnifiedBridgeServer(options = {}) {
         if (!trusted) return send(403, { ok: false });
         if (req.method === 'OPTIONS') {
           res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-          res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match, X-Chronicle-Batch-Id');
+          res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match, X-Chronicle-Batch-Id, X-Chronicle-Epoch');
           return send(204, {});
         }
         if (!isValidApiToken(req.headers.authorization, 'Bearer ' + token)) return send(403, { ok: false });
@@ -836,6 +878,26 @@ export function startUnifiedBridgeServer(options = {}) {
             });
           } catch { return send(500, { ok: false, error: '更新服务暂不可用' }); }
         }
+        const file = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'chronicle.json');
+        const revision = state => crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex');
+        if (req.method === 'DELETE') {
+          const cleared = clearChronicleState(file);
+          if (!cleared.ok) return send(500, cleared);
+          appliedBatches.clear();
+          return send(200, { ...cleared, revision: revision(cleared.state) });
+        }
+        const permitted = () => readDiskJsonDetailed(resolveStateFilePath(statePathOverride), fs).data?.chronicleConsent === true;
+        const deny = () => send(403, { ok: false, error: 'consent_required' });
+        if (!permitted()) return deny();
+        const body = req.method === 'POST' ? await readJsonBody(req) : null;
+        if (req.method === 'POST' && !permitted()) return deny();
+        let result = loadChronicleState(file);
+        if (!result.ok) return send(500, result);
+        const { consentEpoch } = result.state;
+        const epoch = req.headers['x-chronicle-epoch'];
+        if (req.method === 'POST' && epoch !== undefined && epoch !== String(consentEpoch)) {
+          return send(409, { ok: false, error: 'consent_epoch_mismatch', consentEpoch });
+        }
         const hostFirstRunDate = day(options.hostFirstRunDate ?? detectAntigravityFirstRunDate());
         const scannedMeta = detectAntigravityActivityMeta(brainDirOverride ? { brainDir: brainDirOverride } : undefined);
         const rawHostActiveDates = Array.isArray(options.hostActiveDates)
@@ -850,13 +912,7 @@ export function startUnifiedBridgeServer(options = {}) {
               peakWindow: scannedMeta.peakWindow,
               monthLateNight: scannedMeta.monthLateNight,
             };
-        const respond = (status, data) => send(status, { ...data, hostFirstRunDate, hostActiveDates, hostActivity });
-        const file = path.join(path.dirname(resolveStateFilePath(statePathOverride)), 'chronicle.json');
-        const body = req.method === 'POST' ? await readJsonBody(req) : null;
-        // Read after the await so a different window's pause or reset wins.
-        let result = req.method === 'DELETE' ? clearChronicleState(file) : loadChronicleState(file);
-        const revision = state => crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex');
-        if (result.ok && req.method === 'DELETE') appliedBatches.clear();
+        const respond = (status, data) => send(status, { ...data, consentEpoch, hostFirstRunDate, hostActiveDates, hostActivity });
         if (result.ok && req.method === 'POST') {
           const batch = req.headers['x-chronicle-batch-id'];
           if (appliedBatches.has(batch)) {
@@ -870,7 +926,7 @@ export function startUnifiedBridgeServer(options = {}) {
           } else if (req.headers['if-match'] && req.headers['if-match'] !== revision(result.state)) {
             return respond(409, { ...result, ok: false, revision: revision(result.state) });
           } else {
-            result = saveChronicleState({ ...result.state, ...body }, file);
+            result = saveChronicleState({ ...result.state, ...body, consentEpoch }, file);
           }
           if (batch && result.ok && result.status !== 'paused') {
             appliedBatches.add(batch);
@@ -925,7 +981,7 @@ export function startUnifiedBridgeServer(options = {}) {
           return;
         }
         const body = await readJsonBody(req);
-        if (['vscode', 'terminal'].includes(body?.action) && !trusted) {
+        if (!trusted && String(body?.action || 'resolve') !== 'resolve') {
           res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
           return res.end(JSON.stringify({ ok: false, error: 'forbidden_origin' }));
         }
@@ -1069,6 +1125,7 @@ function isPluginEnabledInHostConfig() {
 
 function isEligibleHubTarget(target) {
   if (!target || target.type !== 'page' || !target.webSocketDebuggerUrl) return false;
+  if (/^(?:DevTools|chrome-extension:|about:blank|New Tab|Google Chrome|Microsoft Edge|Vite \+|React App|localhost:)/i.test(target.title || '')) return false;
   const url = String(target.url || '');
   if (!url || url.startsWith('devtools://') || url.startsWith('chrome-extension://') || url.startsWith('about:')) {
     return false;
@@ -1091,7 +1148,7 @@ export function loadBundles(bundleDir = path.join(PLUGIN_ROOT, 'bundle')) {
   const mtimeKey = JSON.stringify([bundleDir, ...[s1, s2, s3, metaStat].map(s => s && [s.mtimeMs, s.size, s.ctimeMs, s.ino])]);
   if (cachedBundle && cachedMtimeKey === mtimeKey) return cachedBundle;
 
-  let version = '1.0.0';
+  let version = readDiskJsonDetailed(path.join(bundleDir, '../plugin.json'), fs).data?.version || '0.0.0-unknown';
   try {
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     if (meta?.version) version = String(meta.version);
@@ -1239,6 +1296,7 @@ export async function injectIntoTarget(target, bundle, bridge = null) {
     const probe = await evalJs(PROBE_EXPRESSION);
     if (!probe || !probe.ready) return { action: 'skipped_not_ready' };
 
+    if (!probe.isHostPage) return { action: 'skipped_non_host' };
     const diskSettings = loadDiskState();
     if (probe.settings && (probe.settingsRev > 0 || !diskSettings)) {
       const merged = {
@@ -1268,6 +1326,7 @@ export async function injectIntoTarget(target, bundle, bridge = null) {
 
     if (jsIntact && bridge && (probe.apiBase !== bridge.baseUrl || probe.apiToken !== bridge.token)) {
       await evalJs(`((baseUrl, syncUrl, token) => {
+        if (!${HOST_CHECK}) return;
         window.__HAKIMI_UNIVERSE_API_BASE__ = baseUrl;
         window.__HAKIMI_UNIVERSE_API_TOKEN__ = token;
         window.__AGY_ORBITAL_SYNC_URL__ = syncUrl;
@@ -1286,6 +1345,7 @@ export async function injectIntoTarget(target, bundle, bridge = null) {
       const skinCssText = typeof bundle.readSkinCss === 'function' ? bundle.readSkinCss() : bundle.skinCss;
       const featCssText = typeof bundle.readFeatCss === 'function' ? bundle.readFeatCss() : bundle.featCss;
       const cssOnly = await evalJs(`((skinCss, featCss, version, hash, skinCssHash, featCssHash, keepDisabled) => {
+        if (!${HOST_CHECK}) return { action: 'skipped_non_host' };
         let st = document.getElementById('agy-orbital-css');
         const stNew = !st;
         if (!st) { st = document.createElement('style'); st.id = 'agy-orbital-css'; }
@@ -1331,7 +1391,7 @@ export function ensureBindingWatcher(target, {
   persist = handleBindingPersistPayload,
 } = {}) {
   const { id, webSocketDebuggerUrl: wsUrl } = target || {};
-  if (!id || !wsUrl) return;
+  if (!id || !wsUrl || target.isHostPage !== true) return;
   const existing = bindingWatchers.get(id);
   if (existing?.wsUrl === wsUrl) return existing;
   existing?.stop();
@@ -1368,6 +1428,20 @@ export function ensureBindingWatcher(target, {
       ws.addEventListener('error', retry);
       ws.addEventListener('close', retry);
       const pending = new Set([1, 2]);
+      let contextsReported = false, mainFrame = target.mainFrameId;
+      const defaults = new Map();
+      let candidateContext, verifiedContext;
+      function verifyMainContext() {
+        if (!mainFrame) return;
+        for (const [contextId, frame] of defaults) {
+          if (frame !== mainFrame) continue;
+          candidateContext = contextId;
+          verifiedContext = null;
+          ws.send(JSON.stringify({ id: 4, method: 'Runtime.evaluate',
+            params: { expression: HOST_CHECK, contextId, returnByValue: true } }));
+          return;
+        }
+      }
       ws.addEventListener('open', () => {
         if (!active()) return;
         entry.state = 'HANDSHAKING';
@@ -1380,7 +1454,26 @@ export function ensureBindingWatcher(target, {
         if (!active()) return;
         try {
           const msg = JSON.parse(String(ev.data));
-          if (entry.state === 'HANDSHAKING' && pending.has(msg.id)) {
+          if (msg.method === 'Runtime.executionContextCreated') {
+            if (!contextsReported && !mainFrame) ws.send(JSON.stringify({ id: 3, method: 'Page.getFrameTree' }));
+            contextsReported = true;
+            const { id, auxData } = msg.params.context;
+            if (auxData?.isDefault && auxData.frameId) {
+              defaults.set(id, auxData.frameId);
+              if (auxData.frameId === mainFrame) verifyMainContext();
+            }
+          } else if (msg.id === 3) {
+            mainFrame = msg.result?.frameTree?.frame?.id || mainFrame;
+            verifyMainContext();
+          } else if (msg.id === 4) {
+            if (msg.result?.result?.value !== true) return stop();
+            verifiedContext = candidateContext;
+          } else if (msg.method === 'Runtime.executionContextsCleared') {
+            stop(); // Navigation requires a fresh host probe.
+          } else if (msg.method === 'Runtime.executionContextDestroyed') {
+            if (defaults.get(msg.params.executionContextId) === mainFrame) return stop();
+            defaults.delete(msg.params.executionContextId);
+          } else if (entry.state === 'HANDSHAKING' && pending.has(msg.id)) {
             if (msg.error || !msg.result || typeof msg.result !== 'object') return retry();
             pending.delete(msg.id);
             if (!pending.size) {
@@ -1390,6 +1483,7 @@ export function ensureBindingWatcher(target, {
             }
           } else if (entry.state === 'READY' && msg.method === 'Runtime.bindingCalled' &&
               msg.params?.name === STATE_BINDING_NAME) {
+            if (contextsReported && (!verifiedContext || msg.params.executionContextId !== verifiedContext)) return;
             persist(JSON.parse(msg.params.payload));
           }
         } catch {}
@@ -1407,6 +1501,7 @@ function closeAllBindingWatchers() {
 async function teardownTarget(target) {
   return withCdpPage(target.webSocketDebuggerUrl, async (evalJs) => {
     return evalJs(`(() => {
+      if (!${HOST_CHECK}) return { action: 'skipped_non_host' };
       if (window.__HAKIMI_UNIVERSE_FEATURES__ && typeof window.__HAKIMI_UNIVERSE_FEATURES__.teardown === 'function') {
         try { window.__HAKIMI_UNIVERSE_FEATURES__.teardown(); } catch {}
       }
@@ -1419,6 +1514,7 @@ async function teardownTarget(target) {
       if (fst && fst.parentNode) fst.parentNode.removeChild(fst);
       const stStandby = document.head && document.head.querySelector('style[data-orb-standby-css="1"]');
       if (stStandby && stStandby.parentNode) stStandby.parentNode.removeChild(stStandby);
+      ${CLEAR_BRIDGE}
       delete window.__AGY_ORBITAL_BUNDLE_HASH__;
       delete window.__HAKIMI_UNIVERSE_JS_HASH__;
       delete window.__HAKIMI_UNIVERSE_VERSION__;
@@ -1449,9 +1545,9 @@ async function fetchEligibleTargets() {
 }
 
 function probeExistingDaemonHealth(port, expectedPid, expectedNonce) {
-  if (!Number.isInteger(port) || port <= 0 || !expectedNonce) return Promise.resolve(false);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535 || !expectedNonce) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/health', headers: { 'X-Daemon-Nonce': expectedNonce }, timeout: 450 }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/health', headers: { 'X-Daemon-Nonce': expectedNonce }, timeout: 800 }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
         resolve(false);
@@ -1510,8 +1606,8 @@ export async function acquirePidLock(bridge = null, dataDir = path.join(
         }
         const rec = parsePidLockRecord(snapshot);
         const busy = { acquired: false, pidFile, existingPid: rec?.pid };
-        for (let probe = 0; probe < 2; probe++) {
-          if (probe) await new Promise(resolve => setTimeout(resolve, 100));
+        for (let probe = 0; probe < 3; probe++) {
+          if (probe) await new Promise(resolve => setTimeout(resolve, 250));
           if (!Number.isInteger(rec?.pid) || rec.pid <= 0) continue;
           if (rec.pid === process.pid) return busy;
           try { process.kill(rec.pid, 0); }
@@ -1522,8 +1618,9 @@ export async function acquirePidLock(bridge = null, dataDir = path.join(
           if (!rec.port || !rec.nonce || await probeExistingDaemonHealth(rec.port, rec.pid, rec.nonce)) return busy;
         }
         // A writer may have completed or another contender replaced the stale record.
-        if (fs.readFileSync(pidFile, 'utf8') !== snapshot) continue;
         if (!rec && Date.now() - fs.statSync(pidFile).mtimeMs < 2000) return busy;
+        // Compare the entire record (including PID and nonce) immediately before unlink.
+        if (fs.readFileSync(pidFile, 'utf8') !== snapshot) continue;
         fs.unlinkSync(pidFile);
         continue;
       }
@@ -1555,9 +1652,12 @@ export async function runCycle(bundle, mode, bridge = null, attachBindings = fal
   for (const t of targets) {
     try {
       const r = mode === 'teardown' ? await teardownTarget(t) : await injectIntoTarget(t, bundle, bridge);
-      if (mode !== 'teardown' && attachBindings && r && !r.error) ensureBindingWatcher(t);
+      if (mode !== 'teardown' && attachBindings && r && !r.error && !r.action?.startsWith('skipped')) {
+        ensureBindingWatcher({ ...t, isHostPage: true });
+      } else bindingWatchers.get(t.id)?.stop();
       results.push({ id: t.id, title: t.title, ...r });
     } catch (err) {
+      bindingWatchers.get(t.id)?.stop();
       results.push({ id: t.id, title: t.title, error: err && err.message ? err.message : String(err) });
     }
   }

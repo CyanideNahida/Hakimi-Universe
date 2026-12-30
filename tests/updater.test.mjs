@@ -394,6 +394,7 @@ test('Settings UI surfaces daemon restart requirement and truncated archive warn
 
 test('Actual bundle mounts standalone after marker commit without writing settings', t => {
   const h = createOrbitalDomHarness();
+  h.doc.title = 'Antigravity';
   const original = h.html.setAttribute.bind(h.html);
   let notified = false;
   h.html.setAttribute = (key, value) => {
@@ -422,6 +423,8 @@ function settingsHost(t, settings, fetchApi) {
   const h = hostDom(t, settings, ({ win }) => {
     win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
     win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'test';
+    win.__AGY_ORBITAL_SYNC_URL__ = win.__HAKIMI_UNIVERSE_API_BASE__ + '/settings';
+    win.__AGY_ORBITAL_SYNC_TOKEN__ = 'test';
     win.fetch = async (url, opts) => {
       if (url.endsWith('/api/chronicle') || url.includes('/api/archived')) return fetchApi(url, opts);
       return Response.json({ ok: true });
@@ -580,7 +583,8 @@ test('Stale settings and lastSession cannot restore either consent before storag
   assert.equal(loadDiskState(file).lastSession.path, '/c/abcd');
   b.api.clearLastSession();
   assert.equal(writes.length, 4);
-  for (const payload of writes.slice(1)) assert.deepEqual(payload._consentTimestamps, initial._consentTimestamps);
+  assert.deepEqual(writes.at(-3)._consentTimestamps, initial._consentTimestamps);
+  for (const payload of writes.slice(-2)) assert.deepEqual(Object.keys(payload).sort(), ['_updatedAt', 'lastSession']);
   const disk = loadDiskState(file);
   assert.equal(disk.weatherConsent, false);
   assert.equal(disk.chronicleConsent, false);
@@ -645,4 +649,84 @@ test('A late archive response cannot resurrect a restored item or override a new
   requests[2].resolve(old());
   await settle();
   assert.match(list.textContent, /当前没有已归档的对话/);
+});
+
+test('v1.9.10.1 four-entry mover preserves all authenticated chunks from the real release ZIP', async t => {
+  const root = temp(t), out = path.join(root, 'release.zip');
+  const unpack = path.join(root, 'unpack'), plugin = path.join(root, 'plugin');
+  execFileSync(process.execPath, ['scripts/pack-release.mjs', '--out', out]);
+  fs.mkdirSync(unpack);
+  fs.mkdirSync(plugin);
+  extractZipSafe(fs.readFileSync(out), unpack);
+  for (const item of ['plugin.json', 'assets', 'bundle', 'sidecars']) {
+    fs.renameSync(path.join(unpack, item), path.join(plugin, item));
+  }
+  assert.ok(!fs.existsSync(path.join(plugin, 'dist')));
+  assert.ok(validateRuntime(plugin));
+  assert.ok(validateStagedPlugin(plugin, version));
+  const installed = await import(pathToFileURL(path.join(plugin, daemon, 'main.mjs')).href);
+  const bridge = await installed.startUnifiedBridgeServer({ stateFile: path.join(root, 'state.json') });
+  t.after(bridge.close);
+  const names = Object.keys(JSON.parse(fs.readFileSync(path.join(plugin, 'bundle/meta.json'))).chunks);
+  assert.equal(names.length, 12);
+  for (const name of names) {
+    const res = await fetch(bridge.baseUrl + '/api/chunk/' + name, {
+      headers: { Origin: 'http://localhost', Authorization: 'Bearer ' + bridge.token },
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), fs.readFileSync(path.join(unpack, 'dist/chunks', name)));
+  }
+  const file = path.join(plugin, 'bundle/chunks/settings.js');
+  fs.appendFileSync(file, '!');
+  assert.throws(() => validateStagedPlugin(plugin, version), /SHA-256/);
+  fs.unlinkSync(file);
+  assert.throws(() => validateStagedPlugin(plugin, version), /Missing/);
+});
+
+test('Delayed consent revocation wins over newer ordinary settings, including equal consent timestamps', t => {
+  const file = path.join(temp(t), 'state.json');
+  const choice = (chronicleConsent, ts) => ({ chronicleConsent, _consentTimestamps: { chronicleConsent: ts } });
+  saveDiskState({ ...choice(true, 10), showHero: true, _updatedAt: 10 }, file);
+  saveDiskState({ ...choice(true, 10), showHero: false, _updatedAt: 21 }, file);
+  assert.ok(saveDiskState({ ...choice(false, 20), showHero: true, _updatedAt: 20 }, file));
+  assert.equal(loadDiskState(file)._updatedAt, 21);
+  saveDiskState({ ...choice(true, 20), _updatedAt: 22 }, file);
+  assert.equal(loadDiskState(file).chronicleConsent, false);
+  assert.equal(loadDiskState(file).showHero, false);
+  saveDiskState({ ...choice(true, 23), _updatedAt: 24 }, file);
+  assert.ok(saveDiskState({ ...choice(false, 23), _updatedAt: 23 }, file));
+  assert.equal(loadDiskState(file).chronicleConsent, false);
+});
+
+test('Session patch cannot restore an ordinary preference and storage updates peers without writes', t => {
+  const file = path.join(temp(t), 'state.json');
+  const connect = ({ win }) => { win.__agyOrbitalPersistState = raw => saveDiskState(JSON.parse(raw), file); };
+  const a = hostDom(t, { showHero: true }, connect), b = hostDom(t, { showHero: true }, connect);
+  a.update({ showHero: false });
+  b.api.saveLastSession({ path: '/c/abcd' });
+  assert.equal(loadDiskState(file).showHero, false);
+  b.target.dispatchEvent(event('storage', b.target, { key: settingsKey, newValue: a.win.localStorage.getItem(settingsKey) }));
+  assert.equal(b.api.getSettings().showHero, false);
+});
+
+test('Failed consent HTTP sync remains pending and retries on bridge refresh', async t => {
+  let calls = 0;
+  const h = hostDom(t, { weatherConsent: true }, ({ win }) => {
+    win.__AGY_ORBITAL_SYNC_URL__ = 'http://127.0.0.1:1234/settings';
+    win.__AGY_ORBITAL_SYNC_TOKEN__ = 'test';
+    win.fetch = async (url, opts) => {
+      if (url.endsWith('/settings')) {
+        assert.equal(JSON.parse(opts.body).weatherConsent, false);
+        if (++calls === 1) return Response.json({ ok: false }, { status: 500 });
+      }
+      return Response.json({ ok: true });
+    };
+  });
+  h.update({ weatherConsent: false });
+  await settle();
+  assert.ok(h.win.localStorage.getItem('hu-consent-sync'));
+  h.hub.emit('bridge:updated');
+  await settle();
+  assert.equal(calls, 2);
+  assert.equal(h.win.localStorage.getItem('hu-consent-sync'), null);
 });

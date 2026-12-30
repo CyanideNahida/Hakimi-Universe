@@ -13,7 +13,7 @@ import { runCycle, startUnifiedBridgeServer, loadBundles, ensureBindingWatcher, 
   prepareDaemonHandover, resolveActiveBundle } from '../daemon/main.mjs';
 import { reconcileUpdateJournal } from '../daemon/updater.mjs';
 import { configureLsDiscovery, resolveLsCredentials, listArchivedConversations,
-  parseTranscript, getConversationStats } from '../daemon/telemetry.mjs';
+  getConversationTurns, parseTranscript, getConversationStats } from '../daemon/telemetry.mjs';
 import { removePluginDirWithRetry, uninstall } from '../scripts/uninstall.mjs';
 
 function sandbox(t) {
@@ -24,8 +24,10 @@ function sandbox(t) {
 
 test('chunk bridge enforces raw paths, trusted origins, header-only tokens and correct MIME', async t => {
   const root = sandbox(t);
-  const chunksDir = path.join(root, 'chunks');
-  fs.mkdirSync(chunksDir);
+  const chunksDir = path.join(root, 'dist/chunks');
+  fs.mkdirSync(chunksDir, { recursive: true });
+  fs.mkdirSync(path.join(root, 'bundle'));
+  const chunks = { 'link.js': 'a'.repeat(16) };
   const bridge = await startUnifiedBridgeServer({ chunksDir });
   t.after(bridge.close);
   const origin = 'http://localhost:4321';
@@ -37,10 +39,12 @@ test('chunk bridge enforces raw paths, trusted origins, header-only tokens and c
       resolve({ status: res.statusCode, headers: res.headers, body });
     }).on('error', reject).end();
   });
-  for (const base of ['settings', 'diagnostics', 'boot-intro', 'orbital-palette']) {
+  for (const base of ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-feel', 'orbital-pulse']) {
     for (const ext of ['js', 'css']) {
       const name = base + '.' + ext;
       fs.writeFileSync(path.join(chunksDir, name), name);
+      chunks[name] = createHash('sha256').update(name).digest('hex').slice(0, 16);
+      fs.writeFileSync(path.join(root, 'bundle/meta.json'), JSON.stringify({ chunks }));
       const result = await request(name);
       assert.equal(result.body, name);
       assert.equal(result.status, 200);
@@ -66,6 +70,10 @@ test('chunk bridge enforces raw paths, trusted origins, header-only tokens and c
     assert.equal((await request(name)).status, 400);
   }
   assert.equal((await request('missing.js')).status, 404);
+  fs.writeFileSync(path.join(chunksDir, 'unknown.js'), 'unlisted');
+  assert.equal((await request('unknown.js')).status, 404);
+  fs.appendFileSync(path.join(chunksDir, 'settings.js'), '!');
+  assert.equal((await request('settings.js')).status, 500);
   const outside = path.join(root, 'outside.js');
   fs.writeFileSync(outside, 'private');
   try {
@@ -123,6 +131,8 @@ test('RISK-08 stalls, duplicate/out-of-order ACKs, command errors and socket rep
     timers.delete(fn);
     fn();
   };
+  assert.equal(ensureBindingWatcher(target, opts), undefined);
+  target.isHostPage = true;
   const w = ensureBindingWatcher(target, opts);
   t.after(w.stop);
   const first = w.ws;
@@ -152,6 +162,13 @@ test('RISK-08 stalls, duplicate/out-of-order ACKs, command errors and socket rep
   assert.equal(timers.size, 0);
   w.ws.message(event);
   assert.deepEqual(saved, [{}]);
+  for (const [id, frameId, isDefault] of [[7, 'child', true], [8, 'main', false], [9, 'main', true]]) {
+    w.ws.message({ method: 'Runtime.executionContextCreated', params: { context: { id, auxData: { isDefault, frameId } } } });
+  }
+  w.ws.message({ id: 3, result: { frameTree: { frame: { id: 'main' } } } });
+  w.ws.message({ id: 4, result: { result: { value: true } } });
+  for (const executionContextId of [7, 8, 9]) w.ws.message({ ...event, params: { ...event.params, executionContextId } });
+  assert.equal(saved.length, 2);
   w.ws.close();
   fire(250);
   const old = w.ws;
@@ -428,7 +445,7 @@ test('External doctor and installer recover a crash before the phase write and m
     }
     fs.writeFileSync(journal, JSON.stringify({ pluginRoot, backupDir, stagingDir: path.join(temp, 'next'),
       phase: 'prepared', targetVersion: '2.0.0' }));
-    const args = tool === 'doctor' ? ['--config-dir', root, '--json'] :
+    const args = tool === 'doctor' ? ['--config-dir', root, '--json', '--repair'] :
       ['--plugin-dir', pluginRoot, '--config-file', path.join(root, 'config.json'), '--skip-cdp'];
     const out = execFileSync(process.execPath, ['scripts/' + tool + '.mjs', ...args], { encoding: 'utf8' });
     if (tool === 'doctor') assert.ok(JSON.parse(out).checks.plugin.installed);
@@ -471,7 +488,7 @@ test('Bundle snapshots detect same-size replacements with restored timestamps an
 
 test('Watcher survives transient discovery failure until authoritative empty list', async t => {
   class Socket extends EventTarget { close() { this.closed = true; } }
-  const w = ensureBindingWatcher({ id: 'live', webSocketDebuggerUrl: 'ws://localhost/1' }, { WebSocketCtor: Socket });
+  const w = ensureBindingWatcher({ id: 'live', isHostPage: true, webSocketDebuggerUrl: 'ws://localhost/1' }, { WebSocketCtor: Socket });
   t.after(w.stop);
   const socket = w.ws;
   const cycle = port => runCycle(null, 'inject', null, true, async () => ({ port, targets: [] }));
@@ -619,4 +636,26 @@ test('W2-P2-05 buildAndInstallPlugin rejects foreign targets and preserves unman
   assert.equal(fs.readFileSync(customNote, 'utf8'), 'do-not-delete');
   assert.ok(!fs.existsSync(staleChunk));
   validateRuntime(pluginDir);
+});
+
+test('Turn offsets survive a split UTF-8 record, cap history and reset on truncate', t => {
+  const root = sandbox(t), id = 'c'.repeat(32);
+  const dir = path.join(root, id, '.system_generated/logs');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'transcript.jsonl');
+  const read = () => getConversationTurns(id, root);
+  const line = JSON.stringify({ type: 'USER_INPUT', content: '星'.repeat(260) });
+  const bytes = Buffer.from(line);
+  fs.writeFileSync(file, (line + '\n').repeat(500));
+  assert.equal(read().truncated, false);
+  fs.appendFileSync(file, bytes.subarray(0, -3));
+  assert.equal(read().total, 500);
+  fs.appendFileSync(file, bytes.subarray(-3));
+  assert.equal(read().turns.at(-1).text, '星'.repeat(240));
+  fs.appendFileSync(file, '\n');
+  assert.equal(read().total, 501);
+  assert.equal(read().truncated, true);
+  assert.equal(read().turns[0].index, 1);
+  fs.writeFileSync(file, line);
+  assert.equal(read().total, 1);
 });

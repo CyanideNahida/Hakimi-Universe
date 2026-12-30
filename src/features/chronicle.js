@@ -40,8 +40,7 @@
     if (!label || label.length > 64 || /[^\p{L}\p{N} ._-]/u.test(label)) return null;
     let hash = 2166136261;
     for (const ch of label) hash = Math.imul(hash ^ ch.codePointAt(0), 16777619) >>> 0;
-    return { id: 'ws_' + hash.toString(16).padStart(8, '0'), alias: aliases[hash % aliases.length],
-      labelHint: Array.from(label).slice(0, 32).join('') };
+    return { id: 'ws_' + hash.toString(16).padStart(8, '0'), alias: aliases[hash % aliases.length] };
   }
 
   function observe(s, event, value, now) {
@@ -61,10 +60,10 @@
         changed = true;
       }
       if (value) {
-        const { id, alias, labelHint } = value;
+        const { id, alias } = value;
         let p = s.projects[id];
         if (!p && Object.keys(s.projects).length < 64) {
-          p = s.projects[id] = { alias, labelHint, firstDate: day, lastDate: '', activeDays: 0, revivedCount: 0 };
+          p = s.projects[id] = { alias, firstDate: day, lastDate: '', activeDays: 0, revivedCount: 0 };
         }
         if (p && p.lastDate < day) {
           if (Date.parse(day) - Date.parse(p.lastDate) >= 14 * 86400000) {
@@ -235,7 +234,7 @@
       conflicts = 0;
     }
     const deletionKey = 'hu-chronicle-deletion-pending';
-    let generation = 0, activeRequest;
+    let generation = 0, activeRequest, consentEpoch = 0;
     let consented = hub.getSettings?.()?.chronicleConsent === true;
     let deletionPending = false;
     try { deletionPending = window.localStorage?.getItem(deletionKey) === '1'; } catch {}
@@ -274,7 +273,7 @@
             '<h3>隐私与本地数据知情同意</h3>' +
             '<p>「宇宙航行日志」用于为你生成纯本地的活跃月报与隐藏成就。开启前请确认以下数据范围：</p>' +
             '<ul>' +
-              '<li>仅在本地读取 Antigravity 安装与会话目录时间戳，用于统计本月活跃与连续天数、本月对话次数及常驻 4 小时活跃时段。</li>' +
+              '<li>在本机记录交互次数、匿名项目哈希与成就，读取 Antigravity 安装与会话目录时间戳，用于统计本月活跃与连续天数、本月对话次数及常驻 4 小时活跃时段。</li>' +
               '<li>绝不读取任何聊天正文、代码内容或具体本地路径，所有统计仅保存在本机 <code>chronicle.json</code>，永不上传网络。</li>' +
               '<li>开启后你随时可在此弹窗底部或设置页一键「撤回授权」，撤回后立即停止统计，若本地服务离线，将在恢复连接后重试删除日志。</li>' +
             '</ul>' +
@@ -489,6 +488,7 @@
       if (method === 'POST') {
         headers['Content-Type'] = 'application/json';
         headers['If-Match'] = revision;
+        headers['X-Chronicle-Epoch'] = String(consentEpoch);
         body = JSON.stringify(action === 'pause' ? (state.paused ? { paused: false } : { ...state, paused: true }) : state);
       }
       const started = generation;
@@ -510,26 +510,39 @@
       const hadWarning = Boolean(warning);
       dirty = inFlightSave && submitted !== unsavedEvents.at(-1);
       try {
+        if (method === 'GET' && window.__AGY_ORBITAL_INTERNAL__?.flushConsent) {
+          const pendingSync = window.__AGY_ORBITAL_INTERNAL__.flushConsent();
+          const synced = pendingSync === true || await pendingSync;
+          if (stopped || started !== generation || !isConsented()) return;
+          if (synced === false) throw Error();
+        }
         const res = await fetch(hub.getApiBase() + '/api/chronicle', {
           method, headers, body, cache: 'no-store', signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(6000)]),
         });
         const data = await res.json();
         if (stopped || started !== generation) return;
+        consentEpoch = data.consentEpoch ?? data.state?.consentEpoch ?? consentEpoch;
+        if (data.error === 'consent_epoch_mismatch') {
+          resetActivity();
+          if (isConsented()) void sync('load');
+          return;
+        }
         if (!data.ok && res.status !== 409) throw new Error();
         if (action === 'revoke-clear') {
-          if (!res.ok || data?.ok !== true) return;
+          if (!res.ok || data?.ok !== true) throw Error();
           setDeletionPending(false);
         }
         if (action === 'save') pendingBatch = null;
         revision = data.revision;
-        hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
-        hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
-        hostActivity = data.hostActivity && typeof data.hostActivity === 'object' ? data.hostActivity : null;
         failed = false;
         retryDelay = 0;
         window.clearTimeout(timer);
         timer = 0;
         if (action === 'revoke-clear' || !isConsented()) {
+          hostFirstRunDate = '';
+          hostActiveDates = [];
+          hostActivity = null;
+          resetJournal();
           state = null;
           dirty = false;
           unread = false;
@@ -539,6 +552,9 @@
           render();
           return;
         }
+        hostFirstRunDate = validDate(data.hostFirstRunDate) ? data.hostFirstRunDate : '';
+        hostActiveDates = Array.isArray(data.hostActiveDates) ? data.hostActiveDates.filter(validDate) : [];
+        hostActivity = data.hostActivity && typeof data.hostActivity === 'object' ? data.hostActivity : null;
         warning = res.status === 409 ? '另一窗口已更新，已重新载入。' : '';
         const wasPaused = state?.paused;
         if (action === 'save' && res.status === 409 && !data.state.paused && data.status !== 'paused') {

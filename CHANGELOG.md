@@ -45,7 +45,7 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 ### Reliability & Hardening / 守护进程与交互可靠性加固
 - **守护进程全链路加固（`SYS-01` / `SYS-02` / `SYS-03` / `BUG-08` / `RISK-06`–`RISK-09`）**：
   - `SYS-01` 热更新跨目录事务日志与开机/安装器/`doctor` 幂等崩溃恢复；
-  - `SYS-02` Language Server 端口与 CSRF 凭证在断连/鉴权失败时动态重发现；
+  - `SYS-02` Language Server 凭证轮换重试、节流与缓存失效框架（接入自定义凭据源时支持无重启热切；若宿主轮换环境变量注入的 LS 凭据且无外部发现接口，需重启 Sidecar 获取新凭据）；
   - `SYS-03` 受控 `--supervised-handover` 优雅交接、2 秒桥接关闭截止保护与 PID 复用防误判守卫；
   - `BUG-08` `transcript.jsonl` 小文件全前缀校验与大文件定期完整复核；
   - `RISK-06` 开发构建与热装统一原子分段切换、目录身份校验、非托管本地文件保留、Windows 锁目录按文件回退与 `.tmp.*` 清理；守护进程增加瞬态换目录 `ENOENT` 重试；

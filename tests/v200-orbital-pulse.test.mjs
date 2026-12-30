@@ -137,3 +137,16 @@ test('1px composer work beam mounts only while main chat generates, ignores side
   assert.equal(h.html.getAttribute('data-hu-active-sessions'), null);
   spin.remove();
 });
+
+test('Cold Chinese approval loads Pulse without taking ownership of a foreign title counter', t => {
+  const h = makeFixture(t);
+  h.doc.title = '[2] Title';
+  const row = h.addRow('pending');
+  add(h.doc, row, 'span', { 'aria-label': '审批' });
+  h.sync();
+  assert.ok(h.doc.head.querySelector(STYLE_SEL));
+  assert.equal(row.getAttribute('data-hu-pulse'), 'waiting');
+  assert.equal(h.doc.title, '[2] Title');
+  h.update({ featOrbitalPulse: false });
+  assert.equal(h.doc.title, '[2] Title');
+});

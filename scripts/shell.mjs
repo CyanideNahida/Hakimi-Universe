@@ -7,6 +7,10 @@ import { execFileSync } from 'node:child_process';
 
 export const id = 'hakimi-universe';
 export const daemon = 'sidecars/universe-daemon';
+export const { validateChunks, reconcileUpdateJournal } = await import(
+  fs.existsSync(path.join(import.meta.dirname, 'sidecars')) ? './sidecars/universe-daemon/updater.mjs' :
+  fs.existsSync(path.join(import.meta.dirname, 'dist-plugin')) ? './dist-plugin/sidecars/universe-daemon/updater.mjs' :
+  '../daemon/updater.mjs');
 export const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim() || '{}');
 export function write(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -32,17 +36,7 @@ export function validateRuntime(root, requireHashes = true) {
   const meta = read(path.join(root, 'bundle/meta.json'));
   if (manifest.name !== id || !meta.version || manifest.version !== meta.version)
     throw Error('Invalid plugin identity or bundle version');
-  if (Object.hasOwn(meta, 'chunks')) {
-    const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-feel', 'orbital-pulse'].flatMap(name => [name + '.js', name + '.css']);
-    if (!meta.chunks || Object.keys(meta.chunks).length !== names.length) throw Error('Invalid chunk manifest');
-    for (const name of names) {
-      const file = path.join(root, 'dist', 'chunks', name);
-      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-      if (!stat?.isFile() || !stat.size) throw Error('Missing or empty chunk: ' + name);
-      const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
-      if (hash !== meta.chunks[name]) throw Error('Mismatched chunk SHA-256: ' + name);
-    }
-  }
+  validateChunks(root, meta);
   for (const [file, key] of Object.entries(hashes)) {
     if (!requireHashes && !Object.hasOwn(meta, key)) continue;
     const bytes = fs.readFileSync(path.join(root, 'bundle', file));

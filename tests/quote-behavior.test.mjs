@@ -92,11 +92,12 @@ function harness(localStorage) {
     ids.get('hu-cq-note-input').value = '批注 ' + conv;
     ids.get('hu-cq-note-ok').events.click();
   }
-  function bubble(raw) {
+  function bubble(raw, prepend = false) {
     const el = new Element();
     el.matches = sel => sel.includes('user-message-bubble');
     Object.defineProperty(el, 'textContent', { get() { counts.reads++; return raw; } });
-    history.push(el);
+    if (prepend) history.unshift(el);
+    else history.push(el);
     return el;
   }
   vm.runInNewContext(source, { tactileEnabled, attachFlipDragReorder, reorderArray, tactileMotion, computeFloatingPosition, document, window, Element, Date: { now: () => now },
@@ -191,7 +192,7 @@ for (const type of ['click', 'keydown']) test(type + ' submits only the originat
   assert.ok(h.submit(target, type));
   h.advance(100);
   assert.equal(h.label(), '1 条注释');
-  h.bubble('accepted');
+  h.bubble(h.second.editor.textContent);
   h.advance(500);
   assert.match(h.second.editor.textContent, /^正文\n\n\[引用注释\].*批注 A/s);
   assert.equal(h.first.editor.textContent, '');
@@ -214,7 +215,7 @@ test('A reused editor cannot replay an unconfirmed block in another conversation
   h.switchTo('A');
   h.submit(h.first.editor);
   h.advance(100);
-  h.bubble('accepted');
+  h.bubble(h.first.editor.textContent);
   h.advance(500);
   assert.equal(h.first.button.clicks, 1);
   assert.equal(h.first.editor.textContent.match(/原文 A/g).length, 1);
@@ -269,7 +270,7 @@ test('Synthetic Enter waits for acceptance and retries the same block with CRLF 
   h.annotate();
   const { editor } = h.first;
   const composer = editor.closest('.surface-composer');
-  composer.querySelector = () => null;
+  composer.querySelector = sel => sel.includes('lexical') ? editor : null;
   composer.querySelectorAll = () => [];
   let enters = 0;
   const paste = editor.dispatchEvent;
@@ -304,7 +305,7 @@ test('A confirmed quote retires only submitted IDs while another window adds an 
   const items = () => JSON.parse(store.get('hu-cq-drafts:v1'))[0].items;
   const ids = items().map(item => item.uid);
   assert.equal(new Set(ids).size, 2);
-  a.bubble('accepted');
+  a.bubble(a.first.editor.textContent);
   a.advance(500);
   assert.deepEqual(items().map(item => item.uid), [ids[1]]);
 });
@@ -320,8 +321,27 @@ test('Local annotations added while awaiting acceptance survive the submitted sn
   h.annotate();
   const items = () => JSON.parse(store.get('hu-cq-drafts:v1'))[0].items;
   const added = items()[1].uid;
-  h.bubble('accepted');
+  h.bubble(h.first.editor.textContent);
   h.advance(500);
   assert.deepEqual(items().map(i => i.uid), [added]);
+  assert.equal(h.label(), '1 条注释');
+});
+
+test('Unrelated bubbles, history backfill and replaced composers preserve pending quotes', () => {
+  const h = harness();
+  h.mod.mount();
+  h.annotate();
+  h.bubble('existing');
+  h.submit(h.first.editor);
+  h.advance(100);
+  h.bubble(h.first.editor.textContent, true);
+  h.advance(60);
+  assert.equal(h.label(), '1 条注释');
+  h.bubble('unrelated');
+  h.advance(100);
+  assert.equal(h.label(), '1 条注释');
+  h.first.editor.closest('.surface-composer').isConnected = false;
+  h.bubble(h.first.editor.textContent);
+  h.advance(500);
   assert.equal(h.label(), '1 条注释');
 });

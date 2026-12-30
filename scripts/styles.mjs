@@ -131,8 +131,8 @@ export function standbyStyles(version) {
   ].join('\n');
 }
 
-export function buildFeaturesCss() {
-  return compactCss(css('features', 'universe-features'));
+export function buildFeaturesCss(version = JSON.parse(fs.readFileSync(path.join(source, '../package.json'), 'utf8')).version) {
+  return (version ? '/* Hakimi Universe v' + version + ' */\n' : '') + compactCss(css('features', 'universe-features'));
 }
 
 // Include optional sheets once in the JS payload for offline use. The registry

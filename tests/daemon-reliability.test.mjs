@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { buildInjectionExpression, PROBE_EXPRESSION } from '../daemon/injection.mjs';
-import { normalizeLocalFilePath, runOsFileAction } from '../daemon/local-open.mjs';
+import { normalizeLocalFilePath, resolveArtifactInBrain, runOsFileAction } from '../daemon/local-open.mjs';
 import { listArchivedConversations, unarchiveConversation } from '../daemon/telemetry.mjs';
 import * as daemon from '../daemon/main.mjs';
 
@@ -715,4 +715,70 @@ test('Consent timestamps are independently sanitized, retained and included in s
   save({ weatherConsent: true, chronicleConsent: true, _updatedAt: 13,
     _consentTimestamps: { weatherConsent: 13, chronicleConsent: 11 } });
   assert.equal(disk().chronicleConsent, false);
+});
+
+test('Non-host localhost CDP page receives only the read-only probe', async t => {
+  const sent = [];
+  const ctx = vm.createContext({ window: {}, document: { title: 'Foreign app', head: {}, body: {}, querySelector() {} } });
+  class Socket extends EventTarget {
+    constructor() { super(); queueMicrotask(() => this.dispatchEvent(new Event('open'))); }
+    close() {}
+    send(raw) {
+      sent.push(raw);
+      const { id, params } = JSON.parse(raw);
+      const value = vm.runInContext(params.expression, ctx);
+      this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ id, result: { result: { value } } }) }));
+    }
+  }
+  const original = globalThis.WebSocket;
+  globalThis.WebSocket = Socket;
+  t.after(() => { globalThis.WebSocket = original; });
+  const result = await daemon.injectIntoTarget({ type: 'page', url: 'http://localhost:8080/', webSocketDebuggerUrl: 'ws://localhost/1' },
+    {}, { token: 'sensitive-token' });
+  assert.equal(result.action, 'skipped_non_host');
+  assert.deepEqual(sent.map(m => JSON.parse(m).params.expression), [PROBE_EXPRESSION]);
+  assert.doesNotMatch(sent.join(''), /sensitive-token/);
+  assert.deepEqual(ctx.window, {});
+  assert.deepEqual(ctx.document.head, {});
+});
+
+test('Failed initialization removes styles, tokens and disk settings', () => {
+  const window = {}, styles = new Set();
+  const document = { title: 'Antigravity', head: { appendChild(el) { styles.add(el); } },
+    getElementById() {}, createElement() { return { setAttribute() {}, getAttribute() {}, remove() { styles.delete(this); } }; } };
+  assert.throws(() => vm.runInNewContext(buildInjectionExpression({ js: 'throw Error("failed")' },
+    { enabled: true }, { baseUrl: 'base', url: 'sync', token: 'secret' }), { window, document }), /failed/);
+  assert.deepEqual(window, {});
+  assert.equal(styles.size, 0);
+});
+
+test('Local actions reject remote paths and never cross conversation boundaries', async t => {
+  for (const file of ['relative.txt', '//server/share', '\\\\?\\C:\\foo', 'file://server/share']) {
+    assert.equal(normalizeLocalFilePath(file), '');
+  }
+  const dir = path.dirname(temporaryState(t)), other = path.join(dir, '12345678');
+  fs.mkdirSync(other);
+  const file = path.join(other, 'plan.cmd');
+  fs.writeFileSync(file, '');
+  assert.equal(resolveArtifactInBrain('plan', '87654321', dir), '');
+  assert.equal(resolveArtifactInBrain('plan', '', dir), file);
+  if (process.platform === 'win32') {
+    const calls = [];
+    const launch = (exe, args, opts, cb) => { calls.push([exe, args]); cb(); };
+    assert.equal((await runOsFileAction('open', file, launch)).downgraded, 'reveal');
+    const safe = path.join(other, 'a&b.txt');
+    fs.writeFileSync(safe, '');
+    await runOsFileAction('open', safe, launch);
+    assert.deepEqual(calls, [['explorer.exe', ['/select,"' + file + '"']], ['explorer.exe', [safe]]]);
+  }
+});
+
+test('BOM settings are readable and corrupt settings never trigger legacy migration', t => {
+  const file = temporaryState(t), legacy = file + '.legacy';
+  fs.writeFileSync(file, '\uFEFF{"enabled":false}');
+  assert.equal(daemon.loadDiskState(file).enabled, false);
+  fs.writeFileSync(file, '{');
+  fs.writeFileSync(legacy, '{"enabled":true}');
+  assert.equal(daemon.loadDiskState(file, legacy), null);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
 });

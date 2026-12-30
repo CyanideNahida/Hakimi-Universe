@@ -42,14 +42,15 @@ export function createHostAdapter({ win, doc, bus, selectors = {} }) {
     return (loc.pathname || '') + (loc.search || '') + (loc.hash || '');
   }
   function findInputBox() {
-    const candidates = doc.querySelectorAll(hostSelectors.inputBox);
-    if (candidates.length > 1) {
-      for (const input of candidates) {
-        const rect = input.getBoundingClientRect();
-        if (rect.width > 80 && rect.height > 20) return input;
-      }
-    }
-    return candidates[0] || null;
+    const boxes = [...doc.querySelectorAll(hostSelectors.inputBox)].filter(box =>
+      !box.closest?.('[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"], [hidden], [inert], [aria-hidden="true"]'));
+    const visible = boxes.filter(box => {
+      const rect = box.getBoundingClientRect?.();
+      return (!rect || (rect.width > 0 && rect.height > 0)) &&
+        box.checkVisibility?.({ visibilityProperty: true }) !== false;
+    });
+    return visible.find(box => box.contains?.(doc.activeElement)) ||
+      visible.find(box => box.closest?.(hostSelectors.conversation)) || visible[0] || null;
   }
 
   function listen(target, name, handler) {

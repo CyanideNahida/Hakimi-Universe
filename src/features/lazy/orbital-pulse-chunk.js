@@ -70,11 +70,9 @@ function createOrbitalPulse({ hub, ctx }) {
     let base = document.title;
     if (appliedPrefix && base.startsWith(appliedPrefix)) {
       base = base.slice(appliedPrefix.length);
-    } else if (TITLE_RX.test(base)) {
-      base = base.replace(TITLE_RX, '');
     }
     const count = unreadDone.size;
-    if (count > 0 && !NATIVE_TITLE_RX.test(base)) {
+    if (count > 0 && !NATIVE_TITLE_RX.test(base) && !TITLE_RX.test(base)) {
       const nextPrefix = `[${count}] `;
       const nextTitle = nextPrefix + base;
       appliedPrefix = nextPrefix;

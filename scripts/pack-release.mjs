@@ -16,6 +16,10 @@ try {
   fs.copyFileSync(path.join(REPO_ROOT, 'daemon/sidecar.json'), path.join(stage, daemon, 'sidecar.json'));
   for (const file of ['LICENSE', 'NOTICE.md', 'README.md'])
     fs.copyFileSync(path.join(REPO_ROOT, file), path.join(stage, file));
+  for (const file of ['CHANGELOG.md', 'SECURITY.md']) {
+    const src = path.join(REPO_ROOT, file);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(stage, file));
+  }
   for (const file of ['shell.mjs', 'install.mjs', 'install.cmd', 'install.ps1', 'install.sh', 'doctor.mjs', 'uninstall.mjs'])
     fs.copyFileSync(path.join(import.meta.dirname, file), path.join(stage, file));
   validateRuntime(stage);

@@ -665,7 +665,10 @@
         const item = cqState.items[i];
         return id === item.id && quote === item.quote && note === item.note;
       });
-    const valid = () => !inComposition(editor) && sameDraft() && Date.now() <= deadline && editor.isConnected && composer.contains(editor);
+    const origin = hub.getConvId();
+    const sameEditor = () => mounted && hub.getConvId() === origin && composer.isConnected && editor.isConnected &&
+      editor.closest(composerSelector) === composer && composer.querySelector(editorSelector) === editor;
+    const valid = () => !inComposition(editor) && sameDraft() && Date.now() <= deadline && sameEditor();
     const expected = retained ? normalize(before) : normalize(before + (before.trim() ? '\n\n' : '') + block);
     submitting = true;
 
@@ -681,7 +684,13 @@
         if (normalize(actual) !== expected) return;
         const send = button || findSendButton(composer);
         if (send && (!send.isConnected || send.disabled || !composer.contains(send))) return;
-        const count = document.querySelectorAll(bubbleSelector).length;
+        const priorBubbles = [...document.querySelectorAll(bubbleSelector)];
+        const acceptedTail = () => {
+          const bubbles = document.querySelectorAll(bubbleSelector);
+          const tail = bubbles[bubbles.length - 1];
+          return bubbles.length > priorBubbles.length && !priorBubbles.includes(tail) &&
+            normalize(tail.textContent || '').includes(normalize(block));
+        };
         if (!valid() || conversation() !== id) return;
         cqState.replaying = true;
         if (send) send.click();
@@ -692,8 +701,8 @@
         }
         const until = Date.now() + 500;
         function checkAcceptance() {
-          if (currentId === id && conversation() === id && !inComposition(editor) && Date.now() <= until) {
-            if ((editor.isConnected && !editorText(editor)) || document.querySelectorAll(bubbleSelector).length > count) {
+          if (sameEditor() && currentId === id && conversation() === id && !inComposition(editor) && Date.now() <= until) {
+            if (!editorText(editor) || acceptedTail()) {
               unconfirmed.delete(editor);
               clearAnnotations(snapshot);
             } else {

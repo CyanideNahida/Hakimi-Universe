@@ -39,7 +39,7 @@ test('portable stage, install, diagnostics, upgrade and uninstall preserve sibli
   run('scripts/pack-release.mjs', '--stage-only', stage);
   const daemon = 'sidecars/universe-daemon/';
   const json = file => JSON.parse(fs.readFileSync(file, 'utf8'));
-  for (const file of ['plugin.json', 'assets/logo.svg', 'LICENSE', 'NOTICE.md', 'README.md',
+  for (const file of ['plugin.json', 'assets/logo.svg', 'LICENSE', 'NOTICE.md', 'README.md', 'CHANGELOG.md', ...(fs.existsSync('SECURITY.md') ? ['SECURITY.md'] : []),
     'install.cmd', 'install.ps1', 'install.sh', 'install.mjs', 'doctor.mjs', 'uninstall.mjs', 'shell.mjs',
     'bundle/meta.json', 'bundle/assets.json', 'bundle/universe-bundle.js', 'bundle/orbit-skin.css',
     'bundle/universe-features.css', daemon + 'main.mjs', daemon + 'assets.mjs'])
@@ -63,6 +63,7 @@ test('portable stage, install, diagnostics, upgrade and uninstall preserve sibli
   assert.doesNotMatch(report, /private-|nonce|token/i);
   const { checks } = JSON.parse(report);
   assert.ok(checks.registered && checks.sidecar && checks.bundle.matches);
+  assert.equal(checks.bundle.version, json(path.join(stage, 'plugin.json')).version);
   const initialConfig = fs.readFileSync(config, 'utf8');
   fs.writeFileSync(path.join(plugin, 'sentinel'), 'keep');
   for (const name of ['bundle/universe-bundle.js', 'bundle/orbit-skin.css', 'bundle/universe-features.css', daemon + 'main.mjs']) {
@@ -83,7 +84,10 @@ test('portable stage, install, diagnostics, upgrade and uninstall preserve sibli
   }
   run(remove, ...args, '--dry-run');
   assert.ok(fs.existsSync(plugin) && json(config).plugins['hakimi-universe'].enabled);
+  const leftover = plugin + '.uninstall-123-456';
+  fs.mkdirSync(leftover);
   run(remove, ...args);
+  assert.equal(fs.existsSync(leftover), false);
   assert.deepEqual(json(config), original);
   assert.ok(!fs.existsSync(plugin));
   run('scripts/install.mjs', ...args);
@@ -254,4 +258,54 @@ test('both copy actions export only safe fields and release feedback timers', as
   assert.equal([...h.activeTimeouts.values()].filter(x => x.ms === 1800).length, 2);
   h.api.teardownStandalone();
   assert.ok(![...h.activeTimeouts.values()].some(x => x.ms === 1800));
+});
+
+test('Tracked text contains no personal Windows profile or brain UUID paths', () => {
+  const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  const leak = /(?:[a-z]:[\\/]+Users[\\/]+lenovo\b|brain[\\/]+[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})/i;
+  for (const file of files) {
+    if (file.startsWith('docs/screenshots/')) continue;
+    const bytes = fs.readFileSync(file);
+    if (!bytes.includes(0)) assert.ok(!leak.test(bytes.toString()), file);
+  }
+});
+
+test('Doctor leaves pending journal untouched by default', t => {
+  const { home, run } = sandbox(t);
+  fs.mkdirSync(path.join(home, 'plugins'));
+  const journal = path.join(home, 'plugins/.hakimi-update-journal.json');
+  fs.writeFileSync(journal, '{}');
+  const { checks } = JSON.parse(run('scripts/doctor.mjs', '--json', '--config-dir', home));
+  assert.equal(checks.pendingUpdateJournal, true);
+  assert.equal(fs.readFileSync(journal, 'utf8'), '{}');
+});
+
+test('GA promotion and changelog insertion preserve CRLF', async () => {
+  const { bumpSemver, updateChangelogContent } = await import('../scripts/release.mjs');
+  assert.equal(bumpSemver('2.0.0-beta.1', 'ga'), '2.0.0');
+  const log = updateChangelogContent('# Log\r\n\r\n---\r\n\r\n## old\r\n', '## new\ntext\n');
+  assert.ok(log.indexOf('## new') < log.indexOf('## old'));
+  assert.doesNotMatch(log, /(?<!\r)\n/);
+});
+
+test('Legacy cleanup validates config before deletion and backs up the original', { skip: process.platform !== 'win32' }, t => {
+  const { home } = sandbox(t);
+  const root = path.join(home, '.gemini/config');
+  const retired = path.join(root, 'plugins/theme-canvas');
+  const config = path.join(root, 'config.json');
+  fs.mkdirSync(retired, { recursive: true });
+  const run = () => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    '$env:USERPROFILE = $env:HU_TEST_HOME; & ./scripts/cleanup-legacy.ps1'], {
+    env: { ...process.env, HU_TEST_HOME: home }, stdio: 'pipe',
+  });
+  fs.writeFileSync(config, '{');
+  assert.throws(run);
+  assert.ok(fs.existsSync(retired));
+  const original = '{"plugins":{"theme-canvas":{},"keep":{}}}';
+  fs.writeFileSync(config, original);
+  run();
+  assert.equal(fs.existsSync(retired), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(config)), { plugins: { keep: {} } });
+  const backup = fs.readdirSync(root).find(name => name.endsWith('.bak'));
+  assert.equal(fs.readFileSync(path.join(root, backup), 'utf8'), original);
 });

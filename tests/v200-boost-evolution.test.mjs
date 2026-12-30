@@ -492,3 +492,22 @@ test('W2-P2-02 Command Deck awaits lazy Diagnostics and Settings opens and disti
   assert.equal(diagCalled, 0);
   assert.equal(toasts.at(-1), '请先开启 Hakimi Orbit 皮肤。');
 });
+
+test('Deck restores focus to the second visible composer and refuses ambiguous insertion', t => {
+  const h = hostDom(t), first = textarea(h);
+  const box = h.body.appendChild(h.doc.createElement('div'));
+  box.setAttribute('data-testid', 'agent-input-box');
+  const second = textarea({ composer: box, doc: h.doc });
+  assert.equal(h.hub.host.findInputBox(), box);
+  seed(h, 'chosen');
+  h.hot();
+  h.command('insert-0');
+  assert.equal(second.value, 'alpha chosen gamma');
+  assert.equal(first.value, 'alpha beta gamma');
+  h.doc.activeElement = h.body;
+  h.hot();
+  h.command('insert-0');
+  assert.match(h.modal().textContent, /多个可用输入框/);
+  assert.equal(first.value, 'alpha beta gamma');
+  h.key('Escape');
+});

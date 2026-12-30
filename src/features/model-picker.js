@@ -572,7 +572,7 @@
   }
 
   function seedObservedEffort(modelKey, effortLabel) {
-    if (Date.now() >= state.passiveSuppressUntil && !getRememberedEffort(modelKey)) {
+    if (!state.intent && Date.now() >= state.passiveSuppressUntil && !getRememberedEffort(modelKey)) {
       rememberModelEffort(modelKey, effortLabel);
     }
   }
@@ -762,31 +762,35 @@
     return hits >= 2;
   }
 
-  function getStealthTargetRoot(el) {
-    if (!el) return null;
-    const popper = el.closest('[data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal]');
-    if (popper && popper !== document.body && !isMainAppShell(popper)) return popper;
-    let cur = el;
-    while (cur.parentElement && cur.parentElement !== document.body && !isMainAppShell(cur.parentElement)) {
-      cur = cur.parentElement;
-    }
-    return cur;
-  }
-
+  const stealthNodes = new Set();
+  let stealthTimer;
   function markStealth(el) {
     if (!el || el.id === POP_ID || isMainAppShell(el)) return;
-    el.classList.add('hu-native-model-stealth', 'agy-native-model-stealth');
-    const root = getStealthTargetRoot(el);
-    if (root && root !== document.body && root.id !== POP_ID && !isMainAppShell(root)) {
-      root.classList.add('hu-native-model-stealth', 'agy-native-model-stealth');
-    }
+    // Portals can host several independent menus. Never hide a shared ancestor.
+    if (el.querySelectorAll('[role="menu"], [role="listbox"]').length > 1) return;
+    stealthNodes.add(el);
+    el.classList.add('hu-native-model-stealth');
+    el.setAttribute('data-hu-mp-stealth', '1');
+    window.clearTimeout(stealthTimer);
+    stealthTimer = window.setTimeout(finishCapture, 2200);
+  }
+
+  function finishCapture() {
+    try {
+      const root = state.nativeRoot;
+      if (root?.isConnected && stealthNodes.has(root) && findNativeModelRoot() === root) dispatchInternalEscape();
+    } finally { clearAllStealth(); }
   }
 
   function clearAllStealth() {
     setCapturing(false);
-    document.querySelectorAll('.hu-native-model-stealth, .agy-native-model-stealth').forEach((el) => {
-      el.classList.remove('hu-native-model-stealth', 'agy-native-model-stealth');
-    });
+    window.clearTimeout(stealthTimer);
+    for (const el of document.querySelectorAll('.hu-native-model-stealth')) stealthNodes.add(el);
+    for (const el of stealthNodes) {
+      el.removeAttribute('data-hu-mp-stealth');
+      el.classList.remove('hu-native-model-stealth');
+    }
+    stealthNodes.clear();
   }
 
   function findNativeModelRoot() {
@@ -1291,7 +1295,7 @@
       }
     } finally {
       if (state.probingModel === modelBaseName) state.probingModel = '';
-      if (!state.busySwitching && !state.captureObs) setCapturing(false);
+      if (!state.busySwitching && !state.captureObs && !state.probingModel) finishCapture();
     }
   }
 
@@ -1328,7 +1332,7 @@
       }
     } finally {
       if (state.probingModel === cacheKey) state.probingModel = '';
-      if (!state.busySwitching && !state.captureObs) setCapturing(false);
+      if (!state.busySwitching && !state.captureObs && !state.probingModel) finishCapture();
     }
   }
 
@@ -1422,9 +1426,6 @@
             dispatchRadixClick(match.el);
             state.lastSubTrigger = null;
             const isOrch = /^Orchestrator\b/i.test(action.modelBaseName);
-            if (!isOrch && EFFORT_WORD_RX.test(match.label) && getRememberedEffort(action.modelBaseName) !== displayEffortWord(match.label)) {
-              rememberModelEffort(action.modelBaseName, match.label);
-            }
             applyOptimisticSelection(action.modelBaseName, match.label, isOrch);
             scheduleTriggerRefresh(70);
             if (state.pendingSwitch) await waitMs(90);
@@ -1465,7 +1466,6 @@
           if (match3 && match3.el) {
             dispatchRadixClick(match3.el);
             state.lastSubTrigger = null;
-            if (getRememberedEffort(cacheKey) !== displayEffortWord(match3.label)) rememberModelEffort(cacheKey, match3.label);
             applyOptimisticSelection(action.orchName, `${action.subBase} ${match3.label}`, true);
             scheduleTriggerRefresh(70);
             if (state.pendingSwitch) await waitMs(90);
@@ -1474,7 +1474,7 @@
         }
       }
     } finally {
-      if (!state.pendingSwitch) setCapturing(false);
+      if (!state.pendingSwitch) finishCapture();
     }
   }
 
@@ -1520,7 +1520,7 @@
   function intentSatisfied(intent, cur) {
     if (!intent || !cur || !cur.model) return false;
     if (intent.model.toLowerCase() !== cur.model.toLowerCase()) return false;
-    if (intent.sub && cur.sub && intent.sub.toLowerCase() !== String(cur.sub).toLowerCase()) return false;
+    if (intent.sub && intent.sub.toLowerCase() !== String(cur.sub || '').toLowerCase()) return false;
     if (intent.effort && cur.effort && normEffortKey(intent.effort) !== normEffortKey(cur.effort)) return false;
     if (intent.effort && !cur.effort) return false;
     return true;
@@ -1543,7 +1543,7 @@
     const cur = readTriggerState();
     if (!cur || !cur.model) return;
     const key = cur.sub ? `${cur.model}::${cur.sub}` : cur.model;
-    const shouldSave = matched && cur.effort && getRememberedEffort(key) !== displayEffortWord(cur.effort);
+    const shouldSave = matched && intentSatisfied(intent, cur) && cur.effort && getRememberedEffort(key) !== displayEffortWord(cur.effort);
     if (cur.sub && cur.effort) {
       if (shouldSave) rememberModelEffort(`${cur.model}::${cur.sub}`, cur.effort);
       applyOptimisticSelection(cur.model, `${cur.sub} ${cur.effort}`, true);
@@ -1693,7 +1693,6 @@
     ctx.currentEffort = targetLabel;
     if (ctx.isOrch && ctx.subBase) {
       state.orchSubBase = ctx.subBase;
-      rememberModelEffort(`${ctx.item.baseName}::${ctx.subBase}`, targetLabel);
       setIntent(ctx.item.baseName, ctx.subBase, targetLabel);
       applyOptimisticSelection(ctx.item.baseName, `${ctx.subBase} ${targetLabel}`, true);
       const badge = document.getElementById(POP_ID)?.querySelector('.hu-mp-sub-pill.sel .hu-mp-cnt');
@@ -1704,7 +1703,6 @@
       void runOrQueueSwitch({ type: 'orch3', orchName: ctx.item.baseName, subBase: ctx.subBase, targetEffort: targetLabel });
       return;
     }
-    rememberModelEffort(ctx.item.baseName, targetLabel);
     setIntent(ctx.item.baseName, '', targetLabel);
     applyOptimisticSelection(ctx.item.baseName, targetLabel, false);
     void runOrQueueSwitch({ type: 'sub2', modelBaseName: ctx.item.baseName, targetLabel });

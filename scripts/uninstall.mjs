@@ -38,6 +38,17 @@ export async function uninstall({ plugin, config, cfg, dry, skip } = destination
   }
   try {
     await removePluginDirWithRetry(target, options);
+    const parent = path.dirname(plugin);
+    if (fs.existsSync(parent)) {
+      for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !entry.name.startsWith(path.basename(plugin) + '.uninstall-')) continue;
+        const leftover = path.join(parent, entry.name);
+        const manifest = path.join(leftover, 'plugin.json');
+        if (fs.existsSync(manifest) ? read(manifest).name === id : /\.uninstall-\d+-\d+$/.test(entry.name)) {
+          await removePluginDirWithRetry(leftover, options);
+        }
+      }
+    }
   } catch (error) {
     throw Error('Plugin disabled. Close Antigravity and retry uninstalling ' + target +
       ' (' + (error.code || error.message) + ')', { cause: error });

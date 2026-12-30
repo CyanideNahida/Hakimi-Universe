@@ -37,15 +37,7 @@
 .hu-model-trigger:not([data-hu-effort])[data-hu-mfamily="orch"]::before { background: #ffba52 !important; }
 html[data-orb-active="1"] .hu-model-trigger:not([data-hu-effort])::before { background: var(--orb-corner-a, #b084ff) !important; }
 
-html[data-hu-mp-capturing="1"] [data-radix-popper-content-wrapper],
-html[data-hu-mp-capturing="1"] [role="menu"]:not(.hu-mp-mlist):not(.hu-mp-orch-list),
-html[data-hu-mp-capturing="1"] [role="listbox"],
-html[data-hu-mp-capturing="1"] [data-radix-menu-content],
-html[data-hu-mp-capturing="1"] [data-floating-ui-portal] > *,
-html[data-hu-mp-capturing="1"] [data-base-ui-portal] > *,
-html:not(#_) .hu-native-model-stealth,
-html:not(#_) [role="menu"].hu-native-model-stealth,
-html:not(#_) [role="listbox"].hu-native-model-stealth {
+html:not(#_) [data-hu-mp-stealth="1"] {
   opacity: 0 !important;
   pointer-events: none !important;
   box-shadow: none !important;

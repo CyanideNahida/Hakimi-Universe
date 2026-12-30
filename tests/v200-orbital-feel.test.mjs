@@ -135,6 +135,15 @@ test('Orbital Feel Engine B: FastDOM smooth caret glides on focus/typing, yields
   assert.equal(caret.getAttribute('data-vis'), null);
   assert.equal(editor.getAttribute('data-hu-smooth-caret'), null);
 
+  const external = h.body.appendChild(h.doc.createElement('section'));
+  const observer = h.observers.find(o => o.target === h.body && o.observer.connected &&
+    String(o.observer.cb).includes('registry.onDomMutation'));
+  observer.observer.cb([{ target: external, addedNodes: [], removedNodes: [] }]);
+  runTimer(h, 240);
+  h.flushRafs();
+  assert.equal(caret.getAttribute('data-vis'), null);
+  assert.equal(editor.getAttribute('data-hu-smooth-caret'), null);
+
   // Composition end resumes smooth caret
   h.doc.dispatchEvent(event('compositionend', editor));
   h.flushRafs();

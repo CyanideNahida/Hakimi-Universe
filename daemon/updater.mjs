@@ -187,6 +187,29 @@ export async function checkForUpdates({ currentVersion, force = false, cachePath
 }
 
 const daemon = 'sidecars/universe-daemon/';
+// A legacy four-entry swap omits dist entirely. Never mask a damaged primary tree.
+export function chunkDirectory(root) {
+  const primary = path.join(root, 'dist', 'chunks');
+  const dir = fs.lstatSync(primary, { throwIfNoEntry: false }) ? primary : path.join(root, 'bundle', 'chunks');
+  if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(path.dirname(dir)).isDirectory()) throw Error('Invalid chunk directory');
+  return dir;
+}
+
+export function validateChunks(root, meta) {
+  if (Object.hasOwn(meta, 'chunks')) {
+    const names = ['settings', 'diagnostics', 'boot-intro', 'orbital-workbench', 'orbital-feel', 'orbital-pulse'].flatMap(name => [name + '.js', name + '.css']);
+    if (!meta.chunks || Object.keys(meta.chunks).length !== names.length) throw Error('Invalid chunk manifest');
+    const dir = chunkDirectory(root);
+    for (const name of names) {
+      const file = path.join(dir, name);
+      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!stat?.isFile() || !stat.size) throw Error('Missing or empty chunk: ' + name);
+      const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
+      if (hash !== meta.chunks[name]) throw Error('Mismatched chunk SHA-256: ' + name);
+    }
+  }
+}
+
 export function validateStagedPlugin(root, expectedVersion) {
   const read = file => {
     const full = path.join(root, file);
@@ -198,6 +221,7 @@ export function validateStagedPlugin(root, expectedVersion) {
   const meta = JSON.parse(read('bundle/meta.json'));
   if (manifest.name !== 'hakimi-universe' || manifest.version !== expectedVersion || meta.version !== expectedVersion)
     throw Error('Invalid release identity');
+  validateChunks(root, meta);
   for (const file of ['main.mjs', 'sidecar.json', 'assets.mjs', 'injection.mjs', 'rpc-client.mjs',
     'faucet-settings.mjs', 'telemetry.mjs', 'local-open.mjs', 'updater.mjs']) read(daemon + file);
   for (const [file, key] of Object.entries({ 'orbit-skin.css': 'skinCssHash',
@@ -272,6 +296,9 @@ export function reconcileUpdateJournal(pluginRoot, {
       if (!valid) fs.renameSync(pluginRoot, path.join(temp, 'invalid'));
     }
     if (!valid) fs.renameSync(backupDir, pluginRoot);
+  } else if (stat(pluginRoot) && (phase === 'replacement_active' || phase === 'committed')) {
+    // A crash during cleanup can leave a journal after the backup has gone.
+    if (!validate(pluginRoot, targetVersion)) throw Error('Invalid replacement');
   }
   if (!stat(pluginRoot)) throw Error('Installation and backup missing');
   fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });

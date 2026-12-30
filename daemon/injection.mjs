@@ -7,14 +7,26 @@ export function serializeEvaluation(expression, id) {
   });
 }
 
+export const HOST_CHECK = `Boolean(window.__AGY_ORBITAL__ || /Antigravity/i.test(document.title || '') ||
+  document.querySelector?.('[data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="conversation-row-sidebar"], [data-testid="new-conversation-button"], .surface-composer-card, div[role="navigation"].bg-sidebar'))`;
+
+export const CLEAR_BRIDGE = `
+      delete window.__HAKIMI_UNIVERSE_API_BASE__;
+      delete window.__HAKIMI_UNIVERSE_API_TOKEN__;
+      delete window.__AGY_ORBITAL_SYNC_URL__;
+      delete window.__AGY_ORBITAL_SYNC_TOKEN__;
+      delete window.__AGY_ORBITAL_DISK_SETTINGS__;`;
+
 export const PROBE_EXPRESSION = `(() => {
       if (!document.head || !document.body) return { ready: false };
+      const isHostPage = ${HOST_CHECK};
+      if (!isHostPage) return { ready: true, isHostPage };
       const st = document.getElementById('agy-orbital-css');
       const fst = document.getElementById('hakimi-universe-features-css');
       const api = window.__AGY_ORBITAL__;
       const hasSidebarEntry = Boolean(document.getElementById('agy-orbital-sidebar-entry'));
       return {
-        ready: true,
+        ready: true, isHostPage,
         skinCssHash: st ? st.getAttribute('data-orb-css-hash') : null,
         featCssHash: fst ? fst.getAttribute('data-hu-css-hash') : null,
         jsHash: window.__HAKIMI_UNIVERSE_JS_HASH__ || null,
@@ -40,6 +52,7 @@ export function buildInjectionExpression(bundle, latestDiskSettings, bridge) {
   const featCssText = typeof bundle.readFeatCss === 'function' ? bundle.readFeatCss() : bundle.featCss;
   const jsTextPayload = typeof bundle.readJs === 'function' ? bundle.readJs() : bundle.js;
   return `((skinCss, featCss, jsText, version, hash, skinCssHash, featCssHash, jsHash, diskSettings, baseUrl, syncUrl, syncToken) => {
+    if (!${HOST_CHECK}) return { action: 'skipped_non_host' };
     let st = document.getElementById('agy-orbital-css');
     const stNew = !st;
     if (!st) { st = document.createElement('style'); st.id = 'agy-orbital-css'; }
@@ -64,16 +77,8 @@ export function buildInjectionExpression(bundle, latestDiskSettings, bridge) {
     fst.disabled = false;
     if (fstNew || !fst.isConnected) document.head.appendChild(fst);
 
-    if (diskSettings && typeof diskSettings === 'object') {
-      window.__AGY_ORBITAL_DISK_SETTINGS__ = diskSettings;
-    }
-    if (baseUrl && syncToken) {
-      window.__HAKIMI_UNIVERSE_API_BASE__ = baseUrl;
-      window.__HAKIMI_UNIVERSE_API_TOKEN__ = syncToken;
-      window.__AGY_ORBITAL_SYNC_URL__ = syncUrl;
-      window.__AGY_ORBITAL_SYNC_TOKEN__ = syncToken;
-    }
     const invalidate = () => {
+      ${CLEAR_BRIDGE}
       delete window.__AGY_ORBITAL_STANDALONE__;
       delete window.__AGY_ORBITAL_BUNDLE_HASH__;
       delete window.__AGY_ORBITAL_JS_HASH__;
@@ -83,6 +88,15 @@ export function buildInjectionExpression(bundle, latestDiskSettings, bridge) {
     const previous = window.__AGY_ORBITAL__;
     invalidate();
     try {
+      if (diskSettings && typeof diskSettings === 'object') {
+        window.__AGY_ORBITAL_DISK_SETTINGS__ = diskSettings;
+      }
+      if (baseUrl && syncToken) {
+        window.__HAKIMI_UNIVERSE_API_BASE__ = baseUrl;
+        window.__HAKIMI_UNIVERSE_API_TOKEN__ = syncToken;
+        window.__AGY_ORBITAL_SYNC_URL__ = syncUrl;
+        window.__AGY_ORBITAL_SYNC_TOKEN__ = syncToken;
+      }
       (0, eval)(jsText);
       if (window.__AGY_ORBITAL__ === previous ||
           typeof window.__AGY_ORBITAL__?.repairSidebarEntry !== 'function' ||
@@ -119,7 +133,12 @@ export function buildInjectionExpression(bundle, latestDiskSettings, bridge) {
       };
     } catch (error) {
       // The bundle itself can stamp its version before initialization fails.
+      try { window.__HAKIMI_UNIVERSE_FEATURES__?.teardown?.(); } catch {}
+      try { window.__AGY_ORBITAL__?.teardownStandalone?.(); } catch {}
       invalidate();
+      st.remove?.();
+      fst.remove?.();
+      document.head.querySelector?.('style[data-orb-standby-css="1"]')?.remove();
       throw error;
     }
   })(${JSON.stringify(skinCssText)}, ${JSON.stringify(featCssText)}, ${JSON.stringify(jsTextPayload)}, ${JSON.stringify(bundle.version)}, ${JSON.stringify(bundle.hash)}, ${JSON.stringify(bundle.skinCssHash)}, ${JSON.stringify(bundle.featCssHash)}, ${JSON.stringify(bundle.jsHash)}, ${JSON.stringify(latestDiskSettings)}, ${JSON.stringify(bridge ? bridge.baseUrl : null)}, ${JSON.stringify(bridge ? bridge.url : null)}, ${JSON.stringify(bridge ? bridge.token : null)})`;

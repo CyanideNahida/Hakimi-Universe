@@ -6,6 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { getConversationTurns } from '../daemon/telemetry.mjs';
 import { startUnifiedBridgeServer } from '../daemon/main.mjs';
+import { resolveChunk } from './orbital-dom.mjs';
 import { hostDom, event } from './tactile-dom.mjs';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -145,7 +146,7 @@ test('Orbital Workbench loads lazily, searches full outline with compaction mark
   search.value = 'beta';
   search.dispatchEvent(event('input', search));
   assert.equal(panel.querySelectorAll('.hu-wb-row').length, 1);
-  panel.querySelector('.hu-wb-row').click();
+  h.click(panel.querySelector('.hu-wb-row'), wbList);
   assert.equal(scrolled.at(-1)[0], 'Beta refactor');
   const betaBubble = [...h.doc.querySelectorAll('[data-testid="user-message-bubble"]')][1];
   assert.equal(betaBubble.getAttribute('data-hu-sonar'), '1');
@@ -209,17 +210,151 @@ test('Orbital Workbench folds long completed code blocks with scroll compensatio
   assert.match(foldBtn.textContent, /折叠 · 60 行/);
 
   // Fold while top was above viewport -> applies scroll-anchor compensation
-  foldBtn.click();
+  h.click(foldBtn);
   assert.equal(longPre.getAttribute('data-hu-folded'), '1');
   assert.match(foldBtn.textContent, /展开 · 60 行/);
   assert.equal(vp.scrollTop, 284);
 
   // Unfold restores cleanly
-  foldBtn.click();
+  h.click(foldBtn);
   assert.equal(longPre.getAttribute('data-hu-folded'), null);
 
   // Disable restores all attributes and removes injected codebar
   h.update({ featOrbitalWorkbench: false });
   assert.equal(longPre.getAttribute('data-hu-wb-code'), null);
   assert.equal(longPre.parentElement.querySelector('.hu-wb-codebar'), null);
+});
+
+test('Workbench waits for bridge and a late rejection cannot unmount its successor', async t => {
+  const pending = [];
+  const h = hostDom(t, { featOrbitalWorkbench: true }, ({ win, doc, body }) => {
+    delete win.__HAKIMI_UNIVERSE_CHUNK_RESOLVER__;
+    body.appendChild(doc.createElement('main')).setAttribute('data-testid', 'conversation-view');
+    win.fetch = (url, opts) => url.includes('/api/chunk/orbital-workbench.')
+      ? new Promise((resolve, reject) => pending.push({ url, signal: opts.signal, resolve, reject }))
+      : Promise.resolve(Response.json({}));
+  });
+  assert.equal(pending.length, 0);
+  h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4000';
+  h.win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'fixture';
+  h.hub.emit('bridge:updated');
+  assert.equal(pending.length, 2);
+  h.update({ featOrbitalWorkbench: false });
+  assert.ok(pending[0].signal.aborted);
+  h.update({ featOrbitalWorkbench: true });
+  assert.equal(pending.length, 4);
+  for (const req of pending.slice(2)) req.resolve(new Response(resolveChunk('orbital-workbench')[req.url.split('.').at(-1)]));
+  await tick();
+  assert.ok(h.doc.getElementById('hu-wb-trigger'));
+  for (const req of pending.slice(0, 2)) req.reject(Error('late abort'));
+  await tick();
+  assert.ok(h.doc.querySelector('style[data-hu-chunk="orbital-workbench"]'));
+  assert.equal(h.doc.querySelectorAll('#hu-wb-trigger').length, 1);
+});
+
+test('Workbench fetches on demand, dedupes the entire disk range, isolates routes and delegates clicks', async t => {
+  const a = '11111111-2222-3333-4444-555555555555', b = 'aaaaaaaa-2222-3333-4444-555555555555';
+  const turns = Array.from({ length: 6 }, (_, index) => ({ index, text: 'Question ' + index }));
+  let calls = 0, listeners = 0, finish, payload = { ok: true, turns, total: 6 };
+  const h = hostDom(t, { featOrbitalWorkbench: true }, ({ win, doc, body }) => {
+    win.location.pathname = '/c/' + a;
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4000';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'fixture';
+    win.fetch = async url => {
+      if (!url.includes('/api/turns')) return Response.json({});
+      calls++;
+      if (url.endsWith(b)) await new Promise(resolve => { finish = resolve; });
+      return Response.json(payload);
+    };
+    const view = body.appendChild(doc.createElement('main'));
+    view.setAttribute('data-testid', 'conversation-view');
+    for (const turn of turns) {
+      const bubble = view.appendChild(doc.createElement('div'));
+      bubble.setAttribute('data-testid', 'user-message-bubble');
+      bubble.textContent = turn.text;
+    }
+    const create = doc.createElement;
+    doc.createElement = tag => {
+      const el = create(tag);
+      const listen = el.addEventListener.bind(el);
+      el.addEventListener = (...args) => { listeners++; listen(...args); };
+      return el;
+    };
+  });
+  h.hub.emit('route:changed', { convId: a });
+  await tick();
+  assert.equal(calls, 0);
+  h.key('g', { altKey: true });
+  const panel = h.doc.getElementById('hu-wb-panel');
+  const list = panel.querySelector('.hu-wb-list'), input = panel.querySelector('.hu-wb-search');
+  list.scrollHeight = 900;
+  await tick();
+  assert.equal(calls, 1);
+  const rows = list.querySelectorAll('.hu-wb-row');
+  assert.equal(rows.length, 6);
+  assert.equal(rows[0].getAttribute('data-current'), '1');
+  assert.equal(rows[5].getAttribute('aria-selected'), 'true');
+  assert.equal(list.scrollTop, 900);
+  const start = listeners;
+  for (let i = 0; i < 20; i++) {
+    input.value = i % 2 ? 'Question' : '1';
+    input.dispatchEvent(event('input', input));
+  }
+  assert.equal(listeners, start);
+  h.key('Escape');
+  payload = { ok: true, total: 501, truncated: true, turns: Array.from({ length: 500 }, (_, i) =>
+    ({ index: i + 1, text: 'Question ' + (i + 1) })) };
+  h.key('g', { altKey: true });
+  await tick();
+  assert.equal(panel.querySelector('.hu-wb-meta').textContent, '最近 500 / 共 501 轮');
+  h.win.location.pathname = '/c/' + b;
+  h.hub.emit('route:changed', { convId: b });
+  assert.equal(input.value, '');
+  assert.equal(list.textContent, '');
+  h.win.location.pathname = '/';
+  h.hub.emit('route:changed', { convId: '' });
+  finish();
+  await tick();
+  assert.equal(panel.getAttribute('data-hidden'), '1');
+  assert.equal(list.textContent, '');
+  assert.equal(panel.querySelector('[data-wb-act="pin"]').getAttribute('aria-pressed'), 'false');
+});
+
+test('Only a narrow nav is shifted and an identical prompt jumps to the indexed bubble', async t => {
+  let nav, list, view;
+  const jumps = [];
+  const h = hostDom(t, { featOrbitalWorkbench: true }, ({ win, body, doc }) => {
+    win.location.pathname = '/c/11111111-2222-3333-4444-555555555555';
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:1234';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'fixture';
+    win.fetch = async () => Response.json({ ok: true, turns: [0, 1].map(index => ({ index, text: 'same' })) });
+    const frame = body.appendChild(doc.createElement('div'));
+    frame.id = 'agy-orbital-frame-overlay';
+    frame.appendChild(doc.createElement('div')).className = 'orb-frame-right';
+    view = body.appendChild(doc.createElement('main'));
+    view.setAttribute('data-testid', 'conversation-view');
+    nav = view.appendChild(doc.createElement('nav'));
+    nav._rect.width = 300;
+    list = nav.appendChild(doc.createElement('ol'));
+    list.appendChild(doc.createElement('button')).setAttribute('data-testid', 'conversation-navigator-turn');
+    for (const i of [0, 1]) {
+      const bubble = view.appendChild(doc.createElement('div'));
+      bubble.setAttribute('data-testid', 'user-message-bubble');
+      bubble.textContent = 'same';
+      bubble.scrollIntoView = () => jumps.push(i);
+    }
+  });
+  assert.equal(nav.getAttribute('data-hu-wb-rail'), null);
+  nav._rect.width = 32;
+  h.hub.emit('settings:changed', h.api.getSettings());
+  h.flushRafs();
+  assert.equal(nav.getAttribute('data-hu-wb-rail'), '1');
+  view.appendChild(list);
+  h.key('g', { altKey: true });
+  await tick();
+  assert.equal(nav.getAttribute('data-hu-wb-rail'), null);
+  assert.equal(view.getAttribute('data-hu-wb-rail'), null);
+  const rows = h.doc.querySelectorAll('.hu-wb-row');
+  h.click(rows[1].querySelector('.hu-wb-text'), h.doc.querySelector('.hu-wb-list'));
+  assert.deepEqual(jumps, [1]);
 });

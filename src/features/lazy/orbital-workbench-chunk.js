@@ -16,6 +16,7 @@
   let activeRow = 0;
   let filtered = [];
   let turns = [];
+  let routeEpoch = 0, total = 0;
   let checkpointsCount = 0;
   let cachedConvId = '';
   let fetchController = null;
@@ -64,7 +65,8 @@
     return [...vp.querySelectorAll('[data-testid="user-input-step"]')].filter(n => !n.closest?.('[data-hu-owner]'));
   };
 
-  const cleanText = raw => String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 96);
+  const cleanText = raw => String(raw || '').replace(/\s+/g, ' ').trim();
+  const stepOf = node => Number(node.closest?.('[data-step-index]')?.getAttribute('data-step-index') ?? NaN);
 
   const buildDomFallbackTurns = () => {
     const bubbles = getDomBubbles();
@@ -80,14 +82,21 @@
     const domBubbles = getDomBubbles();
     if (!diskTurns.length) return buildDomFallbackTurns();
     const merged = diskTurns.map(t => ({ ...t }));
-    const tailNorm = new Set(merged.slice(-4).map(t => cleanText(t.text).slice(0, 40)));
-    for (const b of domBubbles) {
-      const txt = cleanText(b.textContent);
-      if (!txt) continue;
-      if (!tailNorm.has(txt.slice(0, 40))) {
-        merged.push({ index: merged.length, text: txt, compactedBefore: false, node: b });
-        tailNorm.add(txt.slice(0, 40));
-      }
+    const texts = new Set(merged.map(t => cleanText(t.text)));
+    const steps = new Set(merged.map(t => t.stepIndex).filter(Number.isInteger));
+    // The daemon caps each excerpt at 96 characters.
+    const excerpts = new Set([...texts].filter(text => text.length === 96));
+    const matched = domBubbles.findLastIndex(node => {
+      const text = cleanText(node.textContent);
+      return steps.has(stepOf(node)) || texts.has(text) || excerpts.has(text.slice(0, 96));
+    });
+    // Without an overlap the mounted range may be older virtualized history.
+    if (matched < 0) return merged;
+    for (const node of domBubbles.slice(matched + 1)) {
+      const text = cleanText(node.textContent);
+      if (!text || texts.has(text)) continue;
+      merged.push({ index: merged.at(-1).index + 1, text, compactedBefore: false, node });
+      texts.add(text);
     }
     return merged;
   };
@@ -137,27 +146,32 @@
         const d = Math.abs(r.top - targetY);
         if (d < bestDist) { bestDist = d; best = i; }
       }
-      const txt = cleanText(bubbles[best]?.textContent).slice(0, 40);
-      if (txt) {
-        const match = turns.findIndex(t => cleanText(t.text).slice(0, 40) === txt);
-        if (match >= 0) return match;
-      }
-      return best;
+      const node = bubbles[best], step = stepOf(node);
+      const index = Number(node.getAttribute('data-turn-index') ?? best);
+      const text = cleanText(node.textContent).slice(0, 96);
+      const match = turns.find(t => t.node === node || t.stepIndex === step) ||
+        turns.find(t => t.index === index && cleanText(t.text).slice(0, 96) === text) ||
+        turns.find(t => cleanText(t.text).slice(0, 96) === text);
+      return match?.index ?? index;
     }
-    return turns.length ? turns.length - 1 : -1;
+    return turns.at(-1)?.index ?? -1;
   };
 
-  const findBubbleForTurn = (turn) => {
-    if (turn?.node?.isConnected) return turn.node;
-    const bubbles = getDomBubbles();
-    if (!bubbles.length) return null;
-    const needle = cleanText(turn?.text || '').slice(0, 36);
-    if (needle) {
-      const exact = bubbles.find(b => cleanText(b.textContent).startsWith(needle));
-      if (exact) return exact;
-    }
-    if (Number.isInteger(turn?.index) && bubbles[turn.index]) return bubbles[turn.index];
-    return null;
+  const findBubbleForTurn = (turn, bubbles = getDomBubbles()) => {
+    if (turn.node?.isConnected) return turn.node;
+    const indexed = bubbles.find(b => Number.isInteger(turn.stepIndex) &&
+      stepOf(b) === turn.stepIndex) ||
+      bubbles.find(b => b.getAttribute('data-turn-index') === String(turn.index));
+    if (indexed) return indexed;
+    const text = cleanText(turn.text);
+    const atIndex = bubbles[turn.index];
+    const matchesText = b => {
+      const actual = cleanText(b.textContent);
+      return actual === text || (text.length === 96 && actual.startsWith(text));
+    };
+    if (atIndex && (!text || matchesText(atIndex))) return atIndex;
+    const matches = bubbles.filter(matchesText);
+    return matches.length === 1 ? matches[0] : null;
   };
 
   const clickNativeTurn = (targetIndex) => {
@@ -229,7 +243,14 @@
 
   const stepTurn = (delta) => {
     if (isBlockedContext() || hasOpenModal()) return false;
-    if (!turns.length) turns = buildDomFallbackTurns();
+    if (!turns.length && !fetchController) {
+      turns = buildDomFallbackTurns();
+      const epoch = routeEpoch;
+      const resume = !turns.length && !document.querySelector('[data-testid="conversation-navigator-turn"]');
+      void fetchTurnsFromDaemon(hub.getConvId?.()).then(() => {
+        if (resume && turns.length && epoch === routeEpoch && !disposed) stepTurn(delta);
+      });
+    }
     const navTurns = [...document.querySelectorAll('[data-testid="conversation-navigator-turn"]')];
     if (navTurns.length) {
       const curPos = navTurns.findIndex(b => b.getAttribute('tabindex') === '0');
@@ -250,7 +271,7 @@
     }
     if (!turns.length) return false;
     const cur = visibleIdx >= 0 ? visibleIdx : detectCurrentTurnIndex();
-    const nextIdx = Math.max(0, Math.min(turns.length - 1, cur + delta));
+    const nextIdx = Math.max(0, Math.min(turns.length - 1, turns.findIndex(t => t.index === cur) + delta));
     return jumpToTurn(turns[nextIdx]);
   };
 
@@ -279,13 +300,15 @@
     const token = hub.getApiToken?.();
     if (typeof base !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !token) {
       turns = buildDomFallbackTurns();
-      checkpointsCount = 0;
-      if (open) renderList();
+      total = checkpointsCount = 0;
+      if (open) renderList(true);
       return;
     }
     if (fetchController) fetchController.abort();
     const controller = new AbortController();
     fetchController = controller;
+    const epoch = routeEpoch;
+    const stale = () => disposed || controller.signal.aborted || epoch !== routeEpoch || hub.getConvId() !== convId;
     try {
       const signal = AbortSignal.any ? AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) : controller.signal;
       const res = await fetch(`${base}/api/turns?convId=${encodeURIComponent(convId)}`, {
@@ -295,23 +318,25 @@
         redirect: 'error',
         signal,
       });
-      if (controller.signal.aborted || disposed) return;
+      if (stale()) return;
       if (!res.ok) throw Error('HTTP ' + res.status);
       const data = await res.json();
-      if (controller.signal.aborted || disposed) return;
+      if (stale()) return;
+      if (data?.convId && data.convId !== convId) return;
       if (data?.ok && Array.isArray(data.turns)) {
         checkpointsCount = Number(data.checkpoints) || 0;
         turns = mergeLiveTail(data.turns);
+        total = (Number(data.total) || data.turns.length) + turns.length - data.turns.length;
         cachedConvId = convId;
-      } else {
-        turns = buildDomFallbackTurns();
-      }
+      } else throw Error('Invalid turn response');
     } catch {
-      if (controller.signal.aborted || disposed) return;
+      if (stale()) return;
+      total = checkpointsCount = 0;
+      cachedConvId = '';
       turns = buildDomFallbackTurns();
     } finally {
       if (fetchController === controller) fetchController = null;
-      if (!disposed) {
+      if (!stale()) {
         updateTriggerPosition();
         if (open) renderList(!String(searchInput?.value || '').trim());
       }
@@ -379,6 +404,14 @@
 
     listEl = panel.appendChild(ctx.create('div', 'hu-wb-list'));
     listEl.setAttribute('role', 'listbox');
+    ctx.listen(listEl, 'click', e => {
+      const row = e.target.closest?.('.hu-wb-row');
+      const item = row && filtered[Number(row.getAttribute('data-filtered-idx'))];
+      if (!item) return;
+      e.stopPropagation();
+      jumpToTurn(item);
+      if (!pinned) closePanel(false);
+    });
 
     const foot = panel.appendChild(ctx.create('div', 'hu-wb-foot'));
     foot.appendChild(ctx.create('span', '', 'Alt+↑ / Alt+↓ 切轮'));
@@ -408,11 +441,11 @@
     if (!listEl || !metaEl) return;
     const q = String(searchInput?.value || '').trim().toLowerCase();
     const cur = detectCurrentTurnIndex();
-    metaEl.textContent = checkpointsCount > 0 ? `${turns.length} 轮 · ${checkpointsCount} 压缩` : `${turns.length} 轮`;
+    metaEl.textContent = (total > turns.length ? `最近 ${turns.length} / 共 ${total} 轮` : `${turns.length} 轮`) +
+      (checkpointsCount ? ` · ${checkpointsCount} 压缩` : '');
     filtered = q ? turns.filter(t => t.text.toLowerCase().includes(q) || String(t.index + 1) === q) : turns;
     if (scrollToLatest && !q && filtered.length) {
-      const curPos = cur >= 0 ? filtered.findIndex(t => t.index === cur) : -1;
-      activeRow = curPos >= 0 && curPos < filtered.length - 5 ? curPos : filtered.length - 1;
+      activeRow = filtered.length - 1;
     } else if (activeRow >= filtered.length) {
       activeRow = Math.max(0, filtered.length - 1);
     }
@@ -422,7 +455,6 @@
       return;
     }
     const container = typeof document.createDocumentFragment === 'function' ? document.createDocumentFragment() : listEl;
-    let activeBtn = null;
     for (let i = 0; i < filtered.length; i++) {
       const item = filtered[i];
       if (!q && item.compactedBefore) {
@@ -435,18 +467,12 @@
       if (item.index === cur) row.setAttribute('data-current', '1');
       row.appendChild(ctx.create('span', 'hu-wb-idx', '#' + String(item.index + 1).padStart(2, '0')));
       row.appendChild(ctx.create('span', 'hu-wb-text', item.text));
-      ctx.listen(row, 'click', (e) => {
-        e.stopPropagation();
-        jumpToTurn(item);
-        if (!pinned) closePanel(false);
-      });
-      if (i === activeRow) activeBtn = row;
+      row.setAttribute('data-filtered-idx', String(i));
       container.appendChild(row);
     }
     if (container !== listEl) listEl.appendChild(container);
     if (scrollToLatest && !q) {
       listEl.scrollTop = listEl.scrollHeight || 0;
-      activeBtn?.scrollIntoView?.({ block: 'end' });
     }
   };
 
@@ -481,15 +507,8 @@
       pinBtn?.setAttribute('aria-pressed', 'true');
     }
     const convId = hub.getConvId?.() || '';
-    if (convId && convId !== cachedConvId) {
-      turns = buildDomFallbackTurns();
-      void fetchTurnsFromDaemon(convId);
-    } else if (convId) {
-      turns = mergeLiveTail(turns);
-      void fetchTurnsFromDaemon(convId);
-    } else {
-      turns = buildDomFallbackTurns();
-    }
+    turns = convId && convId === cachedConvId ? mergeLiveTail(turns) : buildDomFallbackTurns();
+    if (convId && !fetchController) void fetchTurnsFromDaemon(convId);
     open = true;
     panel.removeAttribute('data-hidden');
     trigger?.setAttribute('data-open', '1');
@@ -572,8 +591,9 @@
     const cvRect = cv.getBoundingClientRect?.();
     const rightFrame = document.querySelector('#agy-orbital-frame-overlay .orb-frame-right');
     const frameRect = rightFrame?.getBoundingClientRect?.();
-    const railTarget = navOl ? (navOl.closest?.('nav') || navOl.parentElement || navOl) : null;
-    if (railTarget && frameRect && frameRect.width > 0) {
+    const railTarget = navOl?.closest?.('nav');
+    const width = railTarget?.getBoundingClientRect?.().width;
+    if (width > 0 && width <= 48 && frameRect?.width > 0) {
       if (shiftedRail && shiftedRail !== railTarget) clearShiftedRail();
       railTarget.setAttribute('data-hu-wb-rail', '1');
       shiftedRail = railTarget;
@@ -627,28 +647,34 @@
       const bar = ctx.create('div', 'hu-wb-codebar notranslate');
       const btn = bar.appendChild(ctx.create('button', 'hu-wb-fold-btn', `折叠 · ${lines} 行`));
       btn.setAttribute('aria-expanded', 'true');
-      ctx.listen(btn, 'click', (e) => {
-        e.stopPropagation();
-        const folded = pre.getAttribute('data-hu-folded') === '1';
-        if (!folded) {
-          const vp = getViewport();
-          const preTop = pre.getBoundingClientRect?.().top;
-          const vpTop = vp?.getBoundingClientRect?.().top;
-          pre.setAttribute('data-hu-folded', '1');
-          btn.textContent = `展开 · ${lines} 行`;
-          btn.setAttribute('aria-expanded', 'false');
-          if (vp && typeof preTop === 'number' && typeof vpTop === 'number' && preTop < vpTop) {
-            vp.scrollTop = Math.max(0, vp.scrollTop + (preTop - vpTop) - 16);
-          }
-        } else {
-          pre.removeAttribute('data-hu-folded');
-          btn.textContent = `折叠 · ${lines} 行`;
-          btn.setAttribute('aria-expanded', 'true');
-        }
-      });
+      btn.setAttribute('data-lines', String(lines));
       parent.appendChild(bar);
     }
   };
+
+  ctx.listen(document, 'click', e => {
+    const btn = e.target.closest?.('.hu-wb-fold-btn');
+    const pre = btn?.parentElement?.parentElement?.querySelector('pre[data-hu-wb-code="1"]');
+    if (!pre) return;
+    const lines = btn.getAttribute('data-lines');
+    e.stopPropagation();
+    const folded = pre.getAttribute('data-hu-folded') === '1';
+    if (!folded) {
+      const vp = getViewport();
+      const preTop = pre.getBoundingClientRect?.().top;
+      const vpTop = vp?.getBoundingClientRect?.().top;
+      pre.setAttribute('data-hu-folded', '1');
+      btn.textContent = `展开 · ${lines} 行`;
+      btn.setAttribute('aria-expanded', 'false');
+      if (vp && typeof preTop === 'number' && typeof vpTop === 'number' && preTop < vpTop) {
+        vp.scrollTop = Math.max(0, vp.scrollTop + (preTop - vpTop) - 16);
+      }
+    } else {
+      pre.removeAttribute('data-hu-folded');
+      btn.textContent = `折叠 · ${lines} 行`;
+      btn.setAttribute('aria-expanded', 'true');
+    }
+  });
 
   const scheduleSync = () => {
     if (disposed || syncRaf) return;
@@ -695,22 +721,28 @@
 
   ctx.listen(window, 'resize', scheduleSync);
   ctx.on('route:changed', ({ convId }) => {
+    routeEpoch++;
+    fetchController?.abort();
+    fetchController = null;
+    filtered = [];
+    activeRow = total = 0;
+    if (searchInput) searchInput.value = '';
+    if (listEl) listEl.textContent = '';
+    if (metaEl) metaEl.textContent = '0 轮';
     cachedConvId = '';
     turns = [];
     checkpointsCount = 0;
     visibleIdx = -1;
     clearSonar();
     clearJumpTimers();
-    if (open && !pinned) closePanel(false);
-    if (convId) void fetchTurnsFromDaemon(convId);
+    if (!convId || !pinned) closePanel(true);
+    else if (open) void fetchTurnsFromDaemon(convId);
     scheduleSync();
   });
   ctx.on('settings:changed', scheduleSync);
 
-  const initConv = hub.getConvId?.() || '';
   updateTriggerPosition();
   scanCodeBlocks();
-  if (initConv) void fetchTurnsFromDaemon(initConv);
   scheduleSync();
 
   return {

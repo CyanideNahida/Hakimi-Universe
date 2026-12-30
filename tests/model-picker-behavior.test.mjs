@@ -454,6 +454,11 @@ function createMockEnvironment(options = {}) {
       opt._rect = { left: 264, top: 310, right: 416, bottom: 342, width: 152, height: 32 };
       opt.textContent = tier;
       opt.addEventListener('click', () => {
+        if (options.rejectEffort) {
+          nativeState.switchLog.push('rejected:' + tier);
+          closeNativeMenu();
+          return;
+        }
         if (isOrchSub) {
           nativeState.activeModel = 'Orchestrator';
           nativeState.orchSub = subName;
@@ -1249,4 +1254,31 @@ test('Malformed menus and capture timeout release stealth, Escape focuses the or
   timeout();
   assert.ok(!bad.classList.contains(stealth));
   h.registeredMod.unmount();
+});
+
+test('Rejected native effort leaves persisted memory untouched and capture isolates unrelated menus', async () => {
+  const { picker, triggerBtn, doc, nativeState, storage } = createMockEnvironment({ rejectEffort: true });
+  const css = fs.readFileSync(MODEL_PICKER_PATH.replace(/\.js$/, '.css'), 'utf8');
+  assert.doesNotMatch(css, /data-hu-mp-capturing/);
+  assert.match(css, /\[data-hu-mp-stealth="1"\]\s*\{\s*opacity: 0/);
+  const others = ['menu', 'listbox'].map(role => {
+    const node = doc.createElement('div');
+    node.setAttribute('role', role);
+    doc.body.appendChild(node);
+    return node;
+  });
+  const key = 'gemini 4 neon';
+  picker.rememberModelEffort(key, 'High');
+  const before = storage.get(memoryStore);
+  triggerBtn.dispatchEvent({ type: 'pointerdown', bubbles: true, button: 0, isTrusted: true, preventDefault() {}, stopPropagation() {} });
+  triggerBtn.click();
+  await waitUntil(() => doc.getElementById('hu-model-picker')?.querySelector('[data-hu-fast="1"]'));
+  for (const el of others) assert.equal(el.closest('[data-hu-mp-stealth="1"]'), null);
+  doc.getElementById('hu-model-picker').querySelector('[data-hu-fast="1"]').click();
+  assert.equal(storage.get(memoryStore), before);
+  await waitUntil(() => nativeState.switchLog.includes('rejected:Low') && !picker.state.intent, 6000);
+  assert.equal(nativeState.activeEffort, 'High');
+  assert.equal(storage.get(memoryStore), before);
+  assert.equal(picker.getRememberedEffort(key), 'High');
+  assert.equal(doc.querySelector('[data-hu-mp-stealth="1"]'), null);
 });

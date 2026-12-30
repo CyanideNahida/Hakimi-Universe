@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { validateRuntime, daemon, destinations, id, read, write, syncWindow } from './shell.mjs';
+import { reconcileUpdateJournal, validateRuntime, daemon, destinations, id, read, write, syncWindow } from './shell.mjs';
 
 import os from 'node:os';
 import { parseArgs } from 'node:util';
@@ -12,13 +12,9 @@ const { values } = parseArgs({ options: {
 } });
 const plugin = path.resolve(values['plugin-dir'] ?? path.join(os.homedir(), '.gemini/config/plugins', id));
 if (!values['dry-run'] && fs.existsSync(path.join(path.dirname(plugin), '.hakimi-update-journal.json'))) {
-  const { reconcileUpdateJournal } = await import(
-    fs.existsSync(path.join(import.meta.dirname, 'sidecars')) ? './sidecars/universe-daemon/updater.mjs' :
-    fs.existsSync(path.join(import.meta.dirname, 'dist-plugin')) ? './dist-plugin/sidecars/universe-daemon/updater.mjs' :
-    '../daemon/updater.mjs');
   reconcileUpdateJournal(plugin);
 }
-const { config, cfg, dry, skip } = destinations();
+const { config, dry, skip } = destinations();
 const dist = path.join(import.meta.dirname, 'dist-plugin');
 const source = fs.existsSync(dist) ? dist :
   fs.existsSync(path.join(import.meta.dirname, 'build-and-install.mjs')) ? null : import.meta.dirname;
@@ -43,10 +39,12 @@ if (dry) {
       buildAndInstallPlugin({ pluginDir: next, registerConfig: false });
     }
     validateRuntime(next);
-    cfg.plugins[id] = { ...cfg.plugins[id], enabled: true };
     if (fs.existsSync(plugin)) fs.renameSync(plugin, old);
     try {
       fs.renameSync(next, plugin);
+      validateRuntime(plugin);
+      const { cfg } = destinations();
+      cfg.plugins[id] = { ...cfg.plugins[id], enabled: true };
       write(config, cfg);
     } catch (error) {
       if (!fs.existsSync(next)) fs.renameSync(plugin, next);

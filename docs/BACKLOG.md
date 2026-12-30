@@ -11,7 +11,7 @@
 | :--- | :---: | :--- |
 | `PERF-01` Partitioned `statusObserver` & standby telemetry suspension | **DONE** | `src/skin-orbit/subsystems/telemetry-observer.js`, `status-signals.js` |
 | `SYS-01` Crash-recovery transaction journal for hot-update swaps | **DONE** | `daemon/updater.mjs`, `daemon/main.mjs`, `scripts/doctor.mjs`, `scripts/install.mjs` |
-| `SYS-02` Dynamic Language-Server port & CSRF rediscovery | **DONE** | `daemon/telemetry.mjs`, `daemon/main.mjs` |
+| `SYS-02` Language-Server credential-rotation retry, throttling & cache invalidation (env-bound sidecars require restart if host rotates LS env) | **DONE** | `daemon/telemetry.mjs`, `daemon/main.mjs` |
 | `SYS-03` Controlled sidecar handover (`--supervised-handover`) & lock hardening | **DONE** | `daemon/main.mjs`, `daemon/updater.mjs` |
 | `BUG-08` Transcript exact small-file verification & periodic large-file reparse | **DONE** | `daemon/telemetry.mjs` |
 | `RISK-06` Atomic staged install, chunk SHA-256 verification, unmanaged preservation & Windows lock fallback | **DONE** | `scripts/build-and-install.mjs`, `scripts/shell.mjs` |

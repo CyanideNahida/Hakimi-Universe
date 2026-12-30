@@ -183,32 +183,41 @@ async function liveHashes() {
   const call = (method, params) => exchange(ws, { id: ++id, method, params });
   async function evaluate(fn, arg = null) {
     const expression = '(' + fn.toString() + ')(' + JSON.stringify(arg) + ')';
-    const reply = await call('Runtime.evaluate', { expression, returnByValue: true });
+    const reply = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception?.description || 'Scene evaluation failed');
     return reply.result.value;
   }
   try {
     await exchange(ws);
     const saved = await evaluate(() => {
-      const view = document.getElementById('agy-orbital-settings-view');
       if (document.hidden) throw Error('Restore the Antigravity window before live capture');
-      if (!view || !window.__AGY_ORBITAL__ || !window.getSelection().isCollapsed) {
+      if (!window.__AGY_ORBITAL__ || !window.getSelection().isCollapsed) {
         throw Error('Activate Orbit and clear any text selection first');
       }
-      return { open: view.dataset.open === '1', tab: view.dataset.huActiveTab,
-        scroll: view.querySelector('.orb-sv-scroll').scrollTop };
+      const view = document.getElementById('agy-orbital-settings-view');
+      return {
+        open: view?.dataset.open === '1',
+        tab: view?.dataset.huActiveTab || 'skin',
+        scroll: view?.querySelector('.orb-sv-scroll')?.scrollTop || 0,
+      };
     });
     const hashes = {};
     try {
       for (const [tab, name] of [['skin', 'settings-orbit.png'], ['features', 'settings-boost.png']]) {
-        await evaluate(tab => {
-          const view = document.getElementById('agy-orbital-settings-view');
-          if (view.dataset.open !== '1') window.__AGY_ORBITAL__.openSettings();
-          view.querySelector('[data-hu-tab="' + tab + '"]').click();
+        await evaluate(async tab => {
+          let view = document.getElementById('agy-orbital-settings-view');
+          if (!view || view.dataset.open !== '1') {
+            const opened = await Promise.resolve(window.__AGY_ORBITAL__.openSettings());
+            if (!opened) throw Error('Failed to open lazy settings chunk');
+            view = document.getElementById('agy-orbital-settings-view');
+          }
+          if (!view) throw Error('Settings view missing after lazy load');
+          view.querySelector('[data-hu-tab="' + tab + '"]')?.click();
         }, tab);
         await new Promise(resolve => setTimeout(resolve, 500));
         const clip = await evaluate(tab => {
           const view = document.getElementById('agy-orbital-settings-view');
+          if (!view) throw Error('Settings scene unavailable');
           const { x, y, width, height } = view.getBoundingClientRect();
           if (!width || !height || view.dataset.hidden === '1' || view.dataset.huActiveTab !== tab) {
             throw Error('Settings scene unavailable');
@@ -222,10 +231,11 @@ async function liveHashes() {
       await evaluate(saved => {
         const view = document.getElementById('agy-orbital-settings-view');
         try {
-          view.querySelector('[data-hu-tab="' + saved.tab + '"]').click();
-          view.querySelector('.orb-sv-scroll').scrollTop = saved.scroll;
+          if (view && saved.tab) view.querySelector('[data-hu-tab="' + saved.tab + '"]')?.click();
+          const scroller = view?.querySelector('.orb-sv-scroll');
+          if (scroller) scroller.scrollTop = saved.scroll || 0;
         } finally {
-          if (!saved.open) window.__AGY_ORBITAL__.closeSettings();
+          if (!saved.open) window.__AGY_ORBITAL__?.closeSettings?.();
         }
       }, saved);
     }

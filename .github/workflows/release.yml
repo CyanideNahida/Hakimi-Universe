@@ -20,13 +20,16 @@ jobs:
     steps:
       - name: Resolve target tag
         id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
+            TAG="$INPUT_TAG"
           else
             TAG="${GITHUB_REF_NAME}"
           fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|rc)\.[0-9]+)?$ ]] || exit 1
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
@@ -38,6 +41,19 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Verify release versions
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          for (const file of ['./package.json', './plugin.json']) {
+            assert.equal(process.env.TAG, 'v' + require(file).version, file);
+          }
+          const log = require('node:fs').readFileSync('CHANGELOG.md', 'utf8');
+          assert.equal(process.env.TAG, /^##\s+(\S+)/m.exec(log)?.[1], 'CHANGELOG.md');
+          NODE
 
       - run: node scripts/build-and-install.mjs --check
 

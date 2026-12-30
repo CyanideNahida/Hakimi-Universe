@@ -77,7 +77,7 @@ test('Chronicle whitelist bounds dates, projects, names and badges', () => {
   assert.equal(s.firstSeenDate, '');
   assert.deepEqual(s.activeDates, dates.reverse().slice(-400));
   assert.equal(Object.keys(s.projects).length, 64);
-  assert.equal(s.projects.ws_00000001.labelHint.length, 32);
+  assert.doesNotMatch(JSON.stringify(s), /labelHint/);
   assert.deepEqual(s.elementsSeen, ['pixel']);
   assert.deepEqual(s.achievements, { minimalist: { unlockedAt: 42 } });
   assert.doesNotMatch(JSON.stringify(s), /private|bad/);
@@ -149,6 +149,7 @@ test('First run ignores invalid, pre-2024, future and missing timestamps', t => 
 
 test('Bridge keeps host first run read-only across pause and reset', async t => {
   const dir = temp(t), hostFirstRunDate = '2025-01-02';
+  fs.writeFileSync(path.join(dir, 'state.json'), '{"chronicleConsent":true}');
   const bridge = await startUnifiedBridgeServer({ stateFile: path.join(dir, 'state.json'), hostFirstRunDate });
   t.after(() => bridge.close());
   const headers = { Authorization: 'Bearer ' + bridge.token, Origin: 'http://localhost' };
@@ -156,7 +157,7 @@ test('Bridge keeps host first run read-only across pause and reset', async t => 
     const body = method === 'POST' ? JSON.stringify({ paused: true, hostFirstRunDate: '2024-02-01' }) : undefined;
     const data = await (await fetch(bridge.baseUrl + '/api/chronicle', { method, headers, body })).json();
     assert.ok(data.ok);
-    assert.equal(data.hostFirstRunDate, hostFirstRunDate);
+    assert.equal(data.hostFirstRunDate, method === 'DELETE' ? undefined : hostFirstRunDate);
     assert.equal('hostFirstRunDate' in data.state, false);
     if (method !== 'GET') {
       assert.equal(data.state.paused, method === 'POST');
@@ -167,7 +168,7 @@ test('Bridge keeps host first run read-only across pause and reset', async t => 
 
 test('Bridge authenticates every method, freezes paused counters and clears independently', async t => {
   const stateFile = path.join(temp(t), 'state.json');
-  fs.writeFileSync(stateFile, '{"enabled":true}');
+  fs.writeFileSync(stateFile, '{"enabled":true,"chronicleConsent":true}');
   const bridge = await startUnifiedBridgeServer({ stateFile, hostFirstRunDate: '' });
   t.after(() => bridge.close());
   const url = bridge.baseUrl + '/api/chronicle';
@@ -191,8 +192,8 @@ test('Bridge authenticates every method, freezes paused counters and clears inde
   assert.ok((await fetch(url, { method:'DELETE', headers })).ok);
   assert.equal((await fetch(url, { method:'POST', headers: { ...headers, 'If-Match': saved.revision },
     body: JSON.stringify(saved.state) })).status, 409);
-  assert.deepEqual((await (await fetch(url, { headers })).json()).state, sanitizeChronicleState());
-  assert.equal(fs.readFileSync(stateFile,'utf8'), '{"enabled":true}');
+  assert.deepEqual((await (await fetch(url, { headers })).json()).state, sanitizeChronicleState({ consentEpoch: 1 }));
+  assert.equal(fs.readFileSync(stateFile,'utf8'), '{"enabled":true,"chronicleConsent":true}');
 });
 
 test('Transcript appends from byte offset, buffers split UTF-8 and resets on truncate or replacement', t => {
@@ -526,7 +527,10 @@ test('Chronicle skips steady navigation scans and refreshes on context and selec
   };
   h.document.querySelectorAll = () => { counts.headers++; return [{ textContent: label }]; };
   h.fetch = async (_, opts) => {
-    if (opts.body) state = JSON.parse(opts.body);
+    if (opts.body) {
+      assert.equal(opts.headers['X-Chronicle-Epoch'], '0');
+      state = JSON.parse(opts.body);
+    }
     return { json: async () => ({ ok: true, state: structuredClone(state) }) };
   };
   vm.runInNewContext(source('chronicle'), h);
@@ -552,8 +556,8 @@ test('Chronicle skips steady navigation scans and refreshes on context and selec
   assert.equal(counts.nav, 5);
   h.timers.get(1600)();
   await tick();
-  assert.deepEqual(Object.values(state.projects).map(p => [p.labelHint, p.activeDays]),
-    [['First', 1], ['Second', 2], ['Third', 1]]);
+  assert.deepEqual(Object.values(state.projects).map(p => p.activeDays), [1, 2, 1]);
+  assert.doesNotMatch(JSON.stringify(state.projects), /labelHint|First|Second|Third/);
   m.unmount();
 });
 
@@ -648,10 +652,13 @@ test('Chronicle requires explicit privacy consent before scanning and deletes da
   const h = harness(), handlers = {};
   let consent = false;
   const calls = [];
+  let confirmWrite;
+  const synced = new Promise(resolve => { confirmWrite = resolve; });
   let serverState = sanitizeChronicleState({ interactionsCount: 5 });
   h.hub.escHtml = String;
   h.hub.getSettings = () => ({ chronicleConsent: consent });
   h.window.__AGY_ORBITAL_INTERNAL__ = {
+    flushConsent: () => synced,
     updateSettings(patch) {
       if (Object.hasOwn(patch, 'chronicleConsent')) consent = patch.chronicleConsent === true;
     },
@@ -681,6 +688,9 @@ test('Chronicle requires explicit privacy consent before scanning and deletes da
   handlers.click({ target: { closest: () => ({ dataset: { act: 'consent-accept' } }) } });
   await tick();
   assert.equal(consent, true);
+  assert.deepEqual(calls, []);
+  confirmWrite(true);
+  await tick();
   assert.equal(calls[0], 'GET');
   assert.match(dialog.innerHTML, /航行月报/);
   assert.doesNotMatch(dialog.innerHTML, /05　航行月报|06　隐藏成就|显示项目短名/);
@@ -804,7 +814,9 @@ test('Remote revocation cancels a dirty Chronicle save and discards stale queued
 });
 
 test('Chronicle recognizes lost acknowledgements before If-Match, bounds IDs and clears on DELETE', async t => {
-  const bridge = await startUnifiedBridgeServer({ stateFile: path.join(temp(t), 'state.json'), hostFirstRunDate: '' });
+  const stateFile = path.join(temp(t), 'state.json');
+  fs.writeFileSync(stateFile, '{"chronicleConsent":true}');
+  const bridge = await startUnifiedBridgeServer({ stateFile, hostFirstRunDate: '' });
   t.after(() => bridge.close());
   const url = bridge.baseUrl + '/api/chronicle';
   const headers = { Authorization: 'Bearer ' + bridge.token, Origin: 'http://localhost:1234' };
@@ -825,4 +837,37 @@ test('Chronicle recognizes lost acknowledgements before If-Match, bounds IDs and
   assert.equal((await post(1, initial.revision)).status, 409);
   assert.ok((await fetch(url, { method: 'DELETE', headers })).ok);
   assert.equal((await post(17, data.revision)).status, 409);
+});
+
+test('Unconsented requests and DELETE never scan, old epochs cannot recreate a cleared log', async t => {
+  const dir = temp(t), stateFile = path.join(dir, 'state.json'), file = path.join(dir, 'chronicle.json');
+  const bridge = await startUnifiedBridgeServer({ stateFile, brainDir: dir });
+  t.after(bridge.close);
+  const scan = t.mock.method(fs, 'readdirSync');
+  const call = (method, epoch = 0) => fetch(bridge.baseUrl + '/api/chronicle', {
+    method, headers: { Origin: 'http://localhost', Authorization: 'Bearer ' + bridge.token, 'X-Chronicle-Epoch': String(epoch) },
+    body: method === 'POST' ? '{"paused":false,"interactionsCount":8,"consentEpoch":0}' : undefined,
+  });
+  for (const method of ['GET', 'POST']) {
+    const res = await call(method);
+    assert.equal(res.status, 403);
+    assert.deepEqual(await res.json(), { ok: false, error: 'consent_required' });
+  }
+  for (const consentEpoch of [1, 2]) {
+    const cleared = await (await call('DELETE')).json();
+    assert.equal(cleared.cleared, true);
+    assert.equal(cleared.consentEpoch, consentEpoch);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), { consentEpoch });
+    assert.doesNotMatch(JSON.stringify(cleared), /hostFirstRunDate|hostActiveDates|hostActivity/);
+  }
+  assert.equal(scan.mock.callCount(), 0);
+  fs.writeFileSync(stateFile, '{"chronicleConsent":true}');
+  const late = await call('POST', 1);
+  assert.equal(late.status, 409);
+  assert.equal((await late.json()).error, 'consent_epoch_mismatch');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { consentEpoch: 2 });
+  fs.writeFileSync(file, JSON.stringify({ consentEpoch: 2, projects: { ws_abcd1234: { labelHint: 'secret' } } }));
+  assert.equal((await call('GET')).status, 200);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /labelHint|secret/);
+  assert.equal((await (await call('POST', 2)).json()).state.consentEpoch, 2);
 });

@@ -4790,7 +4790,7 @@
       });
       const platform = window.navigator.platform || window.navigator.userAgent;
       return JSON.stringify({
-        version: /^\d+\.\d+\.\d+$/.test(d.version) ? d.version : 'dev',
+        version: /^\d+\.\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?$/i.test(d.version) ? d.version : 'dev',
         platform: /win/i.test(platform) ? 'Windows' : /mac/i.test(platform) ? 'macOS' : /linux/i.test(platform) ? 'Linux' : 'unknown',
         viewport: { width: window.innerWidth, height: window.innerHeight },
         dpr: window.devicePixelRatio, mode: d.mode, element: s.element,
@@ -5487,6 +5487,7 @@
         if (!pending) resetChronicleFallback();
       });
       offBridgeUpdate = window.__HAKIMI_UNIVERSE_HUB__?.on('bridge:updated', () => {
+        void getInternalBridge()?.flushConsent?.();
         if (!mounted) return;
         if (isChronicleDeletePending() && !getSettings().featChronicle) {
           chronicleFallbackDeleteDelay = 0;

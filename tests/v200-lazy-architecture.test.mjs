@@ -471,3 +471,74 @@ test('Unified Command Deck (Alt+K) handles all 7 palettes including Pixel polari
   assert.equal(calls.filter(([u]) => u.endsWith('/api/archived/unarchive')).length, 1);
   assert.equal(h.modal(), null);
 });
+
+test('Failed chunks cool down independently and retry immediately on bridge rotation', async t => {
+  let calls = 0;
+  const h = hostDom(t, { featOrbitalPulse: true }, ({ win, body, doc }) => {
+    delete win.__HAKIMI_UNIVERSE_CHUNK_RESOLVER__;
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4321';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'a';
+    body.appendChild(doc.createElement('span')).setAttribute('aria-label', '审批');
+    win.fetch = async url => {
+      if (!url.includes('/api/chunk/orbital-pulse')) return Response.json({});
+      calls++;
+      return win.__HAKIMI_UNIVERSE_API_TOKEN__ === 'b'
+        ? new Response(chunks[path.basename(url)]) : new Response('', { status: 503 });
+    };
+  });
+  const retry = async () => {
+    for (let n = 0; n < 10; n++) h.hub.emit('bridge:updated');
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await retry();
+  let now = h.win.Date.now();
+  let expected = 2;
+  for (const ms of [2000, 6000, 15000, 30000, 30000]) {
+    now += ms;
+    h.setTime(new Date(now - 1));
+    await retry();
+    assert.equal(calls, expected);
+    h.setTime(new Date(now));
+    await retry();
+    expected += 2;
+    assert.equal(calls, expected);
+  }
+  h.win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4322';
+  await retry();
+  assert.equal(calls, expected + 2);
+  h.win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'b';
+  await retry();
+  assert.ok(h.doc.querySelector(css('orbital-pulse')));
+});
+
+for (const close of [true, false]) test('Archive restore is single-flight and respects ' + (close ? 'Escape' : 'route changes'), async t => {
+  const id = '11111111-1111-1111-1111-111111111111';
+  let resolve, signal, posts = 0, navigations = 0;
+  const h = hostDom(t, {}, ({ win }) => {
+    win.__HAKIMI_UNIVERSE_API_BASE__ = 'http://127.0.0.1:4199';
+    win.__HAKIMI_UNIVERSE_API_TOKEN__ = 'test';
+    win.history = { pushState() { navigations++; } };
+    win.location.assign = () => navigations++;
+    win.fetch = async (url, opts) => {
+      if (url.endsWith('/unarchive')) {
+        posts++;
+        signal = opts.signal;
+        await new Promise(r => { resolve = r; });
+      }
+      return Response.json({ ok: true, items: [{ id, title: 'Old' }] });
+    };
+  });
+  h.hot();
+  h.change(h.modal().querySelector('input'), '归档 Old');
+  await new Promise(r => setImmediate(r));
+  h.command('archived-' + id);
+  h.command('archived-' + id);
+  assert.equal(posts, 1);
+  if (close) h.key('Escape');
+  h.win.location.pathname = '/c/22222222-2222-2222-2222-222222222222';
+  assert.equal(signal.aborted, close);
+  resolve();
+  await new Promise(r => setImmediate(r));
+  assert.equal(navigations, 0);
+  if (!close) h.key('Escape');
+});

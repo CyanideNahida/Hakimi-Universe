@@ -106,8 +106,8 @@
   <img src="docs/screenshots/chronicle-showcase.png" alt="Orbital Chronicle Monthly Report and 6 Hidden Achievements" width="96%" />
 </p>
 
-### 11. `Hakimi Boost` — 八大熔断隔离实用增强模块（`8 / 8 ACTIVE`）
-> 八大效率功能彼此独立 `try/catch` 熔断隔离、随时单独热开关，即使关闭皮肤总开关也可持续独立运行并自动跟随原生浅/深色宿主。
+### 11. `Hakimi Boost` — 九大熔断隔离实用增强模块（`9 / 9 ACTIVE`）
+> 九大效率功能彼此独立 `try/catch` 熔断隔离、随时单独热开关，即使关闭皮肤总开关也可持续独立运行并自动跟随原生浅/深色宿主。
 
 <p align="center">
   <img src="docs/screenshots/settings-boost.png" alt="Hakimi Boost settings before v1.9.1" width="92%" />
@@ -153,7 +153,7 @@
 
 ## 中文产品手册
 
-**Hakimi Universe（哈基米宇宙）** 将一套模块化按需懒加载的星轨终端皮肤系统（**`Hakimi Orbit`**）与八大高频交互效率模块（**`Hakimi Boost`**）收束进同一个零依赖本地插件，由单一后台守护进程（`universe-daemon`）统一驱动。
+**Hakimi Universe（哈基米宇宙）** 将一套模块化按需懒加载的星轨终端皮肤系统（**`Hakimi Orbit`**）与九大高频交互效率模块（**`Hakimi Boost`**）收束进同一个零依赖本地插件，由单一后台守护进程（`universe-daemon`）统一驱动。
 
 ### 一、`Hakimi Orbit` — 星轨终端皮肤系统
 
@@ -184,7 +184,7 @@
 #### 4. 全皮肤「浅色宿主免疫护盾」、官方 `TURBO` 警示与无损总开关
 - **浅色宿主免疫护盾**：在 `tokens.css` 单点以 `!important` 接管 Antigravity 浅色模式写入 `<html style>` 的全量行内变量（`color-scheme: dark`、`--onyx-*`、`--glass*`、`--content`、`--shell`、`--placeholder`、`--link`、`--editor-diff-*` 等），并在 `frame.css` 独立兜底用户消息气泡 `.agy-user-bubble`、`.theme-light .token` 代码语法高亮与 `.reactTooltipComponentlight` 浅色浮窗；待机态（Standby）严格排除护盾，关皮即还原原生浅色。
 - **对称聚焦呼吸光晕输入框 & Turbo 边界警戒**：请求审查（紫金）与 Turbo（冷绯红）均统一为「失焦柔光 → 聚焦四边完整提亮」，`[Px]` 墨纸与蓝图统一为对称四边 `1px / 2px` 锐利边框；Turbo 保留各元素画布底色，以边框、铭牌和状态灯提示权限。
-- **可选 CRT 质感、液态玻璃实验（Beta）与无损总开关**：静态扫描线与增强 CRT 辉光独立开关，正文与代码块严格 **0 像素模糊**；内置零依赖 Chromium SVG 液态玻璃实验（默认关闭，静止 0 RAF）；关闭皮肤总开关瞬间还原官方原生界面，`Hakimi Boost` 八大功能继续独立运行。
+- **可选 CRT 质感、液态玻璃实验（Beta）与无损总开关**：静态扫描线与增强 CRT 辉光独立开关，正文与代码块严格 **0 像素模糊**；内置零依赖 Chromium SVG 液态玻璃实验（默认关闭，静止 0 RAF）；关闭皮肤总开关瞬间还原官方原生界面，`Hakimi Boost` 九大功能继续独立运行。
 
 ---
 
@@ -208,7 +208,7 @@
 - 点击展开完整拆解浮层：实时呈现当前模型、新输入 / 缓存读取 / 输出 Token 拆解、首字延迟（**TTFT**）以及 `System Prompt`、`MCP 工具`、`子智能体`、`技能`、`插件`、`规则` 各分组占比。
 
 #### 5. 宇宙航行日志（`featChronicle`）
-- **显式隐私知情同意 + 随时一键撤回清空**：未授权前零扫描、零请求、零落盘；开启后仅只读本机安装与会话目录时间戳，绝不读取任何聊天正文或代码路径，随时可在弹窗底部或设置页二次确认撤回并清空 `chronicle.json`。
+- **显式隐私知情同意 + 随时一键撤回清空**：未授权前零扫描、零请求、零落盘；开启后仅在本机记录交互次数、匿名项目哈希与成就，并只读本机安装与会话目录时间戳，绝不读取任何聊天正文或代码路径，随时可在弹窗底部或设置页二次确认撤回并清空 `chronicle.json`。
 - **4 行趣味航行月报**：自动汇总 **本月活跃（含当前连续打卡与最长连航天数）**、**本月对话（含历史累计次数）**、**常驻时段（24 小时数据自动拟合最密集 4 小时窗口 + 本月 23:00–05:00 深夜出没次数）** 与 **哈基米手记（本机首次启航日期与已相伴天数）**。
 - **6 枚随色板联动隐藏成就 & PNG 纪念卡导出**：解锁前展示谜语、解锁后展示达成条件与日期（其中 `element_collector` 同步覆盖全 5 套在役元素色板，保留老用户已解锁状态），图标默认暖金并随当前元素色板自动变色，支持一键预览并导出 `720×420` 本地纪念卡 PNG。
 
@@ -228,7 +228,7 @@
 
 ## English Product Guide
 
-**Hakimi Universe** unifies a modular lazy-loading visual skin (**`Hakimi Orbit`**) and eight modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
+**Hakimi Universe** unifies a modular lazy-loading visual skin (**`Hakimi Orbit`**) and nine modular productivity upgrades (**`Hakimi Boost`**) for **Antigravity Desktop** into a single zero-ASAR, zero-dependency Node.js ESM sidecar plugin.
 
 ### `Hakimi Orbit` (Visual Skin)
 - **6 Chemistry Palettes & `[Px]` Dual-Plate System (7 WCAG-Verified Modes)**: `[Ne] 10 · Neon` (`#090816` violet-gold), **`[He] 2 · Helium`** (`#130B11` corona peach-pink & solar gold), `[H] 1 · Hydrogen` (`#0B1016` cool Balmer frost), `[C] 6 · Carbon` (`#110F0B` warm obsidian-amber), **`[Px]` Dual-Plate** (`Obsidian Ink` 1-bit Bayer checkerboard dither + `Cyanotype Blueprint` Prussian `#0D2447` with `16px/64px` drafting grid and 140ms darkroom exposure flash), and archived `[Ar] 18 · Argon` (`#080C24` cobalt arc) arranged in a balanced `3×2` card grid.
@@ -251,7 +251,7 @@ Each module runs behind an independent error circuit-breaker and can be toggled 
 | **Orbital Workbench** | `featOrbitalWorkbench` | Center-aligned left-rail full-history outline (`Alt+G`, opens at latest turn), `Alt+↑/↓` sonar jump, one-click step collapse, and sticky fold bars for 48+ line completed code blocks. |
 | **Orbital Feel** | `featOrbitalFeel` | Native `CSS.highlights` 5-step velvet ink streaming (zero DOM mutation) + FastDOM GPU smooth composer caret with IME/occlusion/blur auto-yield. |
 | **Orbital Pulse** | `featOrbitalPulse` | Zero-idle-FPS sidebar multi-session running/waiting/done lightbands, non-intrusive `[N]` title badge, and 1px inset composer work beam while generating. |
-| **Orbital Chronicle** | `featChronicle` | Privacy-consent-gated local voyage log (read-only filesystem timestamps only) with `409` event-journal replay, idempotent batch retries, monthly stats, 6 palette-synced achievements, PNG export, and one-click revoke/wipe. |
+| **Orbital Chronicle** | `featChronicle` | Privacy-consent-gated local voyage log (local interaction counts, anonymous project hashes, achievements, and read-only filesystem timestamps only) with `409` event-journal replay, idempotent batch retries, monthly stats, 6 palette-synced achievements, PNG export, and one-click revoke/wipe. |
 
 ---
 
@@ -261,10 +261,10 @@ Each module runs behind an independent error circuit-breaker and can be toggled 
 ┌──────────────────────────────────────────────────────────────────────────┐
 │                        Antigravity Desktop Window                        │
 │  ┌────────────────────────────────┐  ┌────────────────────────────────┐  │
-│  │  Hakimi Orbit (Lazy-Chunk UI)  │  │  Hakimi Boost (8 Isolated Mods)│  │
+│  │  Hakimi Orbit (Lazy-Chunk UI)  │  │  Hakimi Boost (9 Isolated Mods)│  │
 │  │  • 7 Modes + Light-Host Shield │  │  • Shared Bus + Circuit Breaker│  │
 │  │  • 4 Subsystems + 3 Lazy Chunks│  │  • Model Picker / Quote / Stats│  │
-│  │  • Twin Stage (21 RGBA / 7 DOT)│  │  • Deck / Alt+O Palette / Log  │  │
+│  │  • Twin Stage (21 RGBA / 7 DOT)│  │  • Deck / Workbench / Feel /Pulse│  │
 │  └───────────────┬────────────────┘  └───────────────┬────────────────┘  │
 └──────────────────┼───────────────────────────────────┼───────────────────┘
                    │  CDP WebSocket + Runtime.addBinding (idempotent)
@@ -295,7 +295,7 @@ Hakimi-Universe/
 ├── src/
 │   ├── core/                           # 共享核心引擎（chunk-loader, event-bus, host-adapter, feature-registry, resource-loader, drag-reorder, toast 等）
 │   ├── skin-orbit/                     # Hakimi Orbit（subsystems/* 4 大核心子系统 + lazy/* 3 组按需懒加载块 + CSS/Canvas/Pixel 引擎）
-│   └── features/                       # Hakimi Boost 总线（shared, bootstrap）、八大功能模块（含 Alt+O 星轨命令面板）与 liquid-glass.js
+│   └── features/                       # Hakimi Boost 总线（shared, bootstrap）、九大功能模块（含 lazy/* 3 组按需懒加载块）与 liquid-glass.js
 ├── LICENSE                             # PolyForm Noncommercial License 1.0.0
 ├── NOTICE.md                           # 上游衍生与第三方美术署名声明
 ├── .github/workflows/
@@ -320,14 +320,14 @@ Hakimi-Universe/
 │   ├── locator.mjs                     # Antigravity 路径与 DevToolsActivePort 定位器
 │   ├── release.mjs                     # SemVer 评估、全量测试门禁与原子发版脚本
 │   └── verify-live.mjs                 # 实机 CDP 挂载健康巡检
-└── tests/                              # 21 个测试套件 / 369 项自动化测试（含懒加载架构、守护进程加固、Boost 并发、Alt+O 命令面板、双层点阵与视觉回归）
+└── tests/                              # 23 个测试套件 / 389 项自动化测试（含懒加载架构、守护进程加固、Boost 并发、工作台/流式质感/脉冲灯带、双层点阵与视觉回归）
 ```
 
 ---
 
 ## Requirements / 运行环境
 
-- **OS**：Windows 10 / 11（主力适配平台；文件右键 `explorer.exe` / 打开方式与图片预览标题栏避让为 Windows 专属）
+- **OS**：Windows 10 / 11（主力适配平台；文件右键 `explorer.exe` 与系统打开方式为 Windows 专属）
 - **Node.js**：`>= 22.4.0`（原生 ESM、稳定内置 `WebSocket` / `fetch` / `node:test`，**无需执行 `npm install`**）
 - **Host**：Antigravity Desktop（自动读取 `DevToolsActivePort`，深色 / 浅色模式均原生兼容）
 
@@ -413,10 +413,10 @@ npm run release:suggest
   不会。`v1.8.0` 内置全皮肤「浅色宿主免疫护盾」，自动接管浅色宿主的行内变量、用户气泡、代码语法高亮与浮窗；而且绝不篡改宿主本身的外观设置，关闭皮肤总开关后即刻无损恢复原生浅色。
 - **Q：Antigravity 客户端自动更新后插件会失效吗？**  
   不会。Hakimi Universe 从不修改 `resources/app.asar`，Sidecar 会在客户端启动后自动通过 CDP 幂等注入。
-- **Q：我只想用八大实用功能（模型选择器、统计条、航行日志、指令舱、命令面板等），不想要皮肤怎么办？**<br>
-  打开左侧 **`Hakimi Universe`** 设置页，在「皮肤 · Hakimi Orbit」分页关闭总开关即可无损恢复官方原界面，`Hakimi Boost` 的 8 个功能会继续独立工作。
+- **Q：我只想用九大实用功能（模型选择器、统计条、航行日志、指令舱、工作台等），不想要皮肤怎么办？**<br>
+  打开左侧 **`Hakimi Universe`** 设置页，在「皮肤 · Hakimi Orbit」分页关闭总开关即可无损恢复官方原界面，`Hakimi Boost` 的 9 个功能会继续独立工作。
 - **Q：航行日志和本地天气会上传我的数据吗？**  
-  两项功能均默认关闭。航行日志仅在本机读取目录时间戳并存于本地 `chronicle.json`。启用天气后会请求 IP 定位和天气服务，详见[安全说明](SECURITY.md)。
+  两项功能均默认关闭。航行日志仅在本机记录交互次数、匿名项目哈希、成就与目录时间戳并存于本地 `chronicle.json`。启用天气后会请求 IP 定位和天气服务，详见[安全说明](SECURITY.md)。
 - **Q：如何查看或备份持久化配置？**  
   所有设置与分模型思考强度记忆均保存在 `~/.gemini/antigravity/hakimi-universe/state.json`。
 - **Q：之后如果用 nvm 切换了 Node 版本或挪动了 Node 安装路径，守护进程启动失败怎么办？**  
@@ -440,14 +440,6 @@ npm run release:suggest
 - **v1.9.10 — 季节限定下架与进阶实验舱精简 (2026-12-27 00:26)**
   - **优化**：圣诞季结束，正式下架圣诞星轨彩蛋（`Noel Orbit`）及全部关联样式、铃音、点阵特效与设置开关，自动清理旧配置与热更新属性。
   - **验证**：267 项自动化测试通过，14 张视觉基线距离均为 0。
-- **v1.9.9.1 — 全栈三路可靠性加固、隐私撤回兜底与内存防漏 (2026-12-26 23:59)**
-  - **修复**：守护进程原子锁 / 注入后置落戳 / 时间戳保护 / 归档 50 页分页；天气撤回中止请求、AudioContext 释放、Safe Mode 完整挂起、观察器空值解绑与待机 Hero 宽度恢复；航行日志持久化待删重试、模型选择器先解析再隐身、Orchestrator 精确档位、批注发送确认、`stats-bar` 空值修复与 Windows `#` 路径保留。
-  - **验证**：272 项自动化测试通过，14 张视觉基线距离均为 0，`skinCss` 降至 `212,306 B`。
-- **v1.9.9 — 原生触感打磨、设置页瘦身与紧凑窗哨兵修复 (2026-12-26 19:05)**
-  - **新增**：空白首页立绘原生阻尼拖拽切幕（无进度条与数字干扰，概率与权重和自然等待完全一致）；指令舱与划词批注支持 `⋮⋮` 把手 FLIP 磁性拖拽排序。
-  - **修复**：修复 Windows 紧凑窗因原生不含 `title-menu-bar` 而常驻误报 `⚠ 锚点漂移` 的问题。
-  - **优化**：移除「界面动效」与「Turbo 警示风格」冗余开关（常驻动效并跟随系统无障碍减弱动态效果偏好，永久锁定边界警戒，`skinCss` 净减 12.7 KB）；移除 `04 / SYSTEM` 顶部三张开发者素材统计大卡片与构建说明（收归 `F8` 诊断浮层），让「已归档对话」与「版本更新」直接置顶。
-  - **验证**：237 项自动化测试通过，14 张视觉基线距离均为 0。
 
 ---
 

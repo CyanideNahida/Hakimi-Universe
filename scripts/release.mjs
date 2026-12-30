@@ -25,6 +25,7 @@ export function bumpSemver(current, bumpType) {
   let major = Number(m[1]);
   let minor = Number(m[2]);
   let patch = Number(m[3]);
+  if (bumpType === 'ga') return m[0].split('-')[0];
   if (bumpType === 'major') {
     major += 1;
     minor = 0;
@@ -37,7 +38,7 @@ export function bumpSemver(current, bumpType) {
   } else if (SEMVER_RE.test(bumpType)) {
     return bumpType;
   } else {
-    throw new Error(`Invalid bump type "${bumpType}". Expected patch, minor, major, or X.Y.Z.`);
+    throw new Error(`Invalid bump type "${bumpType}". Expected patch, minor, major, ga, or X.Y.Z.`);
   }
   return `${major}.${minor}.${patch}`;
 }
@@ -154,13 +155,13 @@ export function formatReadmeBullet({
 }
 
 export function updateChangelogContent(existing, entryMarkdown) {
-  const marker = '\n---\n\n';
-  const idx = existing.indexOf(marker);
-  if (idx === -1) {
-    return `${existing.trimEnd()}\n\n---\n\n${entryMarkdown}`;
-  }
-  const insertPos = idx + marker.length;
-  return `${existing.slice(0, insertPos)}${entryMarkdown}\n---\n\n${existing.slice(insertPos)}`;
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  const entry = entryMarkdown.replace(/\r?\n/g, eol);
+  const marker = /\r?\n---\r?\n\r?\n/.exec(existing);
+  const separator = eol + '---' + eol + eol;
+  if (!marker) return existing.trimEnd() + eol + separator + entry;
+  const pos = marker.index + marker[0].length;
+  return existing.slice(0, pos) + entry + separator + existing.slice(pos);
 }
 
 export function updateReadmeContent(existing, { version, testCount, summaryBullet, maxEntries = 3 }) {
@@ -425,7 +426,7 @@ function main() {
       '  npm run release -- --bump patch --title "Fix Title" --fixed "Details" [--apply]',
       '  npm run release -- --bump minor --title "Feature Title" --added "Details" --tests 23 --apply',
       '',
-      'Flags: --suggest | --bump <patch|minor|major> | --version <X.Y.Z> | --title <str>',
+      'Flags: --suggest | --bump <patch|minor|major|ga> | --version <X.Y.Z> | --title <str>',
       '       --added <str> | --fixed <str> | --improved <str> | --engineering <str>',
       '       --tests <count> | --date <YYYY-MM-DD HH:mm> | --apply (default is dry-run preview)',
     ].join('\n'));

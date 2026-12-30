@@ -18,7 +18,7 @@
     if (!check || !apply || !hint) return;
     const installing = action === 'apply';
     const version = apply.getAttribute('data-version');
-    if (installing && !version) return;
+    if (installing && !/^\d+\.\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)\.\d+)?$/i.test(version)) return;
     const seq = ++updateSequence;
     if (action !== 'status') {
       updateBusy = check.disabled = apply.disabled = true;
@@ -817,7 +817,7 @@
                   `<button type="button" class="orb-toggle-switch" role="switch" data-setting="featStatsBar" aria-checked="true" aria-label="${escapeHtml(sc.featStatsBarName || '输入栏上下文统计条')}"><span class="orb-toggle-thumb" aria-hidden="true"></span></button>` +
                 '</div>' +
                 '<div class="orb-setting-row">' +
-                  '<div class="orb-setting-info"><span class="orb-setting-name">宇宙航行日志<button type="button" class="orb-consent-revoke" data-revoke-chronicle="1" data-hidden="1">撤回日志授权</button></span><span class="orb-setting-hint">仅在本机记录活跃日期、工作区数量与成就（首次需同意隐私说明，可随时撤回并清空）</span></div>' +
+                  '<div class="orb-setting-info"><span class="orb-setting-name">宇宙航行日志<button type="button" class="orb-consent-revoke" data-revoke-chronicle="1" data-hidden="1">撤回日志授权</button></span><span class="orb-setting-hint">仅在本机记录活跃日期、交互次数、匿名项目哈希与成就（首次需同意隐私说明，可随时撤回并清空）</span></div>' +
                   '<button type="button" data-chronicle-open>打开航行日志</button>' +
                   '<button type="button" class="orb-toggle-switch" role="switch" data-setting="featChronicle" aria-label="宇宙航行日志" aria-checked="true"><span class="orb-toggle-thumb"></span></button>' +
                 '</div>' +

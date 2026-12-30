@@ -50,7 +50,7 @@ test('Command Deck honors only the configured chord, skips IME and visible nativ
   h.update({ featCommandDeck: false });
   assert.equal(h.doc.activeElement, editor);
   assert.equal(h.doc.querySelectorAll(owned('commandDeck')).length, 0);
-  assert.equal(h.count('keydown'), 1); // Alt+G remains active (Alt+O defaults off)
+  assert.equal(h.count('keydown'), 1); // Alt+G remains active (Alt+O retired into unified Command Deck)
   assert.equal(h.count('compositionstart') + h.count('compositionend'), 0);
   assert.ok(!h.key('p', { altKey: true }).defaultPrevented);
   for (const invalid of ['Ctrl+K', 'Meta+K', 'Alt+X', 'Alt+Alt+K', 'Alt+Shift+K']) {

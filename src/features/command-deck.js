@@ -215,7 +215,7 @@
     let dialog, search, results, status, title, body, previous, values, confirmDelete;
     let snippets = [], actions = [], visible = [], active = 0, composing = false, storageOk;
     let archiveItems = null, archiveState = 'idle', archiveController = null;
-    let detachDrag;
+    let detachDrag, restoringId, restoreController;
     const archiveTrigger = /^(?:已?归档(?:对话|会话)?|恢复|arch(?:i(?:v(?:ed?)?)?)?\b|unarchive\b|gd\b)\s*/i;
     const canDrag = () => tactileEnabled(hub.getSettings(), document) && !hub.chatBusy?.();
     function locked(fn) {
@@ -270,6 +270,8 @@
       detachDrag = null;
       archiveController?.abort();
       archiveController = null;
+      restoreController?.abort();
+      restoreController = restoringId = null;
       archiveItems = null;
       archiveState = 'idle';
       if (!dialog) return;
@@ -334,10 +336,24 @@
       const owner = search, sequence = ++applying;
       const convId = hub.getConvId(), href = window.location?.href;
       const resolveEditor = () => {
-        const box = hub.host.findInputBox() || document.querySelector(selectors.composer);
-        return box?.matches(editors) ? box : box?.querySelector(editors);
+        const usable = el => {
+          if (!el?.isConnected || !el.matches(editors) || el.disabled || el.readOnly || el.type === 'password' ||
+              el.closest('[hidden], [inert], [aria-hidden="true"], [aria-readonly="true"], [data-hu-owner]')) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && el.checkVisibility?.({ visibilityProperty: true }) !== false;
+        };
+        if (usable(previous.focus)) return previous.focus;
+        const candidates = [...document.querySelectorAll(editors)].filter(el =>
+          usable(el) && el.closest(selectors.conversation + ', ' + selectors.composer) &&
+          !el.closest('[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"]'));
+        if (candidates.length > 1) {
+          hint('有多个可用输入框，请先聚焦目标输入框再打开命令面板。');
+          return null;
+        }
+        return candidates[0];
       };
       const editor = resolveEditor();
+      if (editor === null) return;
       let clipboard = '';
       if (snippet.text.includes('{{clipboard}}')) {
         if (!editor?.isConnected) return hint('当前页面没有可用的对话输入框。');
@@ -489,18 +505,24 @@
     }
 
     function restoreArchived(item) {
-      const owner = dialog;
-      const ctrl = new AbortController();
+      if (restoringId || !dialog) return;
+      const owner = dialog, originHref = window.location?.href, originConvId = hub.getConvId();
+      restoringId = item.id;
+      const ctrl = restoreController = new AbortController();
       hint('正在恢复归档对话…');
       archiveRequest(ctrl.signal, item.id).then(() => {
-        if (ctx.signal.aborted) return;
-        if (owner === dialog) close();
+        if (ctx.signal.aborted || ctrl.signal.aborted) return;
         hub.toast('已恢复归档对话', { tone: 'ok' });
+        if (owner !== dialog || window.location?.href !== originHref || hub.getConvId() !== originConvId) {
+          if (owner === dialog) hint('已恢复归档对话');
+          return;
+        }
+        close();
         navigateConv(item);
       }, () => {
-        if (ctx.signal.aborted) return;
-        if (owner === dialog) hint('恢复失败，请检查本机服务连接。');
-        else toast('恢复归档对话失败，请稍后重试。');
+        if (!ctx.signal.aborted && !ctrl.signal.aborted && owner === dialog) hint('恢复失败，请检查本机服务连接。');
+      }).finally(() => {
+        if (restoreController === ctrl) restoreController = restoringId = null;
       });
     }
 

@@ -365,7 +365,7 @@
     if (activeEditor && (e.target === activeEditor || e.target?.contains?.(activeEditor))) scheduleCaret(false);
   }, true);
   ctx.listen(window, 'resize', () => { if (caretVisible) scheduleCaret(false); });
-  ctx.listen(window, 'blur', hideCaret);
+  ctx.listen(window, 'blur', () => { composingEditor = null; hideCaret(); });
   ctx.listen(document, 'visibilitychange', () => {
     if (document.hidden) { clearInkHighlights(); hideCaret(); }
     else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); }
@@ -380,7 +380,7 @@
     else { syncResponseObserver(); if (document.activeElement?.matches?.(selector)) scheduleCaret(false); else hideCaret(); }
   });
 
-  function sync(composing = null) {
+  function sync(composing) {
     if (disposed) return;
     if (composing !== undefined) composingEditor = composing;
     if (isOverlayBlocked()) {

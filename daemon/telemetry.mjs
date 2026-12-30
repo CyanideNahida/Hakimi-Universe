@@ -113,6 +113,21 @@ function fingerprint(fd, offset) {
   return createHash('sha256').update(bytes).digest();
 }
 
+function readTranscriptLines(fd, lastOffset, size, tail, consume) {
+  // Keep raw bytes until a newline so split UTF-8 sequences survive appends.
+  const chunk = Buffer.allocUnsafe(65536);
+  while (lastOffset < size) {
+    const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, size - lastOffset), lastOffset);
+    if (!n) throw Error('Transcript changed during read');
+    lastOffset += n;
+    const bytes = Buffer.concat([tail, chunk.subarray(0, n)]);
+    const end = bytes.lastIndexOf(10) + 1;
+    for (const line of bytes.toString('utf8', 0, end).split('\n')) consume(line);
+    tail = Buffer.from(bytes.subarray(end));
+  }
+  return tail;
+}
+
 export function parseTranscript(convId, brainDirOverride = null) {
   const empty = {
     exists: false,
@@ -178,17 +193,8 @@ export function parseTranscript(convId, brainDirOverride = null) {
         }
       } catch {}
     }
-    // Keep raw bytes until a newline so split UTF-8 sequences survive appends.
-    const chunk = Buffer.allocUnsafe(65536);
-    while (lastOffset < st.size) {
-      const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, st.size - lastOffset), lastOffset);
-      if (!n) return empty;
-      lastOffset += n;
-      const bytes = Buffer.concat([tail, chunk.subarray(0, n)]);
-      const end = bytes.lastIndexOf(10) + 1;
-      for (const line of bytes.toString('utf8', 0, end).split('\n')) consume(line);
-      tail = Buffer.from(bytes.subarray(end));
-    }
+    tail = readTranscriptLines(fd, lastOffset, st.size, tail, consume);
+    lastOffset = st.size;
     // A valid final record without LF counts now, but is replayed only once on append.
     const totals = structuredClone(out);
     if (tail.length) consume(tail.toString('utf8'));
@@ -453,28 +459,30 @@ export function getConversationTurns(convId, brainDirOverride = null) {
   }
   const fp = resolveTranscriptPath(convId, brainDirOverride);
   if (!fp || !fs.existsSync(fp)) {
-    return { ok: true, convId, turns: [], total: 0, checkpoints: 0 };
+    return { ok: true, convId, truncated: false, turns: [], total: 0, checkpoints: 0 };
   }
+  let fd;
   try {
-    const st = fs.statSync(fp);
-    const sig = `${st.mtimeMs}:${st.size}:${st.ctimeMs}`;
+    fd = fs.openSync(fp, 'r');
+    const st = fs.fstatSync(fd);
     const cached = turnsCache.get(fp);
-    if (cached && cached.sig === sig) return cached.data;
-    const raw = fs.readFileSync(fp, 'utf8');
-    const lines = raw.split('\n');
-    const turns = [];
-    let checkpoints = 0;
-    let pendingCompact = false;
-    for (let i = 0; i < lines.length; i++) {
-      const s = lines[i].trim();
-      if (!s) continue;
+    const identity = [st.dev, st.ino, st.birthtimeMs].join(':');
+    const same = cached?.identity === identity;
+    if (same && cached.lastOffset === st.size && cached.mtimeMs === st.mtimeMs && cached.ctimeMs === st.ctimeMs) return cached.data;
+    const append = same && st.size > cached.lastOffset && (cached.lastOffset <= 65536 || cached.appends < 15) &&
+      cached.fingerprint.equals(fingerprint(fd, cached.lastOffset));
+    const sample = fingerprint(fd, st.size);
+    let { turns, total, checkpoints, pendingCompact } = append ? structuredClone(cached.complete)
+      : { turns: [], total: 0, checkpoints: 0, pendingCompact: false };
+    function consume(s) {
+      if (!s) return;
       let obj;
-      try { obj = JSON.parse(s); } catch { continue; }
-      const t = obj.type || '';
+      try { obj = JSON.parse(s); } catch { return; }
+      const t = obj?.type || '';
       if (t === 'CHECKPOINT' || t === 'COMPACTION') {
         checkpoints += 1;
         pendingCompact = true;
-        continue;
+        return;
       }
       if (t === 'USER_INPUT') {
         const cleaned = String(obj.content || '')
@@ -482,26 +490,32 @@ export function getConversationTurns(convId, brainDirOverride = null) {
           .replace(/<\/?USER_REQUEST>/gi, '')
           .replace(/\s+/g, ' ')
           .trim()
-          .slice(0, 96);
-        if (!cleaned) continue;
+          .slice(0, 240);
+        if (!cleaned) return;
         turns.push({
-          index: turns.length,
+          index: total++,
           stepIndex: typeof obj.step_index === 'number' ? obj.step_index : null,
           text: cleaned,
           at: typeof obj.created_at === 'string' ? obj.created_at : '',
           compactedBefore: pendingCompact,
         });
+        if (turns.length > MAX_TURNS_RETURNED) turns.shift();
         pendingCompact = false;
       }
     }
-    const total = turns.length;
-    const sliced = total > MAX_TURNS_RETURNED ? turns.slice(total - MAX_TURNS_RETURNED) : turns;
-    const data = { ok: true, convId, total, checkpoints, turns: sliced };
-    if (turnsCache.size >= MAX_TURNS_CACHE) turnsCache.delete(turnsCache.keys().next().value);
-    turnsCache.set(fp, { sig, data });
+    const tail = readTranscriptLines(fd, append ? cached.lastOffset : 0, st.size,
+      append ? cached.tail : Buffer.alloc(0), consume);
+    const complete = structuredClone({ turns, total, checkpoints, pendingCompact });
+    if (tail.length) consume(tail.toString('utf8'));
+    const data = { ok: true, convId, total, truncated: total > MAX_TURNS_RETURNED, checkpoints, turns };
+    turnsCache.set(fp, { identity, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, lastOffset: st.size,
+      fingerprint: sample, tail, complete, data, appends: append && cached.lastOffset > 65536 ? cached.appends + 1 : 0 });
+    if (turnsCache.size > MAX_TURNS_CACHE) turnsCache.delete(turnsCache.keys().next().value);
     return data;
   } catch {
-    return { ok: true, convId, turns: [], total: 0, checkpoints: 0 };
+    return { ok: true, convId, truncated: false, turns: [], total: 0, checkpoints: 0 };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 

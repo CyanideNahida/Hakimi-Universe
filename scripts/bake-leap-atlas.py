@@ -14,6 +14,7 @@ Outputs:
       B = 0 (reserved)
 """
 from pathlib import Path
+import argparse
 import math
 import numpy as np
 from PIL import Image
@@ -351,6 +352,9 @@ def render_frame(fi):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--contact-sheet", type=Path, default=None)
+    scratch_sheet = parser.parse_args().contact_sheet
     atlas = np.zeros((ROWS * FH, COLS * FW, 3), dtype=np.uint8)
     for fi in range(FRAMES):
         r, g = render_frame(fi)
@@ -363,10 +367,9 @@ def main():
     Image.fromarray(atlas, mode="RGB").save(OUT_ATLAS, format="WEBP", quality=86, method=6)
     print(f"Baked {OUT_ATLAS} ({COLS*FW}x{ROWS*FH}, {FRAMES} frames): {OUT_ATLAS.stat().st_size / 1024:.1f} KB")
 
-    # Visual QA contact sheet in Blueprint palette (matching user's screenshot!)
-    scratch_sheet = Path(
-        r"C:\Users\lenovo\.gemini\antigravity\brain\4693c843-7f36-4fb2-941c-e20ad38d91d6\scratch\sprint-contact-sheet.png"
-    )
+    if scratch_sheet is None:
+        return
+    scratch_sheet.parent.mkdir(parents=True, exist_ok=True)
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], dtype=np.float32)
     bayer_t = (np.tile(bayer, (FH // 4 + 1, FW // 4 + 1))[:FH, :FW] + 0.5) / 16.0
     bg = np.array([9, 29, 56], dtype=np.uint8)

@@ -208,7 +208,7 @@ function movePrevious(root, previous, platform) {
 }
 
 const MANAGED_TOP_ENTRIES = new Set(['plugin.json', 'assets', 'bundle', 'sidecars', 'dist']);
-const PRUNED_SUBTREES = new Set(['dist/chunks', 'bundle/assets', 'sidecars/universe-daemon']);
+const PRUNED_SUBTREES = new Set(['dist/chunks', 'bundle/chunks', 'bundle/assets', 'sidecars/universe-daemon']);
 
 function validateInstallTarget(pluginDir, configPath, registerConfig) {
   if (registerConfig && (configPath === pluginDir || configPath.startsWith(pluginDir + path.sep))) {
@@ -281,10 +281,12 @@ function publishFiles(next, root, undo, skip = new Set()) {
     }
   }
   walk(next, root);
-  const chunks = path.join(root, 'dist/chunks');
-  for (const file of fs.readdirSync(chunks, { withFileTypes: true })) {
-    if (file.isFile() && !fs.existsSync(path.join(next, 'dist/chunks', file.name))) {
-      files.push([null, path.join(chunks, file.name)]);
+  for (const dir of ['dist/chunks', 'bundle/chunks']) {
+    const chunks = path.join(root, dir);
+    for (const file of fs.readdirSync(chunks, { withFileTypes: true })) {
+      if (file.isFile() && !fs.existsSync(path.join(next, dir, file.name))) {
+        files.push([null, path.join(chunks, file.name)]);
+      }
     }
   }
   const rank = file => file.endsWith('plugin.json') ? 3 : file.endsWith('meta.json') ? 2 : 1;
@@ -305,7 +307,7 @@ export function buildAndInstallPlugin(options = {}) {
   const registerConfig = options.registerConfig !== false;
 
   const skinCss = buildOrbitSkinCss();
-  const featCss = buildFeaturesCss();
+  const featCss = buildFeaturesCss(UNIVERSE_VERSION);
   const { js, packed, chunks, lazyStyles } = buildUniverseBundleJs(options);
 
   const skinCssHash = crypto.createHash('sha256').update(skinCss).digest('hex').slice(0, 16);
@@ -353,7 +355,10 @@ export function buildAndInstallPlugin(options = {}) {
   let published = false;
   let committed = false;
   try {
-    for (const [file, data] of Object.entries(chunks)) atomicWrite(path.join(next, 'dist/chunks', file), data);
+    // Legacy updaters move bundle but omit dist.
+    for (const dir of ['dist/chunks', 'bundle/chunks']) {
+      for (const [file, data] of Object.entries(chunks)) atomicWrite(path.join(next, dir, file), data);
+    }
     atomicWrite(path.join(next, 'plugin.json'), fs.readFileSync(path.join(REPO_ROOT, 'plugin.json')));
     atomicWrite(path.join(next, 'assets', 'logo.svg'), fs.readFileSync(path.join(REPO_ROOT, 'assets', 'logo.svg')));
 
