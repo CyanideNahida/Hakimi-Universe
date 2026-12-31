@@ -1119,7 +1119,8 @@
 
           // DEF-002 + Wave 19.1: Scale 16:9 (1080x608) portrait using density-aware chrome reserve so it never clips under banner compression
           const chromeReserve = nextDensity === 'tight' ? 96 : nextDensity === 'compact' ? 128 : 176;
-          const maxWByWidth = Math.min(440, Math.round(stageBox.width - 40));
+          const fluidCap = Math.max(440, Math.min(540, Math.round(stageBox.width * 0.34)));
+          const maxWByWidth = Math.min(fluidCap, Math.round(stageBox.width - 40));
           const maxWByHeight = Math.round((Math.max(100, stageBox.height - chromeReserve) * 16) / 9);
           const minStageW = nextDensity === 'tight' ? 160 : 220;
           const stageW = Math.max(minStageW, Math.min(maxWByWidth, Math.max(minStageW, maxWByHeight)));

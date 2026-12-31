@@ -1,7 +1,7 @@
 /* The navigator rail has its own fixed hit targets. Scale the reading lane only. */
-html[data-orb-density="compact"] { --orb-row-height: 28px; --orb-turn-gap: 8px; --orb-reading-width: 720px; }
-html[data-orb-density="standard"] { --orb-row-height: 32px; --orb-turn-gap: 12px; --orb-reading-width: 840px; }
-html[data-orb-density="spacious"] { --orb-row-height: 38px; --orb-turn-gap: 20px; --orb-reading-width: 960px; }
+html[data-orb-density="compact"] { --orb-row-height: 28px; --orb-turn-gap: 8px; --orb-reading-width: clamp(660px, 50vw, 780px); }
+html[data-orb-density="standard"] { --orb-row-height: 32px; --orb-turn-gap: 12px; --orb-reading-width: clamp(760px, 56vw, 940px); }
+html[data-orb-density="spacious"] { --orb-row-height: 38px; --orb-turn-gap: 20px; --orb-reading-width: clamp(880px, 66vw, 1120px); }
 html[data-orb-density] [role="navigation"] [data-testid="conversation-row-sidebar"] {
   height: var(--orb-row-height) !important;
   min-height: var(--orb-row-height) !important;

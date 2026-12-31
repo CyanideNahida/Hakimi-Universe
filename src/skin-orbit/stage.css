@@ -286,8 +286,8 @@
     text-overflow: ellipsis;
   }
 
-  /* Narrow sidebar container-query adaptation (1:1 deepsea surfaces.css:51) */
-  @container orb-brand (max-width: 210px) {
+  /* Narrow sidebar container-query adaptation: default 246px sidebar gives 230px card / 210px content-box, so trigger only when genuinely narrowed */
+  @container orb-brand (max-width: 185px) {
     html[data-agy-theme="orbital"] #agy-orbital-brand-card:not([data-hidden="1"]) {
       gap: 8px;
       padding: 6px 8px 8px;
@@ -372,7 +372,7 @@
     align-items: stretch;
     justify-content: center;
     width: var(--orb-hero-stage-w, min(100%, 440px));
-    max-width: min(100%, 440px);
+    max-width: min(100%, 540px);
     margin: 0;
     padding: 6px 0 8px;
     box-sizing: border-box;
@@ -754,6 +754,7 @@
     padding: 0;
     color: var(--orb-text-primary);
     font: 500 22px/1.5 var(--orb-font-mono);
+    font-size: clamp(18px, 1.8cqi, 24px);
     letter-spacing: 0.12em;
     min-height: 1.5em;
     text-align: center;
@@ -766,6 +767,7 @@
     padding: 0;
     color: var(--orb-text-tertiary);
     font: 400 13px/1.6 var(--orb-font-mono);
+    font-size: clamp(11.5px, 1.02cqi, 14px);
     letter-spacing: 0.05em;
     min-height: 3.2em;
     overflow-wrap: anywhere;

@@ -172,7 +172,7 @@
     & .hu-sv-pane { display: flex; flex-direction: column; gap: 20px; width: 100%; }
     & .hu-sv-pane[data-active="0"] { display: none; }
     & .orb-sv-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 28px 32px; box-sizing: border-box; }
-    & .orb-sv-container { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 780px; margin: 0 auto; box-sizing: border-box; }
+    & .orb-sv-container { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: clamp(680px, 66cqi, 940px); margin: 0 auto; box-sizing: border-box; }
     & .orb-sv-section { display: flex; flex-direction: column; flex: 0 0 auto; gap: 12px; margin: 0; padding: 16px 18px; background: var(--orb-bg-layer-1, #15122b); border: 1px solid var(--orb-border-l2, #2e2454); border-radius: 10px; box-sizing: border-box; }
   }
 
@@ -221,6 +221,18 @@
     gap: 10px;
     margin: 0;
     padding: 0;
+  }
+
+  @container orb-settings (max-width: 560px) {
+    html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-element-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container orb-settings (max-width: 380px) {
+    html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-element-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   html[data-agy-theme="orbital"] #agy-orbital-settings-view {

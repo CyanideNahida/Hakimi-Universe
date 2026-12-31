@@ -5144,7 +5144,7 @@
       }
       if (skyAllowed && rightMetrics) {
         const skyFrac = lastHeroVisible ? 0.6 : 0.44;
-        const skyCap = lastHeroVisible ? 420 : 340;
+        const skyCap = lastHeroVisible ? 480 : 400;
         const targetW = Math.max(32, rightMetrics.width - 2);
         const targetH = Math.min(skyCap, Math.max(32, Math.round(rightMetrics.height * skyFrac)));
         if (skyHost) {

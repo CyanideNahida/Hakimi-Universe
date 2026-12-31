@@ -806,8 +806,24 @@ test('Frame and CRT stay blur-free and inherited palette tokens are precomputed'
   assert.doesNotMatch(css('tokens.css'), /color-mix\s*\(/i);
   assert.doesNotMatch(css('stage.css'), /@keyframes orb-signal-scan\s*\{[^}]*clip-path/);
   assert.doesNotMatch(css('stage.css') + css('pixel-dither.css'), /\.orb-stage-warning::before/);
+  assert.match(css('tokens.css'), /--orb-fs-micro:\s*9\.5px/);
+  assert.match(css('tokens.css'), /@media \(max-resolution:\s*1\.05dppx\)\s*\{[\s\S]*?--orb-fs-micro:\s*10\.5px[\s\S]*?--orb-fs-meta:\s*11px/);
   assert.match(css('stage.css'), /\.orb-stage-flip\s*\{[^}]*top: 10px;\s*left: 12px;\s*right: auto;/);
+  assert.match(css('stage.css'), /@container orb-brand \(max-width:\s*185px\)/);
+  assert.match(css('stage.css'), /\.orb-hero-inner\s*\{[\s\S]*?max-width:\s*min\(100%, 540px\)/);
+  assert.match(frame, /#agy-orbital-statusbar\s*\{[\s\S]*?font-size:\s*var\(--orb-fs-micro,\s*9\.5px\)/);
+  assert.match(frame, /@media \(max-width:\s*900px\)[\s\S]*?\.orb-sb-turn[\s\S]*?display:\s*none/);
+  assert.match(frame, /@media \(max-width:\s*720px\)[\s\S]*?\.orb-sb-sky-btn/);
+  assert.match(css('density.css'), /--orb-reading-width:\s*clamp\(760px,\s*56vw,\s*940px\)/);
+  assert.match(css('settings.css'), /\.orb-sv-container\s*\{[^}]*max-width:\s*clamp\(680px,\s*66cqi,\s*940px\)/);
   assert.match(css('settings.css'), /\.orb-element-grid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css('settings.css'), /@container orb-settings \(max-width:\s*560px\)\s*\{[\s\S]*?\.orb-element-grid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(css('settings.css'), /@container orb-settings \(max-width:\s*380px\)\s*\{[\s\S]*?\.orb-element-grid\s*\{[^}]*minmax\(0, 1fr\)/);
+  assert.match(css('pixel-dither.css'), /@container orb-settings \(max-width:\s*520px\)\s*\{[\s\S]*?\.orb-sv-live-stage/);
+  const statsBarCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'features', 'stats-bar.css'), 'utf8');
+  assert.match(statsBarCss, /@media \(max-resolution:\s*1\.05dppx\)\s*\{[\s\S]*?--hu-fs-meta:/);
+  assert.match(statsBarCss, /\.isb-pri-low\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(statsBarCss, /\.isb-pri-mid\s*\{\s*display:\s*none\s*!important;\s*\}/);
 });
 
 test('Bridge requests carry scoped tokens and avoid keepalive in Chromium', () => {

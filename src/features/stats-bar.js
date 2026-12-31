@@ -237,11 +237,11 @@
     const html =
       '<span class="isb-seg">' +
         '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><g transform="translate(0 1.5)"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></g></svg>' +
-        `<span class="isb-readout"><span data-hu-number></span> 轮 <span data-hu-number></span> 步</span><span class="isb-sep" aria-hidden="true"></span><span data-hu-number></span>` +
+        `<span class="isb-readout"><span data-hu-number></span> 轮 <span data-hu-number></span> 步</span><span class="isb-sep isb-pri-low" aria-hidden="true"></span><span class="isb-pri-low" data-hu-number></span>` +
       '</span>' +
       '<span class="isb-seg">' +
         '<svg class="isb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><g transform="translate(0 1)"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></g></svg>' +
-        `<span data-hu-number></span><span class="isb-sep" aria-hidden="true"></span><span data-hu-number></span>` +
+        `<span class="isb-pri-mid" data-hu-number></span><span class="isb-sep isb-pri-mid" aria-hidden="true"></span><span data-hu-number></span>` +
       '</span>' +
       '<span class="isb-seg">' +
         '<svg class="isb-ico" viewBox="0 0 16 16">' +

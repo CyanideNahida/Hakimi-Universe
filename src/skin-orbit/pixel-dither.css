@@ -123,7 +123,7 @@
     & .orb-boot-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   }
 
-  @media (max-width: 640px) {
+  @container orb-settings (max-width: 520px) {
     html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-stage { grid-template-columns: 1fr; }
     html[data-agy-theme="orbital"] #agy-orbital-settings-view .orb-sv-live-globe-col { display: none; }
   }

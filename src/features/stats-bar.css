@@ -12,7 +12,8 @@
   margin: 3px auto -2px;
   padding: 0 8px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 10.5px;
+  --hu-fs-meta: var(--orb-fs-meta, 10.5px);
+  font-size: var(--hu-fs-meta);
   line-height: normal;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -66,7 +67,7 @@
   justify-content: center;
   height: 16px;
   box-sizing: border-box;
-  font-size: 10.5px;
+  font-size: var(--hu-fs-meta, 10.5px);
   line-height: normal;
   padding: 0 6px;
   border-radius: 999px;
@@ -89,7 +90,7 @@
   background: color-mix(in srgb, var(--foreground, #94a3b8) 11%, transparent);
   color: var(--muted-foreground, #9ca3af);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: var(--hu-fs-meta, 10.5px);
   line-height: normal;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -110,6 +111,16 @@ html[data-orb-active="1"] #agy-input-stats-bar .isb-cap-chip {
 html[data-orb-active="1"] #agy-input-stats-bar .isb-cap-chip:hover {
   background: color-mix(in srgb, var(--orb-corner-a, #b084ff) 26%, transparent);
   color: var(--orb-text-primary, #f0eeff);
+}
+@media (max-resolution: 1.05dppx) {
+  #agy-input-stats-bar { --hu-fs-meta: var(--orb-fs-meta, 11px); }
+}
+@media (max-width: 1020px) {
+  #agy-input-stats-bar { gap: 7px; padding: 0 6px; }
+  #agy-input-stats-bar .isb-pri-low { display: none !important; }
+}
+@media (max-width: 820px) {
+  #agy-input-stats-bar .isb-pri-mid { display: none !important; }
 }
 #agy-input-stats-popover .isb-cap-seg {
   display: inline-flex;

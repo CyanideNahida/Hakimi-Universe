@@ -24,6 +24,18 @@
 }
 
 @layer orbital.tokens {
+:root {
+  --orb-fs-micro: 9.5px;
+  --orb-fs-meta: 10.5px;
+}
+
+@media (max-resolution: 1.05dppx) {
+  :root {
+    --orb-fs-micro: 10.5px;
+    --orb-fs-meta: 11px;
+  }
+}
+
 html[data-agy-theme="orbital"],
 html[data-agy-theme="orbital"][data-agy-dark="1"],
 html[data-agy-theme="orbital"].dark,

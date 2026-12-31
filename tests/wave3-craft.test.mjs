@@ -152,14 +152,16 @@ test('Orbit density only changes spacing and reading width, follows live setting
   h.api.openSettings();
   const css = lazyStyles.layoutDensity;
   for (const [density, row, gap, width] of [
-    ['compact', 28, 8, 720], ['standard', 32, 12, 840], ['spacious', 38, 20, 960],
+    ['compact', 28, 8, 'clamp(660px,50vw,780px)'],
+    ['standard', 32, 12, 'clamp(760px,56vw,940px)'],
+    ['spacious', 38, 20, 'clamp(880px,66vw,1120px)'],
   ]) {
     h.doc.querySelector('[data-setting="layoutDensity"][data-val="' + density + '"]').click();
     assert.equal(h.html.getAttribute('data-orb-density'), density);
     const rule = css.split('[data-orb-density="' + density + '"]')[1].split('}')[0];
     assert.ok(rule.includes('--orb-row-height:' + row + 'px'));
     assert.ok(rule.includes('--orb-turn-gap:' + gap + 'px'));
-    assert.ok(rule.includes('--orb-reading-width:' + width + 'px'));
+    assert.ok(rule.replace(/\s+/g, '').includes('--orb-reading-width:' + width));
   }
   assert.doesNotMatch(css, /font|zoom|transform|scale|navigator-turn|opacity/);
   assert.equal(h.body.style.getPropertyValue('font-size'), '');

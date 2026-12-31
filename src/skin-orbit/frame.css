@@ -371,6 +371,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar {
   border-radius: 0 !important;
   box-shadow: 0 0 0 2px var(--orb-bg-gutter);
   font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-size: var(--orb-fs-micro, 9.5px) !important;
   font-variant-numeric: tabular-nums;
   color: var(--orb-sb-ink-bright, var(--orb-purple-bright)) !important;
   letter-spacing: 0.06em;
@@ -528,6 +529,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-perm {
   align-items: center;
   height: 16px;
   font: 600 9.5px/1 var(--orb-font-mono);
+  font-size: var(--orb-fs-micro, 9.5px);
   letter-spacing: 0.06em;
   color: var(--orb-sb-ink-mid, var(--orb-purple));
   padding: 0 6px;
@@ -561,6 +563,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-cmd {
   display: inline-flex;
   align-items: center;
   font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-size: var(--orb-fs-micro, 9.5px) !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em !important;
   color: var(--orb-sb-ink-bright, var(--orb-purple-bright));
@@ -609,6 +612,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-telemetry {
   padding: 0 6px;
   flex: 0 0 auto;
   font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-size: var(--orb-fs-micro, 9.5px) !important;
   font-variant-numeric: tabular-nums !important;
   color: var(--orb-sb-ink-mid, var(--orb-purple));
   letter-spacing: 0.06em !important;
@@ -619,6 +623,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-metric {
   align-items: center;
   justify-content: center;
   font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-size: var(--orb-fs-micro, 9.5px) !important;
   font-variant-numeric: tabular-nums !important;
   letter-spacing: 0.06em !important;
   text-align: center;
@@ -640,6 +645,27 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
   }
   html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-clock {
     gap: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar {
+    padding: 0 8px !important;
+    gap: 6px;
+  }
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-turn {
+    display: none !important;
+  }
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-telemetry {
+    padding: 0 4px;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sky-btn,
+  html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-sky-sep {
+    display: none !important;
   }
 }
 
@@ -667,6 +693,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-state {
   gap: 5px;
   color: var(--orb-success);
   font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-size: var(--orb-fs-micro, 9.5px) !important;
   letter-spacing: 0.06em !important;
 }
 
@@ -725,6 +752,7 @@ html[data-agy-theme="orbital"] #agy-orbital-statusbar .orb-sb-btn {
   border-radius: 4px !important;
   box-shadow: none !important;
   font: 600 9.5px/1 var(--orb-font-mono) !important;
+  font-size: var(--orb-fs-micro, 9.5px) !important;
   letter-spacing: 0.06em !important;
   cursor: pointer !important;
   -webkit-app-region: no-drag !important;
