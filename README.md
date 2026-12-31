@@ -8,7 +8,8 @@
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
 [![Version](https://img.shields.io/badge/Version-v2.0.4-7c6cff)](CHANGELOG.md)
-[![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
+[![License: PolyForm NC 1.0.0 + No Claude](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0%20%2B%20No%20Claude-amber.svg)](LICENSE)
+[![AI Policy: NO CLAUDE](https://img.shields.io/badge/AI%20Policy-NO%20CLAUDE-e11d48)](LICENSE#addendum-no-claude-exclusion-and-reservation-of-rights-inspired-by-mitnc-10)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
 [![Node](https://img.shields.io/badge/Node.js-%3E%3D22.4%20ESM-339933)](#requirements--运行环境)
@@ -444,5 +445,5 @@ npm run release:suggest
 
 ## Credits & License / 致谢与协议
 
-- **License**：[PolyForm Noncommercial License 1.0.0](LICENSE)（个人学习、交流与非商业使用免费；商业用途须另行授权）。
+- **License**：[PolyForm Noncommercial License 1.0.0 + No Claude Exclusion Addendum](LICENSE)（个人学习、交流与非商业使用免费，禁止商业使用；本项目原创部分额外附带参考 `MITNC-1.0` 的 **No Claude 排他条款**，明确拒绝向 Anthropic / Claude / Claude Code / ClaudeBot 及 TDM 数据挖掘授权）。
 - **Upstream & Attribution**：上游衍生关系与美术致谢详见 [NOTICE.md](NOTICE.md)。

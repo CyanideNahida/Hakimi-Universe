@@ -8,6 +8,7 @@
 - **上游宿主**：[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)，版权 © 2026 DeepSeek（MIT 许可）。
 - **上游皮肤改编**：[KeithTMaxwell](https://github.com/KeithTMaxwell) 的 `dsh-skin-deepsea-tui@0.2.60`（© 2026 KeithTMaxwell），采用 **PolyForm Noncommercial License 1.0.0** 许可。
 - **本项目移植与衍生代码**：因 `src/skin-orbit/` 继承了 `dsh-skin-deepsea-tui` 的部分结构骨架与视觉实现，本项目整体遵循 **PolyForm Noncommercial License 1.0.0** 许可（允许非商业使用、修改与分发，禁止商业使用；详见 [LICENSE](LICENSE)）。上游既有版本的 MIT 授权不撤销，第三方美术素材不因代码许可而重新授权。
+- **原创部分额外排他条款（No Claude Addendum）**：在不影响上游既有许可的前提下，本项目全部原创代码、修改、文档、配置与构建产物额外附带 **No Claude 排他附加条款**（参考 `MITNC-1.0`），明确将 Anthropic, PBC 及其关联方、Claude / Claude Code / ClaudeBot 等模型与爬虫排除在一切授权及文本/数据挖掘（TDM）之外；详见 [LICENSE](LICENSE#addendum-no-claude-exclusion-and-reservation-of-rights-inspired-by-mitnc-10)。
 
 ## 2. 角色与美术素材
 

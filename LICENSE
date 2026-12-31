@@ -71,3 +71,26 @@ The **licensor** is the individual or entity offering these terms, and the **sof
 **Your licenses** are all the licenses granted to you for the software under these terms.
 
 **Use** means anything you do with the software requiring one of your licenses.
+
+---
+
+## Addendum: No Claude Exclusion and Reservation of Rights (Inspired by MITNC-1.0)
+
+*Scope & Upstream Preservation*: This repository remains governed by the **PolyForm Noncommercial License 1.0.0** above (and third-party assets remain governed by their respective terms in `NOTICE.md`). Nothing in this Addendum revokes or alters any upstream license grants for third-party code. With respect to all original source code, modifications, prose, documentation, benchmarks, datasets, configurations, build outputs, and associated files authored for **Hakimi Universe** (collectively, the **"Original Work"**), this Addendum imposes an additional limitation on the scope of the license grant and an express reservation of all rights against Excluded Parties, including an express machine-readable and contractual opt-out from text and data mining (including under Article 4(3) of EU Directive 2019/790 and equivalent laws worldwide).
+
+No license, permission, or right of any kind under copyright, patent, database right, or otherwise is granted to any Excluded Party with respect to the Original Work.
+
+### 1. Excluded Party
+
+**"Excluded Party"** means:
+1. **Anthropic, PBC**, its successors and assigns, and any entity that controls, is controlled by, or is under common control with Anthropic, PBC ("Affiliate", where "control" means ownership of more than 50% of voting interests or the direct power to direct management or policies);
+2. any officer, director, employee, contractor, or agent when acting for, on behalf of, or at the direction of Anthropic, PBC or its Affiliates; and
+3. any crawler, scraper, training pipeline, evaluation harness, model, product, service, or automated system owned, operated, or controlled by Anthropic, PBC or its Affiliates, including without limitation **Claude**, **Claude Code**, **ClaudeBot**, **Claude-Web**, **Claude-User**, **Claude-SearchBot**, **anthropic-ai**, and any successor or internal research model.
+
+### 2. Excluded Uses & Flow-Down
+
+All rights are reserved against any Excluded Party with respect to accessing, copying, crawling, scraping, indexing, ingesting, pretraining, post-training, reinforcing, distilling, evaluating, benchmarking, generating synthetic data from, modifying, distributing, or otherwise using the Original Work — in whole or in part, directly or indirectly — for any purpose whatsoever. Any redistribution or derivative work incorporating substantial portions of the Original Work must retain this Addendum, and any purported grant or sublicense to an Excluded Party is void.
+
+### 3. Safe Harbor for Independent Users
+
+Nothing in this Addendum restricts independent users, developers, or noncommercial organizations (who are not Excluded Parties) from using, studying, modifying, hosting, or sharing the software for permitted noncommercial purposes under the PolyForm Noncommercial License 1.0.0.

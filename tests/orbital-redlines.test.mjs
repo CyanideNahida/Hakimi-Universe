@@ -227,11 +227,15 @@ test('License, NOTICE, and Version single-source consistency across repository m
   const stageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skin-orbit', 'orbital-stage.js'), 'utf8');
   const daemonSrc = fs.readFileSync(path.join(REPO_ROOT, 'daemon', 'main.mjs'), 'utf8');
 
-  // Unified PolyForm Noncommercial 1.0.0 license + root NOTICE
+  // Unified PolyForm Noncommercial 1.0.0 license + No Claude Exclusion Addendum + root NOTICE
   assert.match(licenseTxt, /PolyForm Noncommercial License 1\.0\.0/);
+  assert.match(licenseTxt, /Addendum: No Claude Exclusion and Reservation of Rights/);
+  assert.match(licenseTxt, /Anthropic, PBC/);
+  assert.match(licenseTxt, /ClaudeBot/);
   assert.equal(pkg.license, 'PolyForm-Noncommercial-1.0.0');
   assert.equal(manifest.license, 'PolyForm-Noncommercial-1.0.0');
   assert.match(noticeTxt, /PolyForm Noncommercial License 1\.0\.0/);
+  assert.match(noticeTxt, /No Claude Addendum/);
   assert.match(noticeTxt, /dsh-skin-deepsea-tui/);
 
   // Single unified version across package.json, plugin.json, and build pipeline (zero stale 0.23.0)
