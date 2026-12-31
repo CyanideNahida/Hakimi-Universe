@@ -8,6 +8,27 @@ Version format follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.
 
 ---
 
+## v2.0.4 — 双轴自适应排版与跨缩放容器流式布局 (2026-12-31 22:16)
+
+### Improved / 自适应与布局优化
+- **物理像素密度轴（`@media (max-resolution: 1.05dppx)`）**：
+  - 在 `tokens.css` 的 `:root` 层引入 `--orb-fs-micro` 与 `--orb-fs-meta` 语义微字号变量：125%+ 高分缩放保持原版纤细观感（`9.5px` / `10.5px`），100% 缩放（`dpr <= 1.05`）自动抬升至 `10.5px` / `11px` 以保障物理像素清晰度，跨不同缩放比例的多显示器拖拽时当帧自动切换；
+  - 底部状态栏与输入统计条分别接入 `--orb-fs-micro` 与 `--hu-fs-meta`（含脱离皮肤独立运行时的低分屏兜底规则）。
+- **容器几何空间轴（`@container` + `clamp()`）**：
+  - **空屏 Hero 欢迎舞台**：`layout-engine.js` 与 `stage.css` 将宽度封顶由固定 `440px` 升级为 `Math.max(440, Math.min(540, Math.round(stageBox.width * 0.34)))`（继续受 16:9 高度与水平边距约束），标题与副标题改用 `clamp()` 随容器宽度连续微调；
+  - **阅读列宽三档流式化（`density.css`）**：`compact` / `standard` / `spacious` 分别升级为 `clamp(660px, 50vw, 780px)`、`clamp(760px, 56vw, 940px)`、`clamp(880px, 66vw, 1120px)`，兼顾 125% 原手感、100%/2K 宽屏展开与半屏防挤；
+  - **设置页与像素实时舞台全容器化**：主容器宽度改为 `clamp(680px, 66cqi, 940px)`，6 元素色板网格按 `@container orb-settings` 自动在 3 列（>560px）/ 2 列（<=560px）/ 1 列（<=380px）之间切换，`.orb-sv-live-stage` 折行条件从整窗 `@media (max-width: 640px)` 修正为 `@container orb-settings (max-width: 520px)`；
+  - **底栏与输入统计条分级优雅退让**：底部状态栏按 `<1120px`（藏日期）→ `<900px`（藏 `TURN` 并收紧间距）→ `<720px`（藏 `SKY` 胶囊）分级让位，始终保留命令、`ACTIVE`、`TURBO` 安全警示与设置入口；输入统计条按 `<1020px`（先隐 `tok/s`）→ `<820px`（再隐总 token 计数）分级退让，避免窄屏硬截断核心上下文占比与 `512K/1M` 刻度；
+  - **像素天空弹性封顶**：对话态 `skyCap` 由 `340px` 放宽至 `400px`、欢迎态由 `420px` 放宽至 `480px`。
+
+### Fixed / 问题修复
+- **默认侧边栏品牌卡窄栏误触发修复（`stage.css`）**：默认 `246px` 侧边栏下品牌卡内容区宽正好 `210px`，此前直接命中 `@container orb-brand (max-width: 210px)` 导致头像被误压成 `40×40px`、副标题压成 `8.5px`；阈值收紧至 `185px`，恢复默认宽度下的 `50×50px` 头像与 `9.5px` 副标题。
+
+### Engineering & Tests / 测试加固
+- 更新 `orbital-redlines.test.mjs` 与 `wave3-craft.test.mjs` 补齐双轴分辨率 Token、容器查询、流式阅读列宽与分级退让断言，全量 **399 / 399** 自动化测试（23 个测试套件）与 14 张视觉基线全部通过。
+
+---
+
 ## v2.0.3 — 后台失焦零重绘防闪屏与脉冲灯带纯合成层优化 (2026-12-31 00:30)
 
 ### Fixed / 问题修复

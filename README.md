@@ -7,7 +7,7 @@
 **哈基米宇宙 — 为 Antigravity Desktop 打造的零侵入星轨终端皮肤与高效交互套件**  
 **Zero-ASAR Orbital Terminal Skin (`Hakimi Orbit`) & Interactive Power Suite (`Hakimi Boost`) for Antigravity Desktop**
 
-[![Version](https://img.shields.io/badge/Version-v2.0.3-7c6cff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.4-7c6cff)](CHANGELOG.md)
 [![License: PolyForm NC 1.0.0](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-amber.svg)](LICENSE)
 [![Zero ASAR](https://img.shields.io/badge/Architecture-Zero--ASAR%20CDP%20Sidecar-7c6cff)](#architecture--架构安全与工程原理)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0%20Packages-10b981)](#requirements--运行环境)
@@ -430,15 +430,15 @@ npm run release:suggest
 
 完整历史补丁记录请见 **[CHANGELOG.md](CHANGELOG.md)**。
 
+- **v2.0.4 — 双轴自适应排版与跨缩放容器流式布局 (2026-12-31 22:16)**
+  - **优化与修复**：引入物理像素密度轴（`@media (max-resolution: 1.05dppx)` 驱动 `--orb-fs-micro`/`--orb-fs-meta`）与容器几何空间轴（Hero/阅读列宽/设置页流式 `clamp()`、设置页 3/2/1 列与像素实时舞台 `@container orb-settings`、底栏与输入统计条分级退让、像素天空 `400/480px` 弹性封顶），并修复默认 `246px` 侧边栏误触发品牌卡 `@container orb-brand` 压缩导致头像与副标题缩水的问题。
+  - **验证**：23 个测试套件 **399 / 399** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v2.0.3 — 后台失焦零重绘防闪屏与脉冲灯带纯合成层优化 (2026-12-31 00:30)**
   - **修复**：引入全模块统一失焦静音门控（`hub.canAnimate()` + `html[data-hu-bg="1"]`），在窗口被遮挡失焦时零延迟冻结像素天幕、心跳、底栏时钟、流式墨迹、统计滚轮与全部无限循环 CSS 动画，并移除全视口 `#agy-orbital-frame-overlay` 残留的 `translateZ(0)`；`Orbital Pulse` 侧边栏流光改用纯 GPU `transform` 合成并修复 `:is()` 伪元素降动效规则。
   - **验证**：23 个测试套件 **399 / 399** 自动化测试全绿，14 张视觉基线距离均为 0。
 - **v2.0.2 — 修复文件预览同名侧栏按钮误折叠与本地桥接避让禁连端口 (2026-12-30 22:20)**
   - **修复**：分屏打开文件/图片预览时精准区分左上角主侧栏按钮与预览区右上角同名 `sidebar-toggle` 文件树按钮，消除 `/ hakimi.nav` 左框/品牌卡/侧栏入口消失及 `/ orbital.core` 遮挡 `+ 新建对话` 的布局错位；守护进程本地回环桥接自动避让 `6000`/`6665–6669`/`10080` 等 Chromium/WHATWG 禁连端口，防止偶发 `ERR_UNSAFE_PORT`。
   - **验证**：23 个测试套件 **392 / 392** 自动化测试全绿，14 张视觉基线距离均为 0。
-- **v2.0.1 — 模型选择器闪电拉满最高档与重置回次高档 (2026-12-30 19:15)**
-  - **优化**：左侧闪电按钮改为一键拉满当前模型最高档（`n - 1`），右侧重置按钮改为统一对比闪电降一级（`Math.max(0, n - 2)`：四档回 `High`、三档回 `Medium`），并随当前模型档位动态刷新悬停提示。
-  - **验证**：23 个测试套件 **390 / 390** 自动化测试全绿，14 张视觉基线距离均为 0。
 
 ---
 
